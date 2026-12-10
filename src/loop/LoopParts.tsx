@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { ChatMessage } from "../../shared/types";
-import { roundTitle, shotUrl, useLoop } from "./loop";
+import { roundTitle, shotUrl } from "./loop";
 
 /** "Round 3", centred between two hairlines; a click opens what the builder was told for that round. */
 export function RoundMark({ m }: { m: ChatMessage }) {
@@ -18,12 +18,11 @@ export function RoundMark({ m }: { m: ChatMessage }) {
   );
 }
 
-/** A screenshot a step took, small; a click shows it large in a tab of its own. A chat with a loop keeps its pictures
- *  with the loop; any other chat's are asked of code mode. */
+/** A screenshot a step took, small; a click shows it large in a tab of its own. (The loop's route has the pictures of
+ *  every chat that looked at a page, with a loop or without.) */
 export function StepShot({ chatId, name }: { chatId: string; name: string }) {
-  const loop = useLoop(chatId);
   const [bad, setBad] = useState(false);
   if (bad) return null;
-  const src = loop ? shotUrl(chatId, name) : `/api/code/shot?${new URLSearchParams({ chat: chatId, name })}`;
+  const src = shotUrl(chatId, name);
   return <a className="cs-thumb loop-stepshot" href={src} target="_blank" rel="noreferrer" title="The picture it took of the page. Click to see it large."><img src={src} alt="What the page looked like" loading="lazy" draggable={false} onError={() => setBad(true)} /></a>;
 }

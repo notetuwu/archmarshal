@@ -524,18 +524,20 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           </button>
         )}
         <span className="cp-tools-fill" />
-        <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} onClick={() => { if (!web) return onOpenSettings(); if (!deep) code.off(); setDeep((d) => !d); }}
+        {/* With Code on there is one mode control (two in an ordinary chat: the Code switch and its mode): a turn in
+            a folder uses neither the apps' tools nor deep research, so those two switches come back with Code off. */}
+        {!code.on && <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} onClick={() => { if (!web) return onOpenSettings(); if (!deep) code.off(); setDeep((d) => !d); }}
           title={!web ? "Deep research needs web search, which isn't set up yet: click to open Settings (Web search)."
             : deep ? "Deep research is on for your next message: it's researched on the web (a few minutes) and answered with a report that lists every source. Click to switch off."
             : "Deep research: have your next message researched on the web and answered with a report that lists every source it used."}>
           <Telescope /><span className="cp-label">Deep research</span>
-        </button>
+        </button>}
         {code.button}
         {code.mode}
-        <button type="button" className={`cp-tool cp-mode${agent ? " on" : ""}`} onClick={toggleAgent}
+        {!code.on && <button type="button" className={`cp-tool cp-mode${agent ? " on" : ""}`} onClick={toggleAgent}
           title={agent ? "Agent: the model can use your apps' tools. Click for plain chat." : "Chat: the model only talks. Click to let it use your apps."}>
           {agent ? <><Bot /><span className="cp-label">Agent</span></> : <><MessageCircle /><span className="cp-label">Chat</span></>}
-        </button>
+        </button>}
         {/* One button: while it works and there's nothing to send, it stops; as soon as something is written (or an
             answer picked), it sends that. */}
         {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title="Send your answer (Enter)"><ArrowUp /></button>

@@ -46,7 +46,7 @@ interface Args {
   onStop: () => void;
   /** The chat is one of a project's (projects/ProjectView.tsx): Code is on, in this folder, for good, and the folder's
    *  place is the project's, shared by its chats: it's told what this chat does to a file, and which file to open. */
-  embed?: { folder: string; /** The mode a new chat starts in. */ allow?: CodeAllow; /** A new chat that isn't made yet: it can be one that keeps going. */ loopable?: boolean; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void };
+  embed?: { /** The project. */ id?: string; folder: string; /** The mode a new chat starts in. */ allow?: CodeAllow; /** A new chat that isn't made yet: it can be one that keeps going. */ loopable?: boolean; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void };
   /** Something more at the end of the folder's row (a chat that can become a project says so there). */
   rowEnd?: ReactNode | ((loop: boolean) => ReactNode);
 }
@@ -59,20 +59,22 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   // (A new chat starts without a folder: it's picked for it, the ones used lately being offered first. A project's chat
   // has the project's.)
   const [ownFolder, setFolderState] = useState<string | null>(null), folder = embed ? embed.folder : ownFolder;
-  const [allow, setAllowState] = useState<CodeAllow>(() => { const a = embed?.allow || localStorage.getItem(ALLOW); return a === "ask" || a === "all" || a === "plan" ? a : "edits"; });
+  // (A project's new chat starts in the mode used last in that project, Keep going included.)
+  const lastIn = embed?.id && !chatId ? localStorage.getItem(`${ALLOW}:${embed.id}`) : null, remembered = !!lastIn && (lastIn !== "loop" || !!embed?.loopable) && lastIn in MODES;
+  const [allow, setAllowState] = useState<CodeAllow>(() => { if (remembered) return lastIn as CodeAllow; const a = embed?.allow || localStorage.getItem(ALLOW); return a === "ask" || a === "all" || a === "plan" ? a : "edits"; });
   /** The chat has worked in its folder: it stays there. */
   const [ownLocked, setLocked] = useState(false), locked = embed ? true : ownLocked;
   // (Left on from last time, with a model picked since that can't do it: it's off until one that can is picked.)
   const available = !!info?.available && !side, can = !!picked?.code, on = embed ? !side : want && available && (can || locked);
   const setFolder = useCallback((f: string | null) => { setFolderState(f); }, []);
   // (Keep going is picked for one chat: the next new chat starts in the mode used before it.)
-  const setAllow = (a: CodeAllow) => { setAllowState(a); if (a !== "loop") localStorage.setItem(ALLOW, a); };
+  const setAllow = (a: CodeAllow) => { setAllowState(a); if (a !== "loop") localStorage.setItem(ALLOW, a); if (embed?.id) localStorage.setItem(`${ALLOW}:${embed.id}`, a); };
   /** A new chat of a project may keep going; a chat that does stays in that mode (its loop decides what's asked). */
   const order = embed?.loopable && !chatId ? ORDER_NEW : ORDER, looping = allow === "loop" && !!chatId;
   /** A saved chat that worked in a folder opens with Code on, in that folder, with what it was allowed. */
   const adopt = useCallback((c?: CodeState) => { if (c) { setWant(true); setFolderState(c.folder); setAllowState(c.allow); setLocked(true); } }, []);
   // (A new chat of a project starts in the project's mode, once that's known.)
-  const startIn = !chatId ? embed?.allow : undefined;
+  const startIn = !chatId && !remembered ? embed?.allow : undefined;
   useEffect(() => { if (startIn) setAllowState(startIn); }, [startIn]);
   const told = useRef(embed);
   told.current = embed;

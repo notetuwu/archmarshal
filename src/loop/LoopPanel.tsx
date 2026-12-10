@@ -11,6 +11,8 @@ import { askLoop, loopBusy, loopChange, loopDo, loopOpen, loopSay, loopWords, me
 const OPEN = "portal-loop-open";
 const keptOpen = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(OPEN) || "{}") || {}; } catch { return {}; } };
 const BY: Record<NonNullable<LoopItem["by"]>, string> = { check: "an automatic check", judge: "the judge", builder: "the builder itself (not final: the checks and the judge decide)", person: "you" };
+/** A model's sentence with its `names in backticks` as code. */
+const ticked = (text: string): ReactNode => text.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /** `copy`: where the chat's separate copy stands ("open": its changes can be reviewed and brought over with the bar
@@ -44,7 +46,7 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
   const Mark = l.status === "done" ? CheckCircle2 : l.status === "waiting" ? ShieldQuestion : l.status === "holding" ? Hourglass : l.status === "paused" ? Pause : l.status === "failed" ? TriangleAlert : Repeat;
   const rounds = [...l.rounds].sort((a, b) => b.n - a.n), shownRounds = allRounds ? rounds : rounds.slice(0, 4);
   const shots = rounds.flatMap((r) => (r.shots || []).map((s) => ({ ...s, round: r.n })));
-  const hint = l.status === "done" ? (copy === "merged" ? "it's in the project" : copy === "discarded" ? "" : "review what it built and bring it into the project, above") : l.pausing && busy ? "pausing once this step is through" : why;
+  const hint = l.status === "done" && met.done < met.of ? "but something on the list is open again" : l.status === "done" ? (copy === "merged" ? "it's in the project" : copy === "discarded" ? "" : "review what it built and bring it into the project, above") : l.pausing && busy ? "pausing once this step is through" : l.pausing && l.status === "waiting" ? `${why ? `${why} ` : ""}(it pauses after that)` : why;
 
   return (
     <div className={`loop ${l.status}${open ? " open" : ""}`} data-loop-chat={chatId} ref={root}>
@@ -60,7 +62,7 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
         <span className="loop-acts" onClick={(e) => e.stopPropagation()}>
           {l.quiet && <button type="button" className={`icon-btn${loud ? "" : " on"}`} aria-pressed={!loud} title={loud ? "Quiet is on, and you're shown everything it says all the same. Click to fold away what it says between its steps." : "Quiet: what it says between its steps is folded away here. Click to see everything."} onClick={toggleLoud}><VolumeX /></button>}
           {(busy || l.status === "waiting") && <button type="button" className="icon-btn" disabled={!!doing || !!l.pausing} title={l.pausing ? "It pauses as soon as the step it's at is through" : "Pause: it finishes the step it's at, then waits until you let it go on"} onClick={() => act("pause")}>{doing === "pause" ? <LoaderCircle className="spin" /> : <Pause />}</button>}
-          {(l.status === "paused" || l.status === "stopped" || l.status === "failed") && <button type="button" className="icon-btn" disabled={!!doing} title={goOn} onClick={() => act("resume", more)}>{doing === "resume" ? <LoaderCircle className="spin" /> : <Play />}</button>}
+          {(l.status === "paused" || l.status === "stopped" || l.status === "failed" || (l.status === "done" && met.done < met.of)) && <button type="button" className="icon-btn" disabled={!!doing} title={l.status === "done" ? "Send it on: something on its list is open again" : goOn} onClick={() => act("resume", more)}>{doing === "resume" ? <LoaderCircle className="spin" /> : <Play />}</button>}
           {!over && <button type="button" className="icon-btn" disabled={!!doing} title="Stop here. What it built so far stays in its copy, and it can be taken up again." onClick={() => act("stop")}>{doing === "stop" ? <LoaderCircle className="spin" /> : <Square />}</button>}
         </span>
         <ChevronDown className={`loop-chev${open ? " open" : ""}`} aria-hidden="true" />
@@ -68,7 +70,8 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
       {note && <div className="loop-note" role="alert"><TriangleAlert /> <span>{note}</span></div>}
       {open && (
         <div className="loop-body">
-          {l.status === "done" && <p className="loop-say ok"><CheckCircle2 /> <span>Everything on the list is met. {copy === "merged" ? "What it built is in the project." : copy === "discarded" ? "Its separate copy was thrown away." : "Review what it built and bring it into the project: the bar above this, “Working in a separate copy”."}</span></p>}
+          {l.goal && <Goal text={l.goal} />}
+          {l.status === "done" && met.done === met.of && <p className="loop-say ok"><CheckCircle2 /> <span>Everything on the list is met. {copy === "merged" ? "What it built is in the project." : copy === "discarded" ? "Its separate copy was thrown away." : "Review what it built and bring it into the project: the bar above this, “Working in a separate copy”."}</span></p>}
           {l.status === "waiting" && <p className="loop-say warn"><ShieldQuestion /> <span>It wants to do something it has to ask about first{why ? `: ${why}` : ""}. It goes on by itself once you've answered.</span></p>}
           {l.status === "holding" && <p className="loop-say"><Hourglass /> <span>Holding: {why}. Nothing is wanted of you.</span></p>}
           {(l.status === "stopped" || l.status === "failed") && (
@@ -97,13 +100,13 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
           {l.questions.length > 0 && (
             <details className="loop-fold" open={over || undefined}>
               <summary><ChevronRight /> Questions it kept for you <span>{l.questions.length}</span></summary>
-              <ul>{l.questions.map((q, i) => <li key={i}><span>{q}</span><Reply chatId={chatId} about={q} onError={failed} /></li>)}</ul>
+              <ul>{l.questions.map((q, i) => <li key={i}><span>{ticked(q)}</span><Reply chatId={chatId} about={q} onError={failed} /></li>)}</ul>
             </details>
           )}
           {l.assumptions.length > 0 && (
             <details className="loop-fold">
               <summary><ChevronRight /> What it assumed instead of asking <span>{l.assumptions.length}</span></summary>
-              <ul>{l.assumptions.map((a, i) => <li key={i}><span>{a}</span></li>)}</ul>
+              <ul>{l.assumptions.map((a, i) => <li key={i}><span>{ticked(a)}</span></li>)}</ul>
             </details>
           )}
         </div>
@@ -111,6 +114,12 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
       {shot != null && shots[shot] && <Shots chatId={chatId} shots={shots} at={shot} onAt={setShot} onClose={() => setShot(null)} />}
     </div>
   );
+}
+
+/** What was asked, in two lines at most until it's clicked (the conversation has it only inside its first round). */
+function Goal({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  return <button type="button" className={`loop-goal${all ? " open" : ""}`} aria-expanded={all} title={all ? "Fold" : "Show all of what was asked"} onClick={() => setAll((a) => !a)}><span><b>Asked</b> {text}</span></button>;
 }
 
 /** What "done" means: every item with its state, and the person's hand in it. */
@@ -149,7 +158,7 @@ function Item({ it, onChange }: { it: LoopItem; onChange: (to: Partial<LoopItem>
         onClick={() => onChange({ state: done ? "open" : "done", by: "person" })}>{done && <Check />}</button>
       <div className="loop-item-main">
         {wording ? <Reword text={it.text} onDone={(t) => { setWording(false); if (t) onChange({ text: t, by: "person" }); }} />
-          : <span className={`loop-item-text${it.evidence && !dropped ? " can" : ""}`} title={dropped ? undefined : `${it.evidence ? (done ? "Click to see why it counts as met. " : "Click to see all of what's still wrong. ") : ""}Double-click to reword`} onClick={() => { if (it.evidence) setMore((m) => !m); }} onDoubleClick={() => { if (!dropped) setWording(true); }}>{it.text}{(it.own || it.by === "person") && <small title={it.own ? "You added this" : "You set this yourself"}>you</small>}</span>}
+          : <span className={`loop-item-text${it.evidence && !dropped ? " can" : ""}`} title={dropped ? undefined : `${it.evidence ? (done ? "Click to see why it counts as met. " : "Click to see all of what's still wrong. ") : ""}Double-click to reword`} onClick={() => { if (it.evidence) setMore((m) => !m); }} onDoubleClick={() => { if (!dropped) setWording(true); }}>{ticked(it.text)}{(it.own || it.by === "person") && <small title={it.own ? "You added this" : "You set this yourself"}>you</small>}</span>}
         {it.evidence && !dropped && !wording && (!done || more) && <button type="button" className={`loop-evidence${more ? " open" : ""}`} aria-expanded={more} title={more ? "Fold" : "Show all of it"} onClick={() => setMore((m) => !m)}>{it.evidence}</button>}
       </div>
       <span className="loop-item-acts">

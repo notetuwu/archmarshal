@@ -78,12 +78,14 @@ function JudgeMenu({ models, builder, value, onChange }: { models: ModelList; bu
   );
 }
 
-/** At the top of the box: this project can't have a chat that keeps going, and what to do about it. */
+/** At the top of the box: this project can't have a chat that keeps going, and what to do about it (as the server
+ *  says it; in our own words when it says nothing). */
 export function LoopCant({ why, onClose }: { why: string; onClose: () => void }) {
   return (
     <div className="cp-usage loop-cant" role="alert">
       <TriangleAlert />
-      <span title={why || undefined}><b>This project's folder isn't under git yet</b> (or has nothing committed), so it can't be given the separate copy that Keep going works in and keeps its rounds in. In the folder, run <code>git init</code>, <code>git add -A</code> and <code>git commit -m "Start"</code>, or ask a chat of this project to, then send this again.</span>
+      {why.trim() ? <span><b>It can't be started here.</b> {why} Your message is still in the box.</span>
+        : <span><b>This project's folder isn't under git yet</b> (or has nothing committed), so it can't be given the separate copy that Keep going works in and keeps its rounds in. In the folder, run <code>git init</code>, <code>git add -A</code> and <code>git commit -m "Start"</code>, or ask a chat of this project to, then send this again.</span>}
       <button type="button" title="Close" onClick={onClose}><X /></button>
     </div>
   );

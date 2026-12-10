@@ -55,12 +55,13 @@ export const loopChange = (chatId: string, change: Partial<Pick<LoopState, "item
 export const loopSay = (chatId: string, text: string) => post<{ ok: boolean }>(`${at(chatId)}/say`, { text });
 /** A screenshot of a round. */
 export const shotUrl = (chatId: string, name: string) => `${at(chatId)}/shot/${encodeURIComponent(name)}`;
-/** Starts one: the new chat, or why there can't be one (`cant`: the project's folder can't have a separate copy). */
+/** Starts one: the new chat, or why there can't be one here (`cant`, the server's words: the project's folder can't
+ *  have a separate copy, the model can't work in a folder). */
 export async function loopStart(b: LoopStart): Promise<{ chatId: string } | { cant: string }> {
   const res = await fetch("/api/loop/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   const d = await res.json().catch(() => null);
   if (res.status === 400) return { cant: String(d?.error || "") };
-  if (res.status === 404) throw new Error("Keep going isn't there yet on this server. Restart Archmarshal and try again.");
+  if (res.status === 404 && !d?.error) throw new Error("Keep going isn't there on this server yet. Restart Archmarshal and try again.");
   if (!res.ok || !d?.chatId) throw new Error(d?.error || `${res.status} ${res.statusText}`);
   askLoop(d.chatId, true);
   return { chatId: d.chatId };
@@ -87,7 +88,8 @@ export function loopWords(l: LoopState): { words: string; why: string } {
     case "building": return { words: "Building", why: "" };
     case "checking": return { words: "Checking its work", why: "" };
     case "judging": return { words: "Being judged", why: "" };
-    case "waiting": return { words: "Waiting for your OK", why };
+    // (The server's own words may start the same way: said once.)
+    case "waiting": return { words: "Waiting for your OK", why: why.replace(/^waiting for (your|the person's) ok\s*[:,.]?\s*/i, "") };
     case "holding": return { words: "Holding", why: lower(why) || "the model isn't answering right now; it tries again by itself" };
     case "paused": return { words: "Paused", why: "" };
     case "done": return { words: "Done", why: "" };

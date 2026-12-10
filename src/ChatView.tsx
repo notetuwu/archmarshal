@@ -18,6 +18,7 @@ import type { CodeSpaceProps } from "./code/CodeSpace";
 import type { ChatRun } from "../shared/projects";
 import { chatColor, followRun, Projects, runsLive } from "./projects/runs";
 import { queueDrop, queueSend, QueueStack } from "./projects/Queue";
+import { useVoice } from "./voice/Voice";
 import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { UsageBanner } from "./UsageBanner";
@@ -165,6 +166,18 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     setMaking(false);
   };
   const run = runSaid || (id.current ? allRuns[id.current] : undefined);
+  /** Voice input (voice/Voice.tsx): what was said goes into the box where the cursor is, with a space after it. */
+  const voice = useVoice({ box, onNote: setFileNote, onText: (said) => {
+    const el = box.current, from = el ? el.selectionStart : text.length, to = el ? el.selectionEnd : from;
+    let caret = 0;
+    setText((now) => {
+      const before = now.slice(0, Math.min(from, now.length)), after = now.slice(Math.min(to, now.length));
+      const put = `${before && !/\s$/.test(before) ? " " : ""}${said} `;
+      caret = before.length + put.length;
+      return (before + put + after).slice(0, MOST_TYPED);
+    });
+    requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
+  } });
   const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject,
     rowEnd: !inProject && !ofProject && onProject && id.current && lockedNow.current && (
       <button type="button" className="steps-to-project" disabled={making} title="Make this chat a project: its folder with several chats that can work at the same time, each with its own model, and send each other messages" onClick={makeProject}>
@@ -395,10 +408,11 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (code.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (voice.keys(e) || code.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
+        {voice.button}
         {models.models.length
           ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
           : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> No models found: open Settings</button>}

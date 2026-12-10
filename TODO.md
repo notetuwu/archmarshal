@@ -23,13 +23,16 @@ So later items can be handed to a project chat as one sentence each.
     links work, contrast and sizes are within bounds.
   - Long runs rely on Claude Code's own automatic compaction of the context.
   - **It runs unattended**: the point is to give it a task and walk away. So:
-    - it works in a separate copy (a worktree) where it may do anything without asking, and never touches the
-      project folder itself, a server, or anything outside the copy; its result is brought over by the person;
+    - it works in a separate copy (a worktree); the usual work there (editing files, installing packages, building,
+      testing, starting the app locally) goes on without asking; anything that looks dangerous (outside the copy, a
+      server, deleting, anything with keys or the network beyond packages) is still asked, and the run waits for that
+      answer and says so with a notification. Claude Code's own "auto" judgement doesn't run with a local model, so
+      Archmarshal decides what counts as usual work; its result is brought over by the person;
     - it never stops to ask: it writes down what it assumed and why, and keeps the questions for the end;
     - it survives what goes wrong meanwhile: a stuck or crawling model is restarted, a failed request is tried again,
       and a run that Archmarshal's own restart cut off picks up where it was (runs are kept on disk, not only in
       memory);
-    - it says when it's done or truly needs the person (a notification on the PC, maybe the phone), and otherwise
+    - it says when it's done or needs the person (an approval, a notification on the PC, maybe the phone), and otherwise
       leaves them alone;
     - one page shows how it's going at a glance: the round it's on, the checklist ticked off, a screenshot per round,
       what it assumed;

@@ -14,7 +14,7 @@ import { nameOf } from "./StepsDiff";
 import { folderName } from "./files";
 import { StepsHost, type StepsHostValue } from "./StepsHost";
 
-const FOLDER = "portal-code-folder", ALLOW = "portal-code-allow", ON = "portal-code";
+const ALLOW = "portal-code-allow", ON = "portal-code";
 /** The modes (how much it may do without asking), in the order Shift+Tab goes through them: Claude Code's own, by its
  *  names, in a menu like the trip planner's. */
 const MODES: Record<CodeAllow, { label: string; icon: typeof Hand; tip: string }> = {
@@ -53,13 +53,15 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   useEffect(() => { if (!side) codeInfo().then(setInfo, () => {}); }, [side]);
   // A new chat starts with Code as it was left; a saved one has it when it worked in a folder (see adopt).
   const [want, setWant] = useState(() => !chatId && !side && localStorage.getItem(ON) === "on");
-  const [ownFolder, setFolderState] = useState<string | null>(() => localStorage.getItem(FOLDER) || null), folder = embed ? embed.folder : ownFolder;
+  // (A new chat starts without a folder: it's picked for it, the ones used lately being offered first. A project's chat
+  // has the project's.)
+  const [ownFolder, setFolderState] = useState<string | null>(null), folder = embed ? embed.folder : ownFolder;
   const [allow, setAllowState] = useState<CodeAllow>(() => { const a = embed?.allow || localStorage.getItem(ALLOW); return a === "ask" || a === "all" || a === "plan" ? a : "edits"; });
   /** The chat has worked in its folder: it stays there. */
   const [ownLocked, setLocked] = useState(false), locked = embed ? true : ownLocked;
   // (Left on from last time, with a model picked since that can't do it: it's off until one that can is picked.)
   const available = !!info?.available && !side, can = !!picked?.code, on = embed ? !side : want && available && (can || locked);
-  const setFolder = useCallback((f: string | null) => { setFolderState(f); if (f) localStorage.setItem(FOLDER, f); }, []);
+  const setFolder = useCallback((f: string | null) => { setFolderState(f); }, []);
   const setAllow = (a: CodeAllow) => { setAllowState(a); localStorage.setItem(ALLOW, a); };
   /** A saved chat that worked in a folder opens with Code on, in that folder, with what it was allowed. */
   const adopt = useCallback((c?: CodeState) => { if (c) { setWant(true); setFolderState(c.folder); setAllowState(c.allow); setLocked(true); } }, []);

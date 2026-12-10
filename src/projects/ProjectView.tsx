@@ -21,6 +21,7 @@ import { baseName, callFolder, folderName } from "../code/files";
 import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, groupOf, groupsOf, keptOf, mapGroups, moveTab, pane, removeTab, resize, tabsOf, type Space } from "../code/space";
 import { count } from "../code/StepsDiff";
 import { ChatTiles, type TilesCtx } from "./ChatTiles";
+import { RenameField } from "./Rename";
 import { helpersOf, RunMark, shortAgo } from "./parts";
 import { Projects } from "./runs";
 
@@ -170,9 +171,15 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   useEffect(() => { for (const k of [...hosts.keys()]) if (!keys.includes(k)) { hosts.get(k)!.remove(); hosts.delete(k); tell.delete(k); } }, [keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const inSight = (key: string) => groupsOf(space).some((g) => g.active === (key === homeDraft ? HOME : key));
   const titleOf = (key: string) => (key === HOME ? "Overview" : byId.get(chatOf(key))?.title || "New chat");
+  /** A chat's new title (a double click on its tab or in the head). The list and the tabs follow once it's saved. */
+  const renameOf = (key: string) => {
+    const id = key === HOME ? "" : chatOf(key);
+    return id ? (title: string) => { api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).then(refresh, () => {}); } : undefined;
+  };
+  const [naming, setNaming] = useState(false);
 
   const ctx: TilesCtx = {
-    space, host, title: titleOf, fixed: (key) => key === HOME,
+    space, host, title: titleOf, fixed: (key) => key === HOME, rename: renameOf,
     mark: (key) => (key === HOME ? <House className="cs-ico" /> : <RunMark run={runs[chatOf(key)]} />),
     activate: (key) => setSpace((s) => activate(s, key)), close, add,
     focusGroup: (id) => setSpace((s) => (s.focus === id ? s : { ...s, focus: id })),
@@ -185,7 +192,7 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
     <div className="pj" hidden={hidden}>
       <div className="pj-head">
         <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={`${project.name}: the project's overview\n${project.folder}`} onClick={goHome}><FolderOpen /><b>{project.name}</b></button>
-        {at !== HOME && <><ChevronRight className="pj-head-sep" /><span className="pj-head-chat" title={titleOf(at)}><RunMark run={runs[chatOf(at)]} /><span>{titleOf(at)}</span></span></>}
+        {at !== HOME && <><ChevronRight className="pj-head-sep" /><span className="pj-head-chat" title={renameOf(at) ? `${titleOf(at)}\nDouble-click to rename` : titleOf(at)}><RunMark run={runs[chatOf(at)]} />{naming && renameOf(at) ? <RenameField title={titleOf(at)} onDone={(n) => { setNaming(false); if (n) renameOf(at)!(n); }} /> : <span onDoubleClick={() => { if (renameOf(at)) setNaming(true); }}>{titleOf(at)}</span>}</span></>}
         <span className="fill" />
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat under the others (a tile of its own, below)" : "Open a second chat in this tile first: then one of them can go under the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>

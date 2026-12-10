@@ -142,7 +142,9 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now };
   chat.messages.push(reply);
   const parts = reply.parts!;
-  const save = () => { chat.updatedAt = Date.now(); writeChat(chat); };
+  // (Renamed meanwhile, on the page: the name on disk is kept, not this turn's copy of it.)
+  let named = readChat(chat.id)?.title ?? chat.title;
+  const save = () => { const was = readChat(chat.id)?.title; if (was && was !== named) chat.title = was; named = chat.title; chat.updatedAt = Date.now(); writeChat(chat); };
   save();
 
   /** Text and thinking grow the last part of their kind, or start one after a tool. */

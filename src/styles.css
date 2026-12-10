@@ -1703,3 +1703,6 @@ dialog.dialog.pj-kept { width: min(560px, calc(100vw - 32px)); }
 .pj-line-items { display: block; text-align: center; }
 .pj-line-items > span { display: inline; white-space: normal; }
 .pj-line { align-items: flex-start; } .pj-line > .lucide { margin-top: 3px; align-self: flex-start; }
+/* A chat's title being renamed, in its tab or in the project's head. */
+.pj-rename { min-width: 60px; width: 100%; max-width: 320px; height: 22px; padding: 0 6px; border: 1px solid var(--accent); border-radius: calc(var(--radius) - 2px); background: var(--field); color: var(--ink); font: inherit; outline: none; }
+.pj-head-chat .pj-rename { width: 280px; }

@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Columns2, Plus, Rows2, X } from "lucide-react";
+import { RenameField } from "./Rename";
 import { canSplit, groupsOf, type Edge, type Group, type Node, type Space, type Target } from "../code/space";
 
 export interface TilesCtx {
@@ -14,6 +15,8 @@ export interface TilesCtx {
   /** A tab's name, what stands before it (what the chat is doing; the home's icon), and whether it can be closed
    *  and moved (the project's home can't). */
   title: (key: string) => string; mark: (key: string) => ReactNode; fixed: (key: string) => boolean;
+  /** Gives a tab's chat a new title; undefined for a tab whose chat can't be renamed (the Overview, a chat not made yet). */
+  rename?: (key: string) => ((title: string) => void) | undefined;
   /** The element that holds what a tab shows. */
   host: (key: string) => HTMLElement;
   activate: (key: string) => void; close: (key: string) => void; focusGroup: (id: string) => void; move: (key: string, to: Target) => void;
@@ -76,6 +79,8 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
   /** Where the dragged tab would land in this tile: among the tabs (before which one), or on the chat (which part). */
   const [over, setOver] = useState<Edge | "middle" | null>(null);
   const [before, setBefore] = useState<number | null>(null);
+  /** The tab whose title is being changed (double-clicked). */
+  const [naming, setNaming] = useState<string | null>(null);
   /** The menu of a tab (a right-click on it). */
   const [menu, setMenu] = useState<{ x: number; y: number; key: string } | null>(null);
   useEffect(() => {
@@ -115,9 +120,9 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
           onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); if (e.target === e.currentTarget) setBefore(group.tabs.length); } }} onDragLeave={(e) => { if (e.target === e.currentTarget) setBefore(null); }}
           onDrop={(e) => dropped(e, { group: group.id, index: before ?? group.tabs.length })}>
           {group.tabs.map((t, i) => {
-            const fixed = ctx.fixed(t.path), name = ctx.title(t.path);
+            const fixed = ctx.fixed(t.path), name = ctx.title(t.path), rename = ctx.rename?.(t.path);
             return (
-              <div key={t.path} role="tab" tabIndex={0} aria-selected={t.path === active} draggable={!fixed} title={name}
+              <div key={t.path} role="tab" tabIndex={0} aria-selected={t.path === active} draggable={!fixed && naming !== t.path} title={rename ? `${name}\nDouble-click to rename` : name}
                 className={`cs-tab pj-tab${t.path === active ? " on" : ""}${fixed ? " fixed" : ""}${before === i ? " drop-before" : ""}${dragging === t.path ? " dragged" : ""}`}
                 onDragStart={(e) => { e.dataTransfer.setData(DRAG, t.path); e.dataTransfer.effectAllowed = "move"; setDragging(t.path); }} onDragEnd={() => { setDragging(null); setBefore(null); }}
                 onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBefore(e.clientX < r.left + r.width / 2 ? i : i + 1); } }}
@@ -125,7 +130,8 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
                 onContextMenu={(e) => { if (fixed) return; e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 224), y: Math.min(e.clientY, window.innerHeight - 190), key: t.path }); }}
                 onClick={() => ctx.activate(t.path)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ctx.activate(t.path); } }}>
                 {ctx.mark(t.path)}
-                <span className="cs-tab-name">{name}</span>
+                {naming === t.path && rename ? <RenameField title={name} onDone={(n) => { setNaming(null); if (n) rename(n); }} />
+                  : <span className="cs-tab-name" onDoubleClick={rename ? (e) => { e.stopPropagation(); setNaming(t.path); } : undefined}>{name}</span>}
                 {!fixed && <button type="button" className="icon-btn cs-tab-x" tabIndex={-1} title="Close this tab (the chat stays in the project). Or middle-click the tab." onClick={(e) => { e.stopPropagation(); ctx.close(t.path); }}><X /><i /></button>}
               </div>
             );

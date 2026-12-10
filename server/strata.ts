@@ -216,12 +216,13 @@ const WORD = /^[\w.\-]{1,60}$/;
  *  and the memory two conversations of 131k tokens need no longer fits a 24 GB card beside the model: measured on an
  *  RTX 4090 with Qwen4 Balanced, 4 GB then spilled into shared system memory and answers came at 0.1 tokens a second.
  *  With one request it fits: 97 tokens a second at 32k and at 131k alike. */
-// (Without its picture reader, for now. On the card it takes 1 to 1.4 GB the model needs: with the computer's own
-// windows on the card too, Windows moves part of the model to main memory and every word waits on the bus. On the
-// processor (--vision cpu) the model stopped reusing what it had read (Strata 0.2.29, 2026-12-10: every request read
-// the whole conversation again, 15-20 s for each step of a code chat). Pictures come back once one of those is fixed.)
+// (Its picture reader on the processor: on the card it takes 1 to 1.4 GB the model needs, and with the computer's own
+// windows on the card too, Windows then moves part of the model to main memory and every word waits on the bus. On the
+// processor pictures still work, read a little slower. If the model stops reusing what it read (every request reading
+// the whole conversation again: "reused 0" in Strata's /metrics), the reader is the first suspect; the start that showed
+// that on 2026-12-10 also had STRATA_VRAM_FREE=1 set, so it's not settled which of the two did it.)
 const launchArgs = (family: string, model: string) => ["launch", ...(family ? ["--family", family] : []), "--model", model,
-  "--context", String(strataContext()), "--parallel", "1", "--vision", "off", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
+  "--context", String(strataContext()), "--parallel", "1", "--vision", "cpu", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
 
 // ---- Getting and running a model ----------------------------------------------------------------------------------------
 

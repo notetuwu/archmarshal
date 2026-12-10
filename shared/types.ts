@@ -3,6 +3,7 @@ import type { Card, Manifest } from "./protocol";
 import type { Theme } from "./theme";
 import type { CodeState, CodeStep } from "./code";
 import type { ChatPlace, FromChat } from "./projects";
+import type { LoopState } from "./loop";
 
 /** The services reached with an API key (the same four the trip planner knows). */
 export type CloudId = "gemini" | "anthropic" | "openai" | "openrouter";
@@ -180,6 +181,10 @@ export interface Chat {
   project?: string; place?: ChatPlace; color?: number;
   /** The chat that started this one (a master), when one did. */
   startedBy?: string;
+  /** Keep going (shared/loop.ts): this chat's loop, when it has one. */
+  loop?: LoopState;
+  /** Quiet: the model is told to say only what's necessary, and the page folds what it says between its steps. */
+  quiet?: boolean;
 }
 export interface ChatSummary { id: string; title: string; updatedAt: number; snippet?: string }
 

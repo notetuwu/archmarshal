@@ -18,6 +18,8 @@ import { ensureOllama, handleOllama } from "./ollama";
 import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
 import { handleProjects } from "./projects";
+import { handleLoop } from "./loop";
+import { sharpen } from "./sharpen";
 import { handleRuns, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
 import { handleVoice } from "./voice";
@@ -267,6 +269,9 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/projects" || p.startsWith("/api/projects/")) { if (await handleProjects(method || "GET", p, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
   // Voice input: what's said into the microphone, turned into text here (voice.ts).
   if (p === "/api/voice" || p.startsWith("/api/voice/")) { if (await handleVoice(method || "GET", p, req, res)) return; }
+  // Keep going (shared/loop.ts), and Sharpen: a rough message made into a clear ask.
+  if (p.startsWith("/api/loop/")) { if (await handleLoop(method || "GET", p, method === "GET" ? null : await body(req), req, res)) return; }
+  if (p === "/api/sharpen" && method === "POST") { try { return json(res, 200, await sharpen(await body(req))); } catch (e) { return json(res, 502, { error: (e as Error).message }); } }
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });

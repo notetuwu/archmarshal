@@ -5,7 +5,8 @@
  *  it also changes files in the folder without asking (commands are asked); "all": nothing is asked. */
 /** "plan" (Claude Code's plan mode): it only reads and works out a plan, which the person approves (a step of kind
  *  "plan") before anything is changed. */
-export type CodeAllow = "ask" | "edits" | "all" | "plan";
+/** "loop" (Keep going, shared/loop.ts): unattended in its own copy; the usual work isn't asked, anything dangerous is. */
+export type CodeAllow = "ask" | "edits" | "all" | "plan" | "loop";
 
 /** What a chat in code mode keeps: the folder it works in, the harness's session (so the next message goes on where
  *  the last ended), and how much is allowed. */

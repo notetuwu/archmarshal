@@ -73,6 +73,8 @@ export interface LoopState {
   startedAt: number; endedAt?: number;
   /** Minutes of actual work so far (not the waiting). */
   workedMinutes: number;
+  /** (Added by the loop.) Pause was asked while a step runs: it becomes "paused" when that step is through. */
+  pausing?: boolean;
 }
 
 /** POST /api/loop/start: a new chat of the project, in a separate copy, started on the ask. */

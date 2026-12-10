@@ -86,7 +86,7 @@ function nextColor(p: Project): number {
 // ---- Git ---------------------------------------------------------------------------------------------------------------
 
 /** Runs git in a folder, hidden, never asking anything (no editor, no password question). */
-function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 60_000): Promise<{ ok: boolean; out: string; err: string }> {
+export function git(cwd: string, args: string[], env: Record<string, string> = {}, timeout = 60_000): Promise<{ ok: boolean; out: string; err: string }> {
   return new Promise((done) => {
     const out: Buffer[] = [], err: Buffer[] = [];
     let size = 0;
@@ -101,7 +101,7 @@ function git(cwd: string, args: string[], env: Record<string, string> = {}, time
 const said = (r: { err: string; out: string }) => (r.err || r.out).split(/\r?\n/).filter((l) => l && !l.startsWith("hint:")).slice(0, 4).join(" ").replace(/^(fatal|error): /, "").slice(0, 400);
 
 /** Who a commit made here is by: the person, as git knows them; a neutral name only when git knows nobody. */
-async function who(cwd: string): Promise<string[]> {
+export async function who(cwd: string): Promise<string[]> {
   const [name, email] = await Promise.all([git(cwd, ["config", "user.name"]), git(cwd, ["config", "user.email"])]);
   return name.out.trim() && email.out.trim() ? [] : NEUTRAL;
 }
@@ -249,7 +249,8 @@ async function discard(p: Project, chatId: string) {
 
 async function addChat(projectId: string, o: { model?: string; allow?: CodeAllow; place?: "folder" | "worktree"; title?: string; startedBy?: string }): Promise<{ chatId: string; note?: string }> {
   let p = need(projectId);
-  const chat = newChat(), allow = o.allow && ALLOWS.includes(o.allow) ? o.allow : p.defaults.allow;
+  // ("loop" is Keep going's own, server/loop.ts: not one a chat is made with otherwise, nor a project's usual one.)
+  const chat = newChat(), allow = o.allow && (ALLOWS.includes(o.allow) || o.allow === "loop") ? o.allow : p.defaults.allow;
   let made: { place: ChatPlace; note?: string } = { place: { kind: "folder", path: p.folder } };
   if (o.place === "worktree") made = await addTree(p, chat.id);
   else if (!isDir(p.folder)) throw new Bad(400, "The project's folder isn't there anymore.");

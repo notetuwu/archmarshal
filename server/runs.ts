@@ -14,6 +14,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import type { ChatRun, Queued } from "../shared/projects";
 import type { ChatEvent } from "../shared/types";
+import type { CodeAllow } from "../shared/code";
 import { runTurn, type TurnRequest } from "./chat";
 import { readChat } from "./store";
 
@@ -139,14 +140,14 @@ export async function startRun(req: Request, waiting: Queued[] = []): Promise<st
       // (Two turns of one chat started in the same moment: the second is told so.)
       if (live.has(run.chatId)) { ended = true; return; }
       live.set(run.chatId, run);
-      tell(run.chatId, { state: "working", since: Date.now(), model: req.model, doing: undefined, ...(req.from ? { startedBy: req.from.chatId } : {}) });
+      tell(run.chatId, { state: "working", since: Date.now(), model: req.model, doing: undefined, ...(req.from?.chatId ? { startedBy: req.from.chatId } : {}) });
     }
     if (ev.type === "done" || ev.type === "error") ended = true;
     keep(run.events, ev);
     if (run.chatId) doingOf(run, ev);
     for (const w of run.watchers) w(ev);
   };
-  if (run.chatId) { live.set(run.chatId, run); tell(run.chatId, { state: "working", since: Date.now(), model: req.model, doing: undefined, ...(req.from ? { startedBy: req.from.chatId } : {}) }); }
+  if (run.chatId) { live.set(run.chatId, run); tell(run.chatId, { state: "working", since: Date.now(), model: req.model, doing: undefined, ...(req.from?.chatId ? { startedBy: req.from.chatId } : {}) }); }
   // (The turn's first steps, up to naming the chat, happen before this call returns: a turn that can't even start, no
   // model picked, fails here and now.)
   const turn = runTurn(req, send, run.cancel.signal, run.inbox);
@@ -207,6 +208,15 @@ export function lastAnswer(chatId: string): string {
   return text || "(It ended without writing an answer.)";
 }
 
+/** A note for a chat that is working, as if the person had sent it meanwhile (the loop's "say"): the model reads it at
+ *  its next break. False: it isn't working. */
+export function queueRun(chatId: string, text: string): boolean {
+  const run = live.get(chatId);
+  if (!run) return false;
+  run.inbox.add({ id: crypto.randomUUID(), text, at: Date.now() });
+  return true;
+}
+
 /** Stops a chat's turn. What the person had waiting behind it stays, and the next of those starts; messages from other
  *  chats that waited are dropped (the person said stop: chats don't go on calling each other). False: it wasn't working. */
 export function stopRun(chatId: string): boolean {
@@ -242,7 +252,8 @@ export function turnOf(b: any): TurnRequest | string {
   const f = b.focus, focus = f === null ? null : typeof f?.app === "string" && typeof f.label === "string" ? { app: f.app.slice(0, 40), label: f.label.slice(0, 160), value: f.value } : undefined;
   // Code mode: the folder to work in (its full path) and how much may be done there without asking.
   const code = typeof b.code?.folder === "string" && b.code.folder.trim() && !b.code.folder.includes("\0") && path.isAbsolute(b.code.folder)
-    ? { folder: path.resolve(b.code.folder), allow: (["ask", "edits", "all", "plan"].includes(b.code.allow) ? b.code.allow : "ask") as "ask" | "edits" | "all" | "plan" } : undefined;
+    // ("loop", Keep going's own way of working: only for a chat that has a loop.)
+    ? { folder: path.resolve(b.code.folder), allow: (["ask", "edits", "all", "plan"].includes(b.code.allow) || (b.code.allow === "loop" && typeof b.chatId === "string" && readChat(b.chatId)?.loop) ? b.code.allow : "ask") as CodeAllow } : undefined;
   if (b.code && !code) return "Pick a folder to work in first (its full path).";
   return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(code ? { code } : {}) };
 }

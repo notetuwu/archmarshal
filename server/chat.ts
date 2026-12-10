@@ -152,7 +152,8 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
 
   const now = Date.now();
   const images = req.images.length ? { images: req.images } : {};
-  const text = req.from ? `Message from ${req.from.title} (chat ${req.from.chatId}): ${req.text}` : req.text;
+  // (A message from no chat is the loop's own, a round of Keep going: it reads as it is.)
+  const text = req.from?.chatId ? `Message from ${req.from.title} (chat ${req.from.chatId}): ${req.text}` : req.text;
   chat.messages.push({ role: "user", text: req.text, ...images, at: now, ...(req.from ? { from: req.from } : {}) });
   chat.history.push({ role: "user", content: text, ...images });
   const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now, writing: true };
@@ -160,7 +161,13 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   const parts = reply.parts!;
   // (Renamed meanwhile, on the page: the name on disk is kept, not this turn's copy of it.)
   let named = readChat(chat.id)?.title ?? chat.title;
-  const save = () => { const was = readChat(chat.id)?.title; if (was && was !== named) chat.title = was; named = chat.title; chat.updatedAt = Date.now(); writeChat(chat); };
+  // (And its loop, which server/loop.ts writes while the turn runs: what's on disk is kept, too.)
+  const save = () => {
+    const disk = readChat(chat.id), was = disk?.title;
+    if (was && was !== named) chat.title = was;
+    if (disk) { if (disk.loop) chat.loop = disk.loop; else delete chat.loop; if (disk.quiet) chat.quiet = true; else delete chat.quiet; }
+    named = chat.title; chat.updatedAt = Date.now(); writeChat(chat);
+  };
   save();
 
   /** Text and thinking grow the last part of their kind, or start one after a tool. */

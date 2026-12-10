@@ -59,6 +59,9 @@ So later items can be handed to a project chat as one sentence each.
   rules on the server too.
 - **Memory**: one per project and one global, for the chats. Not decided: what's remembered, who writes it (the
   model, the person, both), where it's kept.
+- **More of a look of one's own** (Settings → Theme): a theme made from a picture (its colours picked out for the
+  accent, the background and the text, checked for contrast), a background picture behind the app, and more to set
+  by hand. What exactly beyond that isn't decided. The look still has to carry into the apps (the shared kit).
 - **A desktop window** (WebView2, as the trip planner has: its own window, taskbar and tray, optional start with
   Windows) instead of a tab in Zen. A native shell (GPUI) for just the chat and left bar could come after.
 

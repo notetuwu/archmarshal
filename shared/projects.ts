@@ -11,7 +11,19 @@ export interface Project {
   defaults: { model: string; allow: CodeAllow };
   /** Standing instructions every chat of the project is given (like a CLAUDE.md the person writes here). */
   instructions?: string;
+  /** More folders that belong to the project, besides `folder` (a client's deployment of the app, a shared library):
+   *  every chat of the project can read and change files in them too. `name`: what it's shown by (its last part when
+   *  unset). A chat that works in a copy of its own has only the main folder copied: these are shared. */
+  folders?: { path: string; name?: string }[];
+  /** Files the model must not read or change: patterns, each relative to any of the project's folders ("**" for any
+   *  folders, "*" within a name). Unset: DEFAULT_HIDE; an empty list: nothing is kept from it. The person sees these
+   *  files in their own file side bar all the same. */
+  hide?: string[];
 }
+
+/** What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases
+ *  and their backups. */
+export const DEFAULT_HIDE = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*_key", "**/*_key.pub", "**/id_rsa*", "**/id_ed25519*", "**/*.db", "**/*.sqlite", "**/*.sqlite3", "**/data/backups/**"];
 
 /** Where a project's chat works: in the project's folder itself, or in a copy of its own (a git worktree on a branch
  *  of its own, under data/worktrees/), so chats that work at the same time don't change each other's files. */
@@ -44,6 +56,8 @@ export interface ChatRun {
 /** GET /api/projects: every project, with its chats as the left bar lists them. */
 export interface ProjectSummary {
   id: string; name: string; folder: string; updatedAt: number;
+  /** The project's other folders (Project.folders), when it has any. */
+  folders?: { path: string; name?: string }[];
   chats: { id: string; title: string; updatedAt: number; model?: string; place: ChatPlace; run: ChatRun; startedBy?: string; color: number }[];
 }
 
@@ -52,7 +66,9 @@ export interface ProjectSummary {
 // GET    /api/projects/:id                     → Project & ProjectSummary
 // POST   /api/projects {folder, name?, fromChat?} → Project. fromChat: a code chat becomes the project's first chat
 //        (its folder is the project's; it works in the folder itself).
-// PATCH  /api/projects/:id {name?, defaults?, instructions?} → Project
+// PATCH  /api/projects/:id {name?, defaults?, instructions?, folders?, hide?} → Project. folders: all of the extra ones
+//        (at most 8; each the full path of a folder that exists, not the main folder, none inside another of the
+//        project's folders); hide: all of the patterns (null: back to DEFAULT_HIDE).
 // DELETE /api/projects/:id                     → {ok}. Its chats stay, as ordinary chats; worktrees are left as they are.
 // POST   /api/projects/:id/chats {model?, allow?, place?: "folder"|"worktree", title?, text?} → {chatId}. A new chat of
 //        the project (model and allow default to the project's). With `text`, its first turn starts at once (a run).

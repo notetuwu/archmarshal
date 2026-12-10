@@ -4,7 +4,7 @@
 //
 //   GET    /api/projects                   every project with its chats, as the left bar lists them
 //   GET    /api/projects/:id               one, with what it keeps
-//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?}
+//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?, folders?, hide?}
 //   DELETE /api/projects/:id               (its chats stay; worktrees are left as they are)
 //   POST   /api/projects/:id/chats {model?, allow?, place?, title?, text?}   a new chat; with `text` its first turn starts
 //   GET    /api/projects/:id/chats/:chatId/diff          what a worktree chat changed since it started
@@ -73,7 +73,7 @@ function summary(p: Project, runs = new Map(runStates().map((r) => [r.chatId, r]
     const model = run.model ?? [...c.messages].reverse().find((m) => m.model)?.model;
     return [{ id, title: c.title, updatedAt: c.updatedAt, ...(model ? { model } : {}), place: c.place ?? { kind: "folder", path: p.folder }, run, ...(c.startedBy ? { startedBy: c.startedBy } : {}), color: c.color ?? 0 }];
   });
-  return { id: p.id, name: p.name, folder: p.folder, updatedAt: p.updatedAt, chats };
+  return { id: p.id, name: p.name, folder: p.folder, updatedAt: p.updatedAt, ...(p.folders?.length ? { folders: p.folders } : {}), chats };
 }
 
 /** The colour of a project's next chat: the first of the eight no chat of it has (all taken: the one used least). */
@@ -315,6 +315,27 @@ function patch(id: string, b: any): Project {
   if (b?.defaults && typeof b.defaults === "object") {
     if (typeof b.defaults.model === "string") p.defaults.model = b.defaults.model.slice(0, 200);
     if (b.defaults.allow !== undefined) { if (!ALLOWS.includes(b.defaults.allow)) throw new Bad(400, "That isn't one of the ways a chat may be allowed to work."); p.defaults.allow = b.defaults.allow; }
+  }
+  // The project's other folders: each one that exists, once, and none inside another (or the main one inside it).
+  if (b?.folders !== undefined) {
+    if (!Array.isArray(b.folders) || b.folders.length > 8) throw new Bad(400, "A project can have up to 8 more folders.");
+    const all: { path: string; name?: string }[] = [];
+    for (const f of b.folders) {
+      const raw = typeof f === "string" ? f : f?.path;
+      if (typeof raw !== "string" || !raw.trim() || raw.includes("\0") || !path.isAbsolute(raw)) throw new Bad(400, "Say which folder: its full path.");
+      const full = path.resolve(raw), name = typeof f?.name === "string" ? f.name.replace(/[\\/]/g, " ").trim().slice(0, 60) : "";
+      if (!isDir(full)) throw new Bad(400, `${full} isn't a folder that exists.`);
+      const within = (parent: string, child: string) => { const r = path.relative(parent, child); return !r || (!r.startsWith("..") && !path.isAbsolute(r)); };
+      for (const other of [p.folder, ...all.map((x) => x.path)]) if (within(fold(other), fold(full)) || within(fold(full), fold(other))) throw new Bad(400, fold(other) === fold(full) ? `${full} is already one of the project's folders.` : `${full} and ${other} lie inside one another: a project's folders are separate ones.`);
+      all.push({ path: full, ...(name ? { name } : {}) });
+    }
+    if (all.length) p.folders = all; else delete p.folders;
+  }
+  // What's kept from the model (null: the usual list again).
+  if (b?.hide === null) delete p.hide;
+  else if (b?.hide !== undefined) {
+    if (!Array.isArray(b.hide) || b.hide.length > 60 || b.hide.some((h: unknown) => typeof h !== "string" || !h.trim() || h.length > 200 || h.includes("\0") || /[()]/.test(h))) throw new Bad(400, "What's kept from the model is a list of up to 60 patterns like **/.env or data/backups/** (no brackets).");
+    p.hide = [...new Set((b.hide as string[]).map((h) => h.trim().replace(/\\/g, "/")))];
   }
   if (typeof b?.instructions === "string") { if (b.instructions.trim()) p.instructions = b.instructions.slice(0, 20_000); else delete p.instructions; }
   p.updatedAt = Date.now();

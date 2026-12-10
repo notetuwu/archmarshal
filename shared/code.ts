@@ -24,6 +24,9 @@ export interface CodeStep {
   note?: string;
   /** The file it's about: relative to the folder, forward slashes (absolute when it's outside the folder). */
   file?: string;
+  /** A file in one of the project's other folders (Project.folders): that folder, in full. `file` then starts with
+   *  the folder's name ("grace commissions/hosting/nginx.conf"); what follows the name is the path in `root`. */
+  root?: string;
   /** The first line it touched or read (1-based), when known. */
   line?: number;
   /** A command that was run (kind "run"), or the pattern searched for. */

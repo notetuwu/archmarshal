@@ -555,7 +555,9 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       if (step.status !== "denied") {
         step.status = block.is_error ? "error" : "done";
         step.output = cut(text);
-        if (block.is_error && interrupted) step.note = "Stopped";
+        // (Refused by the harness's own rules: a file the project keeps from the model.)
+        if (block.is_error && /denied by your permission settings/i.test(text) && scope.hide.length) { step.status = "denied"; step.note = "Kept from the model (the project's settings)"; }
+        else if (block.is_error && interrupted) step.note = "Stopped";
         else if (block.is_error) step.note = short(text.replace(/^Error:\s*/i, "").split("\n").find((l) => l.trim()) || "", 200); else delete step.note;
         // What the harness itself says of it: where a read began, where an edit landed.
         if (extra && typeof extra === "object") {

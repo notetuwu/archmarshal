@@ -87,7 +87,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     const key = `${s.id}|${s.file}|${s.line || 0}`, isLive = s.status === "running" || s.status === "asking", was = act.current;
     if (key === was.key && was.made && was.made.live === isLive) return was.made;
     const n = key === was.key ? was.n : was.n + 1;
-    act.current = { key, n, made: { n, file: s.file, line: s.line, kind: s.kind, live: isLive } };
+    act.current = { key, n, made: { n, file: s.file, line: s.line, kind: s.kind, live: isLive, ...((s as { root?: string }).root ? { root: (s as { root?: string }).root } : {}) } };
     return act.current.made;
   }, [steps]);
   const todos = useMemo(() => [...steps].reverse().find((s) => s.todos?.length)?.todos || null, [steps]);
@@ -110,13 +110,13 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const running = [...steps].reverse().find((s) => s.status === "running"), lastPart = live?.parts?.[live.parts.length - 1];
   /** How fast the model writes right now, and what its server says it is at (the harness says, once a second);
    *  forgotten when the answer is through. */
-  const [tokS, setTokS] = useState(0), [serverSays, setServerSays] = useState("");
-  useEffect(() => { if (!busy) { setTokS(0); setServerSays(""); } }, [busy]);
+  const [tokS, setTokS] = useState(0), [serverSays, setServerSays] = useState(""), [slow, setSlow] = useState("");
+  useEffect(() => { if (!busy) { setTokS(0); setServerSays(""); setSlow(""); } }, [busy]);
   const doing = running ? running.label : serverSays || (lastPart?.type === "text" ? "Writing" : "Thinking");
 
   // A file's name clicked in a step: it opens beside the chat.
   const [open, setOpen] = useState<CodeSpaceProps["open"]>(null);
-  const openFile = useCallback((file: string, line?: number, diff?: boolean) => setOpen((o) => ({ n: (o?.n || 0) + 1, file, line, diff })), []);
+  const openFile = useCallback((file: string, line?: number, diff?: boolean, root?: string) => setOpen((o) => ({ n: (o?.n || 0) + 1, file, line, diff, ...(root ? { root } : {}) })), []);
   useEffect(() => { told.current?.onActivity(activity); }, [activity]);
   useEffect(() => { if (open) told.current?.onOpen(open); }, [open]);
   const host = useMemo<StepsHostValue>(() => ({ chatId, folder: on ? folder : null, open: on ? openFile : undefined, take, onMode: (a) => { setAllowState(a); localStorage.setItem(ALLOW, a); } }), [chatId, on, folder, openFile, take]);
@@ -147,7 +147,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     /** The mode button of the tools row (only while Code is on). */
     mode: on && <ModeMenu allow={allow} onAllow={setAllow} />,
     /** Above the message box while an answer is written. */
-    status: on && live ? <StepsStatus doing={doing} since={live.at} todos={todos} asking={waitsOk} question={!!question} tokS={tokS} /> : null,
+    status: on && live ? <StepsStatus doing={doing} since={live.at} todos={todos} asking={waitsOk} question={!!question} tokS={tokS} slow={slow} /> : null,
     /** Keys of the message box that are code mode's: Shift+Tab goes to the next mode, Esc stops the answer. True: taken. */
     keys: (e: ReactKeyboardEvent) => {
       if (!on || e.nativeEvent.isComposing) return false;
@@ -160,7 +160,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     placeholder: !folder ? "Pick a folder to work in first" : `What should be done in ${name}?`,
     why: !folder ? "Pick a folder to work in first (at the left)" : !can ? "Pick a model that can work in a folder" : "",
     /** The harness said how fast it writes. */
-    rate: (n: number, says?: string) => { setTokS(n); setServerSays(says || ""); },
+    rate: (n: number, says?: string, slowly?: string) => { setTokS(n); setServerSays(says || ""); setSlow(slowly || ""); },
     adopt, off: () => { if (on) { localStorage.setItem(ON, "off"); move(false); } },
     /** A message went out with Code on: the chat's folder is settled. */
     sent: () => setLocked(true),
@@ -248,13 +248,32 @@ function FolderPick({ folder, locked, recent, onFolder }: { folder: string | nul
   );
 }
 
+/** Strata crawls (another program took some of the card's memory after it started): says so, and offers to start the
+ *  model again, which lays it out anew on the memory that's free now. The turn that was waiting on it fails; it's
+ *  sent again from the box. */
+function StrataStuck({ why }: { why: string }) {
+  const [state, setState] = useState<"" | "busy" | "done" | "error">(""), [note, setNote] = useState("");
+  const restart = async () => {
+    setState("busy");
+    try { await post("/api/strata/restart", {}); setState("done"); }
+    catch (e) { setState("error"); setNote((e as Error).message); }
+  };
+  return (
+    <div className="steps-stuck" role="alert">
+      <TriangleAlert />
+      <span><b>The model may be stuck.</b> {why} The graphics card's memory is probably too full since it started (a game, a video, a browser). Starting it again lays it out on the memory that's free now; this answer is then cut off, and you send it again.{state === "error" && <> <em>{note}</em></>}</span>
+      <button type="button" className="btn small" disabled={state === "busy" || state === "done"} onClick={restart}>{state === "busy" ? "Starting…" : state === "done" ? "Starting again (about a minute)" : "Restart the model"}</button>
+    </div>
+  );
+}
+
 /** "12 s", "2 min 5 s". */
 const elapsed = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
 
 /** Above the message box while an answer is written: a slim line that says what it's doing now, for how long, and how
  *  to stop it; when a step higher up waits to be allowed, it says that instead. The harness's to-do list, when it keeps
  *  one, unfolds above the line (and folds by itself once everything is done). */
-function StepsStatus({ doing, since, todos, asking, question, tokS }: { doing: string; since: number; todos: CodeStep["todos"] | null; asking: boolean; question: boolean; tokS: number }) {
+function StepsStatus({ doing, since, todos, asking, question, tokS, slow }: { doing: string; since: number; todos: CodeStep["todos"] | null; asking: boolean; question: boolean; tokS: number; /** Strata crawls: why. */ slow: string }) {
   const [secs, setSecs] = useState(() => Math.max(0, Math.round((Date.now() - since) / 1000)));
   useEffect(() => { const t = setInterval(() => setSecs(Math.max(0, Math.round((Date.now() - since) / 1000))), 1000); return () => clearInterval(t); }, [since]);
   const [open, setOpen] = useState(true);
@@ -262,6 +281,7 @@ function StepsStatus({ doing, since, todos, asking, question, tokS }: { doing: s
   useEffect(() => { if (allDone) setOpen(false); }, [allDone]);
   return (
     <div className="steps-status">
+      {slow && !asking && !question && <StrataStuck why={slow} />}
       {todos && n > 0 && open && <div className="steps-status-todo"><StepsChecklist todos={todos} live /></div>}
       <div className="steps-status-line" role="status">
         {asking

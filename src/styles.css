@@ -1657,3 +1657,10 @@ dialog.dialog.pj-changes { width: min(900px, calc(100vw - 32px)); }
 .menu.pj-pop { overflow-x: hidden; max-width: calc(100vw - 24px); }
 .menu.pj-pop .menu-item { min-width: 0; max-width: 100%; }
 .menu.pj-pop .menu-item > .grow, .menu.pj-pop .menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The model may be stuck (Strata crawls): a warning above the status line, with the restart button. */
+.steps-stuck { display: flex; align-items: flex-start; gap: 9px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); color: var(--ink); font-size: .95em; line-height: 1.45; animation: notice-up .24s ease-out; }
+.steps-stuck > .lucide { flex: none; width: 1.1em; height: 1.1em; margin-top: 2px; color: var(--warn); }
+.steps-stuck > span { flex: 1; min-width: 0; }
+.steps-stuck em { color: var(--warn); font-style: normal; }
+.steps-stuck .btn { flex: none; align-self: center; }
+@media (prefers-reduced-motion: reduce) { .steps-stuck { animation: none; } }

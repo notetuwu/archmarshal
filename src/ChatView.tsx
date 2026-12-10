@@ -318,7 +318,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
       return { ...m, parts };
     });
-    else if (ev.type === "rate") code.rate(ev.tokS, ev.doing);
+    else if (ev.type === "rate") code.rate(ev.tokS, ev.doing, ev.slow);
     // A message of theirs that was waiting is picked up here: it shows at this place in the answer.
     else if (ev.type === "queued") edit((m) => ((m.parts || []).some((p) => p.type === "queued" && p.id === ev.id) ? m : { ...m, parts: [...(m.parts || []), { type: "queued", id: ev.id, text: ev.text, ...(ev.images ? { images: ev.images } : {}) }] }));
     else if (ev.type === "summary") edit((m) => ({ ...m, parts: [...(m.parts || []), { type: "summary", text: ev.text }] }));
@@ -478,9 +478,11 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           title={agent ? "Agent: the model can use your apps' tools. Click for plain chat." : "Chat: the model only talks. Click to let it use your apps."}>
           {agent ? <><Bot /><span className="cp-label">Agent</span></> : <><MessageCircle /><span className="cp-label">Chat</span></>}
         </button>
-        {busy && <button type="button" className="rc-send stop" title="Stop what it's doing. It goes on with your next waiting message, if there is one." onClick={stopTurn}><Square /></button>}
-        {code.answering ? <button type="submit" className="rc-send" title="Send your answer (Enter)" disabled={!code.canAnswer}><ArrowUp /></button>
-          : busy ? viaRun.current && <button type="submit" className="rc-send" title="Send (Enter): it waits in the queue above and is picked up as soon as the model can take it" disabled={!text.trim() && !attached.length}><ArrowUp /></button>
+        {/* One button: while it works and there's nothing to send, it stops; as soon as something is written (or an
+            answer picked), it sends that. */}
+        {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title="Send your answer (Enter)"><ArrowUp /></button>
+          : busy && (!(text.trim() || attached.length) || !viaRun.current || code.answering) ? <button type="button" className="rc-send stop" title="Stop what it's doing. It goes on with your next waiting message, if there is one." onClick={stopTurn}><Square /></button>
+          : busy ? <button type="submit" className="rc-send" title="Send (Enter): it waits in the queue above and is picked up as soon as the model can take it"><ArrowUp /></button>
           : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || !model || !code.ready}><ArrowUp /></button>}
       </div>
       {read && "text" in read && (

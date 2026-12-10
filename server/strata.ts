@@ -394,6 +394,15 @@ export async function handleStrata(method: string, p: string, body: any, send: S
       sizeGb: Number(plan.model?.model_gb) || 0, download: String(plan.download?.text || ""), warnings: (Array.isArray(plan.warnings) ? plan.warnings : []).map(String).slice(0, 6),
     });
   }
+  // The model that runs now, started again (the "it may be stuck" hint of a chat): it lays itself out anew on the
+  // memory that's free now.
+  if (p === "/api/strata/restart") {
+    const [f, m] = readSettings().ai.strataModel.split("/");
+    if (!f || !m) return send(400, { error: "No Strata model was run here yet." });
+    if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });
+    launch(f, m, true);
+    return send(202, { ok: true, model: m });
+  }
   if (p === "/api/strata/run") {
     if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });
     launch(family, model, true);

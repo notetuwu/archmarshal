@@ -185,7 +185,9 @@ export type ChatEvent =
   /** Code mode: how fast the model is writing right now, in tokens a second (0: it isn't, it waits for a step). */
   /** A message the person sent while the answer was being written, at the place the model picked it up (shared/projects.ts). */
   | { type: "queued"; id: string; text: string; images?: Picture[] }
-  | { type: "rate"; tokS: number; /** What the model server says it is at ("Reading the conversation", "Writing a Grep call"), when it says. */ doing?: string }
+  | { type: "rate"; tokS: number; /** What the model server says it is at ("Reading the conversation", "Writing a Grep call"), when it says. */ doing?: string;
+    /** Strata is far slower than it should be (it reads or writes a few tokens a second, its memory being moved over
+     *  the bus): why, in a sentence, for the "may be stuck" hint with its restart button. */ slow?: string }
   | { type: "notice"; text: string }
   | { type: "summary"; text: string }
   | { type: "done"; context?: ContextUse }

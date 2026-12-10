@@ -26,6 +26,7 @@ import { usedFolder } from "./workspace";
 import type { Inbox } from "../runs";
 import type { Queued } from "../../shared/projects";
 import { mcpFor } from "./mcp";
+import { commandNamesHidden, denySettings, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
 import { readProject } from "../projects";
 import { readChat } from "../store";
 
@@ -107,12 +108,10 @@ const VERBS: Record<string, [string, string, string]> = {
   todo: ["Update the to-do list", "Updating the to-do list", "Updated the to-do list"], agent: ["Start a helper", "A helper is working", "A helper finished"],
 };
 
-/** A path as the page names it: relative to the folder with forward slashes, absolute when it's outside. */
-function relTo(folder: string, file: unknown): string | undefined {
-  if (typeof file !== "string" || !file) return undefined;
-  const full = path.resolve(folder, file), rel = path.relative(folder, full);
-  return (rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : full).split(path.sep).join("/");
-}
+/** What the chats working now may reach (scope.ts), by the folder each works in: a project's other folders, and the
+ *  files kept from the model. */
+const scopes = new Map<string, Scope>();
+const scopeAt = (folder: string) => scopes.get(path.resolve(folder).toLowerCase());
 
 /** The tools of code/mcp.ts as the harness names them (the server is given to it as "archmarshal"). */
 const OURS = "mcp__archmarshal__";
@@ -171,7 +170,9 @@ function questionsOf(input: any): CodeQuestion[] {
 function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
   const i = input && typeof input === "object" ? input : {}, tool = step.tool;
   const say = (verb: string, what = "") => { step.label = `${VERBS[verb][tense]}${what ? ` ${what}` : ""}`; };
-  const file = relTo(folder, i.file_path ?? i.notebook_path ?? i.path);
+  // (Relative to the folder; in one of the project's other folders: under that folder's name, with it as `root`.)
+  const at = placeOf(scopeAt(folder), folder, i.file_path ?? i.notebook_path ?? i.path), file = at?.file;
+  if (at?.root) step.root = at.root; else delete step.root;
   if (tool === "Bash" || tool === "PowerShell") {
     step.kind = "run";
     if (typeof i.command === "string") step.command = i.command;
@@ -354,15 +355,21 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     const mcp = r.chat.project ? mcpFor(r.chat.id) : null;
     let mcpFile = "";
     if (mcp) { mcpFile = path.join(os.tmpdir(), `archmarshal-mcp-${crypto.randomUUID()}.json`); fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { archmarshal: { type: "http", url: mcp.url } } })); }
+    // A project's other folders are the harness's too, and what's kept from the model is refused by its own rules.
+    const scope = scopeOf(r.chat, r.folder), deny = denySettings(scope);
+    scopes.set(path.resolve(r.folder).toLowerCase(), scope);
+    let settingsFile = "";
+    if (deny) { settingsFile = path.join(os.tmpdir(), `archmarshal-settings-${crypto.randomUUID()}.json`); fs.writeFileSync(settingsFile, JSON.stringify(deny)); }
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--replay-user-messages",
       "--permission-prompt-tool", "stdio", "--permission-mode", r.allow === "all" ? "bypassPermissions" : r.allow === "edits" ? "acceptEdits" : r.allow === "plan" ? "plan" : "default",
       // (Searching the web is done by Anthropic's servers: only they have it.)
       // (And in plan mode the harness only starts helpers after a safety check that its own service does: without it
       // every helper is refused, so there are none.)
       "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").join(","),
-      "--append-system-prompt", SYSTEM + inProject(r.chat), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []), ...(resume ? ["--resume", resume] : [])];
+      "--append-system-prompt", SYSTEM + inProject(r.chat) + scopeWords(scope, r.chat.place?.kind === "worktree"), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
+      ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(settingsFile ? ["--settings", settingsFile] : []), ...(resume ? ["--resume", resume] : [])];
     let child: ChildProcessWithoutNullStreams;
-    const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); };
+    const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); if (settingsFile) fs.rm(settingsFile, () => {}); };
     try { child = spawn(bin, args, { cwd: r.folder, windowsHide: true, env, detached: process.platform !== "win32" }); }
     catch (e) { forget(); return reject(new Error(`Claude Code couldn't be started: ${(e as Error).message}`)); }
 
@@ -375,20 +382,27 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // (about four characters a token).
     // Between two requests to the model (a step runs) the last speed stays: it says how fast the model is, not that it
     // has stopped. A request that was over before it could be watched still counts, by what Strata measured of it.
-    let chars = 0, lastRate = -1, lastDoing = "", lastRequest: string | null = null;
+    let chars = 0, lastRate = -1, lastDoing = "", lastSlow = "", slowFor = 0, lastRequest: string | null = null;
     const rateTimer = setInterval(async () => {
-      let tokS = chars >= 40 ? Math.round(chars / 4) : 0, doing = ""; chars = 0;
+      let tokS = chars >= 40 ? Math.round(chars / 4) : 0, doing = "", slow = ""; chars = 0;
       if (how === "strata") {
         const m: any = await fetch(`${readSettings().ai.strataUrl}/metrics`, { signal: AbortSignal.timeout(800) }).then((x) => x.json(), () => null);
         const live = m?.live, req = Array.isArray(m?.requests) ? m.requests[0] : null;
         tokS = 0;
         doing = phaseWords(live);
+        // Slow beyond reason for 20 s on end: it reads or writes a few tokens a second while the bus is busy moving its
+        // memory to the card (another program took some of the card's memory after it started). A restart lays it out
+        // anew.
+        const bus = Number(m?.hardware?.gpu_pcie_rx_mb) || 0, busy = live && live.state !== "idle";
+        const crawling = busy && (bus > 4000 || (Number(live.tok_s) > 0 && Number(live.tok_s) < 12) || (live.state === "reading" && Number(live.elapsed_s) > 40));
+        slowFor = crawling ? slowFor + 1 : 0;
+        if (slowFor >= 20) slow = live.state === "reading" ? `It has been reading the conversation for ${Math.round(Number(live.elapsed_s) || 0)} s; that should take seconds.` : `It writes ${Math.round(Number(live.tok_s) || 0)} tokens a second instead of about 100.`;
         if (live && live.state !== "idle" && Number(live.generated) >= 16 && Number(live.tok_s) > 0) tokS = Math.round(Number(live.tok_s));
         else if (req?.id && lastRequest !== null && req.id !== lastRequest && Number(req.output_tokens) >= 16) tokS = Math.round(Number(req.decode_tok_s) || 0);
         lastRequest = req?.id || "";
       }
       if (settled) return;
-      if ((tokS > 0 && tokS !== lastRate) || doing !== lastDoing) { if (tokS > 0) lastRate = tokS; lastDoing = doing; r.send({ type: "rate", tokS: lastRate > 0 ? lastRate : 0, doing }); }
+      if ((tokS > 0 && tokS !== lastRate) || doing !== lastDoing || slow !== lastSlow) { if (tokS > 0) lastRate = tokS; lastDoing = doing; lastSlow = slow; r.send({ type: "rate", tokS: lastRate > 0 ? lastRate : 0, doing, ...(slow ? { slow } : {}) }); }
     }, 1000);
 
     // Messages to the harness: each is written with an id of its own, and the harness says (by writing it back) when
@@ -477,10 +491,19 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       const question = tool === "AskUserQuestion", plan = tool === "ExitPlanMode";
       // (The project's own chats are the person's own app, and every call shows as a step: never asked.)
       if (tool.startsWith(OURS)) { show(stepOf(id, tool, q.input)); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
-      if (!question && !plan && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
+      // A file that's kept from the model (the project's settings): refused, whatever is allowed otherwise.
+      if (!question && !plan && namesHidden(scope, q.input)) {
+        step.status = "denied"; step.note = "Kept from the model (the project's settings)";
+        show(step); r.save();
+        return reply({ behavior: "deny", message: "This file is kept from you by the user's settings for this project. Don't try to get at it another way: work without it, and say so if something can't be done without it." });
+      }
+      // (A command that names such a file is always asked, even where commands like it were allowed for good.)
+      const names = !question && !plan && isShell(tool) && commandNamesHidden(scope, q.input?.command);
+      if (!question && !plan && !names && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       step.status = "asking";
       describe(step, r.folder, q.input, 0);
-      if (!question && !plan && typeof q.decision_reason === "string" && q.decision_reason) step.note = short(q.decision_reason, 200); else delete step.note;
+      if (names) step.note = "It names a file that's kept from the model (the project's settings)";
+      else if (!question && !plan && typeof q.decision_reason === "string" && q.decision_reason) step.note = short(q.decision_reason, 200); else delete step.note;
       show(step); r.save();
       asked.add(id);
       const said = await new Promise<CodeApproval | null>((answer) => waiting.set(keyOf(r.chat.id, id), answer));
@@ -512,7 +535,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         }
         describe(step, r.folder, q.input, 0);
       } else if (said.allow) {
-        if (said.always) allowed.set(r.chat.id, [...(allowed.get(r.chat.id) || []), ruleOf(q)].slice(-200));
+        if (said.always && !names) allowed.set(r.chat.id, [...(allowed.get(r.chat.id) || []), ruleOf(q)].slice(-200));
         step.status = "running"; began.set(id, Date.now());
         describe(step, r.folder, q.input, 1);
         reply({ behavior: "allow", updatedInput: q.input || {} });
@@ -551,7 +574,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
             if (at >= 0) step.line = extra.originalFile.replace(/\r\n/g, "\n").slice(0, at).split("\n").length;
           }
         }
-        const input = step.kind === "read" && extra?.file?.numLines > 0 && extra.file.totalLines > extra.file.numLines ? { file_path: step.file, offset: extra.file.startLine, limit: extra.file.numLines } : null;
+        const input = step.kind === "read" && extra?.file?.numLines > 0 && extra.file.totalLines > extra.file.numLines ? { ...inputs.get(id), offset: extra.file.startLine, limit: extra.file.numLines } : null;
         describe(step, r.folder, input || inputs.get(id), 2);
       }
       step.ms = ms;

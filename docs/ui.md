@@ -126,6 +126,11 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | More (a menu of the rest) | `Ellipsis` |
 | Add a folder to a project | `FolderPlus` |
 | A file kept from the model | `Lock` |
+| Keep going (code mode's fifth mode; the loop's own mark) | `Repeat` |
+| Sharpen a rough message | `WandSparkles` |
+| Quiet (what it says between steps is folded) | `VolumeX` |
+| Holding: it waits by itself and tries again | `Hourglass` |
+| The picture before / the next one | `ChevronLeft` / `ChevronRight` |
 | Not allowed, denied | `Ban` |
 | The working folder | `Folder` / `FolderOpen` |
 | Code mode's modes: ask before edits, edit automatically, plan, bypass permissions | `Hand`, `FilePen`, `Map`, `ShieldOff` |

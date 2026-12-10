@@ -2,7 +2,7 @@
 // the text that names the working folder, the line above the box that says what it's doing while an answer is written
 // (with its to-do list), and the place the chat sits in while Code is on (CodeSpace: the folder and its files beside it).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, FilePen, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, FilePen, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, Repeat, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
 import { post } from "../api";
 import type { CodeAllow, CodeInfo, CodeState, CodeStep } from "../../shared/code";
 import type { ChatMessage, ModelInfo, Part } from "../../shared/types";
@@ -22,8 +22,11 @@ const MODES: Record<CodeAllow, { label: string; icon: typeof Hand; tip: string }
   edits: { label: "Edit automatically", icon: FilePen, tip: "Files are edited without asking; commands still wait for your OK." },
   plan: { label: "Plan mode", icon: MapIcon, tip: "Reads and explores, then proposes a plan for you to approve before anything changes." },
   all: { label: "Bypass permissions", icon: ShieldOff, tip: "Nothing is asked. Use it in a folder under git." },
+  loop: { label: "Keep going", icon: Repeat, tip: "Works on its own until it's done: builds, looks at the result, has it checked, and goes round again. In a separate copy; asks only before something dangerous." },
 };
 const ORDER: CodeAllow[] = ["ask", "edits", "plan", "all"];
+/** A new chat of a project can also be one that keeps going (loop/LoopStart.tsx). */
+const ORDER_NEW: CodeAllow[] = [...ORDER, "loop"];
 const isCode = (p: Part): p is CodeStep => p.type === "code";
 
 /** Whether code mode can be used at all (Claude Code is on this computer): asked once for the page. */
@@ -43,9 +46,9 @@ interface Args {
   onStop: () => void;
   /** The chat is one of a project's (projects/ProjectView.tsx): Code is on, in this folder, for good, and the folder's
    *  place is the project's, shared by its chats: it's told what this chat does to a file, and which file to open. */
-  embed?: { folder: string; /** The mode a new chat starts in. */ allow?: CodeAllow; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void };
+  embed?: { folder: string; /** The mode a new chat starts in. */ allow?: CodeAllow; /** A new chat that isn't made yet: it can be one that keeps going. */ loopable?: boolean; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void };
   /** Something more at the end of the folder's row (a chat that can become a project says so there). */
-  rowEnd?: ReactNode;
+  rowEnd?: ReactNode | ((loop: boolean) => ReactNode);
 }
 
 export function useStepsMode({ side, picked, messages, busy, chatId, text, setText, box, log, onOn, onStop, embed, rowEnd }: Args) {
@@ -62,7 +65,10 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   // (Left on from last time, with a model picked since that can't do it: it's off until one that can is picked.)
   const available = !!info?.available && !side, can = !!picked?.code, on = embed ? !side : want && available && (can || locked);
   const setFolder = useCallback((f: string | null) => { setFolderState(f); }, []);
-  const setAllow = (a: CodeAllow) => { setAllowState(a); localStorage.setItem(ALLOW, a); };
+  // (Keep going is picked for one chat: the next new chat starts in the mode used before it.)
+  const setAllow = (a: CodeAllow) => { setAllowState(a); if (a !== "loop") localStorage.setItem(ALLOW, a); };
+  /** A new chat of a project may keep going; a chat that does stays in that mode (its loop decides what's asked). */
+  const order = embed?.loopable && !chatId ? ORDER_NEW : ORDER, looping = allow === "loop" && !!chatId;
   /** A saved chat that worked in a folder opens with Code on, in that folder, with what it was allowed. */
   const adopt = useCallback((c?: CodeState) => { if (c) { setWant(true); setFolderState(c.folder); setAllowState(c.allow); setLocked(true); } }, []);
   // (A new chat of a project starts in the project's mode, once that's known.)
@@ -136,7 +142,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     <div className="steps-row">
       <FolderPick folder={folder} locked={locked} recent={info?.recent || []} onFolder={setFolder} />
       {!can && <span className="steps-row-warn" title={`${picked?.name || "This model"} can't work in a folder. Pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`}><TriangleAlert /> <span>Pick another model</span></span>}
-      {rowEnd}
+      {typeof rowEnd === "function" ? rowEnd(allow === "loop" && !chatId && !!embed?.loopable) : rowEnd}
     </div>
   );
 
@@ -147,19 +153,23 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     answering: ask.open || !!plan, canAnswer: ask.open ? ask.canSend : !!text.trim(),
     answerHint: ask.open ? "Or write your own answer…" : "Or say what should be different in the plan…",
     /** The mode button of the tools row (only while Code is on). */
-    mode: on && <ModeMenu allow={allow} onAllow={setAllow} />,
+    mode: on && <ModeMenu allow={allow} onAllow={setAllow} order={order} fixed={looping} />,
+    /** Keep going is picked for the new chat this box starts. */
+    loop: on && allow === "loop" && !chatId && !!embed?.loopable,
     /** Above the message box while an answer is written. */
     status: on && live ? <StepsStatus doing={doing} since={live.at} todos={todos} asking={waitsOk} question={!!question} tokS={tokS} slow={slow} /> : null,
     /** Keys of the message box that are code mode's: Shift+Tab goes to the next mode, Esc stops the answer. True: taken. */
     keys: (e: ReactKeyboardEvent) => {
       if (!on || e.nativeEvent.isComposing) return false;
-      if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setAllow(ORDER[(ORDER.indexOf(allow) + 1) % ORDER.length]); return true; }
+      if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); if (!looping) setAllow(order[(order.indexOf(allow) + 1) % order.length]); return true; }
       if (e.key === "Escape" && busy) { e.preventDefault(); onStop(); return true; }
       return false;
     },
     /** What `streamChat` is sent as `code`. */
     body: on && folder ? { folder, allow } : undefined,
     placeholder: !folder ? "Pick a folder to work in first" : `What should be done in ${name}?`,
+    /** The chat's mode right now. */
+    allow,
     why: !folder ? "Pick a folder to work in first (at the left)" : !can ? "Pick a model that can work in a folder" : "",
     /** The harness said how fast it writes. */
     rate: (n: number, says?: string, slowly?: string) => { setTokS(n); setServerSays(says || ""); setSlow(slowly || ""); },
@@ -190,11 +200,12 @@ function useAway(open: boolean, wrap: RefObject<HTMLElement | null>, close: () =
 
 /** The mode button (icon and name) and, while open, the menu above it: each mode with its icon, name and what it
  *  does, a tick on the one that's on. The trip planner's (companion.ts there). */
-function ModeMenu({ allow, onAllow }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void }) {
+function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void; order: CodeAllow[]; /** The mode can't be changed (a chat that keeps going). */ fixed?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useAway(open, wrap, () => setOpen(false));
   const m = MODES[allow], Icon = m.icon;
+  if (fixed) return <span className="cp-tool cp-mode steps-mode fixed" data-mode={allow} title={`${m.label}: ${m.tip} It stays in this mode; pause or stop it in the line above the conversation.`}><Icon /><span className="cp-label">{m.label}</span></span>;
   return (
     <div className="steps-mode-wrap" ref={wrap}>
       <button type="button" className="cp-tool cp-mode steps-mode" data-mode={allow} aria-haspopup="menu" aria-expanded={open} title={`${m.label} mode: ${m.tip} Shift+Tab switches.`} onClick={() => setOpen((o) => !o)}>
@@ -203,7 +214,7 @@ function ModeMenu({ allow, onAllow }: { allow: CodeAllow; onAllow: (a: CodeAllow
       {open && (
         <div className="cp-mode-menu" role="menu">
           <div className="cp-mode-head">Mode <span className="muted">Shift+Tab to switch</span></div>
-          {ORDER.map((k) => {
+          {order.map((k) => {
             const I = MODES[k].icon;
             return (
               <button type="button" key={k} role="menuitemradio" aria-checked={k === allow} className={`cp-mode-item${k === allow ? " on" : ""}`} data-mode={k} onClick={() => { onAllow(k); setOpen(false); }}>

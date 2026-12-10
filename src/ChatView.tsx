@@ -1,6 +1,6 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
@@ -24,6 +24,10 @@ import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { StrataStart } from "./StrataStart";
 import { UsageBanner } from "./UsageBanner";
+import { askAlerts, judgeOf, loopOpen, loopOpts, loopSay, loopStart, roundTitle, setLoop, useLoop, useLoud } from "./loop/loop";
+import { RoundMark } from "./loop/LoopParts";
+import { LoopCant, LoopStartRow } from "./loop/LoopStart";
+import { sharpenUsed, useSharpen } from "./loop/Sharpen";
 
 interface Props {
   hidden: boolean; chatId: string | null; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
@@ -41,6 +45,8 @@ interface Props {
     /** A new chat that isn't made yet (it is with its first message): makes it, in the project's folder or in a
      *  separate copy of it, and says which chat it is. `apart`: start out in a separate copy, and why. */
     create?: (place: "folder" | "worktree", model: string, allow?: CodeAllow) => Promise<string>; apart?: string;
+    /** The new chat was made elsewhere (Keep going makes its own, in a separate copy): which chat it is. */
+    started?: (chatId: string) => void;
     /** The mode a new chat starts in (the project's). */
     allow?: CodeAllow;
     /** What the box starts out with (an example that was clicked). */
@@ -152,10 +158,18 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const arts = useMemo(() => (side ? null : { ...project, shown: art, panel: artPanel, open: openArt, close: closeArt }), [side, project, art, artPanel, openArt, closeArt]);
   /** The suggestions of a skill (the notice above the message box) that were dismissed or acted on. */
   const [noticed, setNoticed] = useState(noticesDone);
+  /** Keep going (loop/*): this chat's loop when it has one; for a new chat in that mode, the limits chosen, why the
+   *  project can't have one, and that it's being started. Quiet: what it says between its steps is folded away, unless
+   *  the person wants to see everything in this chat. */
+  const loop = useLoop(id.current);
+  const [loopOpt, setLoopOpt] = useState(loopOpts);
+  const [cant, setCant] = useState<string | null>(null), [starting, setStarting] = useState(false);
+  const [quietChat, setQuietChat] = useState(false), [loud, toggleLoud] = useLoud(id.current);
+  const hush = (quietChat || !!loop?.quiet) && !loud;
 
   // Opened on a saved chat: its messages. (A new chat gets its id while its first answer streams; nothing to load.)
   useEffect(() => {
-    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); code.adopt(c.code); setOfProject(c.project || ""); setLoaded(true); }).catch(() => setLoaded(true));
+    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); code.adopt(c.code); setOfProject(c.project || ""); setLoop(chatId, c.loop); setQuietChat(!!c.quiet); setLoaded(true); }).catch(() => setLoaded(true));
     return () => stop.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -197,8 +211,10 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     });
     requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
   } });
-  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject,
-    rowEnd: inProject?.create && !id.current ? (
+  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject ? { ...inProject, loopable: !!inProject.create && !!inProject.started && !id.current } : undefined,
+    rowEnd: (looping) => (looping ? (
+      <span className="steps-place on fixed" title="A chat that keeps going always works on its own copy of the project, so it can't disturb the project or its other chats while you're away. You bring what it built over when it's done."><Files /> <span>In a separate copy</span></span>
+    ) : inProject?.create && !id.current ? (
       <button type="button" className={`steps-place${apart ? " on" : ""}`} aria-pressed={apart} onClick={() => setApart((a) => !a)}
         title={apart ? `In a separate copy: it works on its own copy of the project, so it can't disturb other chats. You bring its changes over when it's done.${inProject.apart ? ` (${inProject.apart})` : ""} Click to work in the folder itself.`
           : "In the folder: it changes the project's files directly. Click to have it work on its own copy of the project instead, so it can't disturb other chats; you bring its changes over when it's done."}>
@@ -208,7 +224,17 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       <button type="button" className="steps-to-project" disabled={making} title="Make this chat a project: its folder with several chats that can work at the same time, each with its own model, and send each other messages" onClick={makeProject}>
         {making ? <LoaderCircle className="spin" /> : <FolderKanban />} <span>Make it a project</span>
       </button>
-    ) });
+    )) });
+  const sharp = useSharpen({ text, setText, model, folder: code.on ? code.folder : undefined, project: inProject?.id || ofProject || undefined, box, onNote: setFileNote, most: MOST_TYPED });
+  // (The mode changed: what was said about Keep going no longer stands.)
+  useEffect(() => { if (!code.loop) setCant(null); }, [code.loop]);
+  // Between two rounds nothing is being written, and the loop goes on all the same: what it added to the conversation
+  // meanwhile (a round's message, a verdict) is read when it says it moved on.
+  const loopAt = loop ? `${loop.status}|${loop.rounds.length}` : "";
+  useEffect(() => {
+    if (loopAt && loaded && id.current && !busyNow.current) api<Chat>(`/api/chats/${id.current}`).then((now) => { if (!busyNow.current && now.messages.length) setMessages(now.messages); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loopAt]);
   lockedNow.current = code.locked;
   const could = !inProject && !ofProject && code.on && code.locked && id.current ? id.current : null;
   useEffect(() => { onCanBeProject?.(could); }, [could]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -281,6 +307,31 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       return;
     }
     if (!model || !code.ready) return;
+    // Keep going: the server makes the chat (in a separate copy) and works on the ask by itself from here.
+    if (code.loop && inProject && !id.current) {
+      if (!what.trim() || busyNow.current) return;
+      busyNow.current = true; setStarting(true); setCant(null); setFileNote("");
+      void askAlerts(); // (asked the first time one is started: it tells them when it's done or needs them)
+      try {
+        const r = await loopStart({ project: inProject.id, text: q, model, ...(images.length ? { images } : {}), maxRounds: loopOpt.maxRounds, maxMinutes: loopOpt.maxMinutes, judge: "", finalJudge: judgeOf(loopOpt, models, model), quiet: loopOpt.quiet });
+        if ("cant" in r) setCant(r.cant);
+        else {
+          id.current = r.chatId; viaRun.current = true; stick.current = true;
+          setText(""); setAttached([]); setReading(null);
+          setMessages([{ role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }]);
+          inProject.started?.(r.chatId);
+        }
+      } catch (e) { setFileNote(`It couldn't be started: ${(e as Error).message}`); }
+      busyNow.current = false; setStarting(false);
+      return;
+    }
+    // A chat that keeps going, between two rounds: what's said is a note for its next round, not a turn of its own.
+    if (loopOpen(loop) && id.current) {
+      if (!what.trim()) return;
+      setText(""); setAttached([]); setReading(null);
+      loopSay(id.current, q).then(() => setFileNote("Told. It gets this with its next round."), (e) => { setText((now) => now || what); setFileNote(`It couldn't be told: ${(e as Error).message}`); });
+      return;
+    }
     const research = deep && web && !code.on;
     if (code.on) code.sent();
     busyNow.current = true;
@@ -412,9 +463,10 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); attach(e.dataTransfer.files); }}>
       {code.ask.dock}
+      {cant !== null && code.loop && <LoopCant why={cant} onClose={() => setCant(null)} />}
       <UsageBanner model={model} after={answered} />
       <StrataStart model={model} />
-      {(attached.length > 0 || fileNote) && (
+      {(attached.length > 0 || fileNote || sharp.note) && (
         <div className="cp-attach">
           {attached.map((f, i) => ("picture" in f ? (
             <span key={i} className="cp-file pic" title={f.name}>
@@ -429,6 +481,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
             </span>
           )))}
           {fileNote && <span className="cp-note">{fileNote}</span>}
+          {sharp.note}
           {attached.some((f) => "picture" in f) && picked?.vision === false && <span className="cp-note">{picked.name} doesn't say it can look at pictures; pick another model if it can't.</span>}
         </div>
       )}
@@ -444,18 +497,20 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           {text.slice(0, voice.preview.from)}<em>{text.slice(0, voice.preview.from) && !/\s$/.test(text.slice(0, voice.preview.from)) ? " " : ""}{voice.preview.text || (voice.preview.final ? "" : "Listening…")}</em>{text.slice(voice.preview.to)}
         </div>
       )}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview} placeholder={code.answering ? code.answerHint : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : inProject?.create && !id.current ? `What should be done in ${inProject.name}?` : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={code.answering ? code.answerHint : code.loop ? "What should be built? Say it roughly; it works out the rest" : loopOpen(loop) ? "Tell it something for its next round…" : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : inProject?.create && !id.current ? `What should be done in ${inProject.name}?` : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (code.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (code.keys(e) || sharp.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+      {code.loop && <LoopStartRow models={models} model={model} opts={loopOpt} onOpts={setLoopOpt} />}
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
         {voice.button}
+        {sharp.button}
         {models.models.length
           ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
           : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> No models found: open Settings</button>}
@@ -486,7 +541,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title="Send your answer (Enter)"><ArrowUp /></button>
           : busy && (!(text.trim() || attached.length) || !viaRun.current || code.answering) ? <button type="button" className="rc-send stop" title="Stop what it's doing. It goes on with your next waiting message, if there is one." onClick={stopTurn}><Square /></button>
           : busy ? <button type="submit" className="rc-send" title="Send (Enter): it waits in the queue above and is picked up as soon as the model can take it"><ArrowUp /></button>
-          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || !model || !code.ready}><ArrowUp /></button>}
+          : starting ? <button type="button" className="rc-send" disabled title="Starting it…"><LoaderCircle className="spin" /></button>
+          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : code.loop ? "Start it (Enter): it works on this by itself, in a separate copy, until it's done" : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || (code.loop && !text.trim()) || !model || !code.ready || sharp.busy}><ArrowUp /></button>}
       </div>
       {read && "text" in read && (
         <TextReader title={read.name} text={read.text} onClose={() => setReading(null)}
@@ -517,6 +573,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         {inProject?.under}
         <p className="tagline">{inProject?.below ? "Say what should be done: it starts a new chat. The chats of this project are below." : inProject ? "A new chat in this project. Say what should be done; other chats of the project can work at the same time." : code.on ? "Works in a folder on this computer: it reads, changes and runs things there, and you see every step." : theme.tagline}</p>
         {composer}
+        {code.loop && !sharpenUsed() && <p className="loop-tip">Tip: Sharpen it first (the wand in the box). It turns a rough ask into a clear one that you can still change.</p>}
         {inProject?.below}
         <div className="suggest">
           {!code.on && agent && usable.flatMap((a) => a.examples).slice(0, 4).map((e) => <button key={e} onClick={() => send(e, [])}>{e}</button>)}
@@ -529,9 +586,10 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   return code.wrap(
     <div className={`chat${side ? " side" : ""}${art ? " with-art" : ""}${code.on ? " coding" : ""}`} hidden={hidden}>
       <div className="chat-main">
+        {quietChat && !loop && <button type="button" className={`icon-btn quiet-mark${loud ? "" : " on"}`} aria-pressed={!loud} title={loud ? "This chat is quiet, and you're shown everything it says all the same. Click to fold away what it says between its steps." : "Quiet: what it says between its steps is folded away here. Click to see everything."} onClick={toggleLoud}><VolumeX /></button>}
         <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
           <div className="chat-col">
-            {messages.map((m, i) => (m.role === "user" ? <Asked key={i} m={m} /> : <Answer key={i} at={i} m={m} apps={apps} arts={arts} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
+            {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} />) : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
           </div>
         </div>
         <div className="chat-foot">{code.status}{queued}{notice}{composer}</div>
@@ -568,8 +626,9 @@ function Asked({ m }: { m: Shown }) {
 type Host = Omit<CardHost, "partId" | "app"> | null;
 /** What the chat knows about its artifacts; each text part adds its own text to it (see ArtifactHost). */
 type Arts = Omit<ArtifactHost, "part" | "source" | "live"> | null;
-function Answer({ m, at, apps, arts, host }: { m: Shown; at: number; apps: AppInfo[]; arts: Arts; host: Host }) {
+function Answer({ m, at, apps, arts, host, quiet }: { m: Shown; at: number; apps: AppInfo[]; arts: Arts; host: Host; /** Only its steps and the last thing it said show. */ quiet?: boolean }) {
   const parts = m.parts || [];
+  const lastText = quiet ? parts.map((p) => p.type).lastIndexOf("text") : -1;
   // Deep research: its sources number the report's citations, and are all listed under it.
   const research = parts.find((p): p is Research => p.type === "research");
   // What it did (thought, used a tool, researched) is a trail of steps; a text or a tool's card ends the trail, and
@@ -579,6 +638,8 @@ function Answer({ m, at, apps, arts, host }: { m: Shown; at: number; apps: AppIn
   const trail = () => { if (run.length) shown.push(<Trail key={`t${run[0].at}`} steps={run} live={!!m.live} apps={apps} />); run = []; };
   parts.forEach((p, i) => {
     const last = !!m.live && i === parts.length - 1;
+    // (Quiet: what it said between its steps is left out, so the steps around it read as one run.)
+    if (quiet && p.type === "text" && i !== lastText) return;
     if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title="You sent this while it was working; it was picked up here">{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <img key={n} src={`data:${x.type};base64,${x.data}`} alt="" />)}</div>}{split(p.text).said}</div>); return; }
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
     run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" || p.status === "asking" });

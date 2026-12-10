@@ -11,6 +11,10 @@ import { cleanOutput, count, diffLines, foldSame, howLong, langOf, nameOf, type 
 import { StepsHost } from "./StepsHost";
 import { canThumb, FileThumb } from "./FileThumb";
 import { Projects } from "../projects/runs";
+import { StepShot } from "../loop/LoopParts";
+
+/** The picture a browser step took of the page (its name; see loop/LoopParts.tsx), when it took one. */
+const shotOf = (s: CodeStep) => (s as { shot?: string }).shot || "";
 
 const ICONS: Record<CodeStep["kind"], typeof Terminal> = { run: Terminal, read: FileText, edit: Pencil, write: FilePlus, search: Search, todo: ListChecks, web: Globe, agent: Bot, question: CircleHelp, plan: MapIcon, other: Wrench };
 const isCode = (p: Part): p is CodeStep => p.type === "code";
@@ -50,7 +54,7 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
   const question = s.kind === "question";
   const asking = s.status === "asking", running = s.status === "running", failed = s.status === "error", denied = s.status === "denied";
   const now = asking || running, approving = asking && !question;
-  const has = approving || changed(s) || !!s.command || !!s.output || !!s.todos?.length || !!s.questions?.length || !!s.plan || ((failed || denied) && !!s.note);
+  const has = approving || changed(s) || !!s.command || !!s.output || !!s.todos?.length || !!s.questions?.length || !!s.plan || !!shotOf(s) || ((failed || denied) && !!s.note);
   const [open, setOpen] = useState(approving);
   const byHand = useRef(false);
   useEffect(() => { if (approving) setOpen(true); else if (!byHand.current) setOpen(false); }, [approving]);
@@ -111,6 +115,7 @@ function More({ s, approving }: { s: CodeStep; approving: boolean }) {
   return <>
     {((s.status === "error" && (s.note || "").length > 48) || s.status === "denied") && s.note && <div className="steps-note"><TriangleAlert /> <span>{s.note}</span></div>}
     {what}
+    {shotOf(s) && host.chatId && <div className="steps-card steps-shot"><StepShot chatId={host.chatId} name={shotOf(s)} /></div>}
   </>;
 }
 

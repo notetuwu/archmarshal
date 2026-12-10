@@ -4,6 +4,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState } from
 import type { ChatRun, ProjectSummary } from "../../shared/projects";
 import type { ChatEvent } from "../../shared/types";
 import { api } from "../api";
+import { askLoop, useLoopAlerts } from "../loop/loop";
 
 /** A chat's colour in its project: one of eight (data colours, --pj-1 … --pj-8 in styles.css). */
 export const chatColor = (n: number | undefined) => `var(--pj-${(((n ?? 0) % 8) + 8) % 8 + 1})`;
@@ -101,5 +102,13 @@ export function useProjects(openChat: (chatId: string, project?: string) => void
   const show = useCallback((chatId: string) => open.current(chatId, byChatNow.current.get(chatId)?.project), []);
   const byChatNow = useRef(byChat);
   byChatNow.current = byChat;
+  // Keep going (loop/loop.ts): a chat that works in a separate copy may be one that keeps going, which is asked once;
+  // and the person is told when one is done or needs them, and the tab's title is marked while anything waits.
+  const apart = projects.flatMap((p) => p.chats.filter((c) => c.place.kind === "worktree").map((c) => c.id)).join("|");
+  useEffect(() => { for (const id of apart.split("|")) if (id) askLoop(id); }, [apart]);
+  const names = useCallback((chatId: string) => { const c = byChatNow.current.get(chatId), p = c && projectsNow.current.find((x) => x.id === c.project); return c ? { project: p?.name || "", title: c.title } : undefined; }, []);
+  const projectsNow = useRef(projects);
+  projectsNow.current = projects;
+  useLoopAlerts(names, show, Object.values(all).some((r) => r?.state === "waiting"));
   return useMemo(() => ({ projects, runs: all, byChat, openChat: show, refresh }), [projects, all, byChat, show, refresh]);
 }

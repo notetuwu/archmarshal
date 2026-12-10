@@ -13,6 +13,7 @@ import type { Activity } from "../shared/activity";
 import type { ChatRun, ProjectSummary } from "../shared/projects";
 import { RunMark, shortAgo } from "./projects/parts";
 import { Projects } from "./projects/runs";
+import { loopRun, useLoops } from "./loop/loop";
 
 /** An app with a page to show: an added one that has one, or Mail (part of the portal) once a Gmail account is connected. */
 const hasPage = (a: AppInfo) => a.enabled && (!!a.frameUrl || (a.id === "mail" && a.builtIn && a.running));
@@ -42,6 +43,8 @@ const stored = <T,>(key: string, or: T): T => { try { return JSON.parse(localSto
 export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, onNewChat, onOpenApp, onDeleteChat, onRenameChat, games, onGames, badges, activity, settingsOpen, onSettings,
   onProjectChat, onNewProject, onRenameProject, onDeleteProject, canBeProject, onMakeProject }: Props) {
   const { projects, runs, byChat } = useContext(Projects);
+  // (A chat that keeps going counts as at work between its turns, and as waiting when it wants an OK.)
+  const loops = useLoops(), stateOf = (id: string) => loopRun(id, runs[id], loops[id])?.state;
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [chatsOpen, setChatsOpen] = useState(true);
   const [appsOpen, setAppsOpen] = useState(true);
@@ -117,7 +120,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
           )}
           {projects.map((p) => {
             const here = view.kind === "project" && view.id === p.id;
-            const state = p.chats.some((c) => runs[c.id]?.state === "waiting") ? "waiting" : p.chats.some((c) => runs[c.id]?.state === "working") ? "working" : p.chats.some((c) => runs[c.id]?.state === "error") ? "error" : "idle";
+            const state = p.chats.some((c) => stateOf(c.id) === "waiting") ? "waiting" : p.chats.some((c) => stateOf(c.id) === "working") ? "working" : p.chats.some((c) => stateOf(c.id) === "error") ? "error" : "idle";
             const says = state === "waiting" ? "A chat of this project waits for you" : state === "working" ? "A chat of this project is working" : state === "error" ? "A chat of this project ended with an error" : "";
             return naming === p.id
               ? <input key={p.id} className="rename" autoFocus defaultValue={p.name} maxLength={80} onFocus={(e) => e.currentTarget.select()}

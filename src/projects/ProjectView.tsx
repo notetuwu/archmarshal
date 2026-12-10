@@ -24,6 +24,9 @@ import { ChatTiles, type TilesCtx } from "./ChatTiles";
 import { RenameField } from "./Rename";
 import { helpersOf, RunMark, shortAgo } from "./parts";
 import { Projects } from "./runs";
+import type { LoopState } from "../../shared/loop";
+import { loopBusy, loopLine, loopRun, useLoops } from "../loop/loop";
+import { LoopPanel } from "../loop/LoopPanel";
 
 type PChat = ProjectSummary["chats"][number];
 type Activity = CodeSpaceProps["activity"];
@@ -54,7 +57,10 @@ function useAway(open: boolean, close: () => void) {
 }
 
 export function ProjectView({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged }: Props) {
-  const { runs, refresh } = useContext(Projects);
+  const { runs: said, refresh } = useContext(Projects);
+  // (What a chat is doing, its loop counted in: one that keeps going is at work between its turns too.)
+  const loops = useLoops();
+  const runs = useMemo(() => { const all = { ...said }; for (const [id, l] of Object.entries(loops)) { const r = loopRun(id, said[id], l); if (r) all[id] = r; } return all; }, [said, loops]);
   const chats = project.chats, byId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
   const family = useMemo(() => helpersOf(project), [project]);
   // A tab's key is its chat's id; a new chat's tab has a key of its own ("new-3") until it's made with its first
@@ -156,6 +162,12 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
     refresh();
     return r.chatId;
   };
+  /** A new chat was made by the server itself (Keep going): the tab that asked for it becomes that chat's. */
+  const started = (key: string) => (chatId: string) => {
+    setMade((now) => ({ ...now, [key]: chatId }));
+    if (key === homeDraftNow.current) { setHomeDraft(`new-${++drafts.current}`); setSpace((s) => addTab(s, { path: key }, { group: groupOf(s, HOME)?.id })); }
+    refresh();
+  };
   const homeDraftNow = useRef(homeDraft);
   homeDraftNow.current = homeDraft;
 
@@ -218,10 +230,11 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
         const c = byId.get(chatOf(key)), own = apartOf(c), isHome = key === homeDraft, draft = !c && !made[key];
         const col: ReactNode = <>
           {c && c.place.kind === "worktree" && <Apart project={project.id} chat={c} busy={working(c.id)} onChanged={refresh} />}
-          <ChatView hidden={hidden || !inSight(key)} chatId={byId.has(key) && !made[key] ? key : null} theme={theme} models={models} model={modelOf(key)} onModel={(m) => pick(key, m)} apps={apps} run={chatOf(key) ? runs[chatOf(key)] : undefined}
+          {c && <LoopPanel chatId={c.id} copy={c.place.kind !== "worktree" ? undefined : c.place.ended || "open"} />}
+          <ChatView hidden={hidden || !inSight(key)} chatId={byId.has(key) && !made[key] ? key : null} theme={theme} models={models} model={modelOf(key)} onModel={(m) => pick(key, m)} apps={apps} run={chatOf(key) ? said[chatOf(key)] : undefined}
             project={{ id: project.id, name: project.name, folder: own ? c!.place.path : project.folder, ...told(key), allow: defaults?.allow,
-              ...(draft ? { create: create(key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}),
-              ...(isHome ? { under: lines, below: <Overview project={project} runs={runs} models={models} family={family} onOpen={openChat} /> } : {}) }}
+              ...(draft ? { create: create(key), started: started(key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}),
+              ...(isHome ? { under: lines, below: <Overview project={project} runs={runs} loops={loops} models={models} family={family} onOpen={openChat} /> } : {}) }}
             onChat={() => {}} onChanged={refresh} onOpenApp={onOpenApp} onOpenSettings={onOpenSettings} onAppChanged={onAppChanged} />
         </>;
         return createPortal(col, host(key), key);
@@ -263,7 +276,7 @@ function Kept({ hide, error, onSave, onClose }: { hide?: string[]; error: string
 const RECENT = 6;
 /** The project's chats as the Overview lists them: the ones that need the person first, then the ones at work, then
  *  the rest, newest first. A row is a chat the person started; the chats it started to help it are inside its row. */
-function Overview({ project, runs, models, family, onOpen }: { project: ProjectSummary; runs: Record<string, ChatRun>; models: ModelList; family: ReturnType<typeof helpersOf>; onOpen: (chat: string) => void }) {
+function Overview({ project, runs, loops, models, family, onOpen }: { project: ProjectSummary; runs: Record<string, ChatRun>; /** The chats that keep going, by chat. */ loops: Record<string, LoopState>; models: ModelList; family: ReturnType<typeof helpersOf>; onOpen: (chat: string) => void }) {
   const [all, setAll] = useState(false);
   const stateOf = (c: PChat) => {
     const states = [c, ...(family.of.get(c.id) || [])].map((x) => runs[x.id]?.state || "idle");
@@ -283,14 +296,15 @@ function Overview({ project, runs, models, family, onOpen }: { project: ProjectS
             <h2>{name}<span>{list.length}</span></h2>
             {top.map((c) => {
               const run = runs[c.id], helpers = family.of.get(c.id) || [], apart = c.place.kind === "worktree" && !c.place.ended;
-              const doing = run && run.state !== "idle" && run.doing;
+              // (A chat that keeps going says how far it is, whatever it's doing this moment.)
+              const loop = loops[c.id], doing = loop ? loopLine(loop) : run && run.state !== "idle" && run.doing;
               return (
                 <div key={c.id} className="pj-over-row">
                   <button type="button" className="pj-over-chat" onClick={() => onOpen(c.id)} title={`${c.title || "New chat"}: open this chat`}>
                     <RunMark run={run} />
                     <span className="pj-over-main">
                       <b>{c.title || "New chat"}</b>
-                      <small>{doing ? <span className={`pj-over-doing ${run!.state}`}>{doing}</span> : null}{[!doing && modelName(c.model), apart && "works in a separate copy"].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</small>
+                      <small>{doing ? <span className={`pj-over-doing ${loop ? (loop.status === "waiting" ? "waiting" : loop.status === "done" ? "done" : loopBusy(loop) ? "working" : "") : run!.state}`}>{doing}</span> : null}{[!doing && modelName(c.model), apart && !loop && "works in a separate copy"].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</small>
                     </span>
                     <span className="row-time">{shortAgo(c.updatedAt)}</span>
                   </button>

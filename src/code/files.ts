@@ -69,6 +69,18 @@ export function crumbsOf(p: string): { name: string; path: string }[] {
   return out;
 }
 
+/** Whether a file is one of those kept from the model, by a project's patterns (shared/projects.ts, `hide`): each is
+ *  a path in any of the project's folders, with "**" for any folders and "*" within a name; a name without a slash
+ *  counts in every folder. What's inside a folder that matches is kept too. */
+export function hiddenBy(patterns: string[]) {
+  const res = patterns.map((p) => p.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")).filter(Boolean).map((p) => {
+    const body = (p.includes("/") ? p : `**/${p}`).split("/").map((seg) => (seg === "**" ? "\u0000" : seg.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]"))).join("/")
+      .replace(/\u0000\//g, "(?:.*/)?").replace(/\/\u0000/g, "(?:/.*)?").replace(/\u0000/g, ".*");
+    return new RegExp(`^${body}(?:/.*)?$`, "i");
+  });
+  return (path: string) => res.some((r) => r.test(path));
+}
+
 export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 // Which icon a file gets, and which of the code colours (the --code-* data colours) tints it.

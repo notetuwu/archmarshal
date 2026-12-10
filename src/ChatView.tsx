@@ -44,8 +44,9 @@ interface Props {
     allow?: CodeAllow;
     /** What the box starts out with (an example that was clicked). */
     text?: string;
-    /** The project's home: what's shown under the message box (the project's chats). */
-    below?: ReactNode;
+    /** The project's home: what's shown under the message box (the project's chats), and under the project's name
+     *  (its folders, what's kept from the model). */
+    below?: ReactNode; under?: ReactNode;
   };
   /** What the server says this chat is doing: a turn that runs there without this page having started it (the page
    *  was loaded again, another chat sent it a message) is joined and followed. */
@@ -511,6 +512,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     <div className={`chat${code.on ? " coding" : ""}`} hidden={hidden}>
       <div className={`welcome${inProject?.below ? " pj-home" : ""}`}>
         <div className={`mark${inProject ? " pj-mark" : ""}`}>{inProject ? <><FolderOpen /> {inProject.name}</> : <><Swords /> {theme.brand}</>}</div>
+        {inProject?.under}
         <p className="tagline">{inProject?.below ? "Say what should be done: it starts a new chat. The chats of this project are below." : inProject ? "A new chat in this project. Say what should be done; other chats of the project can work at the same time." : code.on ? "Works in a folder on this computer: it reads, changes and runs things there, and you see every step." : theme.tagline}</p>
         {composer}
         {inProject?.below}

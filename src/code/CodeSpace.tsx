@@ -4,14 +4,15 @@
 // EditorGroups.tsx). The tree and the open files keep up with the disk: what the harness changes shows as it happens
 // (the changed lines light up), and with follow on, the editor goes where the harness is.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Folder, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, Search, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, ChevronDown, Folder, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, Search, TriangleAlert, X } from "lucide-react";
 import type { CodeInfo, CodeStep, GitCommit, GitState, WatchEvent } from "../../shared/code";
 import type { EditorHooks, Editors } from "./cm";
-import { baseName, folderName, fmtSize, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, watchUrl } from "./files";
+import { baseName, folderName, fmtSize, hiddenBy, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, watchUrl } from "./files";
 import { FileTree, FoundFiles, findFiles, useFileIndex, useTree, type GitMark } from "./FileTree";
 import { FolderPicker } from "./FolderPicker";
 import { EditorGroups, type EditorCtx } from "./EditorGroups";
 import { GitPanels } from "./GitPanels";
+import { ExtraFolder, type ExtraRoot } from "./FolderSection";
 import { EMPTY, activate, activeOf, addTab, evenOut, focusedOf, fromKept, groupOf, groupsOf, keepOnly, keptOf, mapGroups, mapTabs, moveTab, removeTab, resize, tabsOf, type Doc, type Space, type Tab } from "./space";
 
 export interface CodeSpaceProps {
@@ -23,11 +24,15 @@ export interface CodeSpaceProps {
   locked?: boolean;
   /** What the harness is doing to a file right now, for follow mode: a new `n` is a new thing to follow. With follow
    *  on, the file opens and scrolls there; an edit's changed lines light up. */
-  activity?: { n: number; file: string; line?: number; kind: CodeStep["kind"]; live: boolean } | null;
+  activity?: { n: number; file: string; line?: number; kind: CodeStep["kind"]; live: boolean; /** The folder the file is in, when it's another than the main one (a step's `root`). */ root?: string } | null;
   /** The person asked for a file (clicked it in a step): opens whatever follow says. `diff`: showing what changed. */
-  open?: { n: number; file: string; line?: number; diff?: boolean } | null;
+  open?: { n: number; file: string; line?: number; diff?: boolean; root?: string } | null;
   /** The harness is working (the tree and the tabs show it; files it changes reload by themselves). */
   busy?: boolean;
+  /** More folders of the project (a project can have several, like an editor's workspace): each is a part of its own
+   *  in the side bar, under the main one. And the files kept from the model (patterns, like a .gitignore's): they
+   *  have a small lock in the trees. */
+  folders?: { path: string; name?: string }[]; hide?: string[];
   /** The chat. */
   children: ReactNode;
 }
@@ -40,7 +45,7 @@ const NOT_TEXT = /\.(png|jpe?g|gif|webp|ico|bmp|avif|pdf|zip|gz|tgz|7z|rar|exe|d
 const friendly = (e: unknown) => { const m = (e as Error).message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? "The server isn't answering. It may be starting again." : m; };
 const NEW_DOC: Doc = { state: "loading", mtime: 0, size: 0, lang: "", dirty: false };
 
-export function CodeSpace({ folder, onFolder, locked, activity, open, busy, children }: CodeSpaceProps) {
+export function CodeSpace({ folder, onFolder, locked, activity, open, busy, folders, hide, children }: CodeSpaceProps) {
   const rootEl = useRef<HTMLDivElement>(null), findEl = useRef<HTMLInputElement>(null);
   // ---- How it's laid out (remembered in the browser) ----
   const [sideW, setSideW] = useState(() => kept.get("code-side-w", SIDE_W));
@@ -72,7 +77,6 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const tree = useTree(folder);
   const index = useFileIndex(folder, indexed, indexN);
-  const hits = useMemo(() => findFiles(query, index.files), [query, index.files]);
   const tabs = useMemo(() => tabsOf(space), [space]);
   const active = activeOf(space);
   const activeTab = tabs.find((t) => t.path === active);
@@ -84,6 +88,40 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
   const timers = useRef(new Map<string, number>()), noteN = useRef(0);
   const now = useRef({ folder, space, tabs, docs, follow, paused, busy, activity });
   now.current = { folder, space, tabs, docs, follow, paused, busy, activity };
+  // ---- The project's other folders: a file of one is named with the folder in front ("[name]/src/app.ts") ----
+  const extras = useMemo<ExtraRoot[]>(() => {
+    const same = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase(), used = new Set<string>();
+    return (folder ? folders || [] : []).filter((f) => f?.path && !same(f.path, folder!)).map((f) => {
+      const base = f.name || folderName(f.path);
+      let name = base, n = 2;
+      while (used.has(name.toLowerCase())) name = `${base} ${n++}`;
+      used.add(name.toLowerCase());
+      return { path: f.path, name, prefix: `[${name}]/` };
+    });
+  }, [folders, folder]);
+  const extrasNow = useRef(extras);
+  extrasNow.current = extras;
+  /** Which folder a file is in, and its path there. */
+  const where = useCallback((path: string) => { const x = extrasNow.current.find((r) => path.startsWith(r.prefix)); return x ? { root: x.path, rel: path.slice(x.prefix.length), prefix: x.prefix } : { root: now.current.folder || "", rel: path, prefix: "" }; }, []);
+  /** A file as a step names it (with the folder it's in, when that's another than the main one), as it's named here;
+   *  null when it's in none of the folders. */
+  const pathOf = useCallback((file: string, root?: string) => {
+    const main = now.current.folder;
+    if (!main) return null;
+    const same = (a: string, b: string) => a.replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase() === b.replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+    const x = root ? extrasNow.current.find((r) => same(r.path, root)) : undefined;
+    if (x) { const f = file.replace(/\\/g, "/"), named = `${folderName(x.path)}/`; return x.prefix + (f.startsWith(`${x.name}/`) ? f.slice(x.name.length + 1) : f.startsWith(named) ? f.slice(named.length) : inFolder(x.path, file) ?? f); }
+    const own = inFolder(main, file);
+    if (own != null) return own;
+    for (const r of extrasNow.current) { const p = inFolder(r.path, file); if (p != null) return r.prefix + p; }
+    return null;
+  }, []);
+  const [extraGit, setExtraGit] = useState<Record<string, Map<string, GitMark>>>({});
+  const [extraFiles, setExtraFiles] = useState<Record<string, string[]>>({});
+  const [mainOpen, setMainOpen] = useState(true);
+  const isHidden = useMemo(() => (hide?.length ? hiddenBy(hide) : undefined), [hide]);
+  const allFiles = useMemo(() => { const more = Object.entries(extraFiles).flatMap(([prefix, files]) => files.map((f) => prefix + f)); return more.length ? [...index.files, ...more] : index.files; }, [index.files, extraFiles]);
+  const hits = useMemo(() => findFiles(query, allFiles), [query, allFiles]);
 
   const revs = useRef(new Map<string, number>()), revN = useRef(0);
   /** A number that changes a moment after files of the folder changed (a page's preview is loaded again). */
@@ -121,19 +159,19 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
       // The pages' preview reads nothing here; a picture only needs its size and when it changed.
       if (tab.web) return setDocs((d) => ({ ...d, [path]: { ...NEW_DOC, state: "web" } }));
       if (isImage(path)) {
-        const f = await getFile(root, path);
+        const f = await getFile(where(path).root, where(path).rel);
         if (still()) setDocs((d) => ({ ...d, [path]: { ...NEW_DOC, state: "image", mtime: f.mtime, size: f.size } }));
         return;
       }
       if (tab.at) {
         // A file as a commit left it, against how it was before.
-        const [f, e] = await Promise.all([getShow(root, tab.at.file, tab.at.rev), getEditors()]);
+        const [f, e] = await Promise.all([getShow(where(tab.at.file).root, where(tab.at.file).rel, tab.at.rev), getEditors()]);
         if (!still()) return;
         if (f.binary) return setDocs((d) => ({ ...d, [path]: { ...NEW_DOC, state: "binary" } }));
         const lang = e.set(path, f.text ?? "", { name: tab.at.file, readOnly: true });
         return setDocs((d) => ({ ...d, [path]: { ...NEW_DOC, state: "ready", lang, readOnly: true, head: f.before ?? "" } }));
       }
-      const [f, e] = await Promise.all([getFile(root, path), getEditors()]);
+      const [f, e] = await Promise.all([getFile(where(path).root, where(path).rel), getEditors()]);
       if (!still()) return;
       if (f.text == null) {
         if (o.auto !== undefined || o.quiet) return dropTab(path, o.auto);
@@ -209,7 +247,7 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
     const text = e.text(path);
     patch(path, { saving: true });
     try {
-      const r = await saveFile(root, path, text, overwrite || doc.gone ? undefined : doc.mtime);
+      const r = await saveFile(where(path).root, where(path).rel, text, overwrite || doc.gone ? undefined : doc.mtime);
       if ("conflict" in r) return patch(path, { saving: false, conflict: true });
       texts.current.set(path, text);
       e.saved(path, text);
@@ -223,7 +261,7 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
     if (!root || !first0 || first0.readOnly || first0.state === "web") return;
     if (first0.saving) { window.setTimeout(() => disk(path, force), 200); return; } // (our own save: wait for its answer)
     let f;
-    try { f = await getFile(root, path); } catch (e) { if (force) say(`"${baseName(path)}" couldn't be read: ${friendly(e)}`); return; }
+    try { f = await getFile(where(path).root, where(path).rel); } catch (e) { if (force) say(`"${baseName(path)}" couldn't be read: ${friendly(e)}`); return; }
     const doc = now.current.docs[path], e = ed.current;
     if (!doc || now.current.folder !== root || doc.state === "loading") return;
     if (doc.saving) { window.setTimeout(() => disk(path, force), 200); return; }
@@ -291,7 +329,22 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
     listen();
     return () => { over = true; es.close(); clearTimeout(again); clearTimeout(bump); clearTimeout(site); for (const t of timers.current.values()) clearTimeout(t); timers.current.clear(); };
   }, [folder, disk, patch, refreshGit]);
-  const gitMap = useMemo(() => new Map<string, GitMark>((git?.repo ? git.changes : []).map((c) => [c.path.replace(/\/+$/, ""), c.git])), [git]);
+  const gitMap = useMemo(() => {
+    const m = new Map<string, GitMark>((git?.repo ? git.changes : []).map((c) => [c.path.replace(/\/+$/, ""), c.git]));
+    for (const [prefix, marks] of Object.entries(extraGit)) for (const [p, g] of marks) m.set(prefix + p, g);
+    return m;
+  }, [git, extraGit]);
+  // A file of another folder changed on disk (that folder's part of the side bar says so), or all of them may have.
+  const extraDisk = useCallback((path: string, kind: "add" | "change" | "remove", dir: boolean) => {
+    for (const t of now.current.tabs) {
+      if (t.at || t.web) continue;
+      if (t.path === path && !dir) { clearTimeout(timers.current.get(path)); if (kind === "remove") patch(path, { gone: true }); else timers.current.set(path, window.setTimeout(() => { timers.current.delete(path); disk(path); }, 70)); }
+      else if (dir && kind === "remove" && t.path.startsWith(`${path}/`)) patch(t.path, { gone: true });
+    }
+  }, [disk, patch]);
+  const extraAll = useCallback((prefix: string) => { for (const t of now.current.tabs) if (!t.at && !t.web && t.path.startsWith(prefix)) disk(t.path); }, [disk]);
+  const gotGit = useCallback((prefix: string, marks: Map<string, GitMark>) => setExtraGit((g) => ({ ...g, [prefix]: marks })), []);
+  const gotFiles = useCallback((prefix: string, files: string[]) => setExtraFiles((f) => (f[prefix] === files || (!files.length && !f[prefix]?.length) ? f : { ...f, [prefix]: files })), []);
   const gitDirs = useMemo(() => { const m = new Map<string, GitMark>(); for (const [p, g] of gitMap) for (const u of parentsOf(p)) if (m.get(u) !== "M") m.set(u, g === "A" && !m.has(u) ? "A" : "M"); return m; }, [gitMap]);
   /** What a file is compared with for "Changes": git's last commit; nothing ("") for a new file; null: nothing to show. */
   const originalOf = useCallback((path: string): string | null => {
@@ -306,7 +359,7 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
   const took = useCallback(() => { const s = now.current; if (s.follow && !s.paused && (s.busy || s.activity?.live)) setPaused(true); }, []);
   fn.current = { save: (path) => { save(path); }, took };
   const goTo = useCallback((a: NonNullable<CodeSpaceProps["activity"]>) => {
-    const root = now.current.folder, path = root ? inFolder(root, a.file) : null;
+    const path = pathOf(a.file, a.root);
     if (!path || NOT_TEXT.test(path)) return;
     openFile(path, { line: a.line, auto: true });
   }, [openFile]);
@@ -322,12 +375,12 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
   const openN = open?.n;
   useEffect(() => {
     if (!open || !folder) return;
-    const path = inFolder(folder, open.file);
+    const path = pathOf(open.file, open.root);
     if (!path) return; // (outside the folder, like the harness's own plan file: not this place's to show)
     took();
     openFile(path, { pin: true, line: open.line, diff: open.diff });
   }, [openN]); // eslint-disable-line react-hooks/exhaustive-deps
-  const liveAt = activity?.live && folder ? inFolder(folder, activity.file) : null;
+  const liveAt = activity?.live && folder ? pathOf(activity.file, activity.root) : null;
   const doing = activity ? DOING[activity.kind] || "working…" : "";
   const live = useMemo(() => (liveAt ? { path: liveAt, label: `It's ${doing.replace("…", "")} this now` } : null), [liveAt, doing]);
 
@@ -349,7 +402,7 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
     const root = now.current.folder;
     took();
     if (mark !== "D" || !root) return openFile(path, { pin: false, diff: true });
-    getLog(root, path).then((l) => { const c = l.commits[0]; if (c) openFile(`git:deleted:${path}`, { diff: true, at: { rev: c.id, short: "deleted", file: path, subject: "it's deleted now; this is what the last commit has" } }); else say(`"${baseName(path)}" is gone, and no commit has it.`); })
+    getLog(where(path).root, where(path).rel).then((l) => { const c = l.commits[0]; if (c) openFile(`git:deleted:${path}`, { diff: true, at: { rev: c.id, short: "deleted", file: path, subject: "it's deleted now; this is what the last commit has" } }); else say(`"${baseName(path)}" is gone, and no commit has it.`); })
       .catch((e) => say(friendly(e)));
   }, [openFile, took, say]);
 
@@ -363,6 +416,10 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
     return () => ro.disconnect();
   }, []);
   const editing = tabs.length > 0;
+  const mainTree = folder && (
+    <FileTree root={folder} tree={tree} active={activeTab?.at || activeTab?.web ? null : active} live={live} git={gitMap} gitDirs={gitDirs} locked={isHidden} onError={say} onRenamed={renamed} onDeleted={deleted}
+      onOpen={(path, o) => { took(); openFile(path, { pin: o.pin, diff: o.diff, focus: o.pin }); }} />
+  );
   const narrow = rootW < 760 && editing;
   const railed = !!folder && (narrow ? !peek : rail);
   /** The chat's width beside the editor: what was asked for, as far as the editor keeps room of its own. */
@@ -409,7 +466,7 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
     setSpace((x) => { const g = groupOf(x, key); return g ? { ...moveTab(x, key, { edge: "right", of: g.id }), focus: x.focus === g.id && from ? from.id : x.focus } : x; });
   }, [openFile]);
   const ctx: EditorCtx = {
-    root: folder || "", siteN,
+    root: folder || "", siteN, at: where,
     /** An SVG's picture or Markdown's reading text beside the text (there or not); a page: its preview pane. */
     togglePreview: (path) => { const kind = previewOf(path); if (kind === "html") openWeb(path); else if (kind) setSpace((s) => mapTabs(s, (t) => (t.path === path ? { ...t, side: !(t.side ?? kind === "svg") } : t))); },
     webAt: (key, path) => setSpace((s) => (tabsOf(s).some((t) => t.path === key && t.web && t.web.path !== path) ? mapTabs(s, (t) => (t.path === key ? { ...t, web: { path } } : t)) : s)),
@@ -480,8 +537,21 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
               </div>
               {query.trim()
                 ? <FoundFiles query={query.trim()} hits={hits} walking={index.walking} at={foundAt} onAt={setFoundAt} onOpen={pickFound} />
-                : <FileTree root={folder} tree={tree} active={activeTab?.at || activeTab?.web ? null : active} live={live} git={gitMap} gitDirs={gitDirs} onError={say} onRenamed={renamed} onDeleted={deleted}
-                    onOpen={(path, o) => { took(); openFile(path, { pin: o.pin, diff: o.diff, focus: o.pin }); }} />}
+                : !extras.length ? mainTree : null}
+              {extras.length > 0 && (
+                  <div className="cs-roots" hidden={!!query.trim()}>
+                    <section className={`cs-root${mainOpen ? " open" : ""}`} aria-label={`The folder ${folderName(folder)}`}>
+                      <button type="button" className="cs-root-head" aria-expanded={mainOpen} title={`${folder}\nThe project's main folder`} onClick={() => setMainOpen((o) => !o)}>
+                        <ChevronRight className={`cs-chev${mainOpen ? " open" : ""}`} /><span>{folderName(folder)}</span>{changes > 0 && <b title={`${changes} ${changes === 1 ? "file" : "files"} changed since the last commit`}>{changes}</b>}
+                      </button>
+                      {mainOpen && mainTree}
+                    </section>
+                    {extras.map((x) => (
+                      <ExtraFolder key={x.path} at={x} active={activeTab?.at || activeTab?.web ? null : active} live={live} locked={isHidden} indexed={indexed} onFiles={gotFiles} onGit={gotGit} onDisk={extraDisk} onAll={extraAll}
+                        onError={say} onRenamed={renamed} onDeleted={deleted} onChange={openChange} onCommitFile={openCommitFile} onOpen={(path, o) => { took(); openFile(path, { pin: o.pin, diff: o.diff, focus: o.pin }); }} />
+                    ))}
+                  </div>
+              )}
               <GitPanels root={folder} git={git} gitN={gitN} file={activeTab?.web ? activeTab.web.path : activeTab?.at ? activeTab.at.file : active} onChange={openChange} onCommitFile={openCommitFile} />
               <div className="cs-side-foot">
                 {git?.repo ? <span className="cs-branch" title={`On the branch ${git.branch}${changes ? `, with ${changes} ${changes === 1 ? "file" : "files"} changed since the last commit` : ", nothing changed since the last commit"}`}><GitBranch /><span>{git.branch || "no branch"}</span>{changes > 0 && <b>{changes}</b>}</span> : <span className="cs-branch" />}

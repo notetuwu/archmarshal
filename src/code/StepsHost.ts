@@ -8,7 +8,7 @@ export interface StepsHostValue {
   /** The folder the chat works in (for a small picture of an image file a step wrote). */
   folder?: string | null;
   /** Opens a file of the working folder in the editor (`diff`: showing what changed). Absent while Code is off. */
-  open?: (file: string, line?: number, diff?: boolean) => void;
+  open?: (file: string, line?: number, diff?: boolean, root?: string) => void;
   /** What's written in the message box right now, taken out of it (it goes along with a Deny or "Keep planning"). */
   take?: () => string;
   /** A plan was approved to be carried out in this mode: the mode button follows. */

@@ -41,6 +41,9 @@ function useSideSplit() {
 export interface EditorCtx {
   /** The folder; and a number that changes when files in it did (a page's preview loads again). */
   root: string; siteN: number;
+  /** Which folder a file is in, and its path there (a project can have several folders; a file of another than the
+   *  main one is named with that folder in front, `prefix`). */
+  at: (path: string) => { root: string; rel: string; prefix: string };
   /** Shows what a file makes (or stops): a picture or reading text beside its text, a page in a pane of its own. */
   togglePreview: (path: string) => void;
   /** A page's preview went to another page; a picture said how big it is. */
@@ -193,7 +196,7 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.activate(t.path); } }}>
                 {t.web ? <AppWindow className="cs-ico t-fn" /> : t.at ? <GitCommitHorizontal className="cs-ico" /> : <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} />}
                 <span className="cs-tab-name">{nameOf(t)}</span>
-                {t.web ? <small>preview</small> : t.at ? <small>{t.at.short}</small> : sameName(t) && dirName(t.path) && <small>{baseName(dirName(t.path))}</small>}
+                {t.web ? <small>preview</small> : t.at ? <small>{t.at.short}</small> : sameName(t) && dirName(t.path) && <small>{baseName(dirName(t.path)).replace(/^\[(.*)\]$/, "$1")}</small>}
                 {isLive && <span className="cs-doing"><i />{ctx.doing}</span>}
                 <button type="button" className="icon-btn cs-tab-x" tabIndex={-1} title={d?.dirty ? "Close (it has changes that aren't saved)" : "Close (or middle-click the tab)"} onClick={(e) => { e.stopPropagation(); ctx.close(t.path); }}><X /><i /></button>
               </div>
@@ -223,8 +226,8 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
         {side && <div className={`cs-split${split.below ? " flat" : ""}${split.dragging ? " on" : ""}`} role="separator" aria-orientation={split.below ? "horizontal" : "vertical"} title="Drag to give the text or the preview more room (double-click: half each)" onPointerDown={split.drag} onDoubleClick={split.even} />}
         {side === "svg" && <SvgSide text={sideText} name={nameOf(tab!)} />}
         {side === "md" && <MarkdownSide text={sideText} />}
-        {doc?.state === "image" && active && <ImageView root={ctx.root} path={active} v={doc.mtime} onSize={(w, h) => ctx.sized(active, w, h)} />}
-        {group.tabs.filter((t) => t.web).map((t) => <div key={t.path} className="cs-web-wrap" hidden={t.path !== active}><WebView root={ctx.root} path={t.web!.path} n={ctx.siteN} onPath={(p) => ctx.webAt(t.path, p)} /></div>)}
+        {doc?.state === "image" && active && <ImageView root={ctx.at(active).root} path={ctx.at(active).rel} v={doc.mtime} onSize={(w, h) => ctx.sized(active, w, h)} />}
+        {group.tabs.filter((t) => t.web).map((t) => <div key={t.path} className="cs-web-wrap" hidden={t.path !== active}><WebView root={ctx.at(t.web!.path).root} path={ctx.at(t.web!.path).rel} n={ctx.siteN} onPath={(p0) => { const p = ctx.at(t.web!.path).prefix + p0; ctx.webAt(t.path, p); }} /></div>)}
         {doc?.state === "loading" && <div className="cs-none"><LoaderCircle className="spin" /> Opening…</div>}
         {doc?.state === "error" && <div className="cs-none warn"><TriangleAlert /><span>{doc.error}</span><button type="button" className="btn small" onClick={() => active && ctx.retry(active)}><RefreshCw /> Try again</button></div>}
         {doc?.state === "binary" && <div className="cs-none"><span>{nameOf(tab!)} isn't text, so it can't be shown here{doc.size ? ` (${fmtSize(doc.size)})` : ""}.</span></div>}

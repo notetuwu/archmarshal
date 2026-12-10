@@ -80,7 +80,7 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
             : <span className="steps-head">{said}</span>}
           {s.file && (host.open
             ? <button type="button" className="steps-file" title={`${s.file}${s.line ? `, line ${s.line}` : ""}: open it beside the chat${changed(s) ? ", with what changed" : ""}`}
-                onClick={(e) => { e.stopPropagation(); host.open!(s.file!, s.line, changed(s)); }}>{short}</button>
+                onClick={(e) => { e.stopPropagation(); host.open!(s.file!, s.line, changed(s), (s as { root?: string }).root); }}>{short}</button>
             : <span className="steps-file" title={s.file}>{short}</span>)}
           {(s.added || s.removed) ? <span className="steps-delta">{!!s.added && <b className="add">+{s.added}</b>}{!!s.removed && <b className="del">−{s.removed}</b>}</span> : null}
           {other && <button type="button" className="steps-file steps-chat" title={`${other.title}: show this chat`} onClick={(e) => { e.stopPropagation(); projects.openChat(other.id); }}><MessageSquare />{other.title}</button>}
@@ -149,7 +149,7 @@ type Numbered = { r: DiffRow; no: string };
  *  went in green with a plus, what went out red with a minus, a few lines around each for the place. The lines are
  *  numbered when it's known where the change is (the first change of an edit, a file written whole); several changes
  *  of one edit come one under the other. */
-function StepsChange({ step, open, root }: { step: CodeStep; open?: (file: string, line?: number, diff?: boolean) => void; root?: string | null }) {
+function StepsChange({ step, open, root }: { step: CodeStep; open?: (file: string, line?: number, diff?: boolean, root?: string) => void; root?: string | null }) {
   const colour = useColours(langOf(step.file));
   const hunks = useMemo(() => (step.changes || []).map((c, at): Numbered[] => {
     const lines = diffLines(c.old, c.new), first = lines.findIndex((l) => l.kind !== "same");
@@ -174,7 +174,7 @@ function StepsChange({ step, open, root }: { step: CodeStep; open?: (file: strin
     <div className="steps-card steps-diff">
       <div className="steps-card-head">
         <Icon />
-        {step.file && open ? <button type="button" className="steps-card-name" title={`${step.file}: open it beside the chat, with what changed`} onClick={() => open(step.file!, step.line, true)}>{step.file}</button>
+        {step.file && open ? <button type="button" className="steps-card-name" title={`${step.file}: open it beside the chat, with what changed`} onClick={() => open(step.file!, step.line, true, (step as { root?: string }).root)}>{step.file}</button>
           : <span className="steps-card-name">{step.file || "A change"}</span>}
         {(step.added || step.removed) ? <span className="steps-delta">{!!step.added && <b className="add">+{step.added}</b>}{!!step.removed && <b className="del">−{step.removed}</b>}</span> : null}
       </div>

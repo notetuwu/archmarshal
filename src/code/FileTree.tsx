@@ -4,7 +4,7 @@
 // Under it, the same files as a flat list to find one by name (the field above the tree, Ctrl+P).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, ChevronsDownUp, Copy, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, Copy, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Lock, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import type { TreeEntry } from "../../shared/code";
 import { baseName, deleteEntry, dirName, fileKind, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry } from "./files";
 
@@ -86,10 +86,12 @@ interface Props {
   /** `pin`: to stay (a double-click, Enter); else it's a look that the next look replaces. */
   onOpen: (path: string, o: { pin: boolean; diff?: boolean }) => void;
   onRenamed: (from: string, to: string) => void; onDeleted: (path: string) => void; onError: (message: string) => void;
+  /** Whether a file is kept from the model (a project's patterns): it has a small lock. */
+  locked?: (path: string) => boolean;
 }
 type Row = { e: TreeEntry; depth: number } | { make: "file" | "folder"; dir: string; depth: number } | { note: "loading" | "empty" | "error" | "more"; text?: string; dir: string; depth: number };
 
-export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRenamed, onDeleted, onError }: Props) {
+export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRenamed, onDeleted, onError, locked }: Props) {
   const { dirs, expanded } = tree;
   const box = useRef<HTMLDivElement>(null);
   /** The row the keyboard is on. */
@@ -236,6 +238,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
               {e.dir ? <ChevronRight className={`cs-chev${open ? " open" : ""}`} /> : <span className="cs-chev" />}
               <Icon className={`cs-ico${e.dir ? " dir" : kind!.tint ? ` t-${kind!.tint}` : ""}`} />
               {naming === e.path ? nameBox(e.name, (name) => rename(e, name), () => setNaming("")) : <span className="cs-label">{e.name}</span>}
+              {locked?.(e.path) && <span className="cs-lock" title="The model can't read or change this"><Lock /></span>}
               {beating && <span className="cs-beat" title={live!.path === e.path ? live!.label : `${live!.label} (${live!.path})`} />}
               {mark && !e.dir && <b className="cs-git" title={mark === "M" ? "Changed since the last commit" : mark === "A" ? "New: not in the last commit" : "Deleted since the last commit"}>{mark}</b>}
               {mark && e.dir && <span className="cs-git-dot" title="Something in it changed since the last commit" />}

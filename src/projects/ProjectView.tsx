@@ -7,15 +7,17 @@
 // that into the project.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Columns2, Ellipsis, Files, FolderOpen, House, LoaderCircle, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, Columns2, Ellipsis, Files, Folder, FolderOpen, FolderPlus, House, LoaderCircle, Lock, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
 import type { CodeAllow } from "../../shared/code";
-import type { ChatRun, ProjectSummary } from "../../shared/projects";
+import { DEFAULT_HIDE, type ChatRun, type Project, type ProjectSummary } from "../../shared/projects";
+import type { CodeInfo } from "../../shared/code";
+import { FolderPicker } from "../code/FolderPicker";
 import type { Theme } from "../../shared/theme";
 import type { AppInfo, ModelList } from "../../shared/types";
 import { api, post } from "../api";
 import { ChatView } from "../ChatView";
 import { CodeSpace, type CodeSpaceProps } from "../code/CodeSpace";
-import { baseName, callFolder } from "../code/files";
+import { baseName, callFolder, folderName } from "../code/files";
 import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, groupOf, groupsOf, keptOf, mapGroups, moveTab, pane, removeTab, resize, tabsOf, type Space } from "../code/space";
 import { count } from "../code/StepsDiff";
 import { ChatTiles, type TilesCtx } from "./ChatTiles";
@@ -88,8 +90,39 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   const close = (key: string) => setSpace((s) => removeTab(s, key));
 
   // What a new chat of the project starts with (its model and mode), when the project says.
-  const [defaults, setDefaults] = useState<{ model: string; allow: CodeAllow } | null>(null);
-  useEffect(() => { api<{ defaults?: { model: string; allow: CodeAllow } }>(`/api/projects/${project.id}`).then((p) => setDefaults(p.defaults || null)).catch(() => {}); }, [project.id]);
+  // (And its other folders, and which files are kept from the model.)
+  const [detail, setDetail] = useState<Project | null>(null);
+  useEffect(() => { api<Project>(`/api/projects/${project.id}`).then(setDetail).catch(() => {}); }, [project.id]);
+  const defaults = detail?.defaults || null, folders = detail?.folders || project.folders || [], hide = detail ? detail.hide ?? DEFAULT_HIDE : DEFAULT_HIDE;
+  const [note, setNote] = useState("");
+  /** Changes the project (its other folders, what's kept from the model). */
+  const change = async (what: { folders?: Project["folders"]; hide?: string[] | null }) => {
+    setNote("");
+    try { setDetail(await api<Project>(`/api/projects/${project.id}`, { method: "PATCH", body: JSON.stringify(what) })); refresh(); return true; }
+    catch (e) { setNote((e as Error).message); window.setTimeout(() => setNote(""), 9000); return false; }
+  };
+  const [picking, setPicking] = useState<string[] | null>(null);
+  const addFolder = () => { api<CodeInfo>("/api/code").then((i) => setPicking(i.recent || []), () => setPicking([])); };
+  const dropFolder = (path: string) => change({ folders: folders.filter((f) => f.path !== path) });
+  const [keeping, setKeeping] = useState(false);
+  const [menu, setMenu] = useState(false), menuEl = useAway(menu, () => setMenu(false));
+  const lines = (
+    <div className="pj-lines">
+      <div className="pj-line" title="The folders this project's chats work in">
+        <Folder />
+        <span className="pj-line-items">
+          <span title={`${project.folder}\nThe project's main folder`}>{folderName(project.folder)}</span>
+          {folders.map((f) => <span key={f.path} title={f.path}>{f.name || folderName(f.path)}<button type="button" className="pj-line-x" title="Take this folder out of the project (nothing in it is deleted)" onClick={() => dropFolder(f.path)}><X /></button></span>)}
+          <button type="button" className="link-btn" title="Another folder the project's chats can read and change (a library it uses, a client's copy)" onClick={addFolder}>Add a folder</button>
+        </span>
+      </div>
+      <div className="pj-line">
+        <Lock />
+        <span className="pj-line-items"><span>{hide.length ? "Some files are kept from the model (keys, passwords, databases)" : "No file is kept from the model"}</span><button type="button" className="link-btn" title="See and change which files the model can't read or change" onClick={() => setKeeping(true)}>Change</button></span>
+      </div>
+      {note && <div className="pj-line warn"><TriangleAlert /><span className="pj-line-items"><span>{note}</span></span></div>}
+    </div>
+  );
   // Each chat has its own model: the one it was started with, until another is picked for it here.
   const [picked, setPicked] = useState<Record<string, string>>(() => kept<Record<string, string>>(`portal-pj-models:${project.id}`) || {});
   const able = (m?: string) => !!m && models.models.some((x) => x.id === m);
@@ -156,9 +189,21 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
         <span className="fill" />
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat under the others (a tile of its own, below)" : "Open a second chat in this tile first: then one of them can go under the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>
+        <div className="menu-wrap pj-head-more" ref={menuEl}>
+          <button type="button" className={`icon-btn${menu ? " on" : ""}`} title="The project's folders, and what's kept from the model" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
+          {menu && (
+            <div className="menu down pj-pop right" role="menu">
+              <div className="menu-head"><span>Folders</span></div>
+              <div className="menu-item pj-pop-folder" title={project.folder}><Folder /><span className="grow">{folderName(project.folder)}</span></div>
+              {folders.map((f) => <div key={f.path} className="menu-item pj-pop-folder" title={f.path}><Folder /><span className="grow">{f.name || folderName(f.path)}</span><button type="button" className="icon-btn" title="Take this folder out of the project (nothing in it is deleted)" onClick={() => dropFolder(f.path)}><X /></button></div>)}
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); addFolder(); }}><FolderPlus /><span className="grow">Add a folder…</span></button>
+              <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setKeeping(true); }}><Lock /><span className="grow">Files kept from the model…</span></button>
+            </div>
+          )}
+        </div>
       </div>
       <div className="steps-space pj-space">
-        <CodeSpace folder={folder} onFolder={() => {}} locked activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))}>
+        <CodeSpace folder={folder} onFolder={() => {}} locked activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))} folders={folders} hide={hide}>
           <ChatTiles ctx={ctx} />
         </CodeSpace>
       </div>
@@ -169,12 +214,41 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
           <ChatView hidden={hidden || !inSight(key)} chatId={byId.has(key) && !made[key] ? key : null} theme={theme} models={models} model={modelOf(key)} onModel={(m) => pick(key, m)} apps={apps} run={chatOf(key) ? runs[chatOf(key)] : undefined}
             project={{ id: project.id, name: project.name, folder: own ? c!.place.path : project.folder, ...told(key), allow: defaults?.allow,
               ...(draft ? { create: create(key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}),
-              ...(isHome ? { below: <Overview project={project} runs={runs} models={models} family={family} onOpen={openChat} /> } : {}) }}
+              ...(isHome ? { under: lines, below: <Overview project={project} runs={runs} models={models} family={family} onOpen={openChat} /> } : {}) }}
             onChat={() => {}} onChanged={refresh} onOpenApp={onOpenApp} onOpenSettings={onOpenSettings} onAppChanged={onAppChanged} />
         </>;
         return createPortal(col, host(key), key);
       })}
+      {picking && <FolderPicker recent={picking} onPick={(path) => { setPicking(null); change({ folders: [...folders, { path }] }); }} onClose={() => setPicking(null)} />}
+      {keeping && <Kept hide={detail?.hide} onSave={async (list) => { if (await change({ hide: list })) setKeeping(false); }} error={note} onClose={() => setKeeping(false)} />}
     </div>
+  );
+}
+
+/** Which files the model can't read or change: the patterns, one to a line, to change; and the way back to the usual
+ *  ones (keys, passwords, databases, backups). */
+function Kept({ hide, error, onSave, onClose }: { hide?: string[]; error: string; onSave: (hide: string[] | null) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
+  const [text, setText] = useState((hide ?? DEFAULT_HIDE).join("\n"));
+  const list = text.split("\n").map((l) => l.trim()).filter(Boolean), usual = list.join("\n") === DEFAULT_HIDE.join("\n");
+  return (
+    <dialog ref={dialog} className="dialog pj-kept" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form className="dialog-in" onSubmit={(e) => { e.preventDefault(); onSave(usual ? null : list); }}>
+        <div className="dialog-head"><h3>Files kept from the model</h3><button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button></div>
+        <p className="muted pj-kept-say">The chats of this project can't read or change these files, in any of its folders. You still see them here, with a small lock. The usual ones are keys and passwords (<code>.env</code>, <code>*.pem</code>, <code>*.key</code>, <code>id_rsa</code>), databases (<code>*.db</code>, <code>*.sqlite</code>) and backups.</p>
+        <label className="field"><span>One to a line. <code>*</code> stands for any part of a name, <code>**</code> for any folders.</span>
+          <textarea value={text} rows={Math.min(14, Math.max(6, list.length + 1))} spellCheck={false} onChange={(e) => setText(e.target.value)} /></label>
+        {!list.length && <div className="msg-error"><TriangleAlert /> <span>With nothing here, the model can read and change every file of the project, keys and passwords too.</span></div>}
+        {error && <div className="msg-error"><TriangleAlert /> <span>{error}</span></div>}
+        <div className="dialog-foot">
+          <button type="button" className="btn" disabled={usual} title="The usual ones again: keys, passwords, databases, backups" onClick={() => setText(DEFAULT_HIDE.join("\n"))}>Back to the usual</button>
+          <span className="fill" />
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary">Save</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 

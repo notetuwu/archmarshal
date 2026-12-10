@@ -68,4 +68,8 @@ So later items can be handed to a project chat as one sentence each.
 - Strata fills the graphics card as if nothing else used it; with Zen, Discord and Windows on the card it spills
   over the bus and crawls. Being tried: a smaller build of Qwen4 (UD-IQ4_XS) that leaves room.
 - Strata keeps one conversation warm: switching between projects reads the other conversation in from scratch.
+- A Strata download that stops by itself (a dropped connection) just disappears from the panel: it should say so and
+  offer to resume, or resume by itself a couple of times.
+- A restart button beside the running local model in the chat's model menu, so a stuck or crawling model can be
+  started afresh without going to Settings.
 - The trip planner's Strata page lacks the restart button and the idle stop (a port of server/strata.ts).

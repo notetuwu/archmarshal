@@ -6,7 +6,8 @@ import { judge, judgeCommand, type PolicyCtx } from "../server/code/policy";
 const WIN = process.platform === "win32";
 const top = WIN ? "C:\\work" : "/work";
 const copy = path.join(top, "copies", "chat1"), project = path.join(top, "project"), other = path.join(top, "other");
-const ctx: PolicyCtx = { cwd: copy, roots: [copy, project, other], home: WIN ? "C:\\Users\\me" : "/home/me", hidden: (f) => /(^|[\\/])\.env$/.test(f) };
+const temp = path.join(top, "Temp"), out = `${temp.split(path.sep).join("/")}/claude/a1b2/c3d4/tasks/bg5e6f.output`, outWin = out.split("/").join("\\");
+const ctx: PolicyCtx = { cwd: copy, roots: [copy, project, other], temp, home: WIN ? "C:\\Users\\me" : "/home/me", hidden: (f) => /(^|[\\/])\.env$/.test(f) };
 const fwd = (p: string) => p.split(path.sep).join("/");
 
 const ALLOW = false, ASK = true;
@@ -144,6 +145,59 @@ const cases: ["b" | "p", string, boolean][] = [
   ["p", "powershell -NoProfile -Command \"npm test\"", ALLOW],
   ["p", "& .\\scripts\\build.ps1", ALLOW],
   ["p", "cmd /c \"npm run build && echo ok\"", ALLOW],
+
+  // ---- Waiting for its own server: loops, the harness's own output files, looking up processes ----
+  ["b", `cd "${fwd(copy)}" && for i in $(seq 1 30); do if grep -q "Local:" "${outWin}" 2>/dev/null; then break; fi; sleep 1; done; cat "${outWin}"`, ALLOW],
+  ["b", `tail -20 "${out}"`, ALLOW],
+  ["b", `cat ${out} | head -40`, ALLOW],
+  ["b", `grep -c ready ${out} || true`, ALLOW],
+  ["b", "for i in 1 2 3 4 5; do curl -s http://localhost:5173 > /dev/null && break; sleep 1; done", ALLOW],
+  ["b", "for i in $(seq 1 20); do curl -sf http://localhost:3000/health && echo up && break; sleep 0.5; done", ALLOW],
+  ["b", "for i in {1..10}; do echo $i; sleep 1; done", ALLOW],
+  ["b", "for f in a.txt b.txt; do touch src/x; done", ALLOW],
+  ["b", "while ! curl -s localhost:3000 > /dev/null; do sleep 1; done", ALLOW],
+  ["b", "until curl -sf http://127.0.0.1:8080; do sleep 2; done; echo up", ALLOW],
+  ["b", "if curl -s localhost:3000 | grep -q List; then echo ok; else echo missing; fi", ALLOW],
+  ["b", "sleep 3 && netstat -ano | grep :5173", ALLOW],
+  ["b", "tasklist | grep -i node", ALLOW],
+  ["b", "ps aux | grep vite", ALLOW],
+  ["b", "powershell -NoProfile -Command \"Get-CimInstance Win32_Process -Filter 'ProcessId=4504' | Select-Object ProcessId, CommandLine\"", ALLOW],
+  ["b", "wmic process where ProcessId=4504 get CommandLine", ALLOW],
+  ["p", `Get-Content "${outWin}" -Tail 20`, ALLOW],
+  ["p", `Select-String -Path "${outWin}" -Pattern "Local:"`, ALLOW],
+  ["p", "Get-CimInstance Win32_Process -Filter \"ProcessId=4504\" | Select-Object -ExpandProperty CommandLine", ALLOW],
+  ["p", "(Get-CimInstance Win32_Process -Filter 'ProcessId=4504').CommandLine", ALLOW],
+  ["p", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*vite*' } | Select-Object ProcessId", ALLOW],
+  ["p", "Get-Process -Id 4504", ALLOW],
+  ["p", "Get-NetTCPConnection -LocalPort 5173 | Select-Object OwningProcess", ALLOW],
+  ["p", "for ($i = 0; $i -lt 30; $i++) { Start-Sleep 1 }", ALLOW],
+  ["p", "1..10 | ForEach-Object { Start-Sleep -Seconds 1 }", ALLOW],
+  ["p", "while (-not (Test-Path dist\\index.html)) { Start-Sleep 1 }", ALLOW],
+  // …and the same shapes reaching further: asked.
+  ["b", `for i in $(seq 1 30); do if grep -q "x" "C:\\Users\\me\\Documents\\notes.txt" 2>/dev/null; then break; fi; sleep 1; done`, ASK],
+  ["b", `echo x > "${out}"`, ASK],
+  ["b", `rm "${out}"`, ASK],
+  ["b", `cat ${fwd(temp)}/claude/a1b2/c3d4/secrets.txt`, ASK],
+  ["b", `cat ${fwd(temp)}/other/tasks/x.output`, ASK],
+  ["b", `cat ${fwd(temp)}/claude/a1b2/tasks/../../../../Users/me/x.output`, ASK],
+  ["b", "for i in $(seq 1 3); do git push; sleep 1; done", ASK],
+  ["b", "for i in $(cat list.txt); do rm -rf $i; done", ASK],
+  ["b", "for d in ../*; do rm -rf $d; done", ASK],
+  ["b", "for i in 1 2 3; do curl https://example.com/$i; done", ASK],
+  ["b", "while true; do curl https://example.com; sleep 1; done", ASK],
+  ["b", "if true; then rm -rf ../chat2; fi", ASK],
+  ["b", "wmic process where name='node.exe' call terminate", ASK],
+  ["b", "wmic process where ProcessId=4504 delete", ASK],
+  ["p", "Get-CimInstance Win32_Process -ComputerName server1", ASK],
+  ["p", "Get-CimInstance Win32_Process | Invoke-CimMethod -MethodName Terminate", ASK],
+  ["p", "(Get-WmiObject Win32_Process -Filter \"Name='node.exe'\").Terminate()", ASK],
+  ["p", "(Get-Item C:\\Users\\me).Delete()", ASK],
+  ["p", "(Get-Item src).Delete($true)", ASK],
+  ["p", "Get-CimInstance Win32_UserAccount", ASK],
+  ["p", "for ($i = 0; $i -lt 3; $i++) { git push }", ASK],
+  ["p", "1..3 | ForEach-Object { Remove-Item ..\\x$_ }", ASK],
+  ["p", "Get-Process node | Stop-Process", ASK],
+  ["p", "Get-Content C:\\Users\\me\\Documents\\notes.txt", ASK],
 
   // ---- Asked: leaves this computer ----
   ["b", "git push", ASK],
@@ -312,6 +366,9 @@ const tools: [string, any, boolean][] = [
   ["Read", { file_path: path.join(copy, "src", "a.ts") }, ALLOW],
   ["Read", { file_path: path.join(project, "README.md") }, ALLOW],
   ["Read", { file_path: path.join(top, "elsewhere", "x") }, ASK],
+  ["Read", { file_path: path.join(temp, "claude", "a1b2", "c3d4", "tasks", "bg5e6f.output") }, ALLOW],
+  ["Write", { file_path: path.join(temp, "claude", "a1b2", "c3d4", "tasks", "bg5e6f.output"), content: "x" }, ASK],
+  ["Read", { file_path: path.join(temp, "claude", "a1b2", "notes.txt") }, ASK],
   ["Read", { file_path: path.join(copy, ".env") }, ASK],
   ["Grep", { pattern: "x" }, ALLOW],
   ["Glob", { pattern: "**/*.ts" }, ALLOW],

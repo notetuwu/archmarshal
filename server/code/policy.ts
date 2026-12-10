@@ -25,6 +25,8 @@ export interface PolicyCtx {
   /** Programs the person allowed for good in this chat ("Always allow" on a program this didn't know). */
   trusted?: string[];
   home?: string;
+  /** The computer's folder for temporary files (the harness keeps the output of its background commands there). */
+  temp?: string;
 }
 /** `ask`: why, in plain words (shown where the person is asked). `program`: it was asked only because this program
  *  isn't known here, so an "always" can let the program through from then on. */
@@ -50,7 +52,7 @@ const isUrl = (t: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
 const DEVICES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty", "nul", "con", "$null", "-"]);
 
 type Shell = "bash" | "ps" | "cmd";
-interface St { ctx: PolicyCtx; cwd: string; shell: Shell; depth: number; loose?: boolean }
+interface St { ctx: PolicyCtx; cwd: string; shell: Shell; depth: number; loose?: boolean; /** Variables that only ever hold a number (a loop's counter). */ nums?: Set<string> }
 
 /** A word of a command as a full path (null: not a file, an address or a device). */
 function toPath(t: string, st: St): string | null {
@@ -61,7 +63,8 @@ function toPath(t: string, st: St): string | null {
   if (t === "~") return home;
   if (/^~[\\/]/.test(t)) return path.resolve(home, t.slice(2));
   if (t.startsWith("~")) return path.resolve(home, "..", t.slice(1));
-  // (Git Bash writes a drive as /c/…)
+  // (Git Bash writes a drive as /c/…, and the temporary folder as /tmp.)
+  if (WIN && st.shell === "bash" && /^\/tmp(\/|$)/.test(t)) return path.resolve(st.ctx.temp || os.tmpdir(), t.slice(5));
   if (WIN && st.shell === "bash") t = t.replace(/^\/([a-zA-Z])(\/|$)/, "$1:/");
   // ("C:file" is relative to that drive's own current folder: read as its top.)
   if (WIN && /^[a-zA-Z]:(?![\\/])/.test(t)) t = `${t.slice(0, 2)}/${t.slice(2)}`;
@@ -73,6 +76,12 @@ function region(full: string, ctx: PolicyCtx): "copy" | "roots" | "outside" {
   if (inside(ctx.cwd, full)) return "copy";
   return ctx.roots.some((r) => inside(r, full)) ? "roots" : "outside";
 }
+/** The output of a background command the harness itself started for the chat (it keeps those as
+ *  <temp>/claude/…/tasks/<id>.output, and the model reads them to see whether its server is up). Reading only. */
+function taskOutput(full: string, ctx: PolicyCtx): boolean {
+  const rel = path.relative(path.resolve(ctx.temp || os.tmpdir(), "claude"), full);
+  return !!rel && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) && /(^|[\\/])tasks[\\/][\w.-]+\.output$/.test(rel);
+}
 /** One path given to a program: may it be read ("read": anywhere in the chat's folders) or changed ("write": the copy only)? */
 function checkPath(t: string, mode: "read" | "write", st: St): Verdict | null {
   if (!t) return null;
@@ -83,6 +92,7 @@ function checkPath(t: string, mode: "read" | "write", st: St): Verdict | null {
   // (Braces are spread out by the shell before the program sees them: "{..,x}" is two paths, one of them outside.)
   if (/[{},;]/.test(t) && t.includes("..")) return ask(`It names a path that can't be read with certainty: ${short(t)}`);
   const at = region(full, st.ctx);
+  if (at === "outside" && mode === "read" && taskOutput(full, st.ctx)) return null;
   if (at === "outside") return ask(`It names a path outside this chat's folders: ${short(full)}`);
   if (at === "roots" && mode === "write") return ask(`It would change something outside its own copy: ${short(full)}`);
   return null;
@@ -223,6 +233,8 @@ function parse(src: string, shell: Shell): Seg[] | string {
       endSeg("&", i); i++; continue;
     }
     if (c === "|") { if (next === "|") { endSeg("||", i); i += 2; } else { endSeg("|", i); i += next === "&" ? 2 : 1; } continue; }
+    // (PowerShell: ".Delete(" right after something is a call on it, not a look at it.)
+    if (c === "(" && shell === "ps" && w && /^\.\w+$/.test((w as Word).text)) return "It calls a method on something (.Name(…)), which can't be checked.";
     if (c === "(" || c === ")") { endSeg(c, i); i++; continue; }
     if (c === "{" && shell === "ps") {
       let depth = 0, j = i, q = "";
@@ -544,6 +556,8 @@ function killer(name: string, args: Word[]): Verdict {
     if (/^-\d+$/.test(t)) return ask("It would end a whole group of programs, or every one.");
     return ask(`${BYNAME}.`);
   }
+  // (Given nothing by number, it ends whatever is piped into it: Get-Process node | Stop-Process.)
+  if ((name === "stop-process" || name === "spps") && !texts.some((t) => /^\d+$/.test(t))) return ask(`${BYNAME}.`);
   return OK;
 }
 
@@ -655,6 +669,14 @@ function program(first: Word, args: Word[], st: St, seg: Seg | null): Verdict {
   if (name === "ping") return args.some((a) => !isFlag(a) && !/^\d+$/.test(a.text) && !isLocalUrl(a.text)) ? ask(`${NET} (ping).`) : OK;
   if (name === "kill" || name === "taskkill" || name === "stop-process" || name === "spps") return killer(name, args);
   if (name === "docker" || name === "docker-compose") return docker(name === "docker-compose" ? [{ text: "compose", raw: "compose", quoted: false, vars: [] }, ...args] : args, st);
+  // Looking up running programs (which one holds a port, what a process id is): reading only, on this computer.
+  if (name === "get-ciminstance" || name === "gcim" || name === "get-wmiobject" || name === "gwmi") {
+    const lowered = args.map((a) => a.text.toLowerCase());
+    if (lowered.some((t) => /^-(computername|cn|cimsession|namespace|credential|query)$/.test(t))) return ask("It asks another computer, or in a way that can't be checked (Get-CimInstance).");
+    const cls = positionals(args, set("-filter -property -classname -class"))[0] || args[lowered.findIndex((t) => t === "-classname" || t === "-class") + 1];
+    return cls && /^(win32_process|cim_process|win32_operatingsystem|win32_processor|win32_logicaldisk)$/i.test(cls.text) ? OK : ask("It asks Windows about more than its running programs (Get-CimInstance).");
+  }
+  if (name === "wmic" && lower(args[0]) === "process" && args.some((a) => a.text.toLowerCase() === "get") && !args.some((a) => /^(call|delete|create|set)$/i.test(a.text) || /^\/(node|user|password)/i.test(a.text))) return OK;
   if (name === "sc" || (name === "sls" && st.shell !== "ps")) return ask(`${name === "sc" ? SYSTEM : DEPLOY} (${name}).`);
   const why = ASKED.get(name);
   if (why) return ask(`${why} (${name}).`);
@@ -749,11 +771,11 @@ function judgeWords(words: Word[], st: St): Verdict {
 }
 
 /** Variables whose values don't matter here. */
-const HARMLESS = { bash: set("? ! $ # 0 PWD"), ps: set("? null true false LASTEXITCODE PWD pwd $ ^"), cmd: set("errorlevel cd ERRORLEVEL CD") };
+const HARMLESS = { bash: set("? ! $ # 0 PWD _"), ps: set("? null true false LASTEXITCODE PWD pwd $ ^"), cmd: set("errorlevel cd ERRORLEVEL CD") };
 
 /** One part of a command (what stands between && ; |). `cd`: the folder it goes to, when it is a change of folder. */
 function part(seg: Seg, st: St): { v: Verdict; cd?: string | null } {
-  const stray = (w: Word) => w.vars.find((v) => !HARMLESS[st.shell].has(v));
+  const stray = (w: Word) => w.vars.find((v) => !HARMLESS[st.shell].has(v) && !st.nums?.has(v));
   const fill = (w: Word): Word => (w.vars.some((v) => /^pwd$/i.test(v)) ? { ...w, text: w.text.replace(/\$\{?PWD\}?/gi, st.cwd) } : w);
   for (const r of seg.redirects) {
     if (r.op === "<<<") continue;
@@ -771,6 +793,19 @@ function part(seg: Seg, st: St): { v: Verdict; cd?: string | null } {
   if (words.every((w) => w.block || (st.shell === "ps" && /^(else|elseif|catch|finally)$/i.test(w.text)))) {
     for (const w of words) if (w.block) { const v = judgeText(w.text, { ...st, shell: "ps", depth: st.depth + 1 }); if ("ask" in v) return { v }; }
     return { v: OK };
+  }
+  // A loop over numbers or plain words (for i in 1 2 3; do …; done): what it runs is judged as the parts that follow.
+  // Its counter is harmless when it only ever holds a number.
+  if (st.shell === "bash" && !words[0].quoted && words[0].text === "for" && words[2]?.text === "in" && /^[A-Za-z_]\w*$/.test(words[1]?.text || "") && !words.slice(3).some((w) => stray(w))) {
+    if (words.slice(3).every((w) => /^\d+$/.test(w.text) || /^\{\d+\.\.\d+\}$/.test(w.text))) st.nums?.add(words[1].text);
+    return { v: OK };
+  }
+  if (st.shell === "ps" && !words[0].quoted) {
+    // (for ($i = 0; $i -lt 30; $i++) { … }: the pieces in the brackets come as parts of their own.)
+    if (/^(for|while)$/i.test(words[0].text) && words.length === 1) return { v: OK };
+    const count = /^\$([A-Za-z_]\w*)(\+\+|--|=\d+)?$/.exec(words[0].text);
+    if (count && !HARMLESS.ps.has(count[1]) && !/^env:/i.test(count[1]) && (count[2] ? words.length === 1 : (words[1]?.text === "=" && /^\d+$/.test(words[2]?.text || "") && words.length === 3) || ((words[1]?.text === "+=" || words[1]?.text === "-=") && /^\d+$/.test(words[2]?.text || "")))) { st.nums?.add(count[1]); return { v: OK }; }
+    if (/^\d+\.\.\d+$/.test(words[0].text) && words.length === 1) return { v: OK };
   }
   if (!words[0].quoted && (st.shell === "ps" ? /^(for|foreach|switch|function|filter)$/i.test(words[0].text) && !words.slice(1).some((w) => w.block) : /^(for|case|function|select)$/.test(words[0].text))) return { v: ask("It has a loop or a function of its own, which can't be checked.") };
   // A setting for what follows (NAME=value command; $env:NAME = "value").
@@ -820,8 +855,11 @@ function judgeText(src: string, st: St): Verdict {
   // (How the harness itself has a model write a commit's message: "$(cat <<'EOF' … EOF)". The text is taken as it
   // is, nothing in it is run.)
   if (st.shell === "bash") src = src.replace(/\$\(\s*cat\s*<<-?\s*(['"])([A-Za-z_]\w*)\1[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*\2[ \t]*\r?\n?[ \t]*\)/g, "TEXT");
+  // (Counting: "for i in $(seq 1 30)". Only numbers come out of it.)
+  if (st.shell === "bash") src = src.replace(/\$\(\s*seq(\s+\d+){1,3}\s*\)/g, "1");
   const segs = parse(src, st.shell);
   if (typeof segs === "string") return ask(segs);
+  st = { ...st, nums: st.nums || new Set() };
   let cwds = [st.cwd];
   const seen = new Set(cwds);
   for (let n = 0; n < segs.length; n++) {

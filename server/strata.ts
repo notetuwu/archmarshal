@@ -199,16 +199,18 @@ function downloadNow(dir: string): { file: string; done: number; total: number; 
   const now = newest as { file: string; done: number; total: number; at: number; folder: string } | null;
   // (One not touched for two minutes is a download that was given up, not this one.)
   if (!now || Date.now() - now.at > 120_000) return null;
-  // A model is several files, got one after the other: the ones beside this one that are whole (no ".part" left, and
-  // big enough to be a model file, not a note Strata keeps) are what came before it.
+  // A model in several files ("…-00002-of-00003.gguf") gets them one after the other: the earlier parts of this same
+  // model that are whole beside it are what came before. Only those: the folder also holds other models of the family
+  // (Balanced beside UD-IQ4_XS), which aren't part of this download.
   let before = 0, nth = 1;
-  try {
-    for (const n of fs.readdirSync(now.folder)) {
-      if (/\.(part|chunks|src|done|json|txt)$/i.test(n)) continue;
-      const size = fs.statSync(path.join(now.folder, n)).size;
-      if (size > 50e6) { before += size; nth++; }
+  const part = /^(.*)-(\d+)-of-(\d+)(\.[^.]+)$/.exec(now.file);
+  if (part) {
+    nth = Number(part[2]);
+    for (let i = 1; i < nth; i++) {
+      const name = `${part[1]}-${String(i).padStart(part[2].length, "0")}-of-${part[3]}${part[4]}`;
+      try { before += fs.statSync(path.join(now.folder, name)).size; } catch { /* not there (yet): left out */ }
     }
-  } catch { /* only this file's figures then */ }
+  }
   return { file: now.file, done: now.done, total: now.total, before, nth };
 }
 const WORD = /^[\w.\-]{1,60}$/;
@@ -265,6 +267,35 @@ function watchJob(mine: Job) {
 }
 // (This file loaded again while a download runs: it is watched by this copy's code from here on.)
 if (live.job?.phase === "running") watchJob(live.job);
+
+/** A start of Strata's that goes on without this server knowing of it (the server was started again meanwhile, while
+ *  developing or after a crash; Strata's own program keeps downloading and starting): taken up again as the job, so
+ *  Settings and the chats show how far it is, until that program ends. */
+function adoptRunning() {
+  if (process.platform !== "win32" || live.job) return;
+  const ps = "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -like '*strata.py*launch*' -and $_.CommandLine -notlike '*--stop*' -and $_.CommandLine -notlike '*--plan*' } | Select-Object -First 1 | ForEach-Object { \"$($_.ProcessId)|$($_.CommandLine)\" }";
+  const child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.on("error", () => {});
+  child.on("close", () => {
+    const [pidText, line = ""] = out.trim().split("|"), pid = Number(pidText);
+    const family = /--family\s+(\S+)/.exec(line)?.[1] || "", model = /--model\s+(\S+)/.exec(line)?.[1] || "";
+    if (!pid || !model || live.job) return;
+    const mine: Job = live.job = { family, model, phase: "running", line: "Going on with the start that was under way…", pct: null, file: "", done: 0, total: 0, rate: 0, log: [], error: "", started: Date.now() };
+    watchJob(mine);
+    // (Its program's lines don't reach this server any more: its end is seen by it being gone.)
+    const ended = setInterval(async () => {
+      if (mine.phase !== "running") return clearInterval(ended);
+      try { process.kill(pid, 0); return; } catch { /* gone */ }
+      clearInterval(ended);
+      if (await up()) { mine.phase = "done"; mine.line = "Running"; writeSettings({ ai: { strataModel: `${family}/${model}` } }); }
+      else { mine.phase = "error"; mine.error = "Strata's start ended without a model running. Look at Settings → Local models → Strata."; }
+    }, 3000);
+    ended.unref();
+  });
+}
+adoptRunning();
 
 /** Downloads what the model still needs and serves it, in the background; the job says how far it is: Strata's last
  *  line, and while a file downloads, how much of it is here. */
@@ -469,7 +500,9 @@ export async function handleStrata(method: string, p: string, body: any, send: S
     const [names, at, use] = await Promise.all([serving(), stopsAt(), strataUse()]), job = live.job;
     return send(200, {
       running: names.length > 0 || !!use, serving: names, busy: !!use?.busy || (names.length > 0 && chatsAtWork()), stopsAt: at, managed: !!localPort() && !!strataBin(),
-      job: job && { family: job.family, model: job.model, id: job.id || "", phase: job.phase, line: job.line, pct: job.pct, downloading: !!job.file, error: job.error, started: job.started },
+      job: job && { family: job.family, model: job.model, id: job.id || "", phase: job.phase, line: job.line, pct: job.pct, downloading: !!job.file, error: job.error, started: job.started,
+        // (The same figures the Settings page shows: the whole download where the catalog knows its size, else this file.)
+        done: job.file ? (job.allTotal ? job.allDone || 0 : job.done) : 0, total: job.file ? job.allTotal || job.total : 0, rate: job.rate || 0 },
     });
   }
   if (method !== "POST") return send(404, { error: "Not found" });

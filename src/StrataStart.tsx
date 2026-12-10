@@ -10,7 +10,7 @@ import { api, post } from "./api";
 /** GET /api/strata/now. `job`: the model being got or started (or the last one that was). */
 export interface StrataNow {
   running: boolean; serving: string[]; busy: boolean; stopsAt: number; managed: boolean;
-  job: { family: string; model: string; id: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; downloading: boolean; error: string; started: number } | null;
+  job: { family: string; model: string; id: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; downloading: boolean; error: string; started: number; /** Bytes of the download here and in all, and a second. */ done?: number; total?: number; rate?: number } | null;
 }
 
 let now: StrataNow | null = null, timer: ReturnType<typeof setTimeout> | undefined, watchers = 0;
@@ -62,7 +62,10 @@ export function StrataStart({ model }: { model: string }) {
   if (!mine || !job) return null;
 
   if (starting) {
-    const pct = job.pct != null ? `${Math.round(job.pct)}%` : "", words = said(job.line);
+    // Downloading: how far, as the Settings page says it (the whole download). Else Strata's own words (loading…).
+    const gb = (n: number) => (n / 1e9).toFixed(1), down = job.downloading && job.total ? job : null;
+    const pct = down ? `${Math.min(100, Math.round((down.done! / down.total!) * 100))}%` : job.pct != null ? `${Math.round(job.pct)}%` : "";
+    const words = down ? `${gb(down.done!)} of ${gb(down.total!)} GB${down.rate ? ` · ${Math.round(down.rate / 1e6)} MB/s` : ""}` : said(job.line);
     return (
       <div className="cp-usage cp-starting" role="status" title="Strata serves one model at a time and has to load it first. A message you send now waits, and is answered as soon as the model is there.">
         <LoaderCircle className="spin" />

@@ -49,6 +49,9 @@ export interface CodeStep {
   plan?: string;
   /** How long it took, once done. */
   ms?: number;
+  /** A picture the chat's browser took in this step (the browser_screenshot tool, kind "web"): its name, served at
+   *  GET /api/loop/<chatId>/shot/<name> (for a chat without a loop too). */
+  shot?: string;
 }
 
 /** One question with answers to pick from (`multi`: several may be picked). The person may always answer in their own

@@ -339,6 +339,17 @@ for (const [tool, input, expectAsk] of tools) {
   if (asked !== expectAsk) { failed++; console.log(`WRONG (${expectAsk ? "should ask" : "should allow"}) ${tool} ${JSON.stringify(input)}${asked ? `\n      → ${(v as { ask: string }).ask}` : ""}`); }
 }
 
+// Writing inside the copy is never asked, however the path is written (a copy under data/worktrees, as the app makes them).
+if (WIN) {
+  const wt = "C:\\Users\\me\\code\\app\\data\\worktrees\\Chat-1a2b", c2: PolicyCtx = { cwd: wt, roots: [wt, "C:\\Users\\me\\code\\project"] };
+  for (const file of ["index.html", "./index.html", "src\\a.ts", `${wt}\\index.html`, "c:/users/me/code/app/data/worktrees/chat-1a2b/index.html", "C:/Users/me/code/app/data/worktrees/Chat-1a2b/src/deep/a.ts", "/c/Users/me/code/app/data/worktrees/Chat-1a2b/index.html", `${wt}\\src\\..\\index.html`]) {
+    for (const tool of ["Write", "Edit"]) if ("ask" in judge(tool, { file_path: file, content: "x", old_string: "a", new_string: "b" }, c2)) { failed++; console.log(`WRONG: ${tool} inside the copy was asked: ${file}`); }
+  }
+  for (const file of ["C:\\Users\\me\\code\\app\\data\\worktrees\\Chat-1a2b-other\\index.html", "C:\\Users\\me\\code\\app\\data\\worktrees\\index.html", "C:\\Users\\me\\code\\project\\index.html", "..\\Chat-9\\index.html"]) {
+    if (!("ask" in judge("Write", { file_path: file, content: "x" }, c2))) { failed++; console.log(`WRONG: Write outside the copy wasn't asked: ${file}`); }
+  }
+}
+
 // A program the person allowed for good is let through from then on (its paths are still looked at).
 const unknown = judgeCommand("frobnicate --all", "bash", ctx);
 if (!("ask" in unknown) || unknown.program !== "frobnicate") { failed++; console.log("WRONG: an unknown program should be asked, and named", unknown); }

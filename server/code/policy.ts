@@ -239,7 +239,7 @@ function parse(src: string, shell: Shell): Seg[] | string {
     }
     if (c === "<" || c === ">") {
       // (A number just before it says which output: "2>".)
-      const fd: Word | null = w;
+      const fd = w as Word | null;
       if (fd && /^(\d|\*)$/.test(fd.text) && !fd.quoted) w = null; else endWord(i);
       if (redirect) { bad = "It has a redirect (>) that leads nowhere."; break; }
       if (next === "(") return "It runs a command inside the command (<(…)), which can't be checked.";

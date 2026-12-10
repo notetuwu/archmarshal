@@ -26,7 +26,8 @@ import { usedFolder } from "./workspace";
 import type { Inbox } from "../runs";
 import type { Queued } from "../../shared/projects";
 import { mcpFor } from "./mcp";
-import { commandNamesHidden, denySettings, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
+import { commandNamesHidden, denySettings, hidden, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
+import { judge } from "./policy";
 import { readProject } from "../projects";
 import { readChat } from "../store";
 import { strataReady } from "../strata";
@@ -48,7 +49,19 @@ const short = (s: string, n = 80) => { const one = s.replace(/\s+/g, " ").trim()
  *  for its own terminal (plan mode, worktrees, schedules), which also keeps what a small local model has to read short. */
 const TOOLS = ["Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Task", "TodoWrite", "TaskStop", "BashOutput", "KillShell", "WebFetch", "AskUserQuestion", "ExitPlanMode"];
 
-const SYSTEM = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left. When what they want can be understood in ways that lead to different work, ask them with the AskUserQuestion tool before starting rather than guessing.";
+const SYSTEM = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left.";
+/** (Not in Keep going: nobody is there to answer.) */
+const ASKS = " When what they want can be understood in ways that lead to different work, ask them with the AskUserQuestion tool before starting rather than guessing.";
+/** Every code chat has a browser of its own (code/browser.ts, given to it by code/mcp.ts). */
+const LOOKS = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console): to see a page you built or changed, open it there and look, rather than assuming it works.";
+/** Keep going (shared/loop.ts): how to work in a loop. General and the same every round; what this round is about is
+ *  in the round's own message (server/loop.ts). */
+const LOOP = `
+
+You are in "Keep going": you work unattended, round after round, until a checklist of what "done" means is met. The person is not watching and can't answer. Never ask them anything and never wait for them: decide yourself, and write down what you assumed with loop_note (a question only they can answer goes there too, as kind "question"). Look at what you build: start the app on this computer and use the browser tools rather than assuming a page works. When you have checked that an item of the checklist is met, say so with loop_item (its id, and what shows it: a test's name, a picture's name, what the console says). When you believe all are met, call loop_done and end your turn. Your own word never closes an item: after each round your work is committed, checks run and a judge looks.
+Work only inside your own folder, and keep logs and temporary files there too (not in /tmp or the home folder). The usual work there is never held up. Commands that reach other computers (git push, ssh, deploying), change this computer (installing programs or global packages) or touch files outside your folder wait until the person allows them, which can take hours: do without them where you can, and note it with loop_note. Start servers in the background and stop them by their process id, never by name (taskkill /IM node.exe or pkill node would end this app too). Don't open windows on the person's screen (no "start", no "explorer", no editor): use your own browser tools.`;
+/** A chat in quiet mode (Chat.quiet). */
+const QUIET = "\n\nQuiet mode: say only what's necessary. No narration between steps and no announcing what you're about to do: work in silence, and end the turn with one short summary (what was done, what's left, anything critical).";
 
 // ---- Which models ----------------------------------------------------------------------------------------------------
 
@@ -227,6 +240,35 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
     const qs = questionsOf(i);
     if (qs.length) step.questions = qs;
     step.label = tense === 2 && qs[0] ? `Asked: ${short(qs[0].q, 70)}` : "Asked you a question";
+  } else if (tool.startsWith(`${OURS}browser_`)) {
+    // The chat's own browser (code/browser.ts).
+    step.kind = "web";
+    const name = tool.slice(OURS.length + 8), q = (s: unknown, n = 40) => `“${short(String(s), n)}”`;
+    let where = typeof i.url === "string" ? i.url : "";
+    // (A file: its name. A page: where it is, without the "http://".)
+    if (/^[a-zA-Z]:[\\/]/.test(where) || /^file:/i.test(where) || (!/^[a-z][a-z0-9+.-]*:\/\//i.test(where) && !/^(localhost|\d+\.\d+\.\d+\.\d+)(:|\/|$)/i.test(where) && /[\\/.]/.test(where) && !/:\d+/.test(where))) where = decodeURIComponent(where.split(/[\\/]/).pop() || where);
+    else try { const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(where) ? where : `http://${where}`); where = `${u.host}${u.pathname === "/" ? "" : u.pathname}`; } catch { /* as written */ }
+    const words: Record<string, [string, string, string]> = {
+      open: [`Open ${short(where || "a page", 60)}`, `Opening ${short(where || "a page", 60)}`, `Opened ${short(where || "a page", 60)}`],
+      screenshot: [`Take a picture of the ${i.full === true ? "whole " : ""}page`, `Taking a picture of the ${i.full === true ? "whole " : ""}page`, `Took a picture of the ${i.full === true ? "whole " : ""}page`],
+      click: ["Click", "Clicking", "Clicked"].map((v) => `${v} ${i.text ? q(i.text) : i.selector ? short(String(i.selector), 40) : "something"}`) as [string, string, string],
+      type: ["Type", "Typing", "Typed"].map((v) => `${v} ${q(i.text ?? "", 30)} into ${short(String(i.selector || "a field"), 30)}`) as [string, string, string],
+      scroll: ["Scroll", "Scrolling", "Scrolled"].map((v) => `${v} the page to ${short(String(i.to ?? "…"), 30)}`) as [string, string, string],
+      text: ["Read the page", "Reading the page", "Read the page"],
+      console: ["Look at the page's console", "Looking at the page's console", "Looked at the page's console"],
+      viewport: ["Set", "Setting", "Set"].map((v) => `${v} the browser's window to ${Number(i.width) || "?"}×${Number(i.height) || "?"}`) as [string, string, string],
+    };
+    step.label = words[name]?.[tense] || name;
+    if (typeof i.url === "string" && i.url) step.command = i.url;
+  } else if (tool.startsWith(`${OURS}loop_`)) {
+    // Keep going (shared/loop.ts): what the builder tells the loop.
+    step.kind = "other";
+    const name = tool.slice(OURS.length + 5), said = name === "note" ? i.text : name === "item" ? i.evidence : i.summary;
+    // (`_item`: the item's own words, known once the call came back.)
+    step.label = name === "note" ? `${tense === 2 ? "Noted" : "Noting"} ${i.kind === "question" ? "a question for you" : "an assumption"}`
+      : name === "item" ? `${i.done === true || i.done === "true" ? (tense === 2 ? "Ticked" : "Ticking") : tense === 2 ? "Not met yet" : "Marking as not met"}: ${short(String(i._item || `item ${i.id ?? "?"}`), 70)}`
+      : name === "done" ? (tense === 2 ? "Says it's done" : "Saying it's done") : name;
+    if (typeof said === "string" && said) step.command = cut(said, 4000);
   } else if (tool.startsWith(OURS)) {
     // The project's other chats (code/mcp.ts): seen, messaged, started.
     step.kind = "agent";
@@ -284,8 +326,9 @@ export function approve(a: CodeApproval): boolean {
 }
 
 /** "Don't ask again for the like of it", per chat, until the server restarts: a tool; for a command the way it starts
- *  ("npm test"), or that very command. */
-interface Rule { tool: string; prefix?: string; exact?: string }
+ *  ("npm test"), or that very command. In Keep going also a program it didn't know (code/policy.ts): from then on
+ *  that program is one of the usual ones there (what it's given is still looked at). */
+interface Rule { tool: string; prefix?: string; exact?: string; program?: string }
 const allowed = new Map<string, Rule[]>();
 const isShell = (tool: string) => tool === "Bash" || tool === "PowerShell";
 /** One plain command: nothing chained, piped, redirected or substituted in it (those are always asked). */
@@ -304,7 +347,7 @@ function ruleOf(q: any): Rule {
 }
 function covered(chatId: string, q: any): boolean {
   const tool = String(q.tool_name), command = String(q.input?.command || "");
-  return (allowed.get(chatId) || []).some((r) => r.tool === tool && (!isShell(tool) || r.exact === command || (!!r.prefix && plainCommand(command) && starts(command, r.prefix))));
+  return (allowed.get(chatId) || []).some((r) => !r.program && r.tool === tool && (!isShell(tool) || r.exact === command || (!!r.prefix && plainCommand(command) && starts(command, r.prefix))));
 }
 
 // ---- The run -----------------------------------------------------------------------------------------------------------
@@ -354,8 +397,12 @@ function plainError(msg: string, found: CodeRun["found"]): string {
 function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q: Queued) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const { env, args: modelArgs } = pointAt(r.found), how = howOf(r.found.provider)!, first = how === "plan" || how === "anthropic";
-    // A project's chat is given the project's other chats as tools (code/mcp.ts), by an address made for this run.
-    const mcp = r.chat.project ? mcpFor(r.chat.id) : null;
+    // Archmarshal's own tools (code/mcp.ts), by an address made for this run: a browser for every chat, the project's
+    // other chats for a chat in a project, the loop's for a chat in Keep going.
+    // (Only Anthropic's own servers are known to pass a picture on that stands in a tool's answer: Strata drops it
+    // there, while its model reads pictures in a message. For the others the browser's pictures are given to the
+    // model as a message of the app's own, queued just before the tool answers so that it arrives with the answer.)
+    const mcp = mcpFor(r.chat.id, first ? undefined : (p) => { if (!closing && !settled) say([{ type: "image", source: { type: "base64", media_type: p.type, data: p.data } }, { type: "text", text: `(From the app, not from the person: this is the picture browser_screenshot just took, ${p.name}. Look at it and go on with what you were doing.)` }], null); });
     let mcpFile = "";
     if (mcp) { mcpFile = path.join(os.tmpdir(), `archmarshal-mcp-${crypto.randomUUID()}.json`); fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { archmarshal: { type: "http", url: mcp.url } } })); }
     // A project's other folders are the harness's too, and what's kept from the model is refused by its own rules.
@@ -364,12 +411,14 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     let settingsFile = "";
     if (deny) { settingsFile = path.join(os.tmpdir(), `archmarshal-settings-${crypto.randomUUID()}.json`); fs.writeFileSync(settingsFile, JSON.stringify(deny)); }
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--replay-user-messages",
+      // (Keep going: the harness asks about everything but reading, and what's usual work is decided here, code/policy.ts.
+      // Its own "accept edits" would also let through edits in the project's other folders, which aren't the chat's copy.)
       "--permission-prompt-tool", "stdio", "--permission-mode", r.allow === "all" ? "bypassPermissions" : r.allow === "edits" ? "acceptEdits" : r.allow === "plan" ? "plan" : "default",
       // (Searching the web is done by Anthropic's servers: only they have it.)
       // (And in plan mode the harness only starts helpers after a safety check that its own service does: without it
       // every helper is refused, so there are none.)
-      "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").join(","),
-      "--append-system-prompt", SYSTEM + inProject(r.chat) + scopeWords(scope, r.chat.place?.kind === "worktree"), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
+      "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").filter((t) => r.allow !== "loop" || (t !== "AskUserQuestion" && t !== "ExitPlanMode")).join(","),
+      "--append-system-prompt", SYSTEM + (r.allow === "loop" ? "" : ASKS) + (mcp ? LOOKS : "") + inProject(r.chat) + scopeWords(scope, r.chat.place?.kind === "worktree") + (r.allow === "loop" || r.chat.loop ? LOOP : "") + (r.chat.quiet ? QUIET : ""), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
       ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(settingsFile ? ["--settings", settingsFile] : []), ...(resume ? ["--resume", resume] : [])];
     let child: ChildProcessWithoutNullStreams;
     const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); if (settingsFile) fs.rm(settingsFile, () => {}); };
@@ -507,9 +556,14 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       // (A command that names such a file is always asked, even where commands like it were allowed for good.)
       const names = !question && !plan && isShell(tool) && commandNamesHidden(scope, q.input?.command);
       if (!question && !plan && !names && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
+      // Keep going: the usual work in its own copy goes ahead; what reaches further is asked, with why (code/policy.ts).
+      const verdict = r.allow === "loop" && !question && !plan && !names
+        ? judge(tool, q.input, { cwd: r.folder, roots: scope.roots, hidden: (f) => hidden(scope, f), trusted: (allowed.get(r.chat.id) || []).flatMap((a) => (a.program ? [a.program] : [])) }) : null;
+      if (verdict && "allow" in verdict) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       step.status = "asking";
       describe(step, r.folder, q.input, 0);
       if (names) step.note = "It names a file that's kept from the model (the project's settings)";
+      else if (verdict) step.note = short(verdict.ask, 240);
       else if (!question && !plan && typeof q.decision_reason === "string" && q.decision_reason) step.note = short(q.decision_reason, 200); else delete step.note;
       show(step); r.save();
       asked.add(id);
@@ -542,7 +596,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         }
         describe(step, r.folder, q.input, 0);
       } else if (said.allow) {
-        if (said.always && !names) allowed.set(r.chat.id, [...(allowed.get(r.chat.id) || []), ruleOf(q)].slice(-200));
+        if (said.always && !names) allowed.set(r.chat.id, [...(allowed.get(r.chat.id) || []), verdict && "program" in verdict && verdict.program ? { tool, program: verdict.program } : ruleOf(q)].slice(-200));
         step.status = "running"; began.set(id, Date.now());
         describe(step, r.folder, q.input, 1);
         reply({ behavior: "allow", updatedInput: q.input || {} });
@@ -583,6 +637,11 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
             if (at >= 0) step.line = extra.originalFile.replace(/\r\n/g, "\n").slice(0, at).split("\n").length;
           }
         }
+        // The browser's picture: the name it was kept under, for the step to show. A ticked item: its own words.
+        const kept = step.tool === `${OURS}browser_screenshot` ? /\(kept as ([\w-]+\.png)\)/.exec(text)?.[1] : undefined;
+        if (kept) step.shot = kept;
+        const item = step.tool === `${OURS}loop_item` ? /^Noted for “(.+?)”: you say/.exec(text)?.[1] : undefined;
+        if (item) inputs.set(id, { ...inputs.get(id), _item: item });
         const input = step.kind === "read" && extra?.file?.numLines > 0 && extra.file.totalLines > extra.file.numLines ? { ...inputs.get(id), offset: extra.file.startLine, limit: extra.file.numLines } : null;
         describe(step, r.folder, input || inputs.get(id), 2);
       }

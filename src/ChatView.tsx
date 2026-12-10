@@ -22,6 +22,7 @@ import { queueDrop, queueSend, QueueStack } from "./projects/Queue";
 import { useVoice } from "./voice/Voice";
 import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
+import { StrataStart } from "./StrataStart";
 import { UsageBanner } from "./UsageBanner";
 
 interface Props {
@@ -412,6 +413,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       onDrop={(e) => { e.preventDefault(); setOver(false); attach(e.dataTransfer.files); }}>
       {code.ask.dock}
       <UsageBanner model={model} after={answered} />
+      <StrataStart model={model} />
       {(attached.length > 0 || fileNote) && (
         <div className="cp-attach">
           {attached.map((f, i) => ("picture" in f ? (

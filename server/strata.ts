@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { gpuInfo } from "./ollama";
 import { readSettings, writeSettings } from "./store";
+import { runStates } from "./runs";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const strataUrl = () => readSettings().ai.strataUrl;
@@ -79,7 +80,7 @@ const up = () => fetch(`${strataUrl()}/health`, { signal: AbortSignal.timeout(80
 /** Whether Strata is installed here, and whether it serves a model now. */
 export const strataState = async () => ({ installed: !!strataBin(), running: await up() });
 /** The names of the model being served (its /v1/models). */
-const serving = () => fetch(`${strataUrl()}/v1/models`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json())
+const serving = (ms = 1500) => fetch(`${strataUrl()}/v1/models`, { signal: AbortSignal.timeout(ms) }).then((r) => r.json())
   .then((d: any) => (Array.isArray(d?.data) ? d.data.map((m: any) => String(m.id)) : []), () => [] as string[]);
 
 let version: string | null = null;
@@ -223,7 +224,7 @@ const launchArgs = (family: string, model: string) => ["launch", ...(family ? ["
 /** `file`, `done`, `total`, `rate`: the file being downloaded now, its bytes here and in all, and bytes a second.
  *  A model is several files got one after the other: `nth` is which one this is, `allDone` the bytes of all of them
  *  here so far, `allTotal` the model's whole download as Strata's catalog gives it (0: not known). */
-interface Job { family: string; model: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; file: string; done: number; total: number; rate: number; nth?: number; allDone?: number; allTotal?: number; log: string[]; error: string; started: number }
+interface Job { family: string; model: string; /** The model's own name (what Strata serves it as), when it was started by that. */ id?: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; file: string; done: number; total: number; rate: number; nth?: number; allDone?: number; allTotal?: number; log: string[]; error: string; started: number }
 // (Kept on globalThis, so a server that loads this file again while developing still knows the download under way.)
 const live: { job: Job | null; child: ChildProcess | null; watch?: ReturnType<typeof setInterval> } = ((globalThis as any).__strataJob ||= { job: null, child: null });
 
@@ -260,10 +261,17 @@ if (live.job?.phase === "running") watchJob(live.job);
 
 /** Downloads what the model still needs and serves it, in the background; the job says how far it is: Strata's last
  *  line, and while a file downloads, how much of it is here. */
-function launch(family: string, model: string, restart: boolean) {
+function launch(family: string, model: string, restart: boolean, id?: string, afresh = false) {
   if (live.job?.phase === "running") return;
-  const mine: Job = live.job = { family, model, phase: "running", line: "Starting…", pct: null, file: "", done: 0, total: 0, rate: 0, log: [], error: "", started: Date.now() };
+  const mine: Job = live.job = { family, model, ...(id ? { id } : {}), phase: "running", line: "Starting…", pct: null, file: "", done: 0, total: 0, rate: 0, log: [], error: "", started: Date.now() };
   const watch = watchJob(mine);
+  // (Strata never restarts a model that already serves these very choices, it only prints its address: started
+  // afresh means stopped first.)
+  if (afresh) {
+    mine.line = "Stopping the model that runs…";
+    void strata(["launch", "--stop"], 200_000).then(() => { if (mine.phase === "running" && live.job === mine) begin(); });
+  } else begin();
+  function begin() {
   let child: ChildProcess;
   // --yes never restarts a model that is serving other choices; --restart does (asked for by a click on Run).
   try { child = spawnStrata([...launchArgs(family, model), "--yes", "--no-tui", ...(restart ? ["--restart"] : [])]); }
@@ -298,6 +306,7 @@ function launch(family: string, model: string, restart: boolean) {
     // (Exit 0 without a server: Strata got the files but has no engine for this computer; its last lines say so.)
     mine.error = mine.log.slice(-2).join(" ") || `Strata stopped (exit code ${code}).`;
   });
+  }
 }
 
 /** Starts the model last run here, if Strata is installed and serves nothing. For the start of Archmarshal. */
@@ -307,6 +316,94 @@ export async function ensureStrata() {
   console.log(`Strata is installed but serves nothing; starting ${model}.`);
   launch(family, model, false);
 }
+
+// ---- Every installed model in the chat's menu, started when it's asked ---------------------------------------------------
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The installed models' names, for the chat's model menu: as last known, at once (asked again in the background
+ *  when that's a while ago; the first time, waited for a moment at most). A model is served under this same name. */
+export async function strataInstalled(): Promise<string[]> {
+  if (!localPort() || !strataBin()) return [];
+  const fresh = installedModels().catch(() => [] as Installed[]);
+  const list = installedCache?.models ?? await Promise.race([fresh, pause(2500).then(() => [] as Installed[])]);
+  return list.filter((m) => !m.problem).map((m) => m.id);
+}
+
+/** What Strata says it's doing (its /metrics): whether it's answering or has something waiting, and when it last
+ *  answered anybody, whoever asked (this app's chats, code mode, the trip planner). null: it doesn't answer. */
+async function strataUse(): Promise<{ busy: boolean; last: number } | null> {
+  const m: any = await fetch(`${strataUrl()}/metrics`, { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? r.json() : null), () => null);
+  if (!m || typeof m !== "object") return null;
+  return { busy: String(m.live?.state || "idle") !== "idle" || Number(m.live?.queued) > 0, last: Math.round(Number(m.requests?.[0]?.time) * 1000) || 0 };
+}
+/** A turn of one of this app's chats is under way with a Strata model (it may be between two requests). */
+const chatsAtWork = () => runStates().some((r) => (r.state === "working" || r.state === "waiting") && (!r.model || r.model.startsWith("strata::")));
+
+/** Before a request to Strata: the model it's for is the one served, started first when it isn't (Strata serves one
+ *  at a time: after it was stopped for being unused, or when another model was picked in a chat). A model that's
+ *  answering somebody is let finish before it's replaced. Throws when it can't be started, or the start is cancelled. */
+export async function strataReady(model: string, signal?: AbortSignal): Promise<void> {
+  if (!localPort() || !strataBin()) return;
+  const until = Date.now() + 20 * 60_000;
+  let started: Job | null = null, anyModel = false;
+  for (;;) {
+    if (signal?.aborted) throw new Error("Stopped");
+    if (Date.now() > until) throw new Error(`Strata didn't get to start ${model} in 20 minutes. Look at Settings → Local models → Strata.`);
+    if (live.job?.phase === "running") { await pause(1000); continue; }
+    let names = await serving();
+    if (!names.length && await up()) names = await serving(6000);
+    if (names.some((n: string) => sameName(n, model))) return;
+    if (started && !(anyModel && names.length)) throw new Error(started.error === "Cancelled" ? `Starting ${model} was cancelled.` : `Strata couldn't start ${model}: ${started.error || "it stopped again"}. Look at Settings → Local models → Strata.`);
+    const known = (await installedModels()).find((m) => sameName(m.id, model) && !m.problem);
+    // (A name from before, or a model started outside these settings: whatever is served answers.)
+    if (names.length && !known) return;
+    if (!known) {
+      const [family, last] = readSettings().ai.strataModel.split("/");
+      if (!last) throw new Error("Strata serves no model. Start one under Settings → Local models → Strata.");
+      launch(family, last, false);
+      anyModel = true;
+    } else {
+      if (names.length && (await strataUse())?.busy) { await pause(2000); continue; }
+      const spec = await specOf(known.id);
+      console.log(`Strata: starting ${known.id} for a chat${names.length ? ` (in place of ${names[0]})` : ""}.`);
+      launch(spec.family, spec.model, names.length > 0, known.id);
+    }
+    started = live.job;
+  }
+}
+
+// ---- Stopped when nobody uses it ------------------------------------------------------------------------------------------
+
+/** `since`: when the model was last seen in use (or first seen running). Kept across this file being loaded again. */
+const idle: { since: number; timer?: ReturnType<typeof setInterval> } = ((globalThis as any).__strataIdle ||= { since: 0 });
+
+/** When the running model will be stopped if nobody asks it anything until then (0: it won't be; nothing runs, or
+ *  Settings says to keep it). "Use" is what Strata itself counts, so the trip planner's requests count like a chat's. */
+async function stopsAt(): Promise<number> {
+  const mins = readSettings().ai.strataIdle;
+  if (!mins || !localPort() || live.job?.phase === "running") { idle.since = 0; return 0; }
+  const use = await strataUse();
+  if (!use) { idle.since = 0; return 0; }
+  const now = Date.now();
+  if (!idle.since || use.busy || chatsAtWork()) idle.since = now;
+  idle.since = Math.max(idle.since, Math.min(now, use.last));
+  return idle.since + mins * 60_000;
+}
+clearInterval(idle.timer);
+idle.timer = setInterval(async () => {
+  try {
+    const at = await stopsAt();
+    if (!at || Date.now() < at) return;
+    // (Looked at once more: a request may have come this very moment.)
+    if ((await strataUse())?.busy || chatsAtWork() || live.job?.phase === "running") return;
+    console.log(`Strata: nobody used the model for ${readSettings().ai.strataIdle} min; stopping it (Settings → Local models → Strata).`);
+    idle.since = 0;
+    await strata(["launch", "--stop"], 200_000);
+  } catch { /* looked at again in half a minute */ }
+}, 30_000);
+idle.timer.unref();
 
 // ---- Installing Strata itself -------------------------------------------------------------------------------------------
 
@@ -354,8 +451,18 @@ export async function handleStrata(method: string, p: string, body: any, send: S
       // Strata's catalog for this computer; `whole` false: it couldn't be read, and only the Qwen4 builds are listed.
       catalog: cat.models.map((m) => ({ ...m, installed: m.installed || have.has(m.id.toLowerCase()) })), catalogWhole: cat.whole,
       last: readSettings().ai.strataModel,
-      job: job && (({ log, ...rest }) => ({ ...rest, log: log.slice(-6) }))(job),
+      // When the model is stopped if it stays unused (0: it isn't), and after how many minutes that is.
+      stopsAt: isUp ? await stopsAt() : 0, idle: readSettings().ai.strataIdle,
+      job: job &&(({ log, ...rest }) => ({ ...rest, log: log.slice(-6) }))(job),
       install: { ...install, command: INSTALL_COMMAND, canRun: process.platform === "win32" },
+    });
+  }
+  // The little that changes from second to second, for the line above a chat's message box while a model starts.
+  if (method === "GET" && p === "/api/strata/now") {
+    const [names, at, use] = await Promise.all([serving(), stopsAt(), strataUse()]), job = live.job;
+    return send(200, {
+      running: names.length > 0 || !!use, serving: names, busy: !!use?.busy || (names.length > 0 && chatsAtWork()), stopsAt: at, managed: !!localPort() && !!strataBin(),
+      job: job && { family: job.family, model: job.model, id: job.id || "", phase: job.phase, line: job.line, pct: job.pct, downloading: !!job.file, error: job.error, started: job.started },
     });
   }
   if (method !== "POST") return send(404, { error: "Not found" });
@@ -377,9 +484,34 @@ export async function handleStrata(method: string, p: string, body: any, send: S
   }
   if (p === "/api/strata/stop") {
     if (live.job?.phase === "paused") { live.job.phase = "error"; live.job.error = "Cancelled"; return send(200, { ok: true }); }
-    if (live.child) { if (live.job) { live.job.phase = "error"; live.job.error = "Cancelled"; } killTree(live.child); live.child = null; }
+    if (live.job?.phase === "running") { live.job.phase = "error"; live.job.error = "Cancelled"; }
+    if (live.child) { killTree(live.child); live.child = null; }
     const r = await strata(["launch", "--stop"], 200_000);
     return r.code === 0 ? send(200, { ok: true }) : send(500, { error: (r.err || r.out).trim().slice(-300) || "Strata couldn't stop it." });
+  }
+  // A model picked in a chat's menu that isn't the one running: Strata is started with it (in place of the one that
+  // runs). 409 with `busy` when the running one is answering somebody; `force` switches all the same.
+  if (p === "/api/strata/use") {
+    const known = (await installedModels()).find((m) => sameName(m.id, String(body?.id || "")));
+    if (!known) return send(404, { error: "That model isn't installed in Strata (anymore)." });
+    if (known.problem) return send(400, { error: `Strata can't run ${known.id}: ${known.problem}` });
+    const job = live.job;
+    if (job?.phase === "running") return job.id && sameName(job.id, known.id) ? send(202, { ok: true }) : send(409, { error: `Strata is busy with ${job.model}. Wait for it, or cancel it.` });
+    const names = await serving();
+    if (names.some((n: string) => sameName(n, known.id))) return send(200, { ok: true, running: true });
+    if (names.length && body?.force !== true && ((await strataUse())?.busy || chatsAtWork())) return send(409, { error: "Strata is answering something right now.", busy: true });
+    const spec = await specOf(known.id);
+    launch(spec.family, spec.model, true, known.id);
+    return send(202, { ok: true });
+  }
+  // The model that runs now, started again (the "it may be stuck" hint of a chat, and the button in the settings): it
+  // lays itself out anew on the memory that's free now. (Before the model's name is checked: this one is sent none.)
+  if (p === "/api/strata/restart") {
+    const [f, m] = readSettings().ai.strataModel.split("/");
+    if (!f || !m) return send(400, { error: "No Strata model was run here yet." });
+    if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });
+    launch(f, m, true, (await serving())[0], true);
+    return send(202, { ok: true, model: m });
   }
   const family = String(body?.family || "").trim(), model = String(body?.model || "").trim();
   if (!WORD.test(model) || (family && !WORD.test(family))) return send(400, { error: "That isn't a model name. Strata's names look like Compact, Balanced or q2_0, with the family before it if several have that size." });
@@ -393,15 +525,6 @@ export async function handleStrata(method: string, p: string, body: any, send: S
       family: String(plan.model?.family || family), model: String(plan.model?.model || model), title: String(plan.model?.title || model),
       sizeGb: Number(plan.model?.model_gb) || 0, download: String(plan.download?.text || ""), warnings: (Array.isArray(plan.warnings) ? plan.warnings : []).map(String).slice(0, 6),
     });
-  }
-  // The model that runs now, started again (the "it may be stuck" hint of a chat): it lays itself out anew on the
-  // memory that's free now.
-  if (p === "/api/strata/restart") {
-    const [f, m] = readSettings().ai.strataModel.split("/");
-    if (!f || !m) return send(400, { error: "No Strata model was run here yet." });
-    if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });
-    launch(f, m, true);
-    return send(202, { ok: true, model: m });
   }
   if (p === "/api/strata/run") {
     if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });

@@ -42,6 +42,9 @@ export interface Settings {
     strataModel: string;
     /** The context a Strata model is started with, in tokens (Settings → Local models → Strata). */
     strataCtx: number;
+    /** Strata's model is stopped after this many minutes in which nobody asked it anything (0: never; it stays
+     *  loaded until it's stopped by hand). Settings offers 15, 60 and 240. */
+    strataIdle: number;
     /** Which of the two are started by themselves when they're installed and not running: with the portal (Ollama
      *  also when its settings are opened). Strata starts the model it ran last. */
     autoStart: { ollama: boolean; strata: boolean };
@@ -81,6 +84,9 @@ export interface ModelInfo {
   vision?: boolean;
   /** It can drive code mode (the Claude Code harness is on this computer and can be pointed at this model). */
   code?: boolean;
+  /** A Strata model: the one it serves now (`running`), or one that's installed and isn't running (`starts`: picking
+   *  it starts Strata with it, in place of the one that runs). */
+  running?: boolean; starts?: boolean;
 }
 export interface ModelList { models: ModelInfo[]; sources: Source[] }
 

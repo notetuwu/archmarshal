@@ -35,6 +35,7 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
 const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "local", local: "ollama" }, title: "Ollama", words: "install models download library recommended graphics card start by itself address" },
   { at: { place: "local", local: "strata" }, title: "Strata's context size", words: "context tokens 32k 64k 128k 256k memory" },
+  { at: { place: "local", local: "strata" }, title: "Keep Strata's model loaded", words: "idle unload stop unused minutes hours graphics memory free keep alive" },
   { at: { place: "local", local: "strata" }, title: "Strata", words: "qwen4 install run stop model download start by itself address" },
   { at: { place: "local", local: "other" }, title: "Other local servers", words: "lm studio llama.cpp jan koboldcpp vllm look for ports" },
   { at: { place: "cloud" }, title: "Claude Code", words: "claude plan pro max team subscription" },
@@ -88,7 +89,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
-  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
+  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
   const send = useCallback(async (patch: Record<string, unknown>) => {
@@ -177,7 +178,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
               </details>
             </OllamaPanel>}
 
-            {place === "local" && local === "strata" && <StrataPanel onChanged={onModels}>
+            {place === "local" && local === "strata" && <StrataPanel onChanged={onModels} idle={ai.strataIdle}>
               <label className="check" title="When this app starts and Strata serves nothing, it starts the model it ran last. That model then fills the graphics memory until you stop it, so models from Ollama have less room. Off: a model only runs when you press Run."><input type="checkbox" checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} /> Start Strata's last model by itself{settings.ai.strataModel ? ` (${settings.ai.strataModel.split("/")[1]})` : ""}</label>
               <div className="row">
                 <span title="How much the model can read and write at once: the conversation, files, tool results and its answer together. Bigger takes more memory and makes a long conversation slower to read. 256k is the most Qwen4 was trained on.">Context</span>
@@ -185,6 +186,13 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                   {[32768, 65536, 131072, 262144].map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => change({ strataCtx: n })}>{kTokens(n)}</button>)}
                 </div>
                 <span className="muted small">Used when a model is next started.</span>
+              </div>
+              <div className="row">
+                <span title="A loaded model fills the graphics memory, so other models and programs have less of it. With a time set, Strata's model is stopped once nothing has asked it anything for that long (this app, code mode and the trip planner all count), and started again when a chat needs it, which takes about 20 seconds.">Keep the model loaded</span>
+                <div className="seg">
+                  {([[15, "15 min"], [60, "1 h"], [240, "4 h"], [0, "Always"]] as const).map(([n, label]) => <button key={n} className={ai.strataIdle === n ? "on" : ""} onClick={() => change({ strataIdle: n })}>{label}</button>)}
+                </div>
+                <span className="muted small">{ai.strataIdle ? "after it was last used." : "until you stop it."}</span>
               </div>
               <details className="fold">
                 <summary>Strata somewhere else</summary>

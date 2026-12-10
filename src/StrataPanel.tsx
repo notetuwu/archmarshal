@@ -21,6 +21,8 @@ interface Info {
   /** The context the running model was started with (0: none running), and the one the settings ask for. */
   context: number; wanted: number;
   models: { id: string; problem: string; family: string; model: string }[]; catalog: Model[]; catalogWhole: boolean; last: string; job: Job | null; install: Install;
+  /** When the running model is stopped if nobody uses it until then (0: it isn't), and after how many minutes unused that is. */
+  stopsAt: number; idle: number;
 }
 /** A context size as people say it: 131072 is "128k". */
 export const kTokens = (n: number) => `${Math.round(n / 1024)}k`;
@@ -53,7 +55,7 @@ function fitOf(m: Model, cardGb: number): [text: string, warn: boolean] {
 interface Plan { family: string; model: string; title: string; sizeGb: number; download: string; warnings: string[] }
 
 /** `children`: the settings that belong to Strata itself (starting its last model, its address), under its status. */
-export function StrataPanel({ onChanged, children }: { onChanged: () => void; children?: ReactNode }) {
+export function StrataPanel({ onChanged, idle, children }: { onChanged: () => void; /** The setting "keep the model loaded", in minutes (0: always), as the page has it now. */ idle?: number; children?: ReactNode }) {
   const [tab, setTab] = useState<"have" | "find">("have");
   const [info, setInfo] = useState<Info | null>(null);
   const [q, setQ] = useState("");
@@ -73,6 +75,16 @@ export function StrataPanel({ onChanged, children }: { onChanged: () => void; ch
     return () => { clearInterval(timer); onChanged(); };
   }, [busy, load, onChanged]);
 
+  // When the model will be stopped for being unused moves on with every request, and with the setting: looked at now and then.
+  const [stopsAt, setStopsAt] = useState(0);
+  const running = !!info?.running;
+  useEffect(() => {
+    if (!running || !idle) { setStopsAt(0); return; }
+    const look = () => api<{ stopsAt: number }>("/api/strata/now").then((n) => setStopsAt(n.stopsAt), () => {});
+    const first = setTimeout(look, 700), timer = setInterval(look, 15_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [running, idle]);
+
   if (!info) return <p className="muted">Looking for Strata…</p>;
   const act = async (work: () => Promise<unknown>) => { setNote(""); try { await work(); await load(); onChanged(); } catch (e) { setNote((e as Error).message); } };
   const job = info.job, working = job?.phase === "running", paused = job?.phase === "paused";
@@ -82,6 +94,8 @@ export function StrataPanel({ onChanged, children }: { onChanged: () => void; ch
   const isOn = (m: { id: string; family: string; model: string }) => info.running && (named(m.id) || (!info.models.some((x) => named(x.id)) && info.last.toLowerCase() === `${m.family}/${m.model}`.toLowerCase()));
   const run = (family: string, model: string) => act(() => post("/api/strata/run", { family, model }));
   const stop = () => act(() => post("/api/strata/stop", {}));
+  const restart = () => act(() => post("/api/strata/restart", {}));
+  const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   /** Run (or get and run), or how far that is, for one model. */
   const Get = ({ family, model, have }: { family: string; model: string; have: boolean }) => {
@@ -137,6 +151,7 @@ export function StrataPanel({ onChanged, children }: { onChanged: () => void; ch
       {job?.phase === "error" && job.error !== "Cancelled" && <span className="warn">{job.model} didn't start: {job.error}</span>}
     </>}
     {children}
+    {info.running && info.managed && stopsAt > 0 && !working && <span className="muted small" title="Counted from the last time anything asked the model something: a chat here, code mode, the trip planner. It is never stopped while it answers. Asking it again starts it (about 20 seconds).">{stopsAt > Date.now() + 20_000 ? `Stops at ${clock(stopsAt)} if unused.` : "Unused long enough: it stops within half a minute."}</span>}
     {/* The setting was changed while a model runs: it still has the context it was started with. */}
     {info.running && info.managed && info.context > 0 && info.context !== info.wanted && !working && (
       <div className="row"><span className="muted small">The running model still has a context of {kTokens(info.context)}; the setting is {kTokens(info.wanted)}.</span>
@@ -151,13 +166,15 @@ export function StrataPanel({ onChanged, children }: { onChanged: () => void; ch
       </div>
       {tab === "have" && <div className="box"><div className="rows">
         {info.models.map((m) => {
-          const on = isOn(m);
+          const on = isOn(m), again = working && isJob(m.family, m.model);
           return (
             <div className="src" key={m.id}>
               <b>{m.id}</b>
-              {on ? <span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">running</span><button className="icon-btn" title="Stop it (frees the graphics memory)" disabled={!info.managed} onClick={stop}><Square /></button></span>
+              {on && !again ? <span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">running</span>
+                <button className="icon-btn" title="Restart it: stops the model and starts it again, laid out anew on the memory that's free now (about 20 seconds). What it's answering is cut off." disabled={!info.managed || working} onClick={restart}><RotateCw /></button>
+                <button className="icon-btn" title="Stop it (frees the graphics memory)" disabled={!info.managed} onClick={stop}><Square /></button></span>
                 : <Get family={m.family} model={m.model} have />}
-              <small className={m.problem ? "warn" : ""}>{m.problem || (on ? "In the model menu as Strata" : "Not running")}</small>
+              <small className={m.problem ? "warn" : ""}>{m.problem || (again ? "Starting…" : on ? "In the model menu under Strata" : "Not running · in the model menu, where picking it starts it")}</small>
             </div>
           );
         })}

@@ -1,8 +1,12 @@
 // The model picker in the message box: a button with the model's name, and a menu of every model by where it comes
 // from. It opens upwards when the box is at the bottom of the page, downwards when there's more room below.
+// Strata serves one model at a time: its other installed models are listed too, and picking one starts Strata with
+// it (asked first when the running one is answering somebody). How the start goes is said above the text (StrataStart).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Eye, Settings, Wrench } from "lucide-react";
-import type { ModelList } from "../shared/types";
+import type { ModelInfo, ModelList } from "../shared/types";
+import { api } from "./api";
+import { strataLook, type StrataNow } from "./StrataStart";
 
 interface Props { models: ModelList; value: string; onChange: (id: string) => void; onOpenSettings: () => void }
 
@@ -12,6 +16,20 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
   const [find, setFind] = useState("");
   const wrap = useRef<HTMLDivElement>(null);
   const picked = models.models.find((m) => m.id === value);
+  /** Which of Strata's models runs this moment (the list the page has may be from before one was started). */
+  const [served, setServed] = useState<string[] | null>(null);
+  /** A Strata model that was picked while the running one is answering: asked before it's replaced. And what went wrong. */
+  const [ask, setAsk] = useState<ModelInfo | null>(null);
+  const [note, setNote] = useState("");
+  const hasStrata = models.models.some((m) => m.providerId === "strata" && (m.starts || m.running));
+  useEffect(() => {
+    if (!open) { setAsk(null); setNote(""); return; }
+    if (hasStrata) api<StrataNow>("/api/strata/now").then((n) => setServed(n.serving.map((s) => s.toLowerCase())), () => {});
+  }, [open, hasStrata]);
+  const nameIn = (m: ModelInfo) => m.id.slice(m.id.indexOf("::") + 2).toLowerCase();
+  /** One of Strata's installed models that isn't the one running: picking it starts it. */
+  const asleep = (m: ModelInfo) => m.providerId === "strata" && (m.starts || m.running) && (served ? !served.includes(nameIn(m)) : !!m.starts);
+  const runs = (m: ModelInfo) => m.providerId === "strata" && (m.starts || m.running) && !asleep(m);
 
   useEffect(() => {
     if (!open) return;
@@ -32,7 +50,20 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = models.models.filter((m) => words.every((w) => `${m.name} ${m.provider}`.toLowerCase().includes(w)));
   const groups = [...new Set(shown.map((m) => m.providerId))];
-  const pick = (id: string) => { onChange(id); setOpen(false); setFind(""); };
+  const choose = (id: string) => { onChange(id); setOpen(false); setFind(""); };
+  /** Starts Strata with this model, then it's the chat's. */
+  const start = async (m: ModelInfo, force: boolean) => {
+    setNote("");
+    try {
+      const res = await fetch("/api/strata/use", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: m.id.slice(m.id.indexOf("::") + 2), force }) });
+      const d = await res.json().catch(() => null);
+      if (res.status === 409 && d?.busy) { setAsk(m); return; }
+      if (!res.ok) throw new Error(d?.error || `${res.status} ${res.statusText}`);
+      strataLook();
+      choose(m.id);
+    } catch (e) { setAsk(null); setNote((e as Error).message); }
+  };
+  const pick = (id: string) => { const m = models.models.find((x) => x.id === id); if (m && asleep(m)) void start(m, false); else choose(id); };
 
   return (
     <div className="menu-wrap" ref={wrap}>
@@ -53,7 +84,8 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
                   <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? "on this computer" : "over the internet"}</small></div>
                   {list.map((m) => (
                     <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => pick(m.id)}>
-                      <span className="grow">{m.name}</span>
+                      <span className="grow">{m.name}{asleep(m) && <small className="menu-hint"> starts when picked</small>}</span>
+                      {runs(m) && <span className="state up menu-state">running</span>}
                       {m.tools && <span className="cap" title="Can use your apps' tools"><Wrench /></span>}
                       {m.vision && <span className="cap" title="Can look at pictures"><Eye /></span>}
                       {m.id === value ? <Check className="tick" /> : <span className="tick" />}
@@ -62,6 +94,14 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
                 </div>
               );
             })}
+            {ask && (
+              <div className="menu-ask" role="alertdialog">
+                <span>Strata is answering something right now. Switch anyway?</span>
+                <span className="row"><button type="button" className="btn small" onClick={() => setAsk(null)}>Keep it</button>
+                  <button type="button" className="btn small primary" title={`Stops what Strata is answering and starts ${ask.name}`} onClick={() => start(ask, true)}>Switch</button></span>
+              </div>
+            )}
+            {note && <div className="menu-ask warn">{note}</div>}
             {!shown.length && <div className="menu-empty">{models.models.length ? "No model matches." : "No models found yet."}</div>}
           </div>
           <button type="button" className="menu-item foot" onClick={() => { setOpen(false); onOpenSettings(); }}><Settings /> <span className="grow">Models and API keys…</span></button>

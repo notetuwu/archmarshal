@@ -8,6 +8,7 @@ import { askClaude, claudeModels, findClaude } from "./claude";
 import { canCode } from "./code/harness";
 import { countGemini } from "./usage";
 import { readSettings } from "./store";
+import { strataInstalled, strataReady } from "./strata";
 
 export interface ToolDef { name: string; description: string; parameters: object }
 export interface Answer { text: string; toolCalls: { id: string; name: string; args: Record<string, unknown> }[] }
@@ -75,6 +76,13 @@ async function modelsOf(p: Provider): Promise<ModelInfo[]> {
     return (d.models || []).filter((m: any) => !/embed/i.test(m.name))
       .map((m: any) => info(m.name, m.name, Array.isArray(m.capabilities) ? { tools: m.capabilities.includes("tools"), vision: m.capabilities.includes("vision") } : {}));
   }
+  if (p.id === "strata") {
+    // What it serves now, and every other model it has installed: picking one of those starts Strata with it.
+    const served: string[] | null = await getJson(`${p.baseUrl}/models`, auth(p), 1200).then((d) => (Array.isArray(d?.data) ? d.data : []).map((m: any) => String(m?.id || "")).filter(Boolean), () => null);
+    const rest = (await strataInstalled()).filter((id) => !(served || []).some((s) => s.toLowerCase() === id.toLowerCase()));
+    if (!served && !rest.length) throw new Error("fetch failed");
+    return [...(served || []).map((id) => info(id, id, { running: true })), ...rest.map((id) => info(id, id, { starts: true }))];
+  }
   if (p.cloud === "anthropic") {
     // (Its model list wants Anthropic's own headers; chatting goes through its OpenAI-compatible endpoint.)
     const d = await getJson(`${p.baseUrl}/models?limit=100`, { "x-api-key": p.apiKey || "", "anthropic-version": "2023-06-01" }, 10000);
@@ -109,8 +117,11 @@ export async function listModels(): Promise<ModelList> {
       const models = !p.local && hit && Date.now() - hit.at < 5 * 60_000 ? hit.models : await modelsOf(p);
       if (!p.local) listed.set(key, { at: Date.now(), models });
       out.models.push(...models);
-      source.models = models.length;
+      // (Strata's installed models are listed while it serves none: it's "not running" all the same.)
+      const asleep = p.id === "strata" && models.length > 0 && models.every((m) => m.starts);
+      source.models = asleep ? 0 : models.length;
       if (!models.length) source.note = "running, no models yet";
+      if (asleep) source.note = "not running";
     } catch (e) {
       const msg = String((e as Error).message || e);
       source.note = /abort|timeout|fetch failed|ECONNREFUSED/i.test(msg) ? (p.local ? "not running" : "not reachable") : /^40[13]/.test(msg) ? "the key was refused" : msg.slice(0, 140);
@@ -187,6 +198,8 @@ async function askOpenAi(a: Ask): Promise<Answer> {
     : m.role === "tool" ? { role: "tool", tool_call_id: m.toolCallId, content: m.content }
     : m.images?.length ? { role: m.role, content: [{ type: "text", text: m.content }, ...m.images.map((i) => ({ type: "image_url", image_url: { url: `data:${i.type};base64,${i.data}` } }))] }
     : { role: m.role, content: m.content });
+  // (Strata serves one model at a time: the one this is for is started first when it isn't the one running.)
+  if (a.provider.id === "strata") await strataReady(a.model, a.signal);
   const res = await fetch(`${a.provider.baseUrl}/chat/completions`, {
     method: "POST", signal: a.signal, headers: { "Content-Type": "application/json", ...auth(a.provider) },
     body: JSON.stringify({

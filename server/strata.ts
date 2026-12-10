@@ -216,8 +216,12 @@ const WORD = /^[\w.\-]{1,60}$/;
  *  and the memory two conversations of 131k tokens need no longer fits a 24 GB card beside the model: measured on an
  *  RTX 4090 with Qwen4 Balanced, 4 GB then spilled into shared system memory and answers came at 0.1 tokens a second.
  *  With one request it fits: 97 tokens a second at 32k and at 131k alike. */
+// (Without its picture reader: on a 24 GB card Strata puts that reader on the card too, about 1 GB, while it already
+// fills the card with the model. With the rest of the computer's windows on the card as well, Windows then moves part of
+// the model to main memory behind Strata's back, and every word waits on the bus: it crawls from the first answer.
+// Its /health already said it takes no pictures with the reader on (Qwen4 Balanced, Strata 0.2.29), so little is lost.)
 const launchArgs = (family: string, model: string) => ["launch", ...(family ? ["--family", family] : []), "--model", model,
-  "--context", String(strataContext()), "--parallel", "1", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
+  "--context", String(strataContext()), "--parallel", "1", "--vision", "off", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
 
 // ---- Getting and running a model ----------------------------------------------------------------------------------------
 

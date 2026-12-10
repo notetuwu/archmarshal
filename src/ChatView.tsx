@@ -12,6 +12,8 @@ import { AppIcon } from "./icons";
 import { isSkillNotice, noticeDone, noticesDone, SkillNotice } from "./SkillNotice";
 import { sizeOf, TextReader } from "./TextReader";
 import { isStep, Trail, type Step } from "./Trail";
+import { StepsFiles } from "./code/StepsCode";
+import { useStepsMode } from "./code/StepsMode";
 import { ModelMenu } from "./ModelMenu";
 import { UsageBanner } from "./UsageBanner";
 
@@ -81,6 +83,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
    *  the page last looked at in the preview; and the chat's name, for the download of all its files. */
   const [artShow, setArtShow] = useState<PanelShow | null>(null);
   const shows = useRef(0), lastPage = useRef(""), title = useRef("");
+  /** Code is on (code/StepsMode.tsx): the files are beside the chat already, so no artifact opens by itself. */
+  const coding = useRef(false);
   const sawPage = useCallback((fileId: string) => { lastPage.current = fileId; }, []);
   /** By itself (an artifact started to be written): once each in an answer, only in a wide window, and not after the
    *  person closed the panel during this answer. An edit that starts opens the page it changes, in the preview: the
@@ -89,7 +93,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     const auto = artAuto.current;
     let to = key, show: PanelShow | null = null;
     if (byItself) {
-      if (auto.closed || auto.opened.has(key) || window.innerWidth <= ARTIFACT_WIDE) return;
+      if (coding.current || auto.closed || auto.opened.has(key) || window.innerWidth <= ARTIFACT_WIDE) return;
       auto.opened.add(key);
       if (how?.edit) {
         const files = projectNow.current.files, own = files.find((f) => fileKey(f.id) === key);
@@ -115,7 +119,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 
   // Opened on a saved chat: its messages. (A new chat gets its id while its first answer streams; nothing to load.)
   useEffect(() => {
-    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); }).catch(() => {});
+    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); code.adopt(c.code); }).catch(() => {});
     return () => stop.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -129,6 +133,9 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 
   const usable = apps.filter((a) => a.enabled && a.running);
   const picked = models.models.find((m) => m.id === model);
+  /** Code mode: the switch, the row with the folder, the folder's place around the chat (code/StepsMode.tsx). */
+  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, onOn: () => setDeep(false) });
+  coding.current = code.on;
   const toggleAgent = () => setAgent((a) => { localStorage.setItem("portal-agent", a ? "off" : "on"); return !a; });
   /** Web search is set up (Settings → Web search): what deep research, and looking things up, go through. */
   const web = !!apps.find((a) => a.id === "web" && a.builtIn)?.running;
@@ -183,19 +190,22 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   /** Counts the answers finished here: the usage warning in the message box is asked for again after each. */
   const [answered, setAnswered] = useState(0);
   async function send(what = text, files = attached) {
+    // While it asks a question, what's sent is the answer to it, not a new message.
+    if (what === text && code.ask.submit()) return;
     const images = files.flatMap((f) => ("picture" in f ? [f.picture] : []));
     const q = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
-    if ((!q && !images.length) || busy || !model) return;
-    const research = deep && web;
+    if ((!q && !images.length) || busy || !model || !code.ready) return;
+    const research = deep && web && !code.on;
+    if (code.on) code.sent();
     setText(""); setAttached([]); setReading(null); setFileNote(""); setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
     setMessages((all) => [...all, { role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]);
     const ctrl = (stop.current = new AbortController());
     try {
-      await streamChat({ chatId: id.current, text: q, images, model, tools: agent, focus, research }, (ev) => {
+      await streamChat({ chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}) }, (ev) => {
         if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }
         else if (ev.type === "text" || ev.type === "thinking") addDelta(ev.type, ev.delta);
         else if (ev.type === "notice") addDelta("text", `> ${ev.text}\n\n`);
-        else if (ev.type === "tool" || ev.type === "research") edit((m) => {
+        else if (ev.type === "tool" || ev.type === "research" || ev.type === "code") edit((m) => {
           const parts = [...(m.parts || [])], at = parts.findIndex((p) => p.type === ev.type && p.id === ev.part.id);
           if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
           return { ...m, parts };
@@ -207,7 +217,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     } catch (e) {
       if (!ctrl.signal.aborted) edit((m) => ({ ...m, error: (e as Error).message }));
     }
-    edit((m) => ({ ...m, live: false, parts: (m.parts || []).map((p) => ((p.type === "tool" || p.type === "research") && p.status === "running" ? { ...p, status: "error", note: "Stopped" } : p)) }));
+    edit((m) => ({ ...m, live: false, parts: (m.parts || []).map((p) => ((p.type === "tool" || p.type === "research") && p.status === "running" ? { ...p, status: "error", note: "Stopped" }
+      : p.type === "code" && (p.status === "running" || p.status === "asking") ? { ...p, status: "error", note: "Stopped" } : p)) }));
     stop.current = null;
     setBusy(false);
     setAnswered((n) => n + 1);
@@ -242,6 +253,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     <form className={`cp-box${over ? " over" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus(); }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); attach(e.dataTransfer.files); }}>
+      {code.ask.dock}
       <UsageBanner model={model} after={answered} />
       {(attached.length > 0 || fileNote) && (
         <div className="cp-attach">
@@ -267,7 +279,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           <button type="button" title="Not about this any more" onClick={() => setFocus(null)}><X /></button>
         </span>
       )}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} placeholder={deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
+      {code.row}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} placeholder={code.ask.open ? "Or write your own answer…" : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
@@ -281,7 +294,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         {models.models.length
           ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
           : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> No models found: open Settings</button>}
-        {context && fill >= 0.15 && (
+        {context && fill >= 0.15 && !code.on && (
           <button type="button" className={`cp-tool cp-ring${fill >= 0.8 ? " full" : ""}`} onClick={squeeze} disabled={busy || squeezing}
             title={`This chat fills about ${Math.round(fill * 100)}% of what the model reads at once. When it's full the older messages are summarized by themselves; click to do it now.`}>
             {squeezing ? <LoaderCircle className="spin" /> : (
@@ -291,19 +304,20 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           </button>
         )}
         <span className="cp-tools-fill" />
-        <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} onClick={() => (web ? setDeep((d) => !d) : onOpenSettings())}
+        <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} onClick={() => { if (!web) return onOpenSettings(); if (!deep) code.off(); setDeep((d) => !d); }}
           title={!web ? "Deep research needs web search, which isn't set up yet: click to open Settings (Web search)."
             : deep ? "Deep research is on for your next message: it's researched on the web (a few minutes) and answered with a report that lists every source. Click to switch off."
             : "Deep research: have your next message researched on the web and answered with a report that lists every source it used."}>
           <Telescope /><span className="cp-label">Deep research</span>
         </button>
+        {code.button}
         <button type="button" className={`cp-tool cp-mode${agent ? " on" : ""}`} onClick={toggleAgent}
           title={agent ? "Agent: the model can use your apps' tools. Click for plain chat." : "Chat: the model only talks. Click to let it use your apps."}>
           {agent ? <><Bot /><span className="cp-label">Agent</span></> : <><MessageCircle /><span className="cp-label">Chat</span></>}
         </button>
-        {busy
-          ? <button type="button" className="rc-send stop" title="Stop" onClick={() => stop.current?.abort()}><Square /></button>
-          : <button type="submit" className="rc-send" title="Send (Enter) · new line with Shift+Enter" disabled={(!text.trim() && !attached.length) || !model}><ArrowUp /></button>}
+        {busy && <button type="button" className="rc-send stop" title="Stop" onClick={() => stop.current?.abort()}><Square /></button>}
+        {code.ask.open ? <button type="submit" className="rc-send" title="Send your answer (Enter)" disabled={!code.ask.canSend}><ArrowUp /></button>
+          : !busy && <button type="submit" className="rc-send" title={code.on && code.why ? code.why : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || !model || !code.ready}><ArrowUp /></button>}
       </div>
       {read && "text" in read && (
         <TextReader title={read.name} text={read.text} onClose={() => setReading(null)}
@@ -327,33 +341,33 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       <div className="chat-foot">{composer}</div>
     </div>
   );
-  if (!messages.length) return (
-    <div className="chat" hidden={hidden}>
+  if (!messages.length) return code.wrap(
+    <div className={`chat${code.on ? " coding" : ""}`} hidden={hidden}>
       <div className="welcome">
         <div className="mark"><Swords /> {theme.brand}</div>
-        <p className="tagline">{theme.tagline}</p>
+        <p className="tagline">{code.on ? "Works in a folder on this computer: it reads, changes and runs things there, and you see every step." : theme.tagline}</p>
         {composer}
         <div className="suggest">
-          {agent && usable.flatMap((a) => a.examples).slice(0, 4).map((e) => <button key={e} onClick={() => send(e, [])}>{e}</button>)}
-          {agent && !usable.length && <span className="muted">No app is running right now, so there are no tools to use.</span>}
+          {!code.on && agent && usable.flatMap((a) => a.examples).slice(0, 4).map((e) => <button key={e} onClick={() => send(e, [])}>{e}</button>)}
+          {!code.on && agent && !usable.length && <span className="muted">No app is running right now, so there are no tools to use.</span>}
         </div>
       </div>
-    </div>
+    </div>, hidden,
   );
 
-  return (
-    <div className={`chat${side ? " side" : ""}${art ? " with-art" : ""}`} hidden={hidden}>
+  return code.wrap(
+    <div className={`chat${side ? " side" : ""}${art ? " with-art" : ""}${code.on ? " coding" : ""}`} hidden={hidden}>
       <div className="chat-main">
         <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
           <div className="chat-col">
             {messages.map((m, i) => (m.role === "user" ? <Asked key={i} m={m} /> : <Answer key={i} at={i} m={m} apps={apps} arts={arts} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
           </div>
         </div>
-        <div className="chat-foot">{notice}{composer}</div>
+        <div className="chat-foot">{code.pin}{notice}{composer}</div>
       </div>
       {art && <aside className="art-panel" ref={setArtPanel}>{artFile && <FilePanel file={artFile} files={project.files} show={artShow} onFile={openFile} onPreviewed={sawPage} onClose={closeArt}
         zipName={zipNameOf(title.current)} />}</aside>}
-    </div>
+    </div>, hidden,
   );
 }
 
@@ -391,7 +405,7 @@ function Answer({ m, at, apps, arts, host }: { m: Shown; at: number; apps: AppIn
   parts.forEach((p, i) => {
     const last = !!m.live && i === parts.length - 1;
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
-    run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" });
+    run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" || p.status === "asking" });
     if (p.type === "tool" && p.card && !isSkillNotice(p)) { trail(); if (host) shown.push(<CardView key={`c${i}`} card={p.card} host={{ ...host, partId: p.id, app: apps.find((a) => a.id === p.app) }} />); }
   });
   trail();
@@ -401,6 +415,7 @@ function Answer({ m, at, apps, arts, host }: { m: Shown; at: number; apps: AppIn
       {m.live && !parts.length && <span className="muted dots">Thinking</span>}
       {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
       {research && <Sources r={research} />}
+      {!m.live && <StepsFiles parts={parts} />}
     </div>
   );
 }

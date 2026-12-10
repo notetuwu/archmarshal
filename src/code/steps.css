@@ -1,0 +1,215 @@
+/* Code mode, the chat's side: the steps of the trail that open (StepsCode.tsx), the question in the message box
+   (StepsAsk.tsx), and the switch, the folder row and the pinned to-do list of the message box (StepsMode.tsx). */
+
+/* What went into a file and what went out: data colours, with a dark and a light value each. */
+:root, html[data-scheme="dark"] { --diff-add: #5ec98a; --diff-del: #f47c7c; }
+html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
+
+/* ---- The chat's place while Code is on: CodeSpace fills it, the chat is one of its columns ---- */
+.steps-space { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.chat.coding { min-width: 0; container: codechat / inline-size; }
+.chat.coding .welcome .tagline { max-width: 520px; text-align: center; }
+/* As a narrow column beside the editor: the switches show only their icons, like in the small chat. */
+@container codechat (max-width: 640px) {
+  .chat-log { padding-left: 14px; padding-right: 14px; }
+  .chat-foot { padding-left: 12px; padding-right: 12px; }
+  .cp-label, .steps-long { display: none; }
+  .cp-mode { width: 30px; padding: 0; }
+  .cp-tools { gap: 2px; }
+  .cp-ring span { display: none; }
+  .welcome { padding: 14px; }
+  .welcome .mark { font-size: 1.7em; }
+}
+
+/* ---- The Code switch, and the row above the text: the folder, and how much is allowed without asking ---- */
+.cp-code.on { border-color: var(--accent); background: var(--accent-soft); }
+.cp-code.cant { opacity: .45; cursor: default; }
+.cp-code.cant:hover { color: var(--muted); background: transparent; }
+.steps-row { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 2px -4px; cursor: default; }
+.steps-fill { flex: 1; min-width: 0; }
+.steps-folder { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font: inherit; font-size: .84em; white-space: nowrap; }
+.steps-folder b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.steps-folder .lucide { flex: none; width: 1.05em; height: 1.05em; color: var(--accent); }
+.steps-folder.can { cursor: pointer; padding-right: 6px; }
+.steps-folder.can:hover, .steps-folder.open { background: color-mix(in srgb, var(--accent) 22%, var(--accent-soft)); }
+.steps-folder.can .lucide:last-child { width: .95em; height: .95em; color: var(--muted); transition: rotate .15s; }
+.steps-folder.open .lucide:last-child { rotate: 180deg; }
+.steps-folder.none { background: color-mix(in srgb, var(--warn) 14%, var(--field)); }
+.steps-folder.none .lucide { color: var(--warn); }
+.steps-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.steps-folder-wrap { flex: 0 1 auto; }
+.steps-folder-wrap .menu-item .grow { display: block; line-height: 1.3; }
+.steps-folder-wrap .menu-list { overflow-x: hidden; }
+.steps-path { display: block; color: var(--muted); font-size: .84em; overflow: hidden; text-overflow: ellipsis; }
+.steps-row-warn { display: inline-flex; align-items: center; gap: 5px; flex: none; color: var(--warn); font-size: .82em; white-space: nowrap; }
+.steps-row-warn .lucide { width: 1.05em; height: 1.05em; }
+.steps-row .seg.steps-allow { flex: none; border-radius: 999px; }
+.steps-row .seg.steps-allow button { height: 24px; padding: 0 10px; font-size: .8em; white-space: nowrap; }
+.steps-row .seg.steps-allow button.on { box-shadow: none; background: var(--accent-soft); color: var(--ink); }
+.steps-row .seg.steps-allow button.all.on { background: color-mix(in srgb, var(--warn) 24%, var(--field)); color: color-mix(in srgb, var(--warn) 60%, var(--ink)); }
+.steps-row .seg.steps-allow button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- Pinned above the message box while an answer is written: the to-do list, "waiting for your OK" ---- */
+.steps-pin { position: relative; display: flex; flex-direction: column; gap: 4px; width: min(820px, 100%); margin: 0 auto calc(-1 * var(--box-r)); padding: 8px 12px calc(var(--box-r) + 8px); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--box-r) var(--box-r) 0 0; background: var(--panel); font-size: .9em; animation: notice-up .24s ease-out; }
+.steps-pin + .cp-box, .steps-pin + .skill-notice { position: relative; }
+.steps-pin button { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 2px 2px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.steps-pin button:hover { background: var(--hover); }
+.steps-pin button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.steps-pin button > .lucide { flex: none; width: 1.1em; height: 1.1em; color: var(--accent); }
+.steps-pin-head .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.steps-pin-head b { flex: none; color: var(--muted); font-size: .88em; font-variant-numeric: tabular-nums; }
+.steps-pin-head > .lucide:last-child { color: var(--muted); transition: rotate .15s; }
+.steps-pin-head > .lucide.open:last-child { rotate: 180deg; }
+.steps-pin-bar { flex: none; width: 64px; height: 6px; border-radius: 999px; background: var(--field); overflow: hidden; }
+.steps-pin-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+.steps-pin .steps-pin-ask { color: color-mix(in srgb, var(--warn) 60%, var(--ink)); font-weight: 600; }
+.steps-pin .steps-pin-ask .lucide { color: var(--warn); }
+.steps-pin .steps-todo { max-height: 168px; overflow: auto; padding: 2px 2px 2px 3px; }
+@media (prefers-reduced-motion: reduce) { .steps-pin { animation: none; } }
+
+/* ---- A step of the trail ---- */
+.steps-body { display: flex; flex-direction: column; min-width: 0; }
+.steps-line { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--dot); border-radius: 6px; }
+.steps-line.can { cursor: pointer; }
+.steps-line.can:hover .steps-head, .steps-line.can:hover .steps-chev, .steps-line.open .steps-head { color: var(--ink); }
+.trail-body .steps-head { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border-radius: 4px; }
+.steps-step.asking .steps-head { font-weight: 600; }
+.trail-body .steps-file, .steps-files .steps-file { flex: 0 2 auto; min-width: 3em; max-width: 60%; height: 1.55em; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); font: .92em/1 ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 1.45em; }
+.steps-step.asking .steps-head { flex-shrink: 0; max-width: 100%; }
+.trail-body button.steps-file, .steps-files button.steps-file { cursor: pointer; transition: border-color .12s, background-color .12s; }
+.trail-body button.steps-file:hover, .steps-files button.steps-file:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); background: var(--accent-soft); }
+.steps-delta { display: inline-flex; gap: 5px; flex: none; font-size: .92em; font-variant-numeric: tabular-nums; }
+.steps-delta b { font-weight: 600; }
+.steps-delta .add { color: var(--diff-add); }
+.steps-delta .del { color: var(--diff-del); }
+.steps-chip { flex: none; font-size: .86em; line-height: 1.5; padding: 0 8px; }
+.trail-body small.steps-note-in { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail-body small.steps-note-in::before { content: "· "; }
+.steps-step.error small.steps-note-in { color: var(--warn); opacity: 1; }
+.trail-body small.steps-ms { flex: none; font-size: .9em; font-variant-numeric: tabular-nums; opacity: .7; }
+.steps-chev { flex: none; width: 1em; height: 1em; opacity: .55; transition: rotate .2s ease, opacity .15s; }
+.steps-line.open .steps-chev, .steps-sum.open .lucide { rotate: 90deg; opacity: 1; }
+.steps-step.denied .trail-dot { color: var(--warn); border-style: dashed; }
+.steps-step.denied .steps-head { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.steps-step.asking .trail-dot { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--line-strong)); animation: steps-wait 1.6s ease-in-out infinite; }
+@keyframes steps-wait { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent); } }
+/* The line that sums up a run of steps, and opens to them. */
+.steps-sum .trail-dot { font-size: .8em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.steps-sum .trail-body button { display: inline-flex; align-items: baseline; line-height: 1.45; padding: .15em 0; gap: 6px; max-width: 100%; text-align: left; }
+.steps-sum .trail-body button > span { min-width: 0; }
+.steps-sum .trail-body .lucide { flex: none; align-self: center; width: 1em; height: 1em; opacity: .6; transition: rotate .2s ease; }
+.steps-sum .steps-delta { vertical-align: baseline; }
+.steps-failed { color: var(--warn); }
+
+/* What a step unfolds: it grows open under its line. */
+.steps-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+.steps-fold.open { grid-template-rows: 1fr; opacity: 1; }
+.steps-more { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.steps-fold.open .steps-more { padding: 4px 0 4px; }
+@media (prefers-reduced-motion: reduce) { .steps-fold, .steps-chev { transition: none; } .steps-step.asking .trail-dot { animation: none; } }
+.steps-note { display: flex; align-items: baseline; gap: 7px; color: var(--warn); overflow-wrap: anywhere; }
+.steps-note .lucide { flex: none; width: 1em; height: 1em; align-self: center; }
+.steps-why { color: var(--muted); overflow-wrap: anywhere; }
+.steps-none { color: var(--muted); padding: 6px 11px; font-style: italic; }
+.steps-term .steps-none { border-top: 1px solid var(--line); }
+.trail-body .steps-all { align-self: flex-start; padding: 3px 11px; color: var(--accent); font-size: .92em; }
+.trail-body .steps-all:hover { color: var(--accent); text-decoration: underline; }
+
+/* A command and what it printed, like a terminal; or what was read or found. */
+.steps-term { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); overflow: hidden; }
+.steps-term.shell { background: color-mix(in srgb, var(--field) 55%, var(--bg)); }
+.steps-cmd { display: flex; align-items: flex-start; gap: 9px; padding: 6px 4px 6px 11px; background: color-mix(in srgb, var(--field) 55%, var(--panel)); }
+.steps-cmd:not(:last-child) { border-bottom: 1px solid var(--line); }
+.steps-cmd pre { flex: 1; min-width: 0; margin: 0; max-height: 9.5em; overflow: auto; color: var(--ink); font: .92em/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.steps-prompt { flex: none; color: var(--accent); font: 700 .92em/1.55 ui-monospace, Consolas, monospace; user-select: none; }
+.steps-prompt .lucide { width: 1em; height: 1em; vertical-align: -2px; }
+.trail-body .steps-cmd .icon-btn { flex: none; width: 24px; height: 24px; margin: -2px 0; font-size: 13px; color: var(--muted); display: inline-grid; }
+.steps-out { margin: 0; padding: 8px 11px; max-height: 420px; overflow: auto; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); font: .88em/1.5 ui-monospace, Consolas, monospace; white-space: pre; tab-size: 4; }
+.steps-out.cut { mask-image: linear-gradient(to bottom, black calc(100% - 2.5em), transparent); }
+.steps-out.cut-top { mask-image: linear-gradient(to top, black calc(100% - 2.5em), transparent); }
+.steps-term .steps-all { border-top: 1px solid var(--line); align-self: stretch; text-align: left; }
+.steps-term.shell > .steps-all { border-top: 0; border-bottom: 1px solid var(--line); }
+
+/* A change to a file, line by line. */
+.steps-diff { border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); overflow: hidden; display: flex; flex-direction: column; }
+.steps-diff-in { max-height: 440px; overflow: auto; }
+.steps-hunk { display: grid; width: max-content; min-width: 100%; padding: 4px 0; font: .88em/1.55 ui-monospace, Consolas, monospace; }
+.steps-hunk + .steps-hunk { border-top: 1px dashed var(--line-strong); }
+.steps-dl { display: flex; white-space: pre; tab-size: 2; color: color-mix(in srgb, var(--ink) 72%, var(--muted)); }
+.steps-dl code { flex: none; padding: 0 12px 0 0; border: 0; background: none; font: inherit; }
+.steps-sign { flex: none; position: sticky; left: 0; width: 2.2em; text-align: center; user-select: none; font-weight: 700; }
+.steps-dl.add { background: color-mix(in srgb, var(--diff-add) 15%, transparent); color: var(--ink); }
+.steps-dl.add .steps-sign { color: var(--diff-add); background: color-mix(in srgb, var(--diff-add) 15%, var(--field)); }
+.steps-dl.del { background: color-mix(in srgb, var(--diff-del) 14%, transparent); color: var(--ink); }
+.steps-dl.del .steps-sign { color: var(--diff-del); background: color-mix(in srgb, var(--diff-del) 14%, var(--field)); }
+.steps-dl.same .steps-sign { background: var(--field); }
+.steps-dl.skip { color: var(--muted); font-style: italic; font-family: var(--font); background: color-mix(in srgb, var(--line) 45%, transparent); margin: 2px 0; }
+.steps-dl.skip .steps-sign::before { content: "⋯"; }
+.steps-diff .steps-all { border-top: 1px solid var(--line); align-self: stretch; text-align: left; }
+.steps-diff .hljs-keyword, .steps-diff .hljs-selector-tag, .steps-diff .hljs-name, .steps-diff .hljs-doctag { color: var(--code-kw); }
+.steps-diff .hljs-string, .steps-diff .hljs-regexp, .steps-diff .hljs-code, .steps-diff .hljs-link { color: var(--code-str); }
+.steps-diff .hljs-number, .steps-diff .hljs-literal, .steps-diff .hljs-symbol, .steps-diff .hljs-bullet { color: var(--code-num); }
+.steps-diff .hljs-title, .steps-diff .hljs-section, .steps-diff .hljs-selector-id, .steps-diff .hljs-selector-class { color: var(--code-fn); }
+.steps-diff .hljs-type, .steps-diff .hljs-built_in, .steps-diff .hljs-attr, .steps-diff .hljs-attribute, .steps-diff .hljs-variable, .steps-diff .hljs-template-variable { color: var(--code-type); }
+.steps-diff .hljs-comment, .steps-diff .hljs-quote, .steps-diff .hljs-meta { color: var(--code-com); font-style: italic; }
+
+/* The to-do list: in a step, and pinned above the message box. */
+.steps-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.steps-todo li { display: flex; align-items: flex-start; gap: 9px; color: var(--muted); line-height: 1.45; }
+.steps-tick { flex: none; display: grid; place-items: center; width: 1.15em; height: 1.15em; margin-top: .15em; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+.steps-tick .lucide { width: .78em; height: .78em; stroke-width: 3; }
+.steps-todo li.completed { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.steps-todo li.completed .steps-tick { border-color: transparent; background: var(--ok-soft); color: var(--ok); }
+.steps-todo li.in_progress { color: var(--ink); font-weight: 600; }
+.steps-todo li.in_progress .steps-tick { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 3px var(--field), inset 0 0 0 1em var(--accent); }
+.steps-todo li.in_progress .steps-tick:has(.lucide) { border-color: transparent; box-shadow: none; }
+
+/* Allow, Always allow, Deny. */
+.steps-ask { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 2px; }
+.steps-ask-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.trail-body .steps-ask .btn { height: 30px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .95em; font-weight: 600; }
+.trail-body .steps-ask .btn:hover { background: var(--hover); color: var(--ink); }
+.trail-body .steps-ask .btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.trail-body .steps-ask .btn.primary:hover { background: var(--accent); filter: brightness(1.08); color: var(--accent-ink); }
+.trail-body .steps-ask .btn:disabled { opacity: .55; cursor: default; }
+.steps-ask .btn .lucide { width: 1em; height: 1em; }
+
+/* Under an answer: the files it changed. */
+.steps-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .86em; color: var(--muted); }
+.steps-files-head { display: inline-flex; align-items: center; gap: 6px; margin-right: 2px; }
+.steps-files-head .lucide { width: 1em; height: 1em; }
+.steps-files .steps-file { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 1.9em; }
+.steps-files .steps-file > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.steps-files .steps-file .lucide { flex: none; width: 1em; height: 1em; color: var(--diff-add); }
+
+/* ---- A question in the message box (the trip planner's): the box grows upwards to hold it ---- */
+.cp-ask { box-sizing: border-box; display: grid; gap: 8px; margin: -8px -8px 4px -12px; padding: 12px 8px 8px; max-height: min(46vh, 380px); overflow-y: auto; border-bottom: 1px solid var(--line); cursor: default; }
+.cp-ask.moving { box-sizing: border-box; overflow: hidden; align-content: start; }
+.cp-ask.closing { pointer-events: none; }
+.cp-ask-head { display: flex; align-items: baseline; gap: 10px; padding: 0 6px; }
+.cp-ask-head .cp-ask-q { flex: 1; min-width: 0; font-weight: 600; font-size: .96em; line-height: 1.45; }
+.cp-ask .hint { flex: none; margin: 0; color: var(--muted); font-size: .8em; font-weight: 400; }
+.cp-ask-at { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .76em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-ask-skip { flex: none; font-size: .84em; }
+.cp-ask-list { display: grid; gap: 4px; }
+.cp-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 10px 7px 8px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); font-size: .93em; line-height: 1.4; cursor: pointer; transition: border-color .12s, background-color .12s; }
+.cp-opt:hover, .cp-opt:focus-visible { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); background: var(--hover); }
+.cp-opt:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.cp-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.cp-opt-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius); background: var(--field); color: var(--muted); font-size: .82em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-opt.on .cp-opt-n { background: var(--accent); color: var(--accent-ink); }
+.cp-opt-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cp-opt-text .hint { margin-left: 6px; font-size: .88em; }
+.cp-opt-text small { display: block; color: var(--muted); font-size: .9em; }
+.cp-opt > .lucide { flex: none; width: 15px; height: 15px; color: var(--accent); visibility: hidden; }
+.cp-opt.on > .lucide { visibility: visible; }
+.cp-opt.other { border-style: dashed; background: none; }
+.cp-opt.other.on { border-style: solid; background: var(--accent-soft); }
+.cp-ask .steps-note { padding: 0 6px; font-size: .88em; }
+/* In the trail, a question that was asked and what was answered. */
+.steps-asked { display: grid; gap: 6px; }
+.cp-ask-done { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.cp-ask-done .cp-ask-q { color: var(--ink); font-weight: 600; line-height: 1.4; }
+.cp-ask-answer { display: flex; align-items: flex-start; gap: 6px; color: var(--ok); }
+.cp-ask-answer.none { color: var(--muted); font-style: italic; }
+.cp-ask-answer .lucide { flex: none; width: 1em; height: 1em; margin-top: .25em; }

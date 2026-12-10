@@ -9,7 +9,9 @@
 //
 //   GET  /api/skills                       the ones here, and the places to get more from
 //   GET  /api/skills/catalog?source=…      what one place offers (?fresh=1 asks GitHub again)
-//   POST /api/skills/install {source, path}
+//   GET  /api/skills/browse?q=…            the public directory (skills.sh): skills for some words, or the most installed
+//   GET  /api/skills/describe?source=&id=  what one of those says it is for
+//   POST /api/skills/install {source, path} | {source, skillId}
 //   POST /api/skills/remove {id}           POST /api/skills/enable {id, on}
 //   POST /api/skills/sources {add} | {remove}
 import fs from "node:fs";
@@ -265,13 +267,130 @@ export async function install(source: string, dir: string): Promise<Skill> {
   return installedSkills().find((x) => x.id === offered.id)!;
 }
 
+// ---- The directory, to browse ------------------------------------------------------------------------------------------
+// skills.sh lists skills of many GitHub repositories with how often each was installed through it (the nearest thing
+// to a rating there is). Browsing asks only the directory (fast, no GitHub requests); what a skill says about itself
+// is read from its repository when its row is shown, and its files are listed only when it's installed, because
+// GitHub answers no more than 60 listings an hour.
+
+/** A skill as the directory lists it. page: where the directory shows it. */
+interface Listing { source: string; skillId: string; name: string; installs: number; installed: boolean; page: string }
+const listings = new Map<string, { at: number; list: Omit<Listing, "installed">[] }>();
+/** What's asked when nothing is typed: a few broad words, merged, the most installed first. */
+const POPULAR = ["skill", "code", "design", "write", "test", "docs", "data"];
+
+async function directory(q: string, limit: number): Promise<Omit<Listing, "installed">[]> {
+  const res = await fetch(`https://skills.sh/api/search?q=${encodeURIComponent(q)}&limit=${limit}`, { headers: { "User-Agent": HEADERS["User-Agent"], Accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw new Error(`The skills directory (skills.sh) said ${res.status}.`);
+  const d: any = await res.json();
+  return (Array.isArray(d?.skills) ? d.skills : [])
+    .filter((x: any) => typeof x?.source === "string" && parseSource(x.source) && typeof x.skillId === "string" && x.skillId.length <= 80)
+    .map((x: any) => ({ source: x.source as string, skillId: x.skillId as string, name: String(x.name || x.skillId).slice(0, 80), installs: Number(x.installs) || 0, page: `https://skills.sh/${x.source}/${encodeURIComponent(x.skillId)}` }));
+}
+/** The directory's skills for some words, or its most installed ones when none are given. Kept for an hour. */
+async function browse(query: string): Promise<Listing[]> {
+  const q = query.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60), hit = listings.get(q);
+  let list = hit && Date.now() - hit.at < 3600e3 ? hit.list : null;
+  if (!list) {
+    if (q.length === 1) throw new Error("Type at least two letters.");
+    const got = q ? await directory(q, 40) : (await Promise.all(POPULAR.map((w) => directory(w, 30).catch(() => [])))).flat();
+    const seen = new Set<string>();
+    list = got.filter((s) => { const k = `${s.source}/${s.skillId}`.toLowerCase(); return seen.has(k) ? false : (seen.add(k), true); });
+    // (A search keeps the directory's own order, which is by how well it fits; the popular list goes by installs.)
+    if (!q) list = list.sort((a, b) => b.installs - a.installs).slice(0, 40);
+    if (list.length) listings.set(q, { at: Date.now(), list });
+  }
+  const have = new Set(installedSkills().map((s) => s.id));
+  return list.map((s) => ({ ...s, installed: have.has(s.skillId.toLowerCase()) }));
+}
+
+/** What a skill says it is for, read straight from its repository without listing it: its SKILL.md is looked for
+ *  where skills usually are. Kept for a day ("" when it isn't in any of those places). */
+const descriptions = new Map<string, { at: number; description: string; text: string; dir: string }>();
+const describe = (source: string, skillId: string) => lookup(source, skillId).then((d) => d.description);
+/** A listed skill's SKILL.md: its description, its whole text (to read before installing), and its folder in the
+ *  repository. */
+async function lookup(source: string, skillId: string): Promise<{ description: string; text: string; dir: string }> {
+  const src = parseSource(source);
+  if (!src || !/^[\w.\- ]{1,80}$/.test(skillId)) return { description: "", text: "", dir: "" };
+  const key = `${src.owner}/${src.repo}/${skillId}`.toLowerCase(), hit = descriptions.get(key);
+  if (hit && Date.now() - hit.at < 24 * 3600e3) return hit;
+  let description = "", text = "", at = "";
+  for (const dir of [`skills/${skillId}`, skillId, `.claude/skills/${skillId}`, `.agents/skills/${skillId}`, ""]) {
+    try {
+      const res = await fetch(raw(src, "HEAD", dir ? `${dir}/SKILL.md` : "SKILL.md"), { headers: { "User-Agent": HEADERS["User-Agent"] }, signal: AbortSignal.timeout(8000) });
+      if (!res.ok) continue;
+      const whole = await res.text(), head = readSkillFile(whole);
+      // (The repository's own SKILL.md at its top is this skill only if it carries its name.)
+      if (!dir && head.name.toLowerCase() !== skillId.toLowerCase()) continue;
+      description = head.description; text = whole; at = dir;
+      break;
+    } catch { /* not there, or not now */ }
+  }
+  // Not in a usual place (a repository that sorts its skills into folders): its files are listed to find it. A listing
+  // is kept for six hours and covers every skill of that repository; new ones are held to 20 an hour, so browsing
+  // leaves GitHub's hourly allowance for installing.
+  if (!text) {
+    const rk = `${src.owner}/${src.repo}`.toLowerCase(), known = repos.get(rk);
+    const recent = [...repos.values()].filter((r) => Date.now() - r.at < 3600e3).length;
+    if (known || recent < 20) {
+      try {
+        const r = await repoFiles(source), want = skillId.toLowerCase();
+        const dir = skillDirs(r).find((d) => (d.split("/").pop() || "").toLowerCase() === want);
+        if (dir !== undefined) {
+          const res = await fetch(raw(r.src, "HEAD", dir ? `${dir}/SKILL.md` : "SKILL.md"), { headers: { "User-Agent": HEADERS["User-Agent"] }, signal: AbortSignal.timeout(15_000) });
+          if (res.ok) { text = await res.text(); description = readSkillFile(text).description; at = dir; }
+        }
+      } catch { /* GitHub doesn't answer now: shown without its description */ }
+    }
+  }
+  const out = { at: Date.now(), description, text, dir: at };
+  descriptions.set(key, out);
+  return out;
+}
+
+/** Installs a skill the directory lists: its folder is found in its repository (one listing from GitHub), then got. */
+async function installListed(source: string, skillId: string): Promise<Skill> {
+  const r = await repoFiles(source), dirs = skillDirs(r), want = skillId.toLowerCase();
+  const dir = dirs.find((d) => (d.split("/").pop() || "").toLowerCase() === want) ?? dirs.find((d) => idOf(d, r.src.repo) === want);
+  if (dir === undefined) throw new Error(`${skillId} wasn't found in ${source} (it may have been moved or renamed). Its page in the directory says where it is now.`);
+  return install(source, dir);
+}
+
 type Send = (status: number, body: unknown) => void;
 export async function handleSkills(method: string, p: string, query: URLSearchParams, body: any, send: Send) {
   const view = () => ({ skills: installedSkills(), sources: readState().sources, defaultSource: DEFAULT_SOURCE });
   try {
     if (method === "GET" && p === "/api/skills") return send(200, view());
     if (method === "GET" && p === "/api/skills/catalog") return send(200, await catalog(query.get("source") || DEFAULT_SOURCE, query.has("fresh")));
-    if (method === "POST" && p === "/api/skills/install") { await install(String(body?.source || ""), String(body?.path || "")); return send(200, view()); }
+    // The directory: its skills for some words (none: the most installed), and what one says it is for.
+    if (method === "GET" && p === "/api/skills/browse") return send(200, { skills: await browse(query.get("q") || "") });
+    // Reading one, before or after getting it: an installed skill's SKILL.md or another of its files (?id=, ?file=);
+    // a listed one's SKILL.md, from its repository (?source= with ?skillId= or ?path=).
+    if (method === "GET" && p === "/api/skills/read") {
+      const id = query.get("id") || "", file = query.get("file") || "SKILL.md";
+      if (id) {
+        const got = skillText(id), text = skillFile(id, file);
+        if (!got || text === null) return send(404, { error: "That file can't be read here (it may be a picture or a font)." });
+        return send(200, { text: text.slice(0, 400_000), file, files: ["SKILL.md", ...got.files] });
+      }
+      const source = query.get("source") || "", src = parseSource(source);
+      if (!src) return send(400, { error: "No such place." });
+      let text = "", dir = query.get("path");
+      if (dir !== null) {
+        const res = await fetch(raw(src, "HEAD", dir ? `${dir}/SKILL.md` : "SKILL.md"), { headers: { "User-Agent": HEADERS["User-Agent"] }, signal: AbortSignal.timeout(15_000) });
+        text = res.ok ? await res.text() : "";
+      } else { const found = await lookup(source, query.get("skillId") || ""); text = found.text; dir = found.dir; }
+      if (!text) return send(404, { error: "Its SKILL.md couldn't be read from its repository right now. Its page shows it." });
+      return send(200, { text: text.slice(0, 400_000), file: "SKILL.md", files: ["SKILL.md"], link: `https://github.com/${src.owner}/${src.repo}/tree/HEAD/${dir}` });
+    }
+    if (method === "GET" && p === "/api/skills/describe") return send(200, { description: await describe(query.get("source") || "", query.get("id") || "") });
+    if (method === "POST" && p === "/api/skills/install") {
+      // (From the directory: by its name there. From a repository's own list: by its folder.)
+      if (typeof body?.skillId === "string") await installListed(String(body?.source || ""), body.skillId);
+      else await install(String(body?.source || ""), String(body?.path || ""));
+      return send(200, view());
+    }
     if (method === "POST" && p === "/api/skills/remove") {
       const dir = skillDir(String(body?.id || ""));
       if (!dir) return send(404, { error: "No such skill." });

@@ -1,9 +1,12 @@
 // One turn of the chat: the model answers, calling the apps' tools as it needs them, and everything streams to the
 // page as it happens. The chat is saved after every step, so a turn that's cancelled keeps what it had.
+import fs from "node:fs";
+import type { CodeAllow } from "../shared/code";
 import type { ActionRef, ActionResult, Chat, ChatEvent, ChatMessage, ContextUse, Focus, ModelMessage, Part, Picture, Provider } from "../shared/types";
 import { askModel, findModel, NoToolsError, type ToolDef } from "./ai";
 import type { LiveApp, LiveTool, RunContext } from "./apps/app";
 import { liveApps } from "./apps/registry";
+import { runCode } from "./code/harness";
 import { runResearch } from "./research";
 import { newChat, readChat, readSettings, writeChat } from "./store";
 
@@ -102,6 +105,9 @@ export interface TurnRequest {
   focus?: Focus | null;
   /** Deep research: research the question on the web and answer with a report that cites every source. */
   research?: boolean;
+  /** Code mode: the turn is run by the Claude Code harness in this folder (a chat that already works in a folder keeps
+   *  it while it's there), allowed this much without asking. */
+  code?: { folder: string; allow: CodeAllow };
 }
 
 export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, signal: AbortSignal) {
@@ -115,7 +121,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
 
   // Which apps can help right now: switched on, running, and for this model (mail isn't shown to a model over the
   // internet unless that's allowed).
-  const apps = req.tools ? (await liveApps()).filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider))) : [];
+  const apps = req.tools && !req.code ? (await liveApps()).filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider))) : [];
   // (Tools that are only for buttons on cards are never offered to the model.)
   let tools: LiveTool[] = apps.flatMap((a) => a.tools.filter((t) => !t.hidden));
   const appOf = (tool: string) => apps.find((a) => a.tools.some((t) => t.name === tool));
@@ -149,7 +155,9 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     }
     // Deep research: the question is researched on the web and answered with a report (research.ts), not by the
     // model and its tools.
-    if (req.research) await runResearch({ chat, question: req.text, found, signal, send, save, parts, grow });
+    // Code mode: the harness works in the chat's folder with this model behind it (code/harness.ts), its steps as parts.
+    if (req.code) await runCode({ chat, text: req.text, folder: chat.code?.folder && fs.existsSync(chat.code.folder) ? chat.code.folder : req.code.folder, allow: req.code.allow, found, signal, send, save, parts, grow });
+    else if (req.research) await runResearch({ chat, question: req.text, found, signal, send, save, parts, grow });
     else for (let round = 0; round < MAX_ROUNDS; round++) {
       const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
       const about = picked ? `\n\nThe user picked "${chat.focus!.label}" in ${picked.name} to talk about: questions are about that unless they name something else. Use ${picked.name}'s tools to read it rather than guessing; they know which one is meant.` : "";

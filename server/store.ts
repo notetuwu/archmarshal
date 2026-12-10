@@ -10,8 +10,11 @@ export const DATA = path.resolve(process.env.PORTAL_DATA || path.join(process.cw
 const SETTINGS_FILE = path.join(DATA, "settings.json");
 const CHATS = path.join(DATA, "chats");
 
+/** The contexts a Strata model can be started with (Settings → Local models → Strata). 256k is the most Qwen4 was
+ *  trained on. */
+export const STRATA_CTX = [32768, 65536, 131072, 262144];
 const DEFAULTS: Settings = {
-  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, instructions: "", geminiProject: "" },
+  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, instructions: "", geminiProject: "" },
   // The trip planner at its usual address, with what it had before apps were a list. Others are added in Settings.
   apps: [{ url: "http://127.0.0.1:5173", enabled: true, grants: { models: true, gmail: true, drive: true, cloud: true } }],
   mail: { cloud: false, signatures: {} },
@@ -56,6 +59,7 @@ function clean(s: any): Settings {
       ollamaUrl: url(ai.ollamaUrl ?? old.find((p) => p?.kind === "ollama")?.baseUrl, DEFAULTS.ai.ollamaUrl),
       strataUrl: url(ai.strataUrl, DEFAULTS.ai.strataUrl),
       strataModel: /^[\w.\-]{0,60}\/[\w.\-]{1,60}$/.test(str(ai.strataModel)) ? str(ai.strataModel) : "",
+      strataCtx: STRATA_CTX.includes(Number(ai.strataCtx)) ? Number(ai.strataCtx) : DEFAULTS.ai.strataCtx,
       // (Ollama was always started when it wasn't running, so that stays on until it's switched off.)
       autoStart: { ollama: ai.autoStart?.ollama !== false, strata: ai.autoStart?.strata === true },
       findLocal: ai.findLocal !== false,

@@ -1,0 +1,247 @@
+/* ---- Code mode's place (src/code/CodeSpace.tsx): the folder's files as a second side bar, the open files beside it,
+   and the chat beside those. Nothing here scrolls as a whole: the tree, the editor and the chat each scroll alone. ---- */
+.cs { flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; position: relative; overflow: hidden; }
+.cs-chat { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* With files open the editor has the room, and the chat is a panel at the right (as wide as asked for, as far as the editor keeps room of its own). */
+.cs.editing > .cs-chat { flex: 0 0 var(--cs-chat); }
+.cs-edit { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.cs-split { flex: none; width: 1px; background: var(--line); position: relative; z-index: 3; cursor: col-resize; touch-action: none; transition: background-color .15s .1s, box-shadow .15s .1s; }
+.cs-split::after { content: ""; position: absolute; inset: 0 -4px; }
+.cs-split:hover, .cs-split.on { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* The side bar: the folder, the field to find a file, the tree, and git's branch at the bottom. */
+.cs-side { flex: none; width: var(--cs-side); min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sidebar); }
+.cs-side-top { display: flex; align-items: center; gap: 2px; flex: none; min-height: 42px; padding: 4px 6px; position: relative; }
+.cs-folder { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; }
+button.cs-folder { cursor: pointer; }
+button.cs-folder:hover { background: var(--hover); }
+.cs-folder b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95em; letter-spacing: -.005em; }
+.cs-folder .lucide { color: var(--muted); font-size: 13px; }
+.cs-working { flex: none; width: 5.3em; color: var(--accent); font-size: .8em; white-space: nowrap; }
+/* While the harness works, a light runs along under the folder's name. */
+.cs.busy .cs-side-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 45% 100% no-repeat; animation: cs-run 1.5s ease-in-out infinite; }
+@keyframes cs-run { from { background-position: -80% 0; } to { background-position: 180% 0; } }
+.cs-follow.on { color: var(--accent); background: var(--accent-soft); }
+.cs-follow.paused { color: var(--warn); animation: cs-paused 1.6s ease-in-out infinite; }
+@keyframes cs-paused { 50% { opacity: .45; } }
+.cs-find { flex: none; position: relative; margin: 0 8px 4px; display: flex; align-items: center; }
+.cs-find > .lucide { position: absolute; left: 9px; color: var(--muted); font-size: 13px; pointer-events: none; }
+.cs-find input { height: 28px; padding: 0 30px 0 28px; font-size: .88em; }
+.cs-find kbd { position: absolute; right: 8px; font: inherit; font-size: .72em; color: var(--muted); opacity: .8; pointer-events: none; white-space: nowrap; }
+.cs-find .icon-btn { position: absolute; right: 3px; width: 22px; height: 22px; font-size: 13px; }
+.cs-tree-head { flex: none; display: flex; align-items: center; gap: 1px; min-height: 28px; padding: 0 6px 0 14px; }
+.cs-tree-head > span { flex: 1; font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.cs-tree-head .icon-btn { width: 24px; height: 24px; font-size: 14px; }
+
+.cs-tree { flex: 1; min-height: 0; overflow: auto; padding: 1px 0 14px; font-size: .9em; outline: none; }
+.cs-row { display: flex; align-items: center; min-height: 24px; padding: calc(1px * var(--pad)) 8px; position: relative; isolation: isolate; cursor: pointer; white-space: nowrap; user-select: none; }
+.cs-row:hover { background: var(--hover); }
+.cs-row.on { background: var(--accent-soft); }
+.cs-tree:focus-visible .cs-row.sel, .cs-found .cs-row.sel { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+.cs-guide { flex: none; width: 12px; align-self: stretch; position: relative; }
+.cs-guide::before { content: ""; position: absolute; left: 7px; top: calc(-1px * var(--pad)); bottom: calc(-1px * var(--pad)); border-left: 1px solid var(--line); transition: border-color .2s; }
+.cs-tree:hover .cs-guide::before { border-left-color: var(--line-strong); }
+.cs-chev { flex: none; width: 14px; height: 14px; margin-right: 3px; color: var(--muted); transition: rotate .12s; }
+.cs-chev.open { rotate: 90deg; }
+svg.cs-ico { flex: none; width: 15px; height: 15px; margin-right: 7px; color: var(--muted); }
+.cs-ico.dir { color: color-mix(in srgb, var(--accent) 72%, var(--muted)); }
+.cs-ico.t-fn { color: var(--code-fn); } .cs-ico.t-num { color: var(--code-num); } .cs-ico.t-kw { color: var(--code-kw); } .cs-ico.t-type { color: var(--code-type); } .cs-ico.t-str { color: var(--code-str); }
+.cs-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-row.ignored > .cs-label, .cs-row.ignored > .cs-ico { opacity: .48; }
+.cs-row.note { cursor: default; color: var(--muted); font-style: italic; }
+.cs-row.note:hover { background: none; }
+.cs-row.note.warn { color: var(--warn); }
+.cs-row.git-M > .cs-label { color: color-mix(in srgb, var(--warn) 78%, var(--ink)); }
+.cs-row.git-A > .cs-label { color: color-mix(in srgb, var(--ok) 78%, var(--ink)); }
+.cs-row.git-D > .cs-label { color: var(--muted); text-decoration: line-through; }
+.cs-git { flex: none; width: 14px; margin-left: 6px; text-align: center; font-size: .8em; font-weight: 700; }
+.git-M .cs-git, .git-M .cs-git-dot { color: var(--warn); } .git-A .cs-git, .git-A .cs-git-dot { color: var(--ok); } .git-D .cs-git { color: var(--muted); }
+.cs-git-dot { flex: none; width: 6px; height: 6px; margin: 0 4px 0 10px; border-radius: 50%; background: currentColor; opacity: .75; }
+/* What changed on disk a moment ago lights up, and fades. */
+.cs-fresh { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in srgb, var(--accent) 34%, transparent); animation: cs-fresh 1.7s ease-out forwards; }
+@keyframes cs-fresh { 0%, 15% { opacity: 1; } 100% { opacity: 0; } }
+/* The file the harness is at: a beating dot. */
+.cs-beat, .cs-doing i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: cs-beat 1.2s ease-out infinite; }
+.cs-beat { margin-left: 6px; }
+@keyframes cs-beat { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+input.cs-name { flex: 1; min-width: 0; height: 22px; padding: 0 5px; font-size: 1em; border-radius: calc(var(--radius) / 2); }
+.cs-found .cs-row { padding-left: 12px; }
+.cs-found .cs-label { flex: 0 1 auto; }
+.cs-found small { flex: 1; min-width: 0; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .88em; }
+.cs-note { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 10px 14px; color: var(--muted); white-space: normal; line-height: 1.4; }
+.cs-note.warn { color: var(--warn); }
+.cs-note .lucide { flex: none; }
+.cs-note > span { flex: 1; min-width: 120px; }
+.cs-side-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8em; white-space: nowrap; }
+.cs-branch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
+.cs-branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-branch b { color: var(--warn); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cs-offline { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); }
+/* No folder yet. */
+.cs-start { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; overflow: auto; padding: 26px 16px 16px; }
+svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
+.cs-start > b { font-size: 1.05em; }
+.cs-start p { margin: 0 0 6px; color: var(--muted); font-size: .9em; line-height: 1.45; }
+.cs-recent { align-self: stretch; display: flex; flex-direction: column; gap: 1px; margin: 12px -8px 0; }
+.cs-recent-row { display: flex; align-items: center; gap: 10px; padding: calc(5px * var(--pad)) 9px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.cs-recent-row:hover { background: var(--hover); }
+.cs-recent-row > .lucide { color: var(--muted); }
+.cs-recent-row span { display: grid; min-width: 0; }
+.cs-recent-row b { font-size: .92em; font-weight: 600; }
+.cs-recent-row b, .cs-recent-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-recent-row small { color: var(--muted); font-size: .78em; direction: rtl; text-align: left; }
+/* Folded away: a thin rail. In a narrow space the files lie over the editor when asked for. */
+.cs-rail { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--sidebar); border-right: 1px solid var(--line); }
+.cs-rail-busy { display: grid; place-items: center; width: 28px; height: 28px; color: var(--accent); }
+.cs.peek { padding-left: 44px; }
+.cs.peek > .cs-side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: min(var(--cs-side), calc(100% - 40px)); border-right: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); }
+.cs-shade { position: absolute; inset: 0; z-index: 7; }
+.cs-toast { position: absolute; left: 50%; bottom: 36px; translate: -50% 0; z-index: 9; width: max-content; max-width: min(540px, calc(100% - 24px)); }
+.cs-toast .toast { padding-right: 6px; }
+
+/* ---- The open files: tabs, the editor, and a line that says where the cursor is ---- */
+.cs-tabbar { flex: none; display: flex; height: 36px; background: var(--sidebar); }
+.cs-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-tab { flex: none; display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 0 5px 0 12px; border-right: 1px solid var(--line); color: var(--muted); font-size: .88em; cursor: pointer; white-space: nowrap; user-select: none; }
+.cs-tab:hover { color: var(--ink); }
+.cs-tab.on { background: var(--bg); color: var(--ink); box-shadow: inset 0 2px 0 var(--accent); }
+.cs-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cs-tab svg.cs-ico { margin-right: 0; width: 14px; height: 14px; }
+.cs-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-tab.preview .cs-tab-name { font-style: italic; }
+.cs-tab.gone .cs-tab-name { text-decoration: line-through; }
+.cs-tab.git-M .cs-tab-name { color: color-mix(in srgb, var(--warn) 78%, var(--ink)); }
+.cs-tab.git-A .cs-tab-name { color: color-mix(in srgb, var(--ok) 78%, var(--ink)); }
+.cs-tab small { color: var(--muted); font-size: .88em; }
+.cs-doing { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .86em; line-height: 19px; }
+.cs-tab-x { flex: none; width: 20px; height: 20px; font-size: 13px; opacity: 0; }
+.cs-tab:hover .cs-tab-x, .cs-tab.on .cs-tab-x, .cs-tab.dirty .cs-tab-x, .cs-tab-x:focus-visible { opacity: 1; }
+.cs-tab-x i { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.cs-tab.dirty .cs-tab-x:not(:hover) .lucide { display: none; }
+.cs-tab.dirty .cs-tab-x:not(:hover) i { display: block; }
+.cs-tabtools { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 12%, var(--sidebar)); font-size: .88em; }
+.cs-bar > .lucide { flex: none; color: var(--warn); }
+.cs-bar > span { flex: 1; min-width: 0; }
+.cs-bar .btn.small { height: 26px; }
+.cs-body { flex: 1; min-height: 0; position: relative; display: flex; }
+.cs-host { flex: 1; min-width: 0; min-height: 0; }
+.cs-none { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 10px; padding: 24px; color: var(--muted); text-align: center; }
+.cs-none.warn { color: var(--warn); }
+.cs-status { flex: none; display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-size: .78em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs-status-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-status-path i { font-style: normal; opacity: .5; margin: 0 3px; }
+.cs-status-path span:last-child { color: var(--ink); }
+.cs-saved.dirty { color: var(--warn); font-weight: 600; }
+
+/* The editor (CodeMirror), in the theme's colours; the code's own colours are the ones code blocks have. */
+.cs-host .cm-editor { height: 100%; background: var(--bg); color: var(--ink); font-size: .93em; }
+.cs-host .cm-editor.cm-focused { outline: none; }
+.cs-host .cm-editor .cm-scroller { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; line-height: 1.55; font-variant-ligatures: none; }
+.cs-host .cm-editor .cm-content { padding: 8px 0 40px; caret-color: var(--accent); }
+.cs-host .cm-editor .cm-line { padding: 0 14px 0 6px; }
+.cs-host .cm-editor .cm-cursor, .cs-host .cm-editor .cm-dropCursor { border-left: 2px solid var(--accent); }
+.cs-host .cm-editor .cm-gutters { background: var(--bg); color: color-mix(in srgb, var(--muted) 62%, transparent); border-right: 0; }
+.cs-host .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 44px; padding: 0 6px 0 14px; font-variant-numeric: tabular-nums; }
+.cs-host .cm-editor .cm-foldGutter .cm-gutterElement { width: 14px; padding: 0; text-align: center; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.cs-host .cm-editor .cm-gutters:hover .cm-foldGutter .cm-gutterElement { opacity: 1; }
+.cs-host .cm-editor .cm-activeLine { background: color-mix(in srgb, var(--ink) 4.5%, transparent); }
+.cs-host .cm-editor .cm-activeLineGutter { background: none; color: var(--ink); }
+.cs-host .cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--muted) 24%, transparent); }
+.cs-host .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.cs-host .cm-editor .cm-selectionMatch { background: color-mix(in srgb, var(--ink) 13%, transparent); }
+.cs-host .cm-editor .cm-searchMatch { background: color-mix(in srgb, var(--warn) 30%, transparent); outline: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); }
+.cs-host .cm-editor .cm-searchMatch.cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 45%, transparent); outline-color: var(--accent); }
+.cs-host .cm-editor .cm-matchingBracket, .cs-host .cm-editor.cm-focused .cm-matchingBracket { background: color-mix(in srgb, var(--ink) 15%, transparent); outline: 1px solid var(--line-strong); color: inherit; }
+.cs-host .cm-editor .cm-nonmatchingBracket, .cs-host .cm-editor.cm-focused .cm-nonmatchingBracket { background: color-mix(in srgb, var(--warn) 30%, transparent); }
+.cs-host .cm-editor .cm-foldPlaceholder { margin: 0 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); color: var(--muted); }
+.cs-host .cm-editor .cm-specialChar { color: var(--warn); }
+.cs-host .cm-editor .cm-tooltip { border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+.cs-host .tok-keyword, .cs-host .tok-operatorKeyword, .cs-host .tok-heading { color: var(--code-kw); }
+.cs-host .tok-string, .cs-host .tok-string2, .cs-host .tok-inserted { color: var(--code-str); }
+.cs-host .tok-number, .cs-host .tok-bool, .cs-host .tok-atom, .cs-host .tok-literal, .cs-host .tok-labelName { color: var(--code-num); }
+.cs-host .tok-variableName.tok-definition, .cs-host .tok-propertyName.tok-definition, .cs-host .tok-macroName, .cs-host .tok-link, .cs-host .tok-url { color: var(--code-fn); }
+.cs-host .tok-typeName, .cs-host .tok-className, .cs-host .tok-namespace, .cs-host .tok-propertyName, .cs-host .tok-variableName2 { color: var(--code-type); }
+.cs-host .tok-comment, .cs-host .tok-meta { color: var(--code-com); }
+.cs-host .tok-comment { font-style: italic; }
+.cs-host .tok-heading, .cs-host .tok-strong { font-weight: 700; }
+.cs-host .tok-emphasis { font-style: italic; }
+.cs-host .tok-punctuation, .cs-host .tok-operator { color: color-mix(in srgb, var(--ink) 72%, var(--muted)); }
+.cs-host .tok-invalid { color: var(--warn); }
+/* Find in the file (Ctrl+F): CodeMirror's own panel, with the kit's controls. */
+.cs-host .cm-editor .cm-panels { background: var(--sidebar); color: var(--ink); border: 0; z-index: 2; }
+.cs-host .cm-editor .cm-panels-top { border-bottom: 1px solid var(--line); }
+.cs-host .cm-editor .cm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; padding: 7px 36px 7px 12px; font-family: var(--font); font-size: .92em; }
+.cs-host .cm-editor .cm-search br { flex-basis: 100%; height: 0; content: ""; }
+.cs-host .cm-editor .cm-search input.cm-textfield { width: 190px; height: 26px; margin: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--ink); font-size: 1em; }
+.cs-host .cm-editor .cm-search .cm-button { height: 26px; margin: 0; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .95em; cursor: pointer; text-transform: capitalize; }
+.cs-host .cm-editor .cm-search .cm-button:hover { background: var(--hover); }
+.cs-host .cm-editor .cm-search label { display: inline-flex; align-items: center; gap: 5px; margin: 0 2px; color: var(--muted); font-size: .95em; cursor: pointer; }
+.cs-host .cm-editor .cm-search input[type="checkbox"] { width: 15px; height: 15px; }
+.cs-host .cm-editor .cm-search input[type="checkbox"]::before { width: 10px; height: 10px; }
+.cs-host .cm-editor .cm-search button[name="close"] { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.cs-host .cm-editor .cm-search button[name="close"]:hover { background: var(--hover); color: var(--ink); }
+/* What changed since the last commit, shown in the text ("Changes"): new lines greenish, what was there before above them. */
+.cs-host .cm-editor .cm-changedLine, .cs-host .cm-editor .cm-insertedLine { background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.cs-host .cm-editor .cm-changedText { background: color-mix(in srgb, var(--ok) 28%, transparent); }
+.cs-host .cm-editor .cm-deletedChunk { padding-left: 6px; background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.cs-host .cm-editor .cm-deletedChunk .cm-deletedLine, .cs-host .cm-editor .cm-deletedLine { background: none; }
+.cs-host .cm-editor .cm-deletedChunk .cm-deletedText, .cs-host .cm-editor .cm-deletedText { background: color-mix(in srgb, var(--warn) 30%, transparent); text-decoration: none; }
+.cs-host .cm-editor .cm-deletedChunk del { text-decoration: none; }
+.cs-host .cm-editor .cm-changeGutter { width: 3px; padding: 0; }
+.cs-host .cm-editor .cm-changedLineGutter { background: var(--ok); }
+.cs-host .cm-editor .cm-deletedLineGutter { background: var(--warn); }
+.cs-host .cm-editor .cm-collapsedLines { padding: 4px 16px; border-block: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-family: var(--font); font-size: .9em; }
+.cs-host .cm-editor .cm-collapsedLines:hover { color: var(--ink); }
+/* Lines that just changed on disk light up, and fade: new ones greenish, changed ones amber (git's colours in the tree). And the line
+   follow points at. */
+.cs-host .cm-line.cs-flash-add { animation: cs-flash-add 2.3s ease-out forwards; }
+.cs-host .cm-line.cs-flash-chg { animation: cs-flash-chg 2.3s ease-out forwards; }
+.cs-host .cm-line.cs-flash-at { animation: cs-flash-at 1.8s ease-out forwards; }
+@keyframes cs-flash-add { 0%, 30% { background: color-mix(in srgb, var(--ok) 30%, transparent); box-shadow: inset 3px 0 0 var(--ok); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+@keyframes cs-flash-chg { 0%, 30% { background: color-mix(in srgb, var(--warn) 24%, transparent); box-shadow: inset 3px 0 0 var(--warn); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+@keyframes cs-flash-at { 0%, 35% { background: color-mix(in srgb, var(--ink) 13%, transparent); box-shadow: inset 3px 0 0 var(--muted); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cs-host .cm-line[class*="cs-flash-"], .cs-fresh { animation-timing-function: step-end; }
+  .cs-beat, .cs-doing i, .cs-follow.paused, .cs.busy .cs-side-top::after { animation: none; }
+}
+
+/* The right-click menu of the tree: the kit's menu, where the pointer is. */
+.menu.cs-ctx { position: fixed; width: 216px; gap: 1px; padding: 5px; }
+.cs-ctx .menu-item { min-height: 28px; padding: 3px 9px; font-size: .9em; }
+.cs-ctx .menu-item > .lucide { color: var(--muted); }
+.cs-ctx hr { width: auto; margin: 3px 4px; border: 0; border-top: 1px solid var(--line); }
+
+/* ---- Picking the folder ---- */
+dialog.dialog.cs-pick { width: min(800px, calc(100vw - 32px)); }
+.cs-pick .dialog-in { height: min(580px, calc(100vh - 50px)); overflow: hidden; }
+.cs-pick-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 184px minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.cs-pick-places { display: flex; flex-direction: column; gap: 1px; min-height: 0; overflow: auto; padding: 2px 6px 8px; background: var(--sidebar); border-right: 1px solid var(--line); }
+.cs-pick-place { flex: none; display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 2px 9px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font-size: .9em; text-align: left; cursor: pointer; }
+.cs-pick-place:hover { background: var(--hover); }
+.cs-pick-place.on { background: var(--accent-soft); font-weight: 600; }
+.cs-pick-place > .lucide { color: var(--muted); }
+.cs-pick-place.on > .lucide { color: var(--accent); }
+.cs-pick-place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-pick-note { display: flex; align-items: center; gap: 7px; padding: 6px 9px; color: var(--muted); font-size: .88em; }
+.cs-pick-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--field); }
+.cs-pick-bar { flex: none; display: flex; align-items: center; gap: 2px; min-height: 40px; padding: 4px 10px 4px 5px; border-bottom: 1px solid var(--line); }
+.cs-pick-path { flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: .9em; }
+.cs-pick-path > span { display: inline-flex; align-items: center; flex: none; }
+.cs-pick-path button { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
+.cs-pick-path button:hover { background: var(--hover); color: var(--ink); }
+.cs-pick-path button.on { color: var(--ink); font-weight: 600; cursor: default; }
+.cs-pick-path .sep { color: var(--muted); opacity: .6; font-size: 12px; }
+.cs-pick-bar .chip { flex: none; margin-left: 6px; }
+.cs-pick-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px 8px; outline: none; }
+.cs-pick-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 4px 0 10px; border-radius: var(--radius); font-size: .93em; cursor: pointer; user-select: none; }
+.cs-pick-row:hover { background: var(--hover); }
+.cs-pick-row.on { background: var(--accent-soft); }
+.cs-pick-row > .lucide { color: color-mix(in srgb, var(--accent) 72%, var(--muted)); }
+.cs-pick-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-pick-row .icon-btn { width: 26px; height: 26px; opacity: .55; }
+.cs-pick-row:hover .icon-btn { opacity: 1; }
+.cs-pick-list:focus-visible .cs-pick-row.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+.cs-pick-msg { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 36px 20px; color: var(--muted); text-align: center; }
+.cs-pick-msg.warn { color: var(--warn); }
+input.cs-pick-field { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: .86em; }

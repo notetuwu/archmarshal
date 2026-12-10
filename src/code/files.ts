@@ -1,0 +1,97 @@
+// Code mode's folder, from the page's side: asking the server for it (the routes of shared/code.ts), paths, which icon
+// a file gets, and what the page remembers in the browser (widths, open tabs, opened folders).
+import { Database, File, FileArchive, FileCode, FileCog, FileJson, FileLock, FileSpreadsheet, FileTerminal, FileText, FileType, Image, type LucideIcon } from "lucide-react";
+import type { CodeInfo, FileText as FileData, FolderList, GitState, Place, TreeList } from "../../shared/code";
+import { api, post } from "../api";
+
+const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
+export const getInfo = () => api<CodeInfo>("/api/code");
+/** The server answers with the places as a list, or wrapped ({places}). */
+export const getPlaces = () => api<Place[] | { places: Place[] }>("/api/code/places").then((r) => (Array.isArray(r) ? r : r.places || []));
+export const getFolders = (path: string) => api<FolderList>(`/api/code/folders?${qs({ path })}`);
+export const getTree = (root: string, dir: string) => api<TreeList>(`/api/code/tree?${qs({ root, dir })}`);
+export const getFile = (root: string, path: string) => api<FileData>(`/api/code/file?${qs({ root, path })}`);
+export const getGit = (root: string) => api<GitState>(`/api/code/git?${qs({ root })}`);
+export const newEntry = (root: string, path: string, dir: boolean) => post<unknown>("/api/code/new", { root, path, dir });
+export const renameEntry = (root: string, from: string, to: string) => post<unknown>("/api/code/rename", { root, from, to });
+export const deleteEntry = (root: string, path: string) => post<unknown>("/api/code/delete", { root, path });
+export const watchUrl = (root: string) => `/api/code/watch?${qs({ root })}`;
+
+/** Saves a file. `mtime`: only if it's still as it was then; `conflict` says it wasn't (with the time it has now). */
+export async function saveFile(root: string, path: string, text: string, mtime?: number): Promise<{ mtime: number } | { conflict: number }> {
+  const res = await fetch("/api/code/file", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, path, text, ...(mtime ? { mtime } : {}) }) });
+  const data = await res.json().catch(() => null);
+  if (res.status === 409) return { conflict: Number(data?.mtime) || 0 };
+  if (!res.ok) throw new Error(data?.error || `${res.status} ${res.statusText}`);
+  return { mtime: Number(data?.mtime) || Date.now() };
+}
+
+export const baseName = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+export const dirName = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+export const joinPath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+/** Every folder above a path, nearest last: "a/b/c.ts" → ["a", "a/b"]. */
+export const parentsOf = (p: string) => { const parts = p.split("/").slice(0, -1); return parts.map((_, i) => parts.slice(0, i + 1).join("/")); };
+const slashes = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+/** A file as the harness names it, relative to the folder; null when it's outside of it. */
+export function inFolder(folder: string, file: string): string | null {
+  const f = slashes(file), root = slashes(folder);
+  const absolute = /^([a-z]:)?\//i.test(f);
+  if (!absolute) return f.replace(/^\.\//, "");
+  const same = /^[a-z]:/i.test(root) ? f.toLowerCase().startsWith(`${root.toLowerCase()}/`) : f.startsWith(`${root}/`);
+  return same ? f.slice(root.length + 1) : null;
+}
+/** A path as the folders down to it, each with its full path: "C:\Users\me" → C:, Users, me. */
+export function crumbsOf(p: string): { name: string; path: string }[] {
+  const win = /^[a-z]:[\\/]?/i.test(p) || p.startsWith("\\\\"), unc = p.startsWith("\\\\"), sep = win ? "\\" : "/";
+  const out: { name: string; path: string }[] = [];
+  let acc = unc ? "\\\\" : win ? "" : "/";
+  p.split(/[\\/]+/).filter(Boolean).forEach((part, i) => {
+    acc = i === 0 ? (win && !unc ? `${part}\\` : `${acc}${part}`) : `${acc}${acc.endsWith(sep) ? "" : sep}${part}`;
+    out.push({ name: part, path: acc });
+  });
+  return out;
+}
+
+export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+// Which icon a file gets, and which of the code colours (the --code-* data colours) tints it.
+const KINDS: [RegExp, LucideIcon, string][] = [
+  [/(^|[-.])lock(\.json|\.yaml|file)?$|\.lock$/i, FileLock, ""],
+  [/\.(tsx?|mts|cts)$/i, FileCode, "fn"],
+  [/\.(jsx?|mjs|cjs)$/i, FileCode, "num"],
+  [/\.(json|jsonc|json5|webmanifest)$/i, FileJson, "num"],
+  [/\.(html?|vue|svelte|astro|xml)$/i, FileCode, "kw"],
+  [/\.(css|scss|sass|less)$/i, FileCode, "type"],
+  [/\.(md|markdown|mdx|txt|rst|log)$|^(readme|license|licence|changelog|notice)$/i, FileText, ""],
+  [/\.(py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|lua|dart|zig|ex|exs)$/i, FileCode, "str"],
+  [/\.(sh|bash|zsh|fish|ps1|bat|cmd)$|^(makefile|dockerfile)$/i, FileTerminal, "str"],
+  [/\.(ya?ml|toml|ini|conf|cfg|env|editorconfig|properties)$|^\.[a-z]+(rc|ignore|attributes)$|^\.env/i, FileCog, ""],
+  [/\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i, Image, "kw"],
+  [/\.(csv|tsv|xlsx?)$/i, FileSpreadsheet, "str"],
+  [/\.(sql|db|sqlite3?)$/i, Database, "type"],
+  [/\.(zip|gz|tgz|tar|7z|rar)$/i, FileArchive, ""],
+  [/\.(ttf|otf|woff2?)$/i, FileType, ""],
+];
+export function fileKind(name: string): { Icon: LucideIcon; tint: string } {
+  for (const [re, Icon, tint] of KINDS) if (re.test(name)) return { Icon, tint };
+  return { Icon: File, tint: "" };
+}
+
+/** What the page remembers in the browser. */
+export const kept = {
+  get<T>(key: string, fallback: T): T { try { const v = localStorage.getItem(key); return v == null ? fallback : (JSON.parse(v) as T); } catch { return fallback; } },
+  set(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ } },
+};
+/** A name's letters in order somewhere in a path, the better the nearer together and the more in the file's own name:
+ *  a score, or -1 when they aren't there. */
+export function fuzzy(needle: string, path: string): number {
+  const n = needle.toLowerCase(), p = path.toLowerCase(), name = p.slice(p.lastIndexOf("/") + 1);
+  if (!n) return 0;
+  const at = name.indexOf(n);
+  if (at >= 0) return 1000 - at * 2 - name.length;
+  const whole = p.indexOf(n);
+  if (whole >= 0) return 600 - whole - p.length / 4;
+  let i = 0, score = 300, last = -1;
+  for (let k = 0; k < p.length && i < n.length; k++) if (p[k] === n[i]) { if (last >= 0) score -= Math.min(20, k - last - 1); last = k; i++; }
+  return i === n.length ? score - p.length / 4 : -1;
+}

@@ -1,0 +1,536 @@
+// The folder a chat in code mode works in: looking for one, its tree, reading and saving its files, watching it
+// (shared/code.ts says what goes over the line). Everything here reads and writes files on this computer, so every
+// request names a `root` (an absolute path to a folder that exists) and every path in it is checked to stay inside
+// that folder, links and junctions included (`at`).
+//
+//   GET  /api/code/places                  where to look for a folder (home, Desktop, Documents, a code folder, the drives)
+//   GET  /api/code/folders?path=           the folders in one, for the folder picker
+//   GET  /api/code/tree?root=&dir=         one folder's entries, with what git says of them
+//   GET  /api/code/file?root=&path=        a file's text            PUT /api/code/file {root, path, text, mtime?}
+//   POST /api/code/new {root, path, dir?}  POST /api/code/rename {root, from, to}  POST /api/code/delete {root, path}
+//   GET  /api/code/git?root=               the branch and what changed
+//   GET  /api/code/watch?root=             what changes in the folder, as it happens (server-sent events)
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import type http from "node:http";
+import { DATA } from "../store";
+import type { FileText, FolderList, GitState, Place, TreeEntry, TreeList, WatchEvent } from "../../shared/code";
+
+type Reply = (status: number, body: unknown) => void;
+type Mark = "M" | "A" | "D";
+
+const WIN = process.platform === "win32";
+/** A listing is cut here; a text file past MAX_TEXT isn't sent (`tooBig`). */
+const MAX_ENTRIES = 2000, MAX_TEXT = 2 * 1024 * 1024, MAX_GIT_OUT = 48e6;
+/** Folders that hold what was fetched or built, not the project: shown dimmed, and what happens in them isn't told. */
+const HEAVY = new Set(["node_modules", ".git", "dist", "build", ".next", ".nuxt", ".svelte-kit", "target", "__pycache__", ".venv", "venv", ".cache", ".turbo", ".parcel-cache", ".gradle", ".pytest_cache", ".mypy_cache", ".tox", "bower_components", ".hg", ".svn"]);
+/** The file a save is written to first (then renamed over the real one): never told about by the watcher. */
+const TEMP = /\.am-[0-9a-f]{8}\.tmp$/;
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** An answer that isn't 200: `status`, the words, and what else goes with them. */
+class Bad extends Error { constructor(public status: number, message: string, public more: object = {}) { super(message); } }
+
+const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const lstat = (p: string) => { try { return fs.lstatSync(p); } catch { return null; } };
+const slashes = (p: string) => p.split(path.sep).join("/");
+/** One spelling for a folder or a path, where the computer doesn't tell capitals apart. */
+const fold = (p: string) => (WIN ? p.toLowerCase() : p);
+const within = (parent: string, child: string) => { const r = path.relative(parent, child); return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };
+
+/** What went wrong with a file, in plain words. */
+function plain(e: any): { status: number; error: string } {
+  switch (e?.code) {
+    case "ENOENT": return { status: 404, error: "That isn't there (anymore)." };
+    case "EPERM": case "EACCES": return { status: 400, error: "That can't be done here (no permission, or another program has it open)." };
+    case "EBUSY": return { status: 400, error: "Another program is using it." };
+    case "ENOTDIR": case "EEXIST": return { status: 400, error: "Something else with that name is in the way." };
+    case "EISDIR": return { status: 400, error: "That's a folder, not a file." };
+    case "ENOTEMPTY": return { status: 400, error: "That folder isn't empty." };
+    case "ENOSPC": return { status: 400, error: "The disk is full." };
+    default: return { status: 500, error: String(e?.message || e) };
+  }
+}
+
+// ---- Staying inside the folder ---------------------------------------------------------------------------------------
+
+/** The folder a request is about: an absolute path to one that exists. */
+function rootOf(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim() || raw.includes("\0") || !path.isAbsolute(raw)) throw new Bad(400, "Say which folder: its full path.");
+  const root = path.resolve(raw);
+  if (!isDir(root)) throw new Bad(400, "That folder doesn't exist (anymore).");
+  return root;
+}
+
+/** A path in the folder: where it is on disk, and as the page names it (relative, forward slashes; "" is the folder
+ *  itself). Refused: "..", a path that ends up outside, names Windows would read as something else, and a path that
+ *  leaves the folder through a link or junction. `link`: the last part may itself be a link (it's about to be
+ *  renamed or removed, not followed). */
+function at(root: string, raw: unknown, opts: { top?: boolean; link?: boolean } = {}): { full: string; rel: string } {
+  const out = () => new Bad(400, "That path is outside the folder.");
+  if (typeof raw !== "string" || raw.includes("\0")) throw new Bad(400, "Say which path.");
+  if (raw.split(/[\\/]+/).includes("..")) throw out();
+  const full = path.resolve(root, raw || ".");
+  if (!within(root, full)) throw out();
+  const rel = slashes(path.relative(root, full));
+  if (!rel && !opts.top) throw new Bad(400, "Say which path in the folder.");
+  if (WIN && rel.split("/").some((s) => /[<>:"|?*\u0000-\u001f]/.test(s) || /[. ]$/.test(s))) throw new Bad(400, "That name can't be used on this computer.");
+  // Through links: the deepest part that exists, as it really is, must be in the folder as it really is.
+  let real: string;
+  try { real = fs.realpathSync(root); } catch { throw new Bad(400, "That folder doesn't exist (anymore)."); }
+  let probe = opts.link && rel ? path.dirname(full) : full;
+  for (;;) {
+    if (lstat(probe)) {
+      let there: string;
+      try { there = fs.realpathSync(probe); } catch { throw out(); } // a link to nowhere
+      if (!within(real, there)) throw out();
+      break;
+    }
+    const up = path.dirname(probe);
+    if (up === probe || !within(root, up)) break;
+    probe = up;
+  }
+  return { full, rel };
+}
+
+// ---- Looking for a folder --------------------------------------------------------------------------------------------
+
+/** The starting points of the folder picker: home, Desktop, Documents, where the code is kept if that's plain, the drives. */
+function places(): Place[] {
+  const home = os.homedir(), out: Place[] = [];
+  const add = (p: string | undefined, name: string, kind: Place["kind"]) => {
+    if (!p || !isDir(p)) return false;
+    const full = path.resolve(p);
+    if (!out.some((x) => fold(x.path) === fold(full))) out.push({ path: full, name, kind });
+    return true;
+  };
+  add(home, "Home", "home");
+  // (OneDrive moves Desktop and Documents into its own folder on some computers.)
+  const cloud = process.env.OneDrive || process.env.OneDriveConsumer;
+  for (const name of ["Desktop", "Documents"]) add(path.join(home, name), name, "folder") || (cloud && add(path.join(cloud, name), name, "folder"));
+  for (const p of ["Documents/code", "code", "Code", "Documents/GitHub", "source/repos", "Projects", "projects", "dev", "src", "repos", "git"]) {
+    const full = path.join(home, p);
+    if (add(full, path.basename(full), "folder")) break;
+  }
+  if (WIN) {
+    for (let c = 67; c <= 90; c++) { const d = `${String.fromCharCode(c)}:\\`; if (fs.existsSync(d)) out.push({ path: d, name: `${String.fromCharCode(c)}:`, kind: "drive" }); }
+  } else if (process.platform === "darwin") {
+    try { for (const v of fs.readdirSync("/Volumes")) add(path.join("/Volumes", v), v, "drive"); } catch { /* none */ }
+  } else add("/", "Computer", "drive");
+  return out;
+}
+
+/** Folders of Windows itself that only get in the way of looking for a project (most can't even be opened). */
+const SYSTEM = /^(system volume information|recovery|config\.msi|documents and settings|application data|local settings|my documents|nethood|printhood|recent|sendto|start menu|templates|cookies|msocache|perflogs)$/i;
+
+/** The folders in a folder (no path: in home). Hidden ones and the system's are left out. */
+function folders(raw: string | null): FolderList {
+  const p = raw ? rootOf(raw) : os.homedir();
+  let names: fs.Dirent[];
+  try { names = fs.readdirSync(p, { withFileTypes: true }); }
+  catch (e: any) { throw new Bad(400, e?.code === "EPERM" || e?.code === "EACCES" ? "This folder can't be opened (no permission)." : plain(e).error); }
+  const list: FolderList["folders"] = [];
+  for (const d of names) {
+    if (d.name.startsWith(".") || d.name.startsWith("$") || (WIN && SYSTEM.test(d.name))) continue;
+    const full = path.join(p, d.name);
+    if (d.isDirectory() || (d.isSymbolicLink() && isDir(full))) list.push({ name: d.name, path: full });
+  }
+  list.sort((a, b) => byName.compare(a.name, b.name));
+  const parent = path.dirname(p);
+  return { path: p, parent: parent === p ? "" : parent, folders: list.slice(0, MAX_ENTRIES), git: fs.existsSync(path.join(p, ".git")) };
+}
+
+// ---- Git ---------------------------------------------------------------------------------------------------------------
+
+let gitMissingUntil = 0;
+/** Runs git in a folder, hidden, and gives what it printed (UTF-8). It never takes git's own locks, so asking for the
+ *  state doesn't itself change .git (which the watcher would see as a change). */
+function git(root: string, args: string[], input = "", timeout = 10_000): Promise<{ ok: boolean; out: string }> {
+  return new Promise((done) => {
+    if (Date.now() < gitMissingUntil) return done({ ok: false, out: "" });
+    const chunks: Buffer[] = [];
+    let size = 0, over = false;
+    const child = spawn("git", ["--no-optional-locks", "-C", root, "-c", "core.quotepath=off", ...args], { windowsHide: true, timeout, stdio: ["pipe", "pipe", "ignore"] });
+    child.on("error", (e: any) => { if (e?.code === "ENOENT") gitMissingUntil = Date.now() + 60_000; done({ ok: false, out: "" }); });
+    child.stdout.on("data", (c: Buffer) => { size += c.length; if (size > MAX_GIT_OUT) { over = true; child.kill(); } else chunks.push(c); });
+    child.on("close", (code) => done({ ok: code === 0 && !over, out: Buffer.concat(chunks).toString("utf8") }));
+    child.stdin.on("error", () => { /* it ended before reading */ });
+    child.stdin.end(input);
+  });
+}
+
+/** Whether a folder is (in) a repository: where it lies in it ("" at its top, "sub/dir/" below), null when not. Kept a
+ *  while; asked again when a .git comes or goes. */
+const repos = new Map<string, { prefix: string | null; at: number }>();
+async function repoOf(root: string): Promise<string | null> {
+  const k = fold(root), had = repos.get(k);
+  if (had && Date.now() - had.at < 30_000) return had.prefix;
+  let prefix: string | null = null;
+  if (fs.existsSync(path.join(root, ".git"))) prefix = "";
+  else { const r = await git(root, ["rev-parse", "--show-prefix"], "", 5000); if (r.ok) prefix = r.out.replace(/\r?\n$/, ""); }
+  if (repos.size > 200) repos.clear();
+  repos.set(k, { prefix, at: Date.now() });
+  return prefix;
+}
+
+/** A repository's state as last asked: what the page gets, and the same by path (`dirs`: every folder with a change in it). */
+interface Snap { state: GitState; prefix: string; marks: Map<string, Mark>; dirs: Set<string> }
+const NO_REPO = (): Snap => ({ state: { repo: false, branch: "", changes: [] }, prefix: "", marks: new Map(), dirs: new Set() });
+const snaps = new Map<string, { at: number; snap: Promise<Snap> }>();
+
+/** The state, asked of git at most every 2 seconds; while the folder is watched, only after something changed in it. */
+function gitSnap(root: string): Promise<Snap> {
+  const k = fold(root), had = snaps.get(k);
+  if (had && Date.now() - had.at < (watches.has(k) ? 30_000 : 2000)) return had.snap;
+  const snap = readGit(root).catch(NO_REPO);
+  if (snaps.size > 50) snaps.clear();
+  snaps.set(k, { at: Date.now(), snap });
+  return snap;
+}
+
+async function readGit(root: string): Promise<Snap> {
+  const prefix = await repoOf(root);
+  if (prefix === null) return NO_REPO();
+  const r = await git(root, ["status", "--porcelain=v1", "-z", "-uall", "-b", "--", "."]);
+  if (!r.ok) return NO_REPO();
+  const marks = new Map<string, Mark>(), dirs = new Set<string>();
+  let branch = "";
+  const put = (p: string, m: Mark) => {
+    if (prefix && !p.startsWith(prefix)) return;
+    p = p.slice(prefix.length).replace(/\/$/, "");
+    if (!p) return;
+    marks.set(p, m);
+    for (let i = p.lastIndexOf("/"); i > 0; i = p.lastIndexOf("/", i - 1)) { const d = p.slice(0, i); if (dirs.has(d)) break; dirs.add(d); }
+  };
+  const parts = r.out.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const e = parts[i];
+    if (e.length < 4) continue;
+    if (e.startsWith("## ")) { branch = e.slice(3); continue; }
+    const x = e[0], y = e[1], p = e.slice(3);
+    // (A moved or copied file comes as two paths: the new one, then where it came from.)
+    if (x === "R" || y === "R" || x === "C" || y === "C") { const from = parts[++i]; if (from && (x === "R" || y === "R")) put(from, "D"); put(p, "A"); }
+    else put(p, x === "?" ? "A" : x === "D" || y === "D" ? "D" : x === "A" ? "A" : "M");
+  }
+  const unborn = branch.match(/^(?:No commits yet on|Initial commit on) (.+)$/);
+  if (unborn) branch = unborn[1];
+  else if (branch.startsWith("HEAD (no branch)")) branch = (await git(root, ["rev-parse", "--short", "HEAD"], "", 5000)).out.trim() || "HEAD";
+  else branch = branch.split("...")[0].split(" ")[0];
+  const changes = [...marks].map(([p, m]) => ({ path: p, git: m })).sort((a, b) => byName.compare(a.path, b.path));
+  return { state: { repo: true, branch, changes }, prefix, marks, dirs };
+}
+
+/** Which of these paths .gitignore leaves out. Remembered per folder for the same names, until a .gitignore changes. */
+const ignores = new Map<string, { sig: string; set: Set<string>; at: number }>();
+async function ignoredOf(root: string, dir: string, paths: string[]): Promise<Set<string>> {
+  if (!paths.length) return new Set();
+  const k = `${fold(root)}\n${dir}`, sig = paths.join("\0"), had = ignores.get(k);
+  if (had && had.sig === sig && Date.now() - had.at < (watches.has(fold(root)) ? 60_000 : 5000)) return had.set;
+  const r = await git(root, ["check-ignore", "-z", "--stdin"], sig + "\0", 8000);
+  const set = new Set(r.out.split("\0").filter(Boolean).map((p) => p.replace(/\/$/, "")));
+  if (ignores.size > 400) ignores.clear();
+  ignores.set(k, { sig, set, at: Date.now() });
+  return set;
+}
+function forgetIgnores(root: string) { const pre = `${fold(root)}\n`; for (const k of ignores.keys()) if (k.startsWith(pre)) ignores.delete(k); }
+
+// ---- The tree and its files --------------------------------------------------------------------------------------------
+
+/** One folder's entries: folders first, by name; with what's left out of the project and what git says. */
+async function tree(root: string, dirRaw: string): Promise<TreeList & { more?: boolean }> {
+  const dir = at(root, dirRaw, { top: true });
+  let names: fs.Dirent[];
+  try { names = fs.readdirSync(dir.full, { withFileTypes: true }); }
+  catch (e: any) { const p = plain(e); throw new Bad(p.status === 500 ? 400 : p.status, e?.code === "ENOTDIR" ? "That's a file, not a folder." : p.error); }
+  let entries: TreeEntry[] = [];
+  for (const d of names) {
+    if (TEMP.test(d.name)) continue;
+    entries.push({ name: d.name, path: dir.rel ? `${dir.rel}/${d.name}` : d.name, dir: d.isDirectory() || (d.isSymbolicLink() && isDir(path.join(dir.full, d.name))) });
+  }
+  entries.sort((a, b) => Number(b.dir) - Number(a.dir) || byName.compare(a.name, b.name));
+  const more = entries.length > MAX_ENTRIES;
+  if (more) entries = entries.slice(0, MAX_ENTRIES);
+  for (const e of entries) if (!e.dir) { try { e.size = fs.statSync(path.join(dir.full, e.name)).size; } catch { /* a broken link */ } }
+
+  if (dir.rel.split("/").some((s) => HEAVY.has(s))) for (const e of entries) e.ignored = true;
+  else {
+    for (const e of entries) if (e.dir && HEAVY.has(e.name)) e.ignored = true;
+    const snap = await gitSnap(root);
+    if (snap.state.repo) {
+      const out = await ignoredOf(root, dir.rel, entries.filter((e) => !e.ignored).map((e) => e.path));
+      for (const e of entries) {
+        if (e.ignored) continue;
+        if (out.has(e.path)) { e.ignored = true; continue; }
+        const m = e.dir ? (snap.dirs.has(e.path) ? "M" : undefined) : snap.marks.get(e.path);
+        if (m) e.git = m;
+      }
+    }
+  }
+  const w = watches.get(fold(root));
+  if (w) for (const e of entries) know(w, e.path, e.dir);
+  return { dir: dir.rel, entries, ...(more ? { more } : {}) };
+}
+
+/** A file's text, as it is (line endings and a byte-order mark kept), and as git last committed it when that differs. */
+async function readFile(root: string, raw: string): Promise<FileText> {
+  const f = at(root, raw);
+  const st = fs.statSync(f.full);
+  if (st.isDirectory()) throw new Bad(400, "That's a folder, not a file.");
+  const out: FileText = { path: f.rel, size: st.size, mtime: st.mtimeMs };
+  if (st.size > MAX_TEXT) return { ...out, tooBig: true };
+  const buf = fs.readFileSync(f.full);
+  if (buf.subarray(0, 8192).includes(0)) return { ...out, binary: true };
+  // (Not UTF-8, like an old Windows-1252 file: saving it from here would spoil it, so it counts as not text.)
+  try { out.text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf); } catch { return { ...out, binary: true }; }
+  const snap = await gitSnap(root);
+  if (snap.state.repo && snap.marks.get(f.rel) === "M") {
+    const r = await git(root, ["show", `HEAD:${snap.prefix}${f.rel}`], "", 8000);
+    if (r.ok && r.out.length <= MAX_TEXT * 2 && !r.out.includes("\0")) {
+      // (Git keeps "\n" where the file here has "\r\n", on Windows: the same line endings, so only real changes differ.)
+      const head = out.text.includes("\r\n") && !r.out.includes("\r\n") ? r.out.replace(/\n/g, "\r\n") : r.out;
+      if (head !== out.text) out.head = head;
+    }
+  }
+  return out;
+}
+
+/** Saves a file: written beside it first, then put in its place, so nothing ever reads half of it. */
+function save(root: string, b: any): { mtime: number } {
+  const f = at(root, b?.path);
+  if (typeof b?.text !== "string") throw new Bad(400, "Nothing to save.");
+  const st = (() => { try { return fs.statSync(f.full); } catch { return null; } })();
+  if (st?.isDirectory()) throw new Bad(400, "That's a folder, not a file.");
+  if (st && typeof b.mtime === "number" && Math.abs(st.mtimeMs - b.mtime) > 1) throw new Bad(409, "The file changed on disk since it was opened.", { mtime: st.mtimeMs });
+  const target = st ? fs.realpathSync(f.full) : f.full; // (a link in the folder to a file in it: the file is saved, the link stays)
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = path.join(path.dirname(target), `.${path.basename(target)}.am-${crypto.randomBytes(4).toString("hex")}.tmp`);
+  try {
+    fs.writeFileSync(tmp, b.text, st && !WIN ? { mode: st.mode } : {});
+    for (let tries = 0; ; tries++) {
+      try { fs.renameSync(tmp, target); break; }
+      catch (e: any) {
+        if (!["EPERM", "EACCES", "EBUSY"].includes(e?.code)) throw e;
+        // (Another program has it open, which stops the swap on Windows but not always writing into it.)
+        if (tries >= 3) { fs.writeFileSync(target, b.text); break; }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      }
+    }
+  } finally { try { fs.unlinkSync(tmp); } catch { /* renamed away */ } }
+  return { mtime: fs.statSync(target).mtimeMs };
+}
+
+/** A new, empty file (or folder), with the folders above it. */
+function create(root: string, b: any) {
+  const f = at(root, b?.path);
+  if (lstat(f.full)) throw new Bad(409, "There's already something with that name.");
+  if (b?.dir) fs.mkdirSync(f.full, { recursive: true });
+  else { fs.mkdirSync(path.dirname(f.full), { recursive: true }); fs.writeFileSync(f.full, "", { flag: "wx" }); }
+  return { ok: true, path: f.rel };
+}
+
+/** Renames or moves something within the folder. */
+function rename(root: string, b: any) {
+  const from = at(root, b?.from, { link: true }), to = at(root, b?.to, { link: true });
+  if (!lstat(from.full)) throw new Bad(404, "That isn't there (anymore).");
+  if (from.full === to.full) return { ok: true, path: to.rel };
+  // (Only the capitals changed: on Windows the "other" name is the thing itself.)
+  if (lstat(to.full) && !(WIN && fold(from.full) === fold(to.full))) throw new Bad(409, "There's already something with that name.");
+  if (fold(from.full) !== fold(to.full) && within(from.full, to.full)) throw new Bad(400, "A folder can't be moved into itself.");
+  fs.mkdirSync(path.dirname(to.full), { recursive: true });
+  fs.renameSync(from.full, to.full);
+  return { ok: true, path: to.rel };
+}
+
+/** Moves a file or folder to the Recycle Bin (Windows), without a window or a question; false when that didn't work. */
+function recycle(full: string): Promise<boolean> {
+  const script = `$ErrorActionPreference = 'Stop'
+Add-Type -Namespace Am -Name Bin -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Op { public IntPtr hwnd; public uint func; public string from; public string to; public ushort flags; public bool aborted; public IntPtr names; public string title; }
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHFileOperation(ref Op op);
+'@
+$op = New-Object 'Am.Bin+Op'
+$op.func = 3; $op.from = $env:AM_RECYCLE + [char]0; $op.flags = 0x454
+$r = [Am.Bin]::SHFileOperation([ref]$op)
+if ($r -ne 0 -or $op.aborted) { exit 1 }`;
+  return new Promise((done) => {
+    // (0x454: to the bin, no questions, no progress window, no error window.)
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-NoLogo", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+      { windowsHide: true, timeout: 20_000, stdio: "ignore", env: { ...process.env, AM_RECYCLE: full } });
+    child.on("error", () => done(false));
+    child.on("close", (code) => done(code === 0 && !lstat(full)));
+  });
+}
+
+/** Removes a file or folder: to the Recycle Bin on Windows, for good elsewhere (and when the bin won't take it). A link
+ *  or junction is only itself removed, never what it points to. */
+async function remove(root: string, b: any) {
+  const f = at(root, b?.path, { link: true });
+  const st = lstat(f.full);
+  if (!st) throw new Bad(404, "That isn't there (anymore).");
+  if (st.isSymbolicLink()) { try { fs.unlinkSync(f.full); } catch { fs.rmdirSync(f.full); } return { ok: true, recycled: false }; }
+  if (WIN && await recycle(f.full)) return { ok: true, recycled: true };
+  if (lstat(f.full)) fs.rmSync(f.full, { recursive: true, force: true, maxRetries: 2 });
+  return { ok: true, recycled: false };
+}
+
+// ---- Watching ----------------------------------------------------------------------------------------------------------
+
+/** One watched folder, for all the pages that have it open. `pending`: paths that changed and aren't told yet (true:
+ *  something came, went or was renamed there, not just written). `known`: what's been seen to exist (true: a folder),
+ *  which tells a new file from one that was replaced, and a removed folder from a removed file. */
+interface Watch {
+  root: string; fsw: fs.FSWatcher; above?: fs.FSWatcher; pages: Set<http.ServerResponse>;
+  pending: Map<string, boolean>; timer?: NodeJS.Timeout; known: Map<string, boolean>;
+  gitTimer?: NodeJS.Timeout; gitSure: boolean; gitSig: string;
+}
+const watches = new Map<string, Watch>();
+
+function know(w: Watch, rel: string, dir: boolean) { if (w.known.size > 100_000) w.known.clear(); w.known.set(fold(rel), dir); }
+function tell(w: Watch, ev: WatchEvent) { for (const res of w.pages) { try { res.write(`data: ${JSON.stringify(ev)}\n\n`); } catch { w.pages.delete(res); } } }
+
+/** Asks git again, a moment after the last change, and says so when its state differs (`sure`: .git itself changed,
+ *  a commit or a checkout, so it's said either way). */
+function gitSoon(w: Watch, sure: boolean) {
+  w.gitSure ||= sure;
+  if (w.gitTimer) return;
+  w.gitTimer = setTimeout(async () => {
+    w.gitTimer = undefined;
+    const say = w.gitSure;
+    w.gitSure = false;
+    snaps.delete(fold(w.root));
+    const sig = JSON.stringify((await gitSnap(w.root)).state);
+    if ((say || sig !== w.gitSig) && watches.get(fold(w.root)) === w) tell(w, { type: "git" });
+    w.gitSig = sig;
+  }, 200);
+}
+
+/** Something happened at `file` (as fs.watch names it, relative to the folder). */
+function noticed(w: Watch, type: string, file: string | null) {
+  if (!file) return;
+  const rel = slashes(file), parts = rel.split("/");
+  if (TEMP.test(rel)) return;
+  if (parts[0] === ".git" && parts.length > 1) {
+    // (Objects come and go with everything git does; a lock is a write that isn't done.)
+    if (parts[1] !== "objects" && !rel.endsWith(".lock")) gitSoon(w, true);
+    return;
+  }
+  const heavy = parts.findIndex((s) => HEAVY.has(s));
+  if (heavy >= 0 && heavy < parts.length - 1) return;
+  w.pending.set(rel, w.pending.get(rel) || type === "rename");
+  w.timer ||= setTimeout(() => { w.timer = undefined; void flush(w); }, 80);
+}
+
+/** Tells the pages what changed since the last time: per path, whether it's there now says what happened. */
+async function flush(w: Watch) {
+  const batch = [...w.pending];
+  w.pending.clear();
+  const stats = await Promise.all(batch.map(([rel]) => fs.promises.stat(path.join(w.root, rel)).catch(() => fs.promises.lstat(path.join(w.root, rel)).catch(() => null))));
+  if (watches.get(fold(w.root)) !== w) return;
+  batch.forEach(([rel, moved], i) => {
+    const st = stats[i], k = fold(rel);
+    if (rel === ".git") repos.delete(fold(w.root));
+    if (rel === ".gitignore" || rel.endsWith("/.gitignore")) forgetIgnores(w.root);
+    if (st) {
+      const dir = st.isDirectory(), kind = moved && !w.known.has(k) ? "add" : "change";
+      know(w, rel, dir);
+      if (dir && kind === "change") return; // (what changed in a folder is told by its entries)
+      tell(w, { type: "change", path: rel, kind, dir });
+    } else {
+      const dir = w.known.get(k) ?? false;
+      w.known.delete(k);
+      if (dir) for (const other of w.known.keys()) if (other.startsWith(k + "/")) w.known.delete(other);
+      tell(w, { type: "change", path: rel, kind: "remove", dir });
+    }
+  });
+  gitSoon(w, false);
+}
+
+function unwatch(w: Watch) {
+  if (watches.get(fold(w.root)) === w) watches.delete(fold(w.root));
+  clearTimeout(w.timer); clearTimeout(w.gitTimer);
+  try { w.fsw.close(); } catch { /* closed */ }
+  try { w.above?.close(); } catch { /* closed */ }
+  for (const res of w.pages) { try { res.end(); } catch { /* gone */ } }
+  w.pages.clear();
+  snaps.delete(fold(w.root));
+}
+
+/** The watcher of a folder: the one there is, or a new one. */
+function watchOf(root: string): Watch {
+  const k = fold(root), had = watches.get(k);
+  if (had) return had;
+  const w: Watch = { root, fsw: fs.watch(root, { recursive: true }), pages: new Set(), pending: new Map(), known: new Map(), gitSure: false, gitSig: "" };
+  w.fsw.on("change", (type, file) => noticed(w, type, typeof file === "string" ? file : file?.toString() ?? null));
+  w.fsw.on("error", () => unwatch(w)); // the folder went away
+  watches.set(k, w);
+  snaps.delete(k);
+  void gitSnap(root).then(async (s) => {
+    w.gitSig ||= JSON.stringify(s.state);
+    // A folder inside a repository: its .git lies above it, so commits are seen by watching that one too.
+    if (!s.state.repo || !s.prefix || watches.get(k) !== w) return;
+    const top = (await git(root, ["rev-parse", "--absolute-git-dir"], "", 5000)).out.trim();
+    if (!top || !isDir(top) || watches.get(k) !== w) return;
+    try {
+      w.above = fs.watch(top, (_type, file) => { const name = String(file || ""); if (name && !name.endsWith(".lock")) gitSoon(w, true); });
+      w.above.on("error", () => { /* it went away */ });
+    } catch { /* can't be watched */ }
+  });
+  return w;
+}
+
+/** GET /api/code/watch: {type:"ready"}, then each change as it happens. */
+function watchEvents(root: string, req: http.IncomingMessage, res: http.ServerResponse) {
+  const w = watchOf(root);
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+  res.write(`data: ${JSON.stringify({ type: "ready" } satisfies WatchEvent)}\n\n`);
+  w.pages.add(res);
+  const beat = setInterval(() => { try { res.write(": beat\n\n"); } catch { /* gone */ } }, 20_000);
+  req.on("close", () => { clearInterval(beat); w.pages.delete(res); if (!w.pages.size) unwatch(w); });
+}
+
+// ---- The folders used lately -------------------------------------------------------------------------------------------
+
+const RECENT_FILE = path.join(DATA, "code", "folders.json");
+function readRecent(): string[] {
+  try { const list = JSON.parse(fs.readFileSync(RECENT_FILE, "utf8")); return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && !!x) : []; }
+  catch { return []; }
+}
+/** A folder was used for code mode: it goes to the top of the recent ones. */
+export function usedFolder(folder: string) {
+  if (typeof folder !== "string" || !path.isAbsolute(folder)) return;
+  const full = path.resolve(folder);
+  const list = [full, ...readRecent().filter((f) => fold(f) !== fold(full))].slice(0, 8);
+  try { fs.mkdirSync(path.dirname(RECENT_FILE), { recursive: true }); fs.writeFileSync(RECENT_FILE, JSON.stringify(list, null, 2)); } catch { /* next time */ }
+}
+/** The last folders used, newest first: those that are still there. */
+export function recentFolders(): string[] { return readRecent().filter(isDir).slice(0, 8); }
+
+// ---- The routes --------------------------------------------------------------------------------------------------------
+
+/** Everything under /api/code/ that is about the folder (places, folders, tree, file, new, rename, delete, git, watch). False: not one of them. */
+export async function handleWorkspace(method: string, p: string, query: URLSearchParams, body: any, reply: Reply, req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
+  const route = `${method} ${p.slice("/api/code/".length)}`;
+  try {
+    switch (route) {
+      case "GET places": reply(200, places()); break;
+      case "GET folders": reply(200, folders(query.get("path"))); break;
+      case "GET tree": reply(200, await tree(rootOf(query.get("root")), query.get("dir") || "")); break;
+      case "GET file": reply(200, await readFile(rootOf(query.get("root")), query.get("path") ?? "")); break;
+      case "PUT file": reply(200, save(rootOf(body?.root), body)); break;
+      case "POST new": reply(200, create(rootOf(body?.root), body)); break;
+      case "POST rename": reply(200, rename(rootOf(body?.root), body)); break;
+      case "POST delete": reply(200, await remove(rootOf(body?.root), body)); break;
+      case "GET git": reply(200, (await gitSnap(rootOf(query.get("root")))).state); break;
+      case "GET watch": watchEvents(rootOf(query.get("root")), req, res); break;
+      default: return false;
+    }
+  } catch (e) {
+    if (res.headersSent) { res.end(); return true; }
+    if (e instanceof Bad) reply(e.status, { error: e.message, ...e.more });
+    else { const w = plain(e); reply(w.status, { error: w.error }); }
+  }
+  return true;
+}

@@ -11,7 +11,7 @@ import { LimitsPanel } from "./LimitsPanel";
 import { OllamaPanel } from "./OllamaPanel";
 import { SearxngPanel } from "./SearxngPanel";
 import { SkillsTab } from "./SkillsTab";
-import { StrataPanel } from "./StrataPanel";
+import { StrataPanel, kTokens } from "./StrataPanel";
 import { ThemePage } from "./ThemePage";
 import { put } from "./api";
 
@@ -34,6 +34,7 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
 /** What the search field finds: a setting's name, where it is, and other words for it. */
 const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "local", local: "ollama" }, title: "Ollama", words: "install models download library recommended graphics card start by itself address" },
+  { at: { place: "local", local: "strata" }, title: "Strata's context size", words: "context tokens 32k 64k 128k 256k memory" },
   { at: { place: "local", local: "strata" }, title: "Strata", words: "qwen4 install run stop model download start by itself address" },
   { at: { place: "local", local: "other" }, title: "Other local servers", words: "lm studio llama.cpp jan koboldcpp vllm look for ports" },
   { at: { place: "cloud" }, title: "Claude Code", words: "claude plan pro max team subscription" },
@@ -46,7 +47,7 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "search" }, title: "SearXNG", words: "web search docker deep research" },
   { at: { place: "apps" }, title: "Apps the chat can use", words: "trip planner finance grants tools start restart remove" },
   { at: { place: "apps" }, title: "Add or install an app", words: "address catalog github look for running" },
-  { at: { place: "skills" }, title: "Skills", words: "install download github skill.md instructions agent skills pdf docx" },
+  { at: { place: "skills" }, title: "Skills", words: "install download browse search directory ratings github skill.md instructions agent skills coding pdf docx" },
   { at: { place: "accounts" }, title: "Google account", words: "gmail mail drive sign-in client id" },
   { at: { place: "theme" }, title: "Colours", words: "dark light preset accent" },
   { at: { place: "theme" }, title: "Font, text size, corners, spacing", words: "density compact roomy radius" },
@@ -87,7 +88,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
-  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
+  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
   const send = useCallback(async (patch: Record<string, unknown>) => {
@@ -178,6 +179,13 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
 
             {place === "local" && local === "strata" && <StrataPanel onChanged={onModels}>
               <label className="check" title="When this app starts and Strata serves nothing, it starts the model it ran last. That model then fills the graphics memory until you stop it, so models from Ollama have less room. Off: a model only runs when you press Run."><input type="checkbox" checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} /> Start Strata's last model by itself{settings.ai.strataModel ? ` (${settings.ai.strataModel.split("/")[1]})` : ""}</label>
+              <div className="row">
+                <span title="How much the model can read and write at once: the conversation, files, tool results and its answer together. Bigger takes more memory and makes a long conversation slower to read. 256k is the most Qwen4 was trained on.">Context</span>
+                <div className="seg">
+                  {[32768, 65536, 131072, 262144].map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => change({ strataCtx: n })}>{kTokens(n)}</button>)}
+                </div>
+                <span className="muted small">Used when a model is next started.</span>
+              </div>
               <details className="fold">
                 <summary>Strata somewhere else</summary>
                 <label className="field">Strata's address (another computer, or another port)

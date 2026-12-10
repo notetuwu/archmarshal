@@ -2,7 +2,7 @@
 // it, where that can be done from here), the model it serves, the models it has, getting one and running it. Strata
 // serves one model at a time, so running one stops the one before.
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { Download, ExternalLink, Pause, Play, Search, Square, X } from "lucide-react";
+import { Download, ExternalLink, Pause, Play, RotateCw, Search, Square, X } from "lucide-react";
 import { api, post } from "./api";
 
 /** file, done, total, rate: the file downloading now, its bytes here and in all, and bytes a second. */
@@ -18,8 +18,12 @@ interface Install { phase: "idle" | "running" | "done" | "error"; log: string[];
 interface Model { family: string; familyTitle: string; model: string; id: string; about: string; sizeGb: number; fit: string; fitWords: string; installed: boolean; recommended: boolean; experimental: boolean }
 interface Info {
   installed: boolean; version: string; running: boolean; serving: string[]; url: string; managed: boolean; gpu: { name: string; memGb: number } | null;
+  /** The context the running model was started with (0: none running), and the one the settings ask for. */
+  context: number; wanted: number;
   models: { id: string; problem: string; family: string; model: string }[]; catalog: Model[]; catalogWhole: boolean; last: string; job: Job | null; install: Install;
 }
+/** A context size as people say it: 131072 is "128k". */
+export const kTokens = (n: number) => `${Math.round(n / 1024)}k`;
 const gbs = (n: number) => (n / 1e9).toFixed(n >= 1e10 ? 1 : 2);
 const left = (secs: number) => (secs >= 5400 ? `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min` : secs >= 90 ? `${Math.round(secs / 60)} min` : "about a minute");
 /** The graphics card a model's description says it is made for, in GB: "for a 12 to 16 GB graphics card", "for a card
@@ -133,6 +137,11 @@ export function StrataPanel({ onChanged, children }: { onChanged: () => void; ch
       {job?.phase === "error" && job.error !== "Cancelled" && <span className="warn">{job.model} didn't start: {job.error}</span>}
     </>}
     {children}
+    {/* The setting was changed while a model runs: it still has the context it was started with. */}
+    {info.running && info.managed && info.context > 0 && info.context !== info.wanted && !working && (
+      <div className="row"><span className="muted small">The running model still has a context of {kTokens(info.context)}; the setting is {kTokens(info.wanted)}.</span>
+        {((m) => m && <button className="btn small" title="Stops the model and starts it again with the context that's set (about 20 seconds)" onClick={() => run(m.family, m.model)}><RotateCw /> Restart it with {kTokens(info.wanted)}</button>)(info.models.find(isOn))}</div>
+    )}
     </div>
 
     {info.installed && <>

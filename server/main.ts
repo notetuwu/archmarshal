@@ -17,6 +17,9 @@ import { limits, usageNotice } from "./limits";
 import { ensureOllama, handleOllama } from "./ollama";
 import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
+import { handleWorkspace, recentFolders } from "./code/workspace";
+import { approve } from "./code/harness";
+import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
 import { appOf, ports, sharedAi } from "./share";
@@ -253,6 +256,10 @@ async function api(req: Req, res: Res, url: URL) {
   // SearXNG (Settings → Web search): how it stands, setting it up, starting it, taking it away.
   if (p === "/api/searxng" || p.startsWith("/api/searxng/")) return handleSearxng(method || "GET", p, (status, b) => json(res, status, b));
   // Skills (Settings → Skills): the ones here, what a GitHub repository offers, getting one, switching it on and off.
+  // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
+  if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
+  if (p === "/api/code/approve" && method === "POST") return json(res, 200, { ok: approve(await body(req)) });
+  if (p.startsWith("/api/code/")) { if (await handleWorkspace(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b), req, res)) return; }
   if (p === "/api/skills" || p.startsWith("/api/skills/")) return handleSkills(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b));
   if (p === "/api/settings" && method === "GET") return json(res, 200, settingsView());
   if (p === "/api/settings" && method === "PUT") {
@@ -338,7 +345,11 @@ async function api(req: Req, res: Res, url: URL) {
     const send = (ev: ChatEvent) => { try { res.write(`${JSON.stringify(ev)}\n`); } catch { /* the page is gone */ } };
     // What the chat is about from now on (an "ask" button on a card): null takes it away, nothing sent leaves it.
     const f = b.focus, focus = f === null ? null : typeof f?.app === "string" && typeof f.label === "string" ? { app: f.app.slice(0, 40), label: f.label.slice(0, 160), value: f.value } : undefined;
-    try { await runTurn({ chatId: b.chatId, text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true }, send, cancel.signal); }
+    // Code mode: the folder to work in (its full path) and how much may be done there without asking.
+    const code = typeof b.code?.folder === "string" && b.code.folder.trim() && !b.code.folder.includes("\0") && path.isAbsolute(b.code.folder)
+      ? { folder: path.resolve(b.code.folder), allow: (["ask", "edits", "all"].includes(b.code.allow) ? b.code.allow : "ask") as "ask" | "edits" | "all" } : undefined;
+    if (b.code && !code) { send({ type: "error", error: "Pick a folder to work in first (its full path)." }); finished = true; return res.end(); }
+    try { await runTurn({ chatId: b.chatId, text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(code ? { code } : {}) }, send, cancel.signal); }
     catch (e) { if (!cancel.signal.aborted) send({ type: "error", error: (e as Error).message }); }
     finished = true;
     return res.end();

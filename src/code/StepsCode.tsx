@@ -1,0 +1,220 @@
+// Code mode: one thing the Claude Code harness did in an answer, as a step of the trail (Trail.tsx) that opens to show
+// what it did: the command and what came back, the change to a file line by line, the to-do list, the question asked.
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Ban, Bot, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
+import type { CodeStep } from "../../shared/code";
+import type { Part } from "../../shared/types";
+import { useCopy, type Node } from "../CodeBlock";
+import { Approval } from "./Approval";
+import { StepsAnswers } from "./StepsAsk";
+import { cleanOutput, count, diffLines, foldSame, howLong, langOf, nameOf, type DiffRow } from "./StepsDiff";
+import { StepsHost } from "./StepsHost";
+import "./steps.css";
+
+const ICONS: Record<CodeStep["kind"], typeof Terminal> = { run: Terminal, read: FileText, edit: Pencil, write: FilePlus, search: Search, todo: ListChecks, web: Globe, agent: Bot, question: CircleHelp, other: Wrench };
+const isCode = (p: Part): p is CodeStep => p.type === "code";
+const changed = (s: CodeStep) => (s.kind === "edit" || s.kind === "write") && !!s.changes?.length;
+/** A step that must stay in sight however the trail is folded: it waits for the person, or it didn't work. */
+export const stepStays = (s: CodeStep) => s.status === "asking" || s.status === "error" || s.status === "denied";
+
+/** The highlighter of code blocks (highlight.ts), for the lines of a change: fetched when the first change is shown. */
+let lowlight: typeof import("../highlight").lowlight | null = null;
+let loading: Promise<unknown> | null = null;
+const load = () => (loading ||= import("../highlight").then((m) => { lowlight = m.lowlight; }, () => { loading = null; }));
+const draw = (nodes: Node[]): ReactNode => nodes.map((n, i) => {
+  if (n.type === "text") return n.value;
+  if (n.type !== "element") return null;
+  const cls = n.properties?.className;
+  return <span key={i} className={Array.isArray(cls) ? cls.join(" ") : undefined}>{draw(n.children || [])}</span>;
+});
+/** Colours one line of code. (A line by itself: something that spans lines, a long comment, is coloured as code.) */
+function useColours(lang: string) {
+  const [ready, setReady] = useState(!!lowlight);
+  useEffect(() => { let here = true; if (!ready && lang) load().then(() => { if (here && lowlight) setReady(true); }); return () => { here = false; }; }, [ready, lang]);
+  return useCallback((line: string): ReactNode => {
+    if (!ready || !lowlight || !lang || line.length > 2000 || !lowlight.registered(lang)) return line;
+    try { return draw(lowlight.highlight(lang, line).children as Node[]); } catch { return line; }
+  }, [ready, lang]);
+}
+
+/** One step. `fresh`: it arrived while the answer is being written (it slides in). It opens by itself while it asks
+ *  to be allowed, and shuts again once that's answered. */
+export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }) {
+  const host = useContext(StepsHost);
+  const question = s.kind === "question";
+  const asking = s.status === "asking", running = s.status === "running", failed = s.status === "error", denied = s.status === "denied";
+  const now = asking || running, approving = asking && !question;
+  const has = approving || changed(s) || !!s.command || !!s.output || !!s.todos?.length || !!s.questions?.length || ((failed || denied) && !!s.note);
+  const [open, setOpen] = useState(approving);
+  const byHand = useRef(false);
+  useEffect(() => { if (approving) setOpen(true); else if (!byHand.current) setOpen(false); }, [approving]);
+  // What it unfolds is made when first opened, and then grows open (and shut) smoothly.
+  const [made, setMade] = useState(open), [wide, setWide] = useState(open);
+  useEffect(() => {
+    if (!open) return setWide(false);
+    setMade(true);
+    const t = requestAnimationFrame(() => setWide(true));
+    return () => cancelAnimationFrame(t);
+  }, [open]);
+  const toggle = () => { byHand.current = true; setOpen((o) => !o); };
+
+  // The file's name is a chip of its own, so the words lose it: "Edited src/app.ts" is "Edited" and the chip.
+  const short = s.file ? nameOf(s.file) : "";
+  let words = s.label;
+  if (s.file) for (const f of [s.file, s.file.replace(/\//g, "\\"), short]) if (words.includes(f)) { words = words.replace(f, "").replace(/\s+/g, " ").trim(); break; }
+  const Icon = ICONS[s.kind] || Wrench;
+  const said = running ? <span className="dots">{words}</span> : words;
+  return (
+    <div className={`trail-step steps-step ${s.status}${now ? " now" : ""}${failed ? " error" : ""}${fresh ? " fresh" : ""}`}>
+      <span className="trail-dot">{running ? <LoaderCircle className="spin" /> : failed && s.kind !== "run" ? <TriangleAlert /> : denied ? <Ban /> : asking && !question ? <ShieldQuestion /> : <Icon />}</span>
+      <div className="trail-body steps-body">
+        <div className={`steps-line${has ? " can" : ""}${wide ? " open" : ""}`} onClick={has ? toggle : undefined}>
+          {has ? <button type="button" className="steps-head" aria-expanded={open} title={open ? "Fold this step" : "Show what it did"} onClick={(e) => { e.stopPropagation(); toggle(); }}>{said}</button>
+            : <span className="steps-head">{said}</span>}
+          {s.file && (host.open
+            ? <button type="button" className="steps-file" title={`${s.file}${s.line ? `, line ${s.line}` : ""}: open it beside the chat${changed(s) ? ", with what changed" : ""}`}
+                onClick={(e) => { e.stopPropagation(); host.open!(s.file!, s.line, changed(s)); }}>{short}</button>
+            : <span className="steps-file" title={s.file}>{short}</span>)}
+          {(s.added || s.removed) ? <span className="steps-delta">{!!s.added && <b className="add">+{s.added}</b>}{!!s.removed && <b className="del">−{s.removed}</b>}</span> : null}
+          {asking && <span className="chip warn steps-chip">Waiting for you</span>}
+          {denied && <span className="chip steps-chip">{question ? "Skipped" : "Not allowed"}</span>}
+          {s.note && !asking && <small className="steps-note-in" title={s.note}>{s.note}</small>}
+          <span className="steps-fill" />
+          {s.ms != null && !now && <small className="steps-ms">{howLong(s.ms)}</small>}
+          {has && <ChevronRight className="steps-chev" aria-hidden="true" />}
+        </div>
+        {made && <div className={`steps-fold${wide ? " open" : ""}`}><div className="steps-more"><More s={s} approving={approving} /></div></div>}
+      </div>
+    </div>
+  );
+}
+
+/** What a step shows when opened. */
+function More({ s, approving }: { s: CodeStep; approving: boolean }) {
+  return <>
+    {(s.status === "error" || s.status === "denied") && s.note && <div className="steps-note"><TriangleAlert /> <span>{s.note}</span></div>}
+    {approving && s.note && <div className="steps-why">{s.note}</div>}
+    {s.kind === "question" ? <StepsAnswers step={s} />
+      : s.kind === "todo" && s.todos?.length ? <StepsChecklist todos={s.todos} />
+      : changed(s) ? <><StepsChange step={s} />{s.status === "error" && s.output && <StepsOutput output={s.output} />}</>
+      : (s.command || s.output) ? <StepsOutput command={s.command} shell={s.kind === "run"} output={s.output} live={s.status === "running" || s.status === "asking"} />
+      : approving ? <div className="steps-none">{s.label}</div> : null}
+    {approving && <Approval step={s} />}
+  </>;
+}
+
+/** Output longer than this many lines is folded: a command shows its end (where the result is), anything else its start. */
+const FOLD = 14;
+/** A command the way a terminal shows it ("$ npm test"), or what was searched for, and what came back. */
+function StepsOutput({ command, shell, output, live }: { command?: string; shell?: boolean; output?: string; live?: boolean }) {
+  const text = useMemo(() => cleanOutput(output || ""), [output]);
+  const lines = useMemo(() => (text ? text.split("\n") : []), [text]);
+  const [all, setAll] = useState(false);
+  const [copied, copy] = useCopy(command || "");
+  const long = lines.length > FOLD + 4, cut = long && !all;
+  const shown = !cut ? text : (shell ? lines.slice(-FOLD) : lines.slice(0, FOLD)).join("\n");
+  const more = long && <button type="button" className="steps-all" onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show all ${lines.length} lines`}</button>;
+  return (
+    <div className={`steps-term${shell ? " shell" : ""}`}>
+      {command && (
+        <div className="steps-cmd">
+          <span className="steps-prompt" aria-hidden="true">{shell ? "$" : <Search />}</span>
+          <pre>{command}</pre>
+          {shell && <button type="button" className="icon-btn" title={copied ? "Copied" : "Copy this command"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>}
+        </div>
+      )}
+      {shell && more}
+      {text ? <pre className={`steps-out${cut ? (shell ? " cut-top" : " cut") : ""}`}>{shown}</pre>
+        : shell && !live ? <div className="steps-none">It printed nothing.</div> : null}
+      {!shell && more}
+    </div>
+  );
+}
+
+/** A change is folded past this many lines. */
+const MOST_ROWS = 80;
+/** A change to a file, line by line: what went in green with a plus, what went out red with a minus, a few lines
+ *  around each for the place; several changes of one edit one under the other. */
+function StepsChange({ step }: { step: CodeStep }) {
+  const colour = useColours(langOf(step.file));
+  const hunks = useMemo(() => (step.changes || []).map((c) => foldSame(diffLines(c.old, c.new))), [step.changes]);
+  const total = hunks.reduce((n, h) => n + h.length, 0);
+  const [all, setAll] = useState(false);
+  let left = all ? Infinity : total > MOST_ROWS + 20 ? MOST_ROWS : Infinity;
+  const cut = left !== Infinity;
+  const row = (r: DiffRow, i: number) => (r.kind === "skip"
+    ? <div key={i} className="steps-dl skip"><span className="steps-sign" /><span>{count(r.count, "line")} the same</span></div>
+    : <div key={i} className={`steps-dl ${r.kind}`}><span className="steps-sign">{r.kind === "add" ? "+" : r.kind === "del" ? "−" : ""}</span><code>{r.text ? colour(r.text) : " "}</code></div>);
+  return (
+    <div className="steps-diff">
+      <div className="steps-diff-in">
+        {hunks.map((h, at) => {
+          if (left <= 0) return null;
+          const rows = h.slice(0, left); left -= rows.length;
+          return <div key={at} className="steps-hunk">{rows.map(row)}</div>;
+        })}
+      </div>
+      {(cut || all) && total > MOST_ROWS + 20 && <button type="button" className="steps-all" onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show all ${total} lines of the change`}</button>}
+    </div>
+  );
+}
+
+/** The harness's to-do list: done ones ticked, the one it's on pointed out. `live`: it's being worked on right now. */
+export function StepsChecklist({ todos, live }: { todos: NonNullable<CodeStep["todos"]>; live?: boolean }) {
+  return (
+    <ul className="steps-todo">
+      {todos.map((t, i) => (
+        <li key={i} className={t.status}>
+          <span className="steps-tick">{t.status === "completed" ? <Check /> : t.status === "in_progress" && live ? <LoaderCircle className="spin" /> : null}</span>
+          <span>{t.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A run of steps in a line: "Did 23 things: 9 reads, 4 edits (+120 −31), 6 commands". */
+export function StepsSummary({ steps }: { steps: CodeStep[] }) {
+  const things = steps.filter((s) => s.kind !== "todo"), of = (...kinds: CodeStep["kind"][]) => things.filter((s) => kinds.includes(s.kind)).length;
+  const edits = things.filter((s) => s.kind === "edit" || s.kind === "write");
+  const added = edits.reduce((n, s) => n + (s.added || 0), 0), removed = edits.reduce((n, s) => n + (s.removed || 0), 0);
+  const failed = things.filter((s) => s.status === "error" || s.status === "denied").length;
+  const list: ReactNode[] = [];
+  const say = (n: number, one: string, many?: string, extra?: ReactNode) => { if (n) list.push(<span key={one}>{list.length ? ", " : ""}{count(n, one, many)}{extra}</span>); };
+  say(of("read"), "read");
+  say(edits.length, "edit", undefined, (added || removed) ? <> (<span className="steps-delta">{!!added && <b className="add">+{added}</b>}{!!removed && <b className="del">−{removed}</b>}</span>)</> : null);
+  say(of("run"), "command");
+  say(of("search"), "search", "searches");
+  say(of("web"), "page from the web", "pages from the web");
+  say(of("agent"), "helper");
+  say(of("question"), "question");
+  if (!things.length) return <>Kept its to-do list</>;
+  return <>Did {count(things.length, "thing")}{list.length ? ": " : ""}{list}{failed ? <span className="steps-failed">, {failed} didn't work</span> : null}</>;
+}
+
+/** Under an answer: the files it changed (each with how much), to open beside the chat with what changed. */
+export function StepsFiles({ parts }: { parts: Part[] }) {
+  const host = useContext(StepsHost);
+  const files = useMemo(() => {
+    const by = new Map<string, { file: string; added: number; removed: number; line?: number }>();
+    for (const s of parts.filter(isCode)) {
+      if (!s.file || s.status !== "done" || (s.kind !== "edit" && s.kind !== "write")) continue;
+      const f = by.get(s.file) || { file: s.file, added: 0, removed: 0, line: s.line };
+      f.added += s.added || 0; f.removed += s.removed || 0;
+      by.set(s.file, f);
+    }
+    return [...by.values()];
+  }, [parts]);
+  if (!files.length) return null;
+  return (
+    <div className="steps-files">
+      <span className="steps-files-head"><Pencil /> Changed {count(files.length, "file")}</span>
+      {files.map((f) => {
+        const inside = <><span>{nameOf(f.file)}</span>{(f.added || f.removed) ? <span className="steps-delta">{!!f.added && <b className="add">+{f.added}</b>}{!!f.removed && <b className="del">−{f.removed}</b>}</span> : null}</>;
+        return host.open
+          ? <button type="button" key={f.file} className="steps-file" title={`${f.file}: open it beside the chat, with what changed`} onClick={() => host.open!(f.file, f.line, true)}>{inside}</button>
+          : <span key={f.file} className="steps-file" title={f.file}>{inside}</span>;
+      })}
+    </div>
+  );
+}

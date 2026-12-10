@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import type { CloudId, ModelInfo, ModelList, ModelMessage, Provider, Source } from "../shared/types";
 import { askClaude, claudeModels, findClaude } from "./claude";
+import { canCode } from "./code/harness";
 import { countGemini } from "./usage";
 import { readSettings } from "./store";
 
@@ -67,7 +68,7 @@ const OPENAI_SKIP = /search|codex|instruct|babbage|davinci|-\d{4}-\d{2}-\d{2}$/;
 const OPENROUTER_LABS = /^(anthropic|openai|google|qwen|deepseek|mistralai|meta-llama|x-ai|moonshotai|z-ai)\//;
 
 async function modelsOf(p: Provider): Promise<ModelInfo[]> {
-  const info = (model: string, name = model, more: Partial<ModelInfo> = {}): ModelInfo => ({ id: `${p.id}::${model}`, name, provider: p.name, providerId: p.id, local: p.local, ...more });
+  const info = (model: string, name = model, more: Partial<ModelInfo> = {}): ModelInfo => ({ id: `${p.id}::${model}`, name, provider: p.name, providerId: p.id, local: p.local, ...(canCode(p) ? { code: true } : {}), ...more });
   if (p.kind === "claude") return (await claudeModels()).map(([id, name]) => info(id, name, { tools: true, vision: true }));
   if (p.kind === "ollama") {
     const d = await getJson(`${p.baseUrl}/api/tags`, auth(p), 1500);

@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, ExternalLink, LoaderCircle, Plus, RefreshCw, Trash2, TriangleAlert, X } from "lucide-react";
 import { api, post } from "./api";
+import { SkillReader, type SkillRef } from "./SkillReader";
+import { SkillsBrowse } from "./SkillsBrowse";
 
 interface Skill { id: string; name: string; description: string; license: string; enabled: boolean; source: string; files: number; bytes: number; scripts: boolean }
 interface View { skills: Skill[]; sources: string[]; defaultSource: string }
@@ -14,16 +16,18 @@ const SCRIPTS = "It comes with scripts for a model that can run code. The chat h
 
 export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () => void }) {
   const [view, setView] = useState<View | null>(null);
-  const [tab, setTab] = useState<"have" | "get">("have");
+  const [tab, setTab] = useState<"have" | "browse" | "get">("have");
   const [source, setSource] = useState("");
   const [offered, setOffered] = useState<Offered[] | "loading" | null>(null);
   /** The skill being got (its path in the repository). */
   const [getting, setGetting] = useState("");
   const [adding, setAdding] = useState("");
   const [note, setNote] = useState("");
+  /** The skill open to read (null: none). */
+  const [reading, setReading] = useState<SkillRef | null>(null);
   const took = useCallback((v: View) => { setView(v); onChanged(); }, [onChanged]);
 
-  useEffect(() => { api<View>("/api/skills").then((v) => { setView(v); setSource(v.defaultSource); if (!v.skills.length) setTab("get"); }).catch((e) => setNote((e as Error).message)); }, []);
+  useEffect(() => { api<View>("/api/skills").then((v) => { setView(v); setSource(v.defaultSource); if (!v.skills.length) setTab("browse"); }).catch((e) => setNote((e as Error).message)); }, []);
   const look = useCallback((from: string, fresh = false) => {
     setOffered("loading"); setNote("");
     api<{ skills: Offered[] }>(`/api/skills/catalog?source=${encodeURIComponent(from)}${fresh ? "&fresh=1" : ""}`).then((d) => setOffered(d.skills)).catch((e) => { setOffered(null); setNote((e as Error).message); });
@@ -53,14 +57,15 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
     <p className="lead">A skill is a set of instructions for one kind of task (writing a document a certain way, designing a page, building a spreadsheet). In Agent mode the chat reads the one that fits what you ask before it starts.</p>
     <div className="tabs">
       <button className={tab === "have" ? "on" : ""} onClick={() => setTab("have")}>Your skills <b className="tab-n">{view.skills.length}</b></button>
-      <button className={tab === "get" ? "on" : ""} onClick={() => setTab("get")}>Get skills</button>
+      <button className={tab === "browse" ? "on" : ""} onClick={() => setTab("browse")}>Browse</button>
+      <button className={tab === "get" ? "on" : ""} onClick={() => setTab("get")}>From a repository</button>
     </div>
 
     {tab === "have" && <div className="box">
       <div className="rows">
         {view.skills.map((s) => (
           <div className="src" key={s.id}>
-            <b>{s.name}{s.scripts && <span className="chip warn" title={SCRIPTS} style={{ marginLeft: 8, fontWeight: 500 }}>instructions only</span>}</b>
+            <b><button className="skill-name" title={`Read ${s.name}`} onClick={() => setReading({ name: s.name, id: s.id })}>{s.name}</button>{s.scripts && <span className="chip warn" title={SCRIPTS} style={{ marginLeft: 8, fontWeight: 500 }}>instructions only</span>}</b>
             <span className="row end">
               <label className="check muted" title={s.enabled ? `The chat may use ${s.name}. Untick to keep it here but unused.` : `Switched off: the chat doesn't know about ${s.name}.`}>
                 <input type="checkbox" checked={s.enabled} onChange={(e) => act(() => post<View>("/api/skills/enable", { id: s.id, on: e.target.checked }))} /> On</label>
@@ -70,10 +75,13 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
             <small>{[s.source ? `from ${s.source}` : "put into data/skills by hand", `${s.files} file${s.files === 1 ? "" : "s"}`, size(s.bytes)].join(" · ")}</small>
           </div>
         ))}
-        {!view.skills.length && <div className="src"><span className="muted">None yet.</span><button className="btn small" onClick={() => setTab("get")}><Download /> Get skills</button></div>}
+        {!view.skills.length && <div className="src"><span className="muted">None yet.</span><button className="btn small" onClick={() => setTab("browse")}><Download /> Browse skills</button></div>}
       </div>
       {view.skills.length > 0 && <span className="muted small">Only the names and descriptions of the skills that are on are given to the model with every message; a skill's full text is read when it's used. Many skills switched on make every message a little longer.</span>}
     </div>}
+
+    {reading && <SkillReader skill={reading} onClose={() => setReading(null)} />}
+    {tab === "browse" && <SkillsBrowse onRead={setReading} onInstalled={() => api<View>("/api/skills").then(took).catch(() => {})} />}
 
     {tab === "get" && <>
       <div className="box">
@@ -91,7 +99,7 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
           {offered === "loading" && <div className="src"><span className="muted"><LoaderCircle className="spin" /> Asking GitHub what {source} offers…</span></div>}
           {Array.isArray(offered) && offered.map((s) => (
             <div className="src" key={s.path || s.id}>
-              <b>{s.name}{s.scripts && <span className="chip warn" title={SCRIPTS} style={{ marginLeft: 8, fontWeight: 500 }}>instructions only</span>}</b>
+              <b><button className="skill-name" title={`Read ${s.name} before installing it`} onClick={() => setReading({ name: s.name, source: s.source, path: s.path })}>{s.name}</button>{s.scripts && <span className="chip warn" title={SCRIPTS} style={{ marginLeft: 8, fontWeight: 500 }}>instructions only</span>}</b>
               {s.installed ? <span className="state up">installed</span>
                 : <button className="btn small" disabled={!!getting} onClick={() => install(s)}>{getting === (s.path || s.id) ? <><LoaderCircle className="spin" /> Getting…</> : <><Download /> Install</>}</button>}
               <small title={s.description}>{s.description || "It doesn't say what it is for."}</small>

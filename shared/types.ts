@@ -1,6 +1,7 @@
 // Types used by both the server and the page. (What apps speak is in protocol.ts.)
 import type { Card, Manifest } from "./protocol";
 import type { Theme } from "./theme";
+import type { CodeState, CodeStep } from "./code";
 
 /** The services reached with an API key (the same four the trip planner knows). */
 export type CloudId = "gemini" | "anthropic" | "openai" | "openrouter";
@@ -38,6 +39,8 @@ export interface Settings {
     strataUrl: string;
     /** The model Strata ran last, as "family/size" ("": none yet). It's the one started by itself. */
     strataModel: string;
+    /** The context a Strata model is started with, in tokens (Settings → Local models → Strata). */
+    strataCtx: number;
     /** Which of the two are started by themselves when they're installed and not running: with the portal (Ollama
      *  also when its settings are opened). Strata starts the model it ran last. */
     autoStart: { ollama: boolean; strata: boolean };
@@ -75,6 +78,8 @@ export interface ModelInfo {
   tools?: boolean;
   /** Says it can look at pictures (Ollama tells; unknown elsewhere). */
   vision?: boolean;
+  /** It can drive code mode (the Claude Code harness is on this computer and can be pointed at this model). */
+  code?: boolean;
 }
 export interface ModelList { models: ModelInfo[]; sources: Source[] }
 
@@ -121,7 +126,9 @@ export type Part =
   | { type: "summary"; text: string }
   | { type: "thinking"; text: string }
   | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "done" | "error"; note?: string; card?: Card }
-  | Research;
+  | Research
+  /** Code mode: one thing the harness did in the folder (shared/code.ts). */
+  | CodeStep;
 
 /** A page deep research read and took notes from. `n` is its number in the report's citations ([3]). */
 export interface WebSource { n: number; url: string; title: string; site: string; /** YYYY-MM-DD, when the page says. */ date?: string; /** The report cites it (known once it's written). */ cited?: boolean }
@@ -155,6 +162,8 @@ export interface Chat {
   /** Long chats: a summary of the first `summarized` entries of `history`, sent to the model instead of them. */
   summary?: string; summarized?: number;
   focus?: Focus | null;
+  /** Code mode: the folder this chat works in, once it has (shared/code.ts). */
+  code?: CodeState;
 }
 export interface ChatSummary { id: string; title: string; updatedAt: number; snippet?: string }
 
@@ -165,6 +174,7 @@ export type ChatEvent =
   | { type: "thinking"; delta: string }
   | { type: "tool"; part: Extract<Part, { type: "tool" }> }
   | { type: "research"; part: Research }
+  | { type: "code"; part: CodeStep }
   | { type: "notice"; text: string }
   | { type: "summary"; text: string }
   | { type: "done"; context?: ContextUse }

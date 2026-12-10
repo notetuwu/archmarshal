@@ -1,13 +1,15 @@
 // What an answer did before and between its texts, step by step: it thought, it used a tool, it thought again. Each
 // step is a line of its own with a round marker, and a thin line joins the markers.
 import { useState } from "react";
-import { BookOpen, Brain, LoaderCircle, Search, Telescope, TriangleAlert, Wrench } from "lucide-react";
+import { BookOpen, Brain, ChevronRight, LoaderCircle, Search, Telescope, TriangleAlert, Wrench } from "lucide-react";
+import type { CodeStep } from "../shared/code";
 import type { AppInfo, Part } from "../shared/types";
+import { StepsCode, stepStays, StepsSummary } from "./code/StepsCode";
 import { AppIcon } from "./icons";
 
 /** The parts of an answer that are steps. (Its texts, its cards and a summary of older messages are not.) */
-export type StepPart = Extract<Part, { type: "thinking" | "tool" | "research" }>;
-export const isStep = (p: Part): p is StepPart => p.type === "thinking" || p.type === "tool" || p.type === "research";
+export type StepPart = Extract<Part, { type: "thinking" | "tool" | "research" | "code" }>;
+export const isStep = (p: Part): p is StepPart => p.type === "thinking" || p.type === "tool" || p.type === "research" || p.type === "code";
 /** A step: the part, its place among the answer's parts, and whether it is what the answer is doing right now. */
 export interface Step { p: StepPart; at: number; now: boolean }
 
@@ -18,6 +20,7 @@ const MOST = 6;
 /** `live`: the answer is still being written. */
 export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; apps: AppInfo[] }) {
   const [all, setAll] = useState(false);
+  if (steps.some((s) => s.p.type === "code")) return <CodeTrail steps={steps} live={live} apps={apps} all={all} setAll={setAll} />;
   const folded = !all && steps.length > MOST, hidden = steps.length - 4;
   const head = folded ? (live ? [] : steps.slice(0, 2)) : steps, tail = folded ? steps.slice(live ? -4 : -2) : [];
   return (
@@ -34,8 +37,44 @@ export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; app
   );
 }
 
+/** In code mode an answer does dozens of things in a row. While it's written, the last of them show under "12 earlier
+ *  steps"; once it's whole, the run is one line that says what was done ("Did 23 things: 9 reads, 4 edits, 6
+ *  commands") and opens to all of it. A step that waits for the person, or that didn't work, is never folded away. */
+const CODE_LAST = 6, CODE_MOST = 4;
+function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: boolean; apps: AppInfo[]; all: boolean; setAll: (all: boolean) => void }) {
+  const stays = (s: Step) => s.p.type === "code" && stepStays(s.p);
+  const view = (s: Step) => <StepView key={s.at} s={s} fresh={live} apps={apps} />;
+  if (live) {
+    const early = all || steps.length <= CODE_LAST + 1 ? [] : steps.slice(0, -CODE_LAST), kept = early.filter(stays), hidden = early.length - kept.length;
+    return (
+      <div className="trail">
+        {hidden > 0 && (
+          <div className="trail-step fold">
+            <span className="trail-dot" aria-hidden="true">…</span>
+            <div className="trail-body"><button type="button" title="Show every step" onClick={() => setAll(true)}>{hidden} earlier step{hidden === 1 ? "" : "s"}</button></div>
+          </div>
+        )}
+        {(hidden > 0 ? kept : early).map(view)}
+        {steps.slice(early.length).map(view)}
+      </div>
+    );
+  }
+  if (steps.length <= CODE_MOST) return <div className="trail">{steps.map(view)}</div>;
+  const code = steps.flatMap((s) => (s.p.type === "code" ? [s.p as CodeStep] : []));
+  return (
+    <div className="trail">
+      <div className={`trail-step fold steps-sum${all ? " open" : ""}`}>
+        <span className="trail-dot" aria-hidden="true">{code.filter((c) => c.kind !== "todo").length || steps.length}</span>
+        <div className="trail-body"><button type="button" aria-expanded={all} title={all ? "Fold these steps into this line" : "Show every step"} onClick={() => setAll(!all)}><span><StepsSummary steps={code} /></span><ChevronRight /></button></div>
+      </div>
+      {(all ? steps : steps.filter(stays)).map(view)}
+    </div>
+  );
+}
+
 function StepView({ s: { p, now }, fresh, apps }: { s: Step; fresh: boolean; apps: AppInfo[] }) {
   const cls = `trail-step${now ? " now" : ""}${fresh ? " fresh" : ""}`;
+  if (p.type === "code") return <StepsCode step={p} fresh={fresh} />;
   if (p.type === "thinking") return (
     <div className={cls}>
       <span className="trail-dot">{now ? <LoaderCircle className="spin" /> : <Brain />}</span>

@@ -15,8 +15,12 @@ So later items can be handed to a project chat as one sentence each.
     screenshot, click, read the console), not shell scripts it writes itself. Needs the model to read pictures: check
     that Qwen4 sees screenshots through Strata (picture reader on the processor, `--vision cpu`).
   - Every round is a git commit, so a bad round can be undone; rounds and time are capped.
-  - Every few rounds a stronger model (Claude) judges the result against the checklist; a local model on its own
-    tends to stall, repeat a fix, or call it done too early.
+  - Every few rounds a judge looks at the result against the checklist; a local model on its own tends to stall,
+    repeat a fix, or call it done too early. The judge can be a second Qwen chat that starts fresh each time (only the
+    checklist, screenshots, test output and the diff; never the builder's reasoning), told to find what's missing and
+    to show evidence for every point. Claude as the judge of the final "done", when the limits allow.
+  - As much of the judging as can be is checks, not opinions: tests pass, no errors in the console, pages load,
+    links work, contrast and sizes are within bounds.
   - Long runs rely on Claude Code's own automatic compaction of the context.
 - **Quiet mode**: the chat says only what's necessary, or nothing until it's done unless something is critical, to
   save context. Its in-between text is hidden in the chat.

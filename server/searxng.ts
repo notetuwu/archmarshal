@@ -84,6 +84,11 @@ async function installDocker(j: Job) {
 }
 
 const containerState = async () => { try { return await docker(["inspect", "-f", "{{.State.Status}}", NAME], 8000); } catch { return ""; } };
+/** The folder the container reads its settings from, as Docker has it ("" when there's none). */
+const mountOf = async () => { try { return await docker(["inspect", "-f", "{{range .Mounts}}{{if eq .Destination \"/etc/searxng\"}}{{.Source}}{{end}}{{end}}", NAME], 8000); } catch { return ""; } };
+/** The container reads its settings from another folder than this one's: it was made before Archmarshal's folder was
+ *  moved or renamed (Docker then keeps the old folder alive, and the settings written here never reach it). */
+const moved = async () => { const at = await mountOf(); return !!at && path.resolve(at).toLowerCase() !== path.resolve(DIR).toLowerCase(); };
 
 /** Answers a JSON search? (Fresh SearXNG takes a few seconds to start.) */
 async function answers() {
@@ -117,14 +122,15 @@ async function install(j: Job) {
   if (state === "missing") await installDocker(j);
   if (state === "stopped") { j.stage = "docker-start"; j.step = "Starting Docker…"; await startDocker(); }
   writeConfig();
-  const there = await containerState();
-  if (!there || !port()) {
-    // (A container left from a set-up whose port isn't known any more is made anew.)
+  const there = await containerState(), elsewhere = !!there && await moved();
+  if (!there || !port() || elsewhere) {
+    // (A container left from a set-up whose port isn't known any more, or that reads another folder, is made anew.)
     if (there) await docker(["rm", "-f", NAME]).catch(() => {});
     j.stage = "pull"; j.step = "Downloading SearXNG (about 200 MB)…";
     await docker(["pull", IMAGE], 15 * 60 * 1000);
     j.stage = "run"; j.step = "Starting SearXNG…";
-    const p = await freePort(47716);
+    // (Made anew because the folder moved: on the port it had, which apps may have been told.)
+    const p = elsewhere && port() ? port()! : await freePort(47716);
     // Only this computer can reach it; it starts again with Docker.
     await docker(["run", "-d", "--name", NAME, "--restart", "unless-stopped", "-p", `127.0.0.1:${p}:8080`, "-v", `${DIR}:/etc/searxng`, IMAGE], 60000);
     fs.writeFileSync(STATE, JSON.stringify({ port: p }));
@@ -179,7 +185,11 @@ export function ensureSearxng(): Promise<boolean> {
 }
 
 /** With the portal: have Docker and SearXNG running by the time an app searches. */
-export function startSearxngIfSetUp() { if (installed()) ensureSearxng().catch(() => {}); }
+export function startSearxngIfSetUp() {
+  if (!installed()) return;
+  // (A container that still reads the folder from before a move is made anew on the way.)
+  (async () => { if ((await dockerState()) === "ok" && await moved()) { run("start"); while (job && !job.done) await sleep(1000); } else await ensureSearxng(); })().catch(() => {});
+}
 
 /** What apps are told (GET /api/share/ai): the address to search at, when SearXNG is set up here. */
 export const sharedSearxng = () => (installed() ? { url: searxngUrl() } : null);

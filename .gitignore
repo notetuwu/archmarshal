@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Chats, settings and API keys stay on this computer.
+data/
+# The example app's own data.
+examples/hello-app/notes.json

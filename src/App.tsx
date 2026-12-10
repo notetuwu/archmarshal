@@ -1,0 +1,244 @@
+// The frame around everything: the sidebar, and next to it the chat, an embedded app, search, settings or the theme.
+// It holds what every view shares: the settings (with the theme), the models, the apps and the list of chats.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, LoaderCircle, Play, RefreshCw, RotateCw, TriangleAlert } from "lucide-react";
+import { appThemeCss, themeVars, type Theme } from "../shared/theme";
+import type { AppInfo, ChatSummary, Focus, ModelList, SettingsView } from "../shared/types";
+import { MailView, type MailTarget } from "./MailView";
+import { ActivityIsland, useActivity } from "./Activity";
+import { api, post, put } from "./api";
+import { ChatView } from "./ChatView";
+import { Games } from "./Games";
+import { SearchView } from "./SearchView";
+import { Settings, type SettingsAt } from "./Settings";
+import { Sidebar } from "./Sidebar";
+
+export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" };
+
+function applyTheme(t: Theme) {
+  const vars = themeVars(t), root = document.documentElement;
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.dataset.scheme = t.scheme;
+  document.title = t.brand;
+  try { localStorage.setItem("portal-theme-vars", JSON.stringify(vars)); } catch { /* storage blocked */ }
+}
+
+export function App() {
+  const [settings, setSettings] = useState<SettingsView | null>(null);
+  const [models, setModels] = useState<ModelList>({ models: [], sources: [] });
+  const [apps, setApps] = useState<AppInfo[]>([]);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [view, setView] = useState<View>({ kind: "chat", id: null });
+  // Settings are a window over whatever is shown: where it is open (null: closed).
+  const [settingsAt, setSettingsAt] = useState<SettingsAt | null>(null);
+  const openSettings = useCallback((at: SettingsAt = { place: "local" }) => setSettingsAt(at), []);
+  const [narrow, setNarrow] = useState(() => localStorage.getItem("portal-side") === "narrow");
+  const [model, setModelState] = useState(() => localStorage.getItem("portal-model") || "");
+  // Apps opened so far stay loaded behind the other views; `go` is what an app's page starts with (a trip to open, a
+  // route to import), and a new `key` loads it afresh.
+  const [frames, setFrames] = useState<Record<string, { key: number; go: string }>>({});
+  const framesNow = useRef(frames);
+  framesNow.current = frames;
+  const frameRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
+  // An app's page says when it's up (and so knows it is inside the portal): by app, the `key` of the page that said
+  // so. One that loaded but never says it is a version from before it could be embedded.
+  const [ready, setReady] = useState<Record<string, number>>({});
+  const [silent, setSilent] = useState<Record<string, number>>({});
+  // The chat view starts afresh when another chat is opened, but not when a new chat gets its id part way through
+  // its first answer.
+  const [games, setGames] = useState(false);
+  // Mail, once opened, stays loaded behind the other views; `mailTarget` is an email a card asked to be shown.
+  const [mailOpened, setMailOpened] = useState(false);
+  const [mailTarget, setMailTarget] = useState<MailTarget | null>(null);
+  const [chatKey, setChatKey] = useState(0);
+  // The chat stays loaded behind the other views (an answer still being written goes on), so its id is kept on its own.
+  const [chatId, setChatId] = useState<string | null>(null);
+  const go = (v: View) => {
+    if (v.kind === "chat" && (v.id !== chatId || v.id === null)) { setChatKey((k) => k + 1); setChatId(v.id); }
+    setView(v);
+  };
+
+  const refreshChats = useCallback(() => api<ChatSummary[]>("/api/chats").then(setChats).catch(() => {}), []);
+  const noModels = useRef(true);
+  const refreshModels = useCallback(() => api<ModelList>("/api/models").then((m) => { noModels.current = !m.models.length; setModels(m); }).catch(() => {}), []);
+  /** Until when the apps are asked about every second: while one that the portal starts isn't answering yet. */
+  const waitingForApps = useRef(Date.now() + 90_000);
+  /** The addresses of the apps the portal starts itself (null: the settings aren't read yet). */
+  const startable = useRef<string[] | null>(null);
+  const refreshApps = useCallback(() => api<AppInfo[]>("/api/apps").then((list) => {
+    // (All that should be up are: back to looking now and then.)
+    if (startable.current && !list.some((a) => a.enabled && !a.running && startable.current!.includes(a.url))) waitingForApps.current = 0;
+    setApps(list);
+  }).catch(() => {}), []);
+
+  useEffect(() => {
+    api<SettingsView>("/api/settings").then(setSettings);
+    refreshChats(); refreshModels(); refreshApps();
+    // Whether an app is running shows in the sidebar: looked at again now and then, and every second while one that
+    // starts with the portal isn't up yet (the first minutes after the page opens, or after Start).
+    let last = Date.now();
+    const timer = setInterval(() => { if (Date.now() - last >= (waitingForApps.current > Date.now() ? 1000 : 15000)) { last = Date.now(); refreshApps(); } }, 500);
+    // No models yet (Ollama was still starting when the page opened, or the server was): looked for again until there are.
+    const again = setInterval(() => { if (noModels.current) refreshModels(); }, 4000);
+    return () => { clearInterval(timer); clearInterval(again); };
+  }, [refreshChats, refreshModels, refreshApps]);
+
+  // Mail: how many conversations are unread, counted every minute once an account is connected (the number beside
+  // Mail in the sidebar). When there are more than before and alerts are on (Mail's left bar), the newest is announced.
+  const hasMail = apps.some((a) => a.id === "mail" && a.running);
+  const [mailUnread, setMailUnread] = useState(0);
+  const unreadWas = useRef(-1);
+  useEffect(() => {
+    if (!hasMail) return;
+    const count = async () => {
+      const total = (await api<{ total: number }>("/api/mail/unread").catch(() => null))?.total;
+      if (total == null) return;
+      const more = unreadWas.current >= 0 && total > unreadWas.current;
+      unreadWas.current = total; setMailUnread(total);
+      if (!more || localStorage.getItem("portal-mail-notify") !== "on" || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+      const newest = (await api<{ threads: { from: string; subject: string }[] }>(`/api/mail?${new URLSearchParams({ q: "in:inbox is:unread" })}`).catch(() => null))?.threads[0];
+      const shown = new Notification(newest ? newest.from : "New mail", { body: newest ? newest.subject : `${total} unread`, tag: "portal-mail" });
+      shown.onclick = () => { window.focus(); setMailOpened(true); setView({ kind: "mail" }); shown.close(); };
+    };
+    count();
+    const timer = setInterval(count, 60_000);
+    return () => clearInterval(timer);
+  }, [hasMail]);
+
+  const theme = settings?.theme;
+  const sendTheme = useCallback((frame: HTMLIFrameElement | null | undefined) => {
+    if (theme && frame?.contentWindow) frame.contentWindow.postMessage({ type: "portal-theme", css: appThemeCss(theme), scheme: theme.scheme }, "*");
+  }, [theme]);
+  // The theme reaches the page at once, and every embedded app as it changes.
+  useEffect(() => { if (theme) { applyTheme(theme); Object.values(frameRefs.current).forEach(sendTheme); } }, [theme, sendTheme]);
+  // What an app's page tells the portal: that it's up (it's sent the theme then, in case it changed since the page was
+  // served), or that its own model settings were asked for, which are the portal's.
+  const activity = useActivity(), { fromPage, pageGone } = activity;
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const app = String(e.data?.app || ""), frame = frameRefs.current[app];
+      if (!frame || e.source !== frame.contentWindow) return;
+      // What it's busy with, for the ring in the sidebar and the island (Activity.tsx).
+      if (e.data?.type === "portal-activity") fromPage(app, e.data);
+      if (e.data?.type === "portal-app-ready") { pageGone(app); setReady((r) => ({ ...r, [app]: framesNow.current[app]?.key ?? 0 })); sendTheme(frame); }
+      if (e.data?.type === "portal-open-settings") openSettings();
+    };
+    addEventListener("message", onMessage);
+    return () => removeEventListener("message", onMessage);
+  }, [sendTheme, fromPage, pageGone, openSettings]);
+
+  // The model that answers: the one picked last, else the default from Settings, else the first that can use tools.
+  const activeModel = useMemo(() => {
+    const ids = models.models.map((m) => m.id);
+    if (ids.includes(model)) return model;
+    if (settings && ids.includes(settings.ai.defaultModel)) return settings.ai.defaultModel;
+    return models.models.find((m) => m.tools)?.id || ids[0] || "";
+  }, [model, models, settings]);
+  const setModel = (id: string) => { setModelState(id); localStorage.setItem("portal-model", id); };
+
+  // Theme changes show at once and are saved a moment later (dragging a colour sends many).
+  const saveTimer = useRef(0);
+  const setTheme = (next: Theme) => {
+    setSettings((s) => (s ? { ...s, theme: next } : s));
+    clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => { put("/api/settings", { theme: next }).catch(() => {}); }, 400);
+  };
+
+  /** Shows an app's page; with `target`, on whatever the app handed over to be shown (an "open" button on a card, a
+   *  tool's `open`). A page that's already up is just told; one that isn't is loaded with it in its address. */
+  const openApp = (id: string, target?: unknown) => {
+    // Skills have no page: a card's "Open Skills settings" shows the settings there.
+    if (id === "skills") return openSettings({ place: "skills" });
+    // Mail is part of the portal: its page is a view of its own, loaded when first opened.
+    if (id === "mail") {
+      // (An email to show, or a draft to open for writing: what a mail card's button carries.)
+      const t = target as Omit<MailTarget, "n"> | undefined;
+      if (t && typeof t === "object" && ((typeof t.account === "string" && typeof t.id === "string") || (t.compose && typeof t.compose === "object"))) setMailTarget((was) => ({ ...t, n: (was?.n || 0) + 1 }));
+      setMailOpened(true);
+      return setView({ kind: "mail" });
+    }
+    const frame = frameRefs.current[id], now = frames[id], app = apps.find((a) => a.id === id);
+    // One that isn't running and that the portal knows how to start is started, and shown as soon as it answers.
+    if (app && !app.running && !restarting && settings?.apps.some((e) => e.url === app.url && e.start)) { setView({ kind: "app", id }); return void startShown(app); }
+    if (target !== undefined && now && ready[id] === now.key && frame?.contentWindow) frame.contentWindow.postMessage({ type: "portal-open", target }, "*");
+    else if (target !== undefined || !now) setFrames((f) => ({ ...f, [id]: { key: (f[id]?.key || 0) + 1, go: target === undefined ? "" : `#portal-open=${encodeURIComponent(JSON.stringify(target))}` } }));
+    setView({ kind: "app", id });
+  };
+  /** Start from the bar above an app's page: an app that isn't running is started the way Settings → Apps says. */
+  const startShown = async (a: AppInfo) => {
+    setRestarting(a.id); setRestartNote("");
+    waitingForApps.current = Date.now() + 30_000;
+    try { await post("/api/apps/start", { url: a.url }); await refreshApps(); reload(a.id); }
+    catch (e) { setRestartNote((e as Error).message.split("\n")[0]); }
+    setRestarting("");
+    setTimeout(() => setRestartNote(""), 8000);
+  };
+  const reload = (id: string) => { pageGone(id); refreshApps(); setFrames((f) => ({ ...f, [id]: { key: (f[id]?.key || 0) + 1, go: "" } })); };
+  /** Restart from the bar above an app's page: the app is asked to restart itself, and its page is loaded afresh. */
+  const [restarting, setRestarting] = useState("");
+  const [restartNote, setRestartNote] = useState("");
+  const restartApp = async (a: AppInfo) => {
+    setRestarting(a.id); setRestartNote("");
+    try { const r = await post<{ rebuilt: boolean }>("/api/apps/restart", { url: a.url }); setRestartNote(r.rebuilt ? "Built afresh and restarted." : "Restarted."); reload(a.id); }
+    catch (e) { setRestartNote((e as Error).message); }
+    setRestarting("");
+    setTimeout(() => setRestartNote(""), 8000);
+  };
+  const toggleNarrow = () => setNarrow((n) => { localStorage.setItem("portal-side", n ? "wide" : "narrow"); return !n; });
+
+  if (!settings) return null;
+  startable.current = settings.apps.filter((e) => e.enabled && e.start?.command).map((e) => e.url);
+  const shownApp = view.kind === "app" ? apps.find((a) => a.id === view.id) : undefined;
+  const old = shownApp && shownApp.running && frames[shownApp.id] && silent[shownApp.id] === frames[shownApp.id].key && ready[shownApp.id] !== frames[shownApp.id].key;
+
+  return (
+    <div className={`shell${narrow ? " narrow" : ""}`}>
+      <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
+        onView={go} onOpenApp={openApp} badges={{ mail: mailUnread }} activity={activity.byApp} games={games} onGames={() => setGames((g) => !g)}
+        onNewChat={() => go({ kind: "chat", id: null })}
+        onRenameChat={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); }}
+        onDeleteChat={async (id) => {
+          await api(`/api/chats/${id}`, { method: "DELETE" });
+          if (chatId === id) { setChatKey((k) => k + 1); setChatId(null); if (view.kind === "chat") setView({ kind: "chat", id: null }); }
+          refreshChats();
+        }} />
+      {games && <Games onClose={() => setGames(false)} />}
+      <div className={`page${activity.list.some((x) => x.app !== (view.kind === "app" ? view.id : "")) ? " island-on" : ""}`}>
+        <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
+        <ChatView key={chatKey} hidden={view.kind !== "chat"} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
+          onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
+          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()}
+          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
+        {mailOpened && hasMail && <MailView hidden={view.kind !== "mail"} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
+          chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
+            onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} onAppChanged={() => {}} />} />}
+        {view.kind === "search" && <SearchView onOpen={(id) => go({ kind: "chat", id })} />}
+        {settingsAt && <Settings at={settingsAt} settings={settings} models={models} apps={apps} onModels={refreshModels} onTheme={setTheme} onClose={() => setSettingsAt(null)}
+          onRestarted={(id) => { refreshApps(); if (frames[id]) reload(id); }}
+          onSaved={(s) => { setSettings((was) => (was ? { ...s, theme: was.theme } : s)); refreshModels(); refreshApps(); }} />}
+        {shownApp && (
+          <div className="frame-bar">
+            <b>{shownApp.name}</b>
+            <span className={`state ${shownApp.running ? "up" : "down"}`}>{shownApp.running ? `running${shownApp.version ? ` · ${shownApp.version}` : ""}` : "not running"}</span>
+            {old && <span className="frame-warn"><TriangleAlert /> This page didn't say it knows it's inside {settings.theme.brand}, so it keeps its own look.</span>}
+            <span className="fill" />
+            {restartNote && <span className="muted">{restartNote}</span>}
+            {!shownApp.running && settings.apps.some((e) => e.url === shownApp.url && e.start) && <button className="link-btn" disabled={!!restarting} title="Starts the app in the background (Settings → Apps says how)" onClick={() => startShown(shownApp)}><Play /> {restarting ? "Starting…" : "Start"}</button>}
+            {shownApp.restart && shownApp.running && <button className="link-btn" disabled={!!restarting} title="The app ends and starts again, picking up any update" onClick={() => restartApp(shownApp)}><RotateCw className={restarting ? "spin" : ""} /> {restarting ? "Restarting…" : "Restart"}</button>}
+            <button className="link-btn" onClick={() => reload(shownApp.id)}><RefreshCw /> Reload</button>
+            <a className="link-btn" href={shownApp.url} target="_blank" rel="noreferrer"><ExternalLink /> Open on its own</a>
+          </div>
+        )}
+        {shownApp && !frames[shownApp.id] && <div className="empty frame-wait">{restarting === shownApp.id ? <><LoaderCircle className="spin" /> Starting {shownApp.name}…</> : restartNote || `${shownApp.name} isn't running.`}</div>}
+        {apps.filter((a) => frames[a.id] && a.frameUrl).map((a) => {
+          const key = frames[a.id].key;
+          return (
+            <iframe key={`${a.id}-${key}`} className="frame" title={a.name} hidden={!(view.kind === "app" && view.id === a.id)}
+              ref={(el) => { frameRefs.current[a.id] = el; }} src={a.frameUrl + frames[a.id].go}
+              onLoad={(e) => { sendTheme(e.currentTarget); setTimeout(() => setSilent((s) => ({ ...s, [a.id]: key })), 6000); }} />
+          );
+        })}
+      </div>
+    </div>
+  );
+}

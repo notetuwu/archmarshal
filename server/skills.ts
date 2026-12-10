@@ -1,0 +1,302 @@
+// Skills: folders of instructions for one kind of task (a SKILL.md with a name and a description on top, and
+// whatever files it refers to), in the open "Agent Skills" form. They are got from GitHub repositories that hold them
+// (github.com/anthropics/skills to begin with; the person can add others), kept in data/skills, and switched on or off
+// in Settings → Skills. The chat is told the names and descriptions of the ones that are on, and reads a skill's text
+// when a request matches it (apps/skills.ts).
+//
+// What a skill is NOT here: a program. Many skills come with scripts for a model that can run code; the chat can't
+// run anything, so those are instructions only, and the list says so.
+//
+//   GET  /api/skills                       the ones here, and the places to get more from
+//   GET  /api/skills/catalog?source=…      what one place offers (?fresh=1 asks GitHub again)
+//   POST /api/skills/install {source, path}
+//   POST /api/skills/remove {id}           POST /api/skills/enable {id, on}
+//   POST /api/skills/sources {add} | {remove}
+import fs from "node:fs";
+import path from "node:path";
+import { DATA } from "./store";
+
+const DIR = path.join(DATA, "skills"), STATE_FILE = path.join(DIR, "skills.json");
+const DEFAULT_SOURCE = "anthropics/skills";
+/** Limits for one skill: an instruction folder is small; anything past these isn't one. */
+const MAX_FILES = 250, MAX_BYTES = 20e6, MAX_FILE = 6e6;
+
+interface State { sources: string[]; off: string[] }
+function readState(): State {
+  let s: any = null;
+  try { s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { /* none yet */ }
+  const sources = (Array.isArray(s?.sources) ? s.sources : []).filter((x: unknown): x is string => typeof x === "string" && !!parseSource(x));
+  return { sources: [...new Set([DEFAULT_SOURCE, ...sources])], off: (Array.isArray(s?.off) ? s.off : []).filter((x: unknown) => typeof x === "string") };
+}
+function writeState(s: State) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2)); }
+
+/** "owner/repo", as typed or pasted as a GitHub address. */
+function parseSource(text: string): { owner: string; repo: string } | null {
+  const m = text.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/\/+$/, "").match(/^([\w.-]{1,60})\/([\w.-]{1,100})(?:\/tree\/[^/]+)?$/);
+  return m ? { owner: m[1], repo: m[2] } : null;
+}
+
+// ---- A SKILL.md ------------------------------------------------------------------------------------------------------
+
+/** The name and description on top of a SKILL.md (its YAML front matter: plain, quoted, or a folded block), and the
+ *  text under them. */
+export function readSkillFile(text: string): { name: string; description: string; license: string; body: string } {
+  const m = text.replace(/^﻿/, "").match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  const fields: Record<string, string> = {};
+  if (m) {
+    const lines = m[1].split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const kv = lines[i].match(/^([A-Za-z][\w-]*):\s*(.*)$/);
+      if (!kv) continue;
+      let value = kv[2].trim();
+      // A block (`>` or `|`, or nothing after the colon): the indented lines that follow.
+      if (/^[>|][+-]?$/.test(value) || !value) {
+        const block: string[] = [];
+        while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]) || !lines[i + 1].trim())) block.push(lines[++i].trim());
+        value = block.join(" ").replace(/\s+/g, " ").trim();
+      } else if (/^".*"$/.test(value) || /^'.*'$/.test(value)) value = value.slice(1, -1).replace(/\\"/g, '"');
+      fields[kv[1].toLowerCase()] = value;
+    }
+  }
+  return { name: (fields.name || "").slice(0, 80), description: (fields.description || "").slice(0, 1200), license: (fields.license || "").slice(0, 120), body: (m ? m[2] : text).trim() };
+}
+
+// ---- The ones here ---------------------------------------------------------------------------------------------------
+
+export interface Skill {
+  /** Its folder in data/skills, and the name the model calls it by. */
+  id: string; name: string; description: string; license: string; enabled: boolean;
+  /** Where it was got from ("anthropics/skills"), "" for a folder put there by hand. */
+  source: string; files: number; bytes: number;
+  /** It comes with scripts: the chat can read them but can't run them. */
+  scripts: boolean;
+}
+const isScript = (file: string) => /\.(py|sh|js|mjs|ts|rb|ps1|bat)$/i.test(file);
+function walk(dir: string, rel = ""): { file: string; bytes: number }[] {
+  const out: { file: string; bytes: number }[] = [];
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const at = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...walk(dir, at));
+    else if (e.isFile() && e.name !== ".source.json") out.push({ file: at, bytes: fs.statSync(path.join(dir, at)).size });
+  }
+  return out;
+}
+export function installedSkills(): Skill[] {
+  if (!fs.existsSync(DIR)) return [];
+  const off = new Set(readState().off);
+  return fs.readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e): Skill[] => {
+    const dir = path.join(DIR, e.name);
+    let head: ReturnType<typeof readSkillFile>;
+    try { head = readSkillFile(fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")); } catch { return []; }
+    let source = "";
+    try { source = String(JSON.parse(fs.readFileSync(path.join(dir, ".source.json"), "utf8")).source || ""); } catch { /* put there by hand */ }
+    const files = walk(dir);
+    return [{ id: e.name, name: head.name || e.name, description: head.description, license: head.license, enabled: !off.has(e.name), source, files: files.length, bytes: files.reduce((a, f) => a + f.bytes, 0), scripts: files.some((f) => isScript(f.file)) }];
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A skill's folder, for one that is here (null otherwise): never a path outside data/skills. */
+function skillDir(id: string): string | null {
+  if (!/^[a-z0-9][a-z0-9._-]{0,60}$/i.test(id)) return null;
+  const dir = path.join(DIR, id);
+  return fs.existsSync(path.join(dir, "SKILL.md")) ? dir : null;
+}
+/** What the model reads when it takes a skill up: the instructions, and which other files it could open. */
+export function skillText(id: string): { text: string; files: string[] } | null {
+  const dir = skillDir(id);
+  if (!dir) return null;
+  return { text: readSkillFile(fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")).body, files: walk(dir).map((f) => f.file).filter((f) => f !== "SKILL.md") };
+}
+/** One of a skill's own files, as text (a file it refers to: a reference, a template, a script to read). */
+export function skillFile(id: string, file: string): string | null {
+  const dir = skillDir(id);
+  if (!dir) return null;
+  const full = path.resolve(dir, file);
+  if (!full.startsWith(dir + path.sep) || !fs.existsSync(full) || !fs.statSync(full).isFile()) return null;
+  const data = fs.readFileSync(full);
+  // (Something that isn't text: a font, a picture.)
+  if (data.subarray(0, 4000).includes(0)) return null;
+  return data.toString("utf8");
+}
+
+// ---- Getting them: a repository on GitHub -----------------------------------------------------------------------------
+
+/** A skill a place offers. path: its folder in the repository ("" when the repository is one skill). */
+interface Offered { source: string; path: string; id: string; name: string; description: string; license: string; files: number; bytes: number; scripts: boolean; installed: boolean }
+type Listed = Omit<Offered, "installed">;
+interface Repo { at: number; key: string; src: { owner: string; repo: string }; files: { path: string; size: number }[] }
+const repos = new Map<string, Repo>(), lists = new Map<string, { at: number; skills: Listed[] }>();
+const HEADERS = { "User-Agent": "archmarshal", Accept: "application/vnd.github+json" };
+const raw = (src: { owner: string; repo: string }, branch: string, file: string) => `https://raw.githubusercontent.com/${src.owner}/${src.repo}/${encodeURIComponent(branch)}/${file.split("/").map(encodeURIComponent).join("/")}`;
+const idOf = (dir: string, repo: string) => (dir.split("/").pop() || repo).toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "").slice(0, 60) || "skill";
+
+/** Runs `work` on each item, a few at a time. */
+async function each<T, R>(items: T[], n: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await work(items[i]); } }));
+  return out;
+}
+
+/** The files of a repository, asked of GitHub at most every six hours (one request). */
+async function repoFiles(source: string, fresh = false): Promise<Repo> {
+  const src = parseSource(source);
+  if (!src) throw new Error("A place to get skills from is a GitHub repository: owner/name.");
+  const key = `${src.owner}/${src.repo}`.toLowerCase(), hit = repos.get(key);
+  if (hit && !fresh && Date.now() - hit.at < 6 * 3600e3) return hit;
+  const res = await fetch(`https://api.github.com/repos/${src.owner}/${src.repo}/git/trees/HEAD?recursive=1`, { headers: HEADERS, signal: AbortSignal.timeout(20_000) });
+  if (res.status === 404) throw new Error(`There is no public repository ${src.owner}/${src.repo} on GitHub.`);
+  if (res.status === 403 || res.status === 429) throw new Error("GitHub answers only so many of these an hour, and that's used up for now. Try again in a while.");
+  if (!res.ok) throw new Error(`GitHub said ${res.status}.`);
+  const d: any = await res.json();
+  const files = (Array.isArray(d.tree) ? d.tree : []).filter((t: any) => t.type === "blob" && typeof t.path === "string").map((t: any) => ({ path: t.path as string, size: Number(t.size) || 0 }));
+  const out: Repo = { at: Date.now(), key, src, files };
+  repos.set(key, out);
+  return out;
+}
+/** The folders of a repository that are skills (each has a SKILL.md). */
+const skillDirs = (r: Repo) => r.files.filter((f) => /(^|\/)SKILL\.md$/.test(f.path)).map((f) => f.path.replace(/\/?SKILL\.md$/, ""));
+/** One skill of a repository, by its folder: its SKILL.md is read for the name and description (null: none there). */
+async function offeredAt(r: Repo, dir: string): Promise<Listed | null> {
+  if (!r.files.some((f) => f.path === (dir ? `${dir}/SKILL.md` : "SKILL.md"))) return null;
+  try {
+    const res = await fetch(raw(r.src, "HEAD", dir ? `${dir}/SKILL.md` : "SKILL.md"), { headers: { "User-Agent": HEADERS["User-Agent"] }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const head = readSkillFile(await res.text()), own = r.files.filter((f) => !dir || f.path.startsWith(`${dir}/`));
+    return { source: r.key, path: dir, id: idOf(dir, r.src.repo), name: head.name || idOf(dir, r.src.repo), description: head.description, license: head.license, files: own.length, bytes: own.reduce((a, f) => a + f.size, 0), scripts: own.some((f) => isScript(f.path)) };
+  } catch { return null; }
+}
+/** Every skill of a repository, with its name and description (each SKILL.md is read; kept for six hours). */
+async function tree(source: string, fresh = false): Promise<{ skills: Listed[] }> {
+  const r = await repoFiles(source, fresh), hit = lists.get(r.key);
+  if (hit && !fresh && hit.at >= r.at) return hit;
+  const skills = (await each(skillDirs(r).slice(0, 300), 8, (dir) => offeredAt(r, dir))).filter((s): s is Listed => !!s).sort((a, b) => a.name.localeCompare(b.name));
+  const out = { at: Date.now(), skills };
+  lists.set(r.key, out);
+  return out;
+}
+
+// ---- Finding one for a topic -------------------------------------------------------------------------------------------
+
+/** A skill found for a topic. installs: how many people got it through skills.sh (0: found in the person's own places). */
+export interface Found extends Offered { installs: number; link: string }
+const searches = new Map<string, { at: number; found: Found[] }>();
+
+/** Skills that fit a topic: from skills.sh (a public directory of skills in GitHub repositories, which is asked with
+ *  the topic's words and nothing else), and from the places the person lists in Settings → Skills. Each is looked up
+ *  in its repository, so it can be installed from here; one whose repository can't be read is left out. Kept for an
+ *  hour, so the list a button was on can be shown again. */
+export async function findSkills(query: string): Promise<Found[]> {
+  const q = query.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80), hit = searches.get(q);
+  if (!q) return [];
+  if (hit && Date.now() - hit.at < 3600e3) return withInstalled(hit.found);
+  const words = q.split(" ").filter((w) => w.length > 1);
+  const found: Found[] = [];
+  const add = (s: Listed, installs: number) => { if (!found.some((x) => x.source === s.source && x.path === s.path)) found.push({ ...s, installed: false, installs, link: `https://github.com/${s.source}/tree/HEAD/${s.path}` }); };
+  // The directory: what it knows by that name, most installed first.
+  try {
+    const res = await fetch(`https://skills.sh/api/search?q=${encodeURIComponent(q)}`, { headers: { "User-Agent": HEADERS["User-Agent"], Accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+    const d: any = res.ok ? await res.json() : null;
+    const hits: { source: string; skillId: string; name: string; installs: number }[] = (Array.isArray(d?.skills) ? d.skills : [])
+      .filter((x: any) => typeof x?.source === "string" && parseSource(x.source) && typeof x.skillId === "string").slice(0, 10)
+      .map((x: any) => ({ source: x.source, skillId: x.skillId, name: String(x.name || x.skillId), installs: Number(x.installs) || 0 }));
+    // (At most five repositories are opened for one search: each costs one of GitHub's hourly requests.)
+    const sources = [...new Set(hits.map((h) => h.source))].slice(0, 5);
+    await each(sources, 3, async (source) => {
+      try {
+        const r = await repoFiles(source), dirs = skillDirs(r);
+        for (const h of hits.filter((x) => x.source === source)) {
+          const dir = dirs.find((d2) => (d2.split("/").pop() || "").toLowerCase() === h.skillId.toLowerCase()) ?? dirs.find((d2) => idOf(d2, r.src.repo) === h.skillId.toLowerCase());
+          const s = dir === undefined ? null : await offeredAt(r, dir);
+          if (s) add(s, h.installs);
+        }
+      } catch { /* that repository can't be read now: its skills are left out */ }
+    });
+  } catch { /* the directory doesn't answer: the person's own places are still looked through */ }
+  // The person's own places: what matches every word of the topic.
+  for (const source of readState().sources) {
+    try {
+      for (const s of (await tree(source)).skills) if (words.every((w) => `${s.name} ${s.description}`.toLowerCase().includes(w))) add(s, 0);
+    } catch { /* not readable now */ }
+  }
+  found.sort((x, y) => y.installs - x.installs);
+  const out = found.slice(0, 8);
+  searches.set(q, { at: Date.now(), found: out });
+  return withInstalled(out);
+}
+function withInstalled(found: Found[]): Found[] {
+  const have = new Set(installedSkills().map((s) => s.id));
+  return found.map((s) => ({ ...s, installed: have.has(s.id) }));
+}
+
+async function catalog(source: string, fresh: boolean): Promise<{ source: string; skills: Offered[]; truncated: boolean }> {
+  const t = await tree(source, fresh), have = new Set(installedSkills().map((s) => s.id));
+  return { source, skills: t.skills.map((s) => ({ ...s, installed: have.has(s.id) })), truncated: false };
+}
+
+/** Downloads one skill's folder into data/skills. A file that would land outside it, or a folder past the limits,
+ *  stops it, and nothing half-written is left. */
+export async function install(source: string, dir: string): Promise<Skill> {
+  const src = parseSource(source);
+  if (!src) throw new Error("No such place.");
+  const t = await repoFiles(source), offered = await offeredAt(t, dir);
+  if (!offered) throw new Error("That skill isn't there any more. Look again.");
+  const own = t.files.filter((f) => !dir || f.path.startsWith(`${dir}/`));
+  if (own.length > MAX_FILES || own.reduce((a, f) => a + f.size, 0) > MAX_BYTES) throw new Error(`${offered.name} is too large to be a skill (${own.length} files): not installed.`);
+  const target = path.join(DIR, offered.id), tmp = `${target}.getting`;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  try {
+    await each(own, 6, async (f) => {
+      const rel = dir ? f.path.slice(dir.length + 1) : f.path, full = path.resolve(tmp, rel);
+      if (!full.startsWith(tmp + path.sep) || f.size > MAX_FILE) return;
+      const r = await fetch(raw(src, "HEAD", f.path), { headers: { "User-Agent": HEADERS["User-Agent"] }, signal: AbortSignal.timeout(60_000) });
+      if (!r.ok) throw new Error(`${rel} couldn't be downloaded (GitHub said ${r.status}).`);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, Buffer.from(await r.arrayBuffer()));
+    });
+    if (!fs.existsSync(path.join(tmp, "SKILL.md"))) throw new Error("The download has no SKILL.md.");
+    fs.writeFileSync(path.join(tmp, ".source.json"), JSON.stringify({ source: `${src.owner}/${src.repo}`, path: dir, at: new Date().toISOString() }));
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(tmp, target);
+  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+  // (Got again after being switched off: it's on.)
+  const s = readState();
+  writeState({ ...s, off: s.off.filter((x) => x !== offered.id) });
+  return installedSkills().find((x) => x.id === offered.id)!;
+}
+
+type Send = (status: number, body: unknown) => void;
+export async function handleSkills(method: string, p: string, query: URLSearchParams, body: any, send: Send) {
+  const view = () => ({ skills: installedSkills(), sources: readState().sources, defaultSource: DEFAULT_SOURCE });
+  try {
+    if (method === "GET" && p === "/api/skills") return send(200, view());
+    if (method === "GET" && p === "/api/skills/catalog") return send(200, await catalog(query.get("source") || DEFAULT_SOURCE, query.has("fresh")));
+    if (method === "POST" && p === "/api/skills/install") { await install(String(body?.source || ""), String(body?.path || "")); return send(200, view()); }
+    if (method === "POST" && p === "/api/skills/remove") {
+      const dir = skillDir(String(body?.id || ""));
+      if (!dir) return send(404, { error: "No such skill." });
+      fs.rmSync(dir, { recursive: true, force: true });
+      return send(200, view());
+    }
+    if (method === "POST" && p === "/api/skills/enable") {
+      const id = String(body?.id || ""), s = readState();
+      if (!skillDir(id)) return send(404, { error: "No such skill." });
+      writeState({ ...s, off: body?.on === false ? [...new Set([...s.off, id])] : s.off.filter((x) => x !== id) });
+      return send(200, view());
+    }
+    if (method === "POST" && p === "/api/skills/sources") {
+      const s = readState();
+      if (typeof body?.add === "string") {
+        const src = parseSource(body.add);
+        if (!src) return send(400, { error: "Give a GitHub repository: owner/name, or its address." });
+        const key = `${src.owner}/${src.repo}`;
+        // (Asked now, so a place with no skills, or that doesn't exist, isn't added.)
+        const found = await tree(key, true);
+        if (!found.skills.length) return send(400, { error: `${key} has no skills (no folder with a SKILL.md).` });
+        writeState({ ...s, sources: [...new Set([...s.sources, key])] });
+      } else if (typeof body?.remove === "string" && body.remove !== DEFAULT_SOURCE) writeState({ ...s, sources: s.sources.filter((x) => x !== body.remove) });
+      return send(200, view());
+    }
+    send(404, { error: "Not found" });
+  } catch (e) { send(502, { error: (e as Error).message }); }
+}

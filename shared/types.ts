@@ -1,0 +1,177 @@
+// Types used by both the server and the page. (What apps speak is in protocol.ts.)
+import type { Card, Manifest } from "./protocol";
+import type { Theme } from "./theme";
+
+/** The services reached with an API key (the same four the trip planner knows). */
+export type CloudId = "gemini" | "anthropic" | "openai" | "openrouter";
+export const CLOUD_IDS: CloudId[] = ["gemini", "anthropic", "openai", "openrouter"];
+
+/** One more server that speaks the OpenAI chat API, added by hand (another computer, an unusual port, a gateway). */
+export interface Server { id: string; name: string; baseUrl: string; /** Kept on the server; the page only learns whether one is set. */ apiKey?: string }
+export type ServerView = Omit<Server, "apiKey"> & { keyHint: string };
+/** A key as the page sees it: whether it's set, and its last characters. */
+export interface KeyView { set: boolean; hint: string }
+
+/** Where a model is asked: resolved from the settings for each request (server/ai.ts). */
+export interface Provider { id: string; /** "claude": Claude Code on this computer (the person's Claude plan, no key). */ kind: "ollama" | "openai" | "claude"; name: string; baseUrl: string; apiKey?: string; local: boolean; cloud?: CloudId }
+
+/** GET /api/models: one entry per place models can come from, found or not. */
+export interface Source { id: string; name: string; group: "local" | "cloud" | "server"; url: string; models: number; /** Why there are none ("not running", a rejected key). */ note: string }
+
+/** An app added to the portal: where it runs, and what the person lets it have (asked for in its manifest). */
+export interface AppEntry {
+  /** Where its server answers. The app runs on its own; the portal only talks to it. */
+  url: string;
+  enabled: boolean;
+  /** "models": it gets the portal's API keys and local model servers. "gmail": it may read the connected Gmail
+   *  accounts. "drive": it may use the Google Drive of the account connected with Drive. */
+  grants: { models: boolean; gmail: boolean; drive: boolean; /** It may read (not change) the Google Cloud projects of the account connected with that. */ cloud: boolean };
+  /** How the portal starts the app when it isn't running: a command, run hidden in a folder. uto: with the portal. */
+  start?: { cwd: string; command: string; auto: boolean };
+}
+
+export interface Settings {
+  ai: {
+    /** Ollama's address. */
+    ollamaUrl: string;
+    /** Strata's address (it serves one model at a time, over the OpenAI chat API). */
+    strataUrl: string;
+    /** The model Strata ran last, as "family/size" ("": none yet). It's the one started by itself. */
+    strataModel: string;
+    /** Which of the two are started by themselves when they're installed and not running: with the portal (Ollama
+     *  also when its settings are opened). Strata starts the model it ran last. */
+    autoStart: { ollama: boolean; strata: boolean };
+    /** Also look for other local model servers on their usual ports (LM Studio, llama.cpp, Jan…). */
+    findLocal: boolean;
+    servers: Server[];
+    keys: Partial<Record<CloudId, string>>;
+    /** "<provider id>::<model>" */
+    defaultModel: string;
+    /** Context size asked of Ollama (tokens). */
+    numCtx: number;
+    /** Added to what the assistant is told about itself. */
+    instructions: string;
+    /** The Google Cloud project the Gemini key is in, for reading its exact limits ("": the sign-in ID's own project). */
+    geminiProject: string;
+  };
+  apps: AppEntry[];
+  /** Mail in the chat: only models on this computer get to read it, unless this says otherwise. */
+  mail: { cloud: boolean; /** The signature under new emails, by the account they're sent from. */ signatures: Record<string, string> };
+  theme: Theme;
+}
+
+/** GET /api/google: the Google sign-in ID in use (not its secret), the connected Gmail accounts, a sign-in under way. */
+export interface GoogleStatus { clientId: string; accounts: { email: string; expired?: boolean; /** Connected before Mail could send: reading only, until connected again. */ readOnly?: boolean; /** Connected with Google Drive too. */ drive?: boolean; /** Connected with read-only access to its Google Cloud projects too. */ cloud?: boolean }[]; signingIn: boolean; signInError: string; mailToCloud: boolean; /** The account whose Drive apps use. */ driveEmail: string; /** The account whose Google Cloud projects apps may read. */ cloudEmail: string; signatures: Record<string, string> }
+export type SettingsView = Omit<Settings, "ai"> & { ai: Omit<Settings["ai"], "servers" | "keys"> & { servers: ServerView[]; keys: Record<CloudId, KeyView> } };
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  provider: string;
+  providerId: string;
+  /** Runs on this computer. */
+  local: boolean;
+  /** Says it can call tools (Ollama tells; unknown elsewhere). */
+  tools?: boolean;
+  /** Says it can look at pictures (Ollama tells; unknown elsewhere). */
+  vision?: boolean;
+}
+export interface ModelList { models: ModelInfo[]; sources: Source[] }
+
+/** An app as the page lists it: one that was added (by its address), or one that's part of the portal (mail). */
+export interface AppInfo {
+  /** The manifest's id; for an added app that doesn't answer, its address stands in. */
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  /** "" for one that's part of the portal. */
+  url: string;
+  builtIn: boolean;
+  enabled: boolean;
+  /** It answers with a manifest. `problem` says why not ("not running", "doesn't speak the app protocol"). */
+  running: boolean;
+  problem: string;
+  version: string;
+  /** Where the page embeds it (through the portal); "" for an app with no page of its own, only tools. */
+  frameUrl: string;
+  /** The address its server is reached at through the portal (for downloads from a card); "" for a built-in one. */
+  proxy: string;
+  tools: { name: string; description: string; hidden: boolean }[];
+  wants: Manifest["wants"];
+  examples: string[];
+  /** It can restart itself when asked (the Restart button). */
+  restart: boolean;
+  grants: AppEntry["grants"];
+  /** How the app says it was started (its manifest), to suggest as the way to start it. */
+  launch?: { cwd: string; command: string };
+}
+
+/** What the chat is about for now (an "ask" button on a card): shown above the message box, and handed to that
+ *  app's tools with every call. */
+export interface Focus { app: string; label: string; value: unknown }
+
+/** How full the model's context is with this chat: tokens it takes now, and how many it may take before the older
+ *  messages are summarized. Rough (about three characters a token). */
+export interface ContextUse { used: number; budget: number }
+
+export type Part =
+  | { type: "text"; text: string }
+  /** The older messages were summarized here to make room (the summary is what the model keeps of them). */
+  | { type: "summary"; text: string }
+  | { type: "thinking"; text: string }
+  | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "done" | "error"; note?: string; card?: Card }
+  | Research;
+
+/** A page deep research read and took notes from. `n` is its number in the report's citations ([3]). */
+export interface WebSource { n: number; url: string; title: string; site: string; /** YYYY-MM-DD, when the page says. */ date?: string; /** The report cites it (known once it's written). */ cited?: boolean }
+/** Deep research on a question (the switch in the message box): what was searched for, every page that was read and
+ *  used (`sources`), and every page that was opened but gave nothing (`skipped`, with why). The report itself is the
+ *  text part after it. */
+export interface Research {
+  type: "research"; id: string; status: "running" | "done" | "error";
+  /** What it's doing right now, or why it stopped. */
+  note?: string;
+  queries: string[]; sources: WebSource[]; skipped: { url: string; title: string; why: string }[];
+}
+
+/** A picture sent with a message: its type ("image/jpeg") and its bytes in base64. */
+export interface Picture { type: string; data: string }
+
+export interface ChatMessage { role: "user" | "assistant"; text?: string; images?: Picture[]; parts?: Part[]; model?: string; at: number }
+
+/** What the model is sent of the conversation, whichever provider answers. */
+export interface ModelMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  images?: Picture[];
+  toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
+  toolCallId?: string;
+  toolName?: string;
+}
+
+export interface Chat {
+  id: string; title: string; createdAt: number; updatedAt: number; messages: ChatMessage[]; history: ModelMessage[];
+  /** Long chats: a summary of the first `summarized` entries of `history`, sent to the model instead of them. */
+  summary?: string; summarized?: number;
+  focus?: Focus | null;
+}
+export interface ChatSummary { id: string; title: string; updatedAt: number; snippet?: string }
+
+/** One line of the answer as it streams. */
+export type ChatEvent =
+  | { type: "chat"; id: string; title: string }
+  | { type: "text"; delta: string }
+  | { type: "thinking"; delta: string }
+  | { type: "tool"; part: Extract<Part, { type: "tool" }> }
+  | { type: "research"; part: Research }
+  | { type: "notice"; text: string }
+  | { type: "summary"; text: string }
+  | { type: "done"; context?: ContextUse }
+  | { type: "error"; error: string };
+
+/** A button pressed on a card: which card (the tool part it's on), and which of its buttons (on the card itself, or
+ *  on one of its rows). The server looks the action up in the saved card, so only what the app put there can run. */
+export interface ActionRef { chatId: string; partId: string; row?: number; index: number }
+/** What pressing it led to. */
+export interface ActionResult { card?: Card; open?: unknown; app: string }

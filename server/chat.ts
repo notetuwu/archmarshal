@@ -1,0 +1,218 @@
+// One turn of the chat: the model answers, calling the apps' tools as it needs them, and everything streams to the
+// page as it happens. The chat is saved after every step, so a turn that's cancelled keeps what it had.
+import type { ActionRef, ActionResult, Chat, ChatEvent, ChatMessage, ContextUse, Focus, ModelMessage, Part, Picture, Provider } from "../shared/types";
+import { askModel, findModel, NoToolsError, type ToolDef } from "./ai";
+import type { LiveApp, LiveTool, RunContext } from "./apps/app";
+import { liveApps } from "./apps/registry";
+import { runResearch } from "./research";
+import { newChat, readChat, readSettings, writeChat } from "./store";
+
+const MAX_ROUNDS = 6;
+
+function systemPrompt(apps: LiveApp[]) {
+  const s = readSettings();
+  return [
+    `You are ${s.theme.brand}, a personal assistant that runs on the user's own computer and works with their apps. Today is ${new Date().toISOString().slice(0, 10)}.`,
+    apps.length
+      ? `You can use tools from these apps:\n${apps.map((a) => `- ${a.name}: ${a.guide || a.description}`).join("\n")}\nUse a tool when the request is about an app's data or needs it to do something; answer directly otherwise. A tool's result is often shown to the user as a card: then don't repeat its contents, add a short comment and what they can do next. Never invent what a tool would have returned.`
+      : "No app tools are available in this conversation: answer from what you know, and say so when something would need an app.",
+    "Be brief and plain. Use Markdown where it helps.",
+    // How code is shown: a block is drawn with its language and line numbers; a long one, or one with a file name,
+    // opens beside the chat, where an HTML page can be previewed and files that link to each other work together.
+    "Code goes in fenced blocks with the language. When a block is a whole file, put the file's name after the language on the fence line (```html index.html), and write the complete file, not an excerpt. For something made of several files (a website with several pages, a page with its stylesheet and script), write one block per file and link them by their relative names (href=\"menu.html\", href=\"style.css\"): the user can open each beside the chat and click through the pages in a preview. Make one file when that's all the request needs.",
+    // Changing a file written earlier in the chat: an edit block, which the page applies to the file (and to its preview).
+    "To change a file you wrote earlier in this chat, don't write it all again: write an edit block. Its fence line is ```edit and the file's name, and it holds one or more sections, each exactly:\n<<<<<<< SEARCH\n(a few lines exactly as they are in the file now, enough to be found only once)\n=======\n(the lines to put in their place)\n>>>>>>> REPLACE\nThe change shows in the user's preview at once. Copy the SEARCH lines character for character from the file's latest state. Write the whole file again (a normal block with its name) only when most of it changes.",
+    s.ai.instructions,
+  ].filter(Boolean).join("\n\n");
+}
+
+// ---- Long chats ----
+// The whole conversation goes to the model on every turn, so a long one outgrows what the model can read (a local
+// model then silently drops the start). Before that happens the older messages are summarized by the model itself and
+// only the summary is sent from then on; the last couple of exchanges stay as they are. The page keeps every message.
+
+const tokens = (m: ModelMessage) => Math.ceil((m.content.length + (m.toolCalls ? JSON.stringify(m.toolCalls).length : 0)) / 3) + (m.images?.length || 0) * 1600;
+/** Room kept for the instructions, the tools' descriptions and the answer. */
+const RESERVED = 5000;
+
+export function contextUse(chat: Chat, provider: Provider): ContextUse {
+  const used = chat.history.slice(chat.summarized || 0).reduce((n, m) => n + tokens(m), 0) + Math.ceil((chat.summary || "").length / 3);
+  // Ollama reads as much as Settings gives it; the services read far more, but long prompts cost money and time.
+  const budget = provider.kind === "ollama" ? Math.max(2000, readSettings().ai.numCtx - RESERVED) : 60_000;
+  return { used, budget };
+}
+
+/** Summarizes the history up to the `keep`-th last message of theirs (never in the middle of a tool call and its
+ *  result); false when there's nothing older than that. */
+export async function compactChat(chat: Chat, found: { provider: Provider; model: string }, signal: AbortSignal, keep = 2): Promise<boolean> {
+  const from = chat.summarized || 0;
+  const theirs = chat.history.map((m, i) => (m.role === "user" ? i : -1)).filter((i) => i >= from);
+  const cut = theirs.at(-keep) ?? -1;
+  if (cut <= from) return false;
+  const said = chat.history.slice(from, cut).map((m) =>
+    m.role === "user" ? `User: ${m.content}${m.images?.length ? ` [with ${m.images.length} picture${m.images.length > 1 ? "s" : ""}]` : ""}`
+    : m.role === "tool" ? `Result of ${m.toolName}: ${m.content.slice(0, 2500)}`
+    : `Assistant: ${m.content}${m.toolCalls?.length ? ` [used ${m.toolCalls.map((c) => `${c.name}(${JSON.stringify(c.args).slice(0, 400)})`).join(", ")}]` : ""}`).join("\n\n");
+  const answer = await askModel({
+    ...found, signal, tools: [], onText: () => {}, onThinking: () => {},
+    messages: [
+      { role: "system", content: "You compress conversations so they can be continued later. Write only the summary." },
+      { role: "user", content: `${chat.summary ? `Summary of what came before:\n${chat.summary}\n\n` : ""}The conversation since:\n\n${said}\n\nSummarize all of it in at most 350 words for the assistant who continues it: what the user wants and prefers, every fact, name, date and number that may be needed again, what the tools returned (trips, routes, what was shown to the user or accepted), what was decided, and anything still open. No preamble.` },
+    ],
+  });
+  if (!answer.text.trim()) return false;
+  chat.summary = answer.text.trim();
+  chat.summarized = cut;
+  return true;
+}
+
+/** What a tool is told besides its arguments: the chat, what the person picked to talk about (when it's this app's),
+ *  and the model that's answering. */
+function contextFor(chat: Chat, app: LiveApp | undefined, found: { provider: Provider; model: string } | null): Omit<RunContext, "signal" | "status"> {
+  return {
+    chat: chat.id,
+    ...(chat.focus && app && chat.focus.app === app.id ? { focus: chat.focus.value } : {}),
+    ...(found ? { model: { kind: found.provider.kind === "ollama" ? "ollama" : found.provider.kind === "claude" ? "claude-code" : found.provider.cloud || "openai-compatible", baseUrl: found.provider.baseUrl, name: found.model, local: found.provider.local } } : {}),
+  };
+}
+
+/** A button on a card that calls one of the app's tools directly (Apply, Accept): the action is looked up in the saved
+ *  card, so only what the app put there can run. The tool's card replaces the one the button was on, and the model is
+ *  told what the person did, for the rest of the conversation. */
+export async function runAction(ref: ActionRef, model: string): Promise<ActionResult> {
+  const chat = readChat(ref.chatId);
+  let part: Extract<Part, { type: "tool" }> | undefined;
+  for (const m of chat?.messages || []) for (const p of m.parts || []) if (p.type === "tool" && p.id === ref.partId) part = p;
+  const action = (ref.row == null ? part?.card?.actions : part?.card?.rows?.[ref.row]?.actions)?.[ref.index];
+  if (!chat || !part || !action || action.do !== "call") throw new Error("That button isn't in this chat any more.");
+  const app = (await liveApps()).find((a) => a.id === part!.app), tool = app?.tools.find((t) => t.name === `${app.id}_${action.tool}`);
+  if (!app?.running || !tool) throw new Error(`${app?.name || "The app"} isn't running, or no longer offers that.`);
+  const out = await tool.run(action.args || {}, { ...contextFor(chat, app, findModel(model)), byPerson: true, signal: AbortSignal.timeout(180_000), status: () => {} });
+  if (out.card) part.card = out.card;
+  chat.history.push({ role: "user", content: `(I pressed "${action.label}" on the card "${part.card?.title || part.label}". ${app.name} answered: ${out.text.slice(0, 1500)})` });
+  chat.history.push({ role: "assistant", content: "Noted." });
+  chat.updatedAt = Date.now();
+  writeChat(chat);
+  return { app: app.id, ...(out.card ? { card: out.card } : {}), ...(out.open !== undefined ? { open: out.open } : {}) };
+}
+
+export interface TurnRequest {
+  chatId?: string; text: string; images: Picture[]; model: string; tools: boolean;
+  /** What the chat is about from now on ("Ask about this trip"); null: nothing in particular any more; unset: as it was. */
+  focus?: Focus | null;
+  /** Deep research: research the question on the web and answer with a report that cites every source. */
+  research?: boolean;
+}
+
+export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, signal: AbortSignal) {
+  const found = findModel(req.model);
+  if (!found) throw new Error("Pick a model first (Settings → Local models or Online models adds them).");
+  const chat = (req.chatId && readChat(req.chatId)) || newChat();
+  // A new chat is named after its first message (without the contents of attached text files).
+  if (!chat.messages.length) chat.title = req.text.replace(/\n*\[File: [^\]\n]+\]\n```\n[\s\S]*?\n```/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || (req.images.length ? "A picture" : "New chat");
+  if (req.focus !== undefined) chat.focus = req.focus;
+  send({ type: "chat", id: chat.id, title: chat.title });
+
+  // Which apps can help right now: switched on, running, and for this model (mail isn't shown to a model over the
+  // internet unless that's allowed).
+  const apps = req.tools ? (await liveApps()).filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider))) : [];
+  // (Tools that are only for buttons on cards are never offered to the model.)
+  let tools: LiveTool[] = apps.flatMap((a) => a.tools.filter((t) => !t.hidden));
+  const appOf = (tool: string) => apps.find((a) => a.tools.some((t) => t.name === tool));
+  /** How often each tool failed in this turn: a model that keeps trying the same thing is stopped. */
+  const failed = new Map<string, number>();
+
+  const now = Date.now();
+  const images = req.images.length ? { images: req.images } : {};
+  chat.messages.push({ role: "user", text: req.text, ...images, at: now });
+  chat.history.push({ role: "user", content: req.text, ...images });
+  const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now };
+  chat.messages.push(reply);
+  const parts = reply.parts!;
+  const save = () => { chat.updatedAt = Date.now(); writeChat(chat); };
+  save();
+
+  /** Text and thinking grow the last part of their kind, or start one after a tool. */
+  const grow = (type: "text" | "thinking", delta: string) => {
+    const last = parts.at(-1);
+    if (last?.type === type) last.text += delta; else parts.push({ type, text: delta });
+    send({ type, delta });
+  };
+
+  try {
+    // Too long for the model by now: the older messages are summarized first (keeping the last exchange, or when even
+    // that is too much, only the message just sent).
+    for (const keep of [2, 1]) {
+      const use = contextUse(chat, found.provider);
+      if (use.used <= use.budget) break;
+      if (await compactChat(chat, found, signal, keep)) { parts.push({ type: "summary", text: chat.summary! }); send({ type: "summary", text: chat.summary! }); save(); }
+    }
+    // Deep research: the question is researched on the web and answered with a report (research.ts), not by the
+    // model and its tools.
+    if (req.research) await runResearch({ chat, question: req.text, found, signal, send, save, parts, grow });
+    else for (let round = 0; round < MAX_ROUNDS; round++) {
+      const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
+      const about = picked ? `\n\nThe user picked "${chat.focus!.label}" in ${picked.name} to talk about: questions are about that unless they name something else. Use ${picked.name}'s tools to read it rather than guessing; they know which one is meant.` : "";
+      const system = systemPrompt(apps) + about + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
+      const messages: ModelMessage[] = [{ role: "system", content: system }, ...chat.history.slice(chat.summarized || 0)];
+      const ask = (defs: ToolDef[]) => askModel({
+        ...found, messages, signal,
+        tools: defs.map(({ name, description, parameters }) => ({ name, description, parameters })),
+        onText: (d) => grow("text", d), onThinking: (d) => grow("thinking", d),
+      });
+      let answer;
+      try { answer = await ask(tools); }
+      catch (e) {
+        if (!(e instanceof NoToolsError) || !tools.length) throw e;
+        // A model that can't call tools still answers, just without the apps.
+        send({ type: "notice", text: "This model can't use tools, so it answers without your apps. Pick another model for app questions." });
+        tools = [];
+        answer = await ask([]);
+      }
+      chat.history.push({ role: "assistant", content: answer.text, ...(answer.toolCalls.length ? { toolCalls: answer.toolCalls } : {}) });
+      if (!answer.toolCalls.length) break;
+
+      for (const call of answer.toolCalls) {
+        const tool = tools.find((t) => t.name === call.name), app = appOf(call.name);
+        const part: Extract<Part, { type: "tool" }> = { type: "tool", id: call.id, app: app?.id || "", name: call.name, label: tool?.label || call.name, status: "running" };
+        parts.push(part);
+        send({ type: "tool", part });
+        let result: string;
+        try {
+          if (!tool) throw new Error(`There is no tool called ${call.name}.`);
+          const out = await tool.run(call.args, { ...contextFor(chat, app, found), signal, status: (note) => { part.note = note; send({ type: "tool", part }); } });
+          part.status = "done"; delete part.note;
+          if (out.card) part.card = out.card;
+          result = out.text;
+        } catch (e) {
+          if (signal.aborted) throw e;
+          part.status = "error"; part.note = (e as Error).message;
+          const times = (failed.get(call.name) || 0) + 1, all = [...failed.values()].reduce((n, x) => n + x, 0) + 1;
+          failed.set(call.name, times);
+          result = `The tool failed: ${(e as Error).message}${times >= 2 ? "\nIt failed again. Do not call it another time: tell the user in a sentence what went wrong and what they can do." : ""}`;
+          // Still at it: no more tools this turn, so the next thing it writes is the answer.
+          if (times >= 3 || all >= 4) tools = [];
+        }
+        send({ type: "tool", part });
+        chat.history.push({ role: "tool", content: result, toolCallId: call.id, toolName: call.name });
+        save();
+      }
+    }
+  } finally {
+    // Cancelled part way: a tool still marked as running is closed, and the model's history stays well-formed (every
+    // tool call has its result).
+    for (const p of parts) if (p.type === "tool" && p.status === "running") { p.status = "error"; p.note = "Cancelled"; }
+    // (Research that stopped part way keeps the sources it had: they're still listed.)
+    for (const p of parts) if (p.type === "research" && p.status === "running") { p.status = "error"; p.note = signal.aborted ? "Stopped" : "Didn't finish"; send({ type: "research", part: p }); }
+    const last = chat.history.at(-1);
+    // Stopped (or failed) before the answer was whole: what there is of it stands as the answer.
+    if (last?.role === "user") chat.history.push({ role: "assistant", content: parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("") || "(no answer)" });
+    else if (last?.role === "assistant" && last.toolCalls?.length) for (const c of last.toolCalls) chat.history.push({ role: "tool", content: "Cancelled by the user.", toolCallId: c.id, toolName: c.name });
+    else if (last?.role === "tool") {
+      const asked = [...chat.history].reverse().find((m) => m.role === "assistant" && m.toolCalls?.length);
+      for (const c of asked?.toolCalls || []) if (!chat.history.some((m) => m.role === "tool" && m.toolCallId === c.id)) chat.history.push({ role: "tool", content: "Cancelled by the user.", toolCallId: c.id, toolName: c.name });
+    }
+    save();
+  }
+  send({ type: "done", context: contextUse(chat, found.provider) });
+}

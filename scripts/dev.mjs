@@ -1,0 +1,39 @@
+// `npm run dev`: finds free ports (other projects on this computer use the usual ones), starts the API on one
+// (restarting it when a server file changes) and Vite for the page on another, told the API's port (vite.config.ts).
+//
+// The page's port is picked here rather than by Vite: Vite looks for a free port on "localhost", which can mean the
+// IPv6 address, where a port looks free although another project (the trip planner on 5173) holds it on 127.0.0.1;
+// the browser then opens that other project. So a port only counts as free when nothing listens on it on either
+// address, and Vite is bound to 127.0.0.1 on exactly that port.
+import { spawn } from "node:child_process";
+import net from "node:net";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+const canListen = (port, host) => new Promise((resolve) => {
+  const s = net.createServer();
+  // (No IPv6 on this computer: nothing can hold the port there either.)
+  s.once("error", (e) => resolve(e.code === "EADDRNOTAVAIL" || e.code === "EAFNOSUPPORT"));
+  s.listen(port, host, () => s.close(() => resolve(true)));
+});
+async function free(from, taken = []) {
+  for (let port = from; port < from + 500; port++) {
+    if (!taken.includes(port) && await canListen(port, "127.0.0.1") && await canListen(port, "::1")) return port;
+  }
+  throw new Error(`No free port from ${from} on.`);
+}
+
+const api = await free(Number(process.env.API_PORT) || 8787);
+const app = await free(api + 1);
+const page = await free(Number(process.env.PORT) || 5180, [api, app]);
+const env = { ...process.env, PORT: String(api), APP_PORT: String(app), API_PORT: String(api) };
+const run = (script, args) => spawn(process.execPath, [path.join(root, "node_modules", script), ...args], { cwd: root, env, stdio: "inherit" });
+
+const children = [
+  run("tsx/dist/cli.mjs", ["watch", "--clear-screen=false", "server/main.ts"]),
+  run("vite/bin/vite.js", ["--host", "127.0.0.1", "--port", String(page), "--strictPort", ...process.argv.slice(2)]),
+];
+const stop = () => { for (const c of children) c.kill(); };
+for (const c of children) c.on("exit", (code) => { stop(); process.exit(code ?? 0); });
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

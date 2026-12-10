@@ -189,6 +189,15 @@ async function diff(p: Project, chatId: string) {
 
 /** Takes a chat's worktree and branch away, and lets the chat go on in the project's folder. */
 async function endTree(p: Project, t: ReturnType<typeof treeChat>, how: "merged" | "discarded") {
+  // The chat is told first, and at once: when the project is this very app, the merge has just changed the server's own
+  // files, and the server is about to be started again under this call (while developing). What's left after that is
+  // tidying, which a later start can't get wrong.
+  const chat = readChat(t.chat.id) ?? t.chat;
+  chat.place = { ...t.place, ended: how };
+  // (The harness's session belongs to the folder that's gone: the chat starts a new one in the project's folder. A
+  // loop's own way of working ends with its copy.)
+  if (chat.code) chat.code = { folder: p.folder, allow: chat.code.allow === "loop" ? "edits" : chat.code.allow };
+  writeChat(chat);
   const gone = await git(p.folder, ["worktree", "remove", "--force", t.top]);
   if (!gone.ok && fs.existsSync(t.top) && within(TREES, t.top)) {
     // (A file in it is held by another program, or git has lost track of it: the folder goes, then git is told.)
@@ -198,11 +207,6 @@ async function endTree(p: Project, t: ReturnType<typeof treeChat>, how: "merged"
   await git(p.folder, ["branch", "-D", t.place.branch]);
   fs.rmSync(t.index, { force: true });
   try { fs.rmdirSync(path.dirname(t.top)); } catch { /* other chats' worktrees are in it */ }
-  const chat = readChat(t.chat.id) ?? t.chat;
-  chat.place = { ...t.place, ended: how };
-  // (The harness's session belongs to the folder that's gone: the chat starts a new one in the project's folder.)
-  if (chat.code) chat.code = { folder: p.folder, allow: chat.code.allow };
-  writeChat(chat);
 }
 
 /** A chat's work goes into the project's folder: committed on its branch, then merged into the folder's branch. */

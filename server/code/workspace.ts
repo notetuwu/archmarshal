@@ -10,6 +10,8 @@
 //   POST /api/code/new {root, path, dir?}  POST /api/code/rename {root, from, to}  POST /api/code/delete {root, path}
 //   GET  /api/code/git?root=               the branch and what changed
 //   GET  /api/code/watch?root=             what changes in the folder, as it happens (server-sent events)
+//   POST /api/code/mkdir {path, name}      a new folder anywhere (the picker's "New folder")
+//   GET  /api/code/log?root=&path=&skip=&limit=   GET /api/code/show?root=&path=&rev=   GET /api/code/commit?root=&rev=
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,7 +19,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import type http from "node:http";
 import { DATA } from "../store";
-import type { FileText, FolderList, GitState, Place, TreeEntry, TreeList, WatchEvent } from "../../shared/code";
+import type { FileText, FolderList, GitCommit, GitCommitInfo, GitLog, GitShow, GitState, Place, TreeEntry, TreeList, WatchEvent } from "../../shared/code";
 
 type Reply = (status: number, body: unknown) => void;
 type Mark = "M" | "A" | "D";
@@ -110,11 +112,13 @@ function places(): Place[] {
   add(home, "Home", "home");
   // (OneDrive moves Desktop and Documents into its own folder on some computers.)
   const cloud = process.env.OneDrive || process.env.OneDriveConsumer;
-  for (const name of ["Desktop", "Documents"]) add(path.join(home, name), name, "folder") || (cloud && add(path.join(cloud, name), name, "folder"));
+  for (const name of ["Desktop", "Documents", "Pictures", "Downloads"]) add(path.join(home, name), name, "folder") || (cloud && add(path.join(cloud, name), name, "folder"));
   for (const p of ["Documents/code", "code", "Code", "Documents/GitHub", "source/repos", "Projects", "projects", "dev", "src", "repos", "git"]) {
     const full = path.join(home, p);
     if (add(full, path.basename(full), "folder")) break;
   }
+  add(cloud, "OneDrive", "folder");
+  add(process.env.OneDriveCommercial, "OneDrive (work)", "folder");
   if (WIN) {
     for (let c = 67; c <= 90; c++) { const d = `${String.fromCharCode(c)}:\\`; if (fs.existsSync(d)) out.push({ path: d, name: `${String.fromCharCode(c)}:`, kind: "drive" }); }
   } else if (process.platform === "darwin") {
@@ -127,20 +131,36 @@ function places(): Place[] {
 const SYSTEM = /^(system volume information|recovery|config\.msi|documents and settings|application data|local settings|my documents|nethood|printhood|recent|sendto|start menu|templates|cookies|msocache|perflogs)$/i;
 
 /** The folders in a folder (no path: in home). Hidden ones and the system's are left out. */
-function folders(raw: string | null): FolderList {
+function folders(raw: string | null, withFiles: boolean) {
   const p = raw ? rootOf(raw) : os.homedir();
   let names: fs.Dirent[];
   try { names = fs.readdirSync(p, { withFileTypes: true }); }
   catch (e: any) { throw new Bad(400, e?.code === "EPERM" || e?.code === "EACCES" ? "This folder can't be opened (no permission)." : plain(e).error); }
-  const list: FolderList["folders"] = [];
+  let list: { name: string; path: string; modified?: number }[] = [], files: { name: string; path: string; size: number; modified: number }[] = [];
   for (const d of names) {
     if (d.name.startsWith(".") || d.name.startsWith("$") || (WIN && SYSTEM.test(d.name))) continue;
     const full = path.join(p, d.name);
     if (d.isDirectory() || (d.isSymbolicLink() && isDir(full))) list.push({ name: d.name, path: full });
+    else if (withFiles && !/^(desktop\.ini|thumbs\.db|ntuser\..*)$/i.test(d.name)) files.push({ name: d.name, path: full, size: 0, modified: 0 });
   }
-  list.sort((a, b) => byName.compare(a.name, b.name));
+  list = list.sort((a, b) => byName.compare(a.name, b.name)).slice(0, MAX_ENTRIES);
+  files = files.sort((a, b) => byName.compare(a.name, b.name)).slice(0, 500);
+  for (const f of list) { try { f.modified = fs.statSync(f.path).mtimeMs; } catch { /* can't be looked at */ } }
+  files = files.filter((f) => { try { const st = fs.statSync(f.path); f.size = st.size; f.modified = st.mtimeMs; return st.isFile(); } catch { return false; } });
   const parent = path.dirname(p);
-  return { path: p, parent: parent === p ? "" : parent, folders: list.slice(0, MAX_ENTRIES), git: fs.existsSync(path.join(p, ".git")) };
+  return { path: p, parent: parent === p ? "" : parent, folders: list, ...(withFiles ? { files } : {}), git: fs.existsSync(path.join(p, ".git")) } satisfies FolderList;
+}
+
+/** POST /api/code/mkdir: one new, plain folder in a folder that exists (the picker's "New folder"). */
+function mkdir(b: any): { path: string } {
+  const parent = rootOf(b?.path), name = typeof b?.name === "string" ? b.name.trim() : "";
+  if (!name || name === "." || name === "..") throw new Bad(400, "Give the folder a name.");
+  if (name.length > 120 || /[<>:"/\\|?*\u0000-\u001f]/.test(name) || /[. ]$/.test(name) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(name)) throw new Bad(400, "That name can't be used for a folder.");
+  const full = path.join(parent, name);
+  if (path.dirname(full) !== parent && fold(path.dirname(full)) !== fold(parent)) throw new Bad(400, "That name can't be used for a folder.");
+  if (lstat(full)) throw new Bad(409, "There's already something with that name here.");
+  fs.mkdirSync(full);
+  return { path: full };
 }
 
 // ---- Git ---------------------------------------------------------------------------------------------------------------
@@ -236,6 +256,89 @@ async function ignoredOf(root: string, dir: string, paths: string[]): Promise<Se
   return set;
 }
 function forgetIgnores(root: string) { const pre = `${fold(root)}\n`; for (const k of ignores.keys()) if (k.startsWith(pre)) ignores.delete(k); }
+
+// ---- Git's history -----------------------------------------------------------------------------------------------------
+
+const COMMIT = "%H%x1f%h%x1f%s%x1f%an%x1f%at";
+function commitOf(line: string): GitCommit {
+  const [id = "", short = "", subject = "", author = "", at = "0"] = line.split("\x1f");
+  return { id, short, subject, author, at: Number(at) * 1000 };
+}
+/** A commit as the page names it: 7 to 40 hex digits, nothing git could read as anything else. */
+function revOf(raw: unknown): string {
+  if (typeof raw !== "string" || !/^[0-9a-f]{7,40}$/i.test(raw)) throw new Bad(400, "Say which commit.");
+  return raw.toLowerCase();
+}
+/** "M\0path\0", "R100\0from\0to\0"… as git lists a commit's files with -z: each file and what happened to it. A moved
+ *  file is two: gone from where it was, new where it is (`from` says which belong together). */
+function namesOf(out: string): { path: string; git: Mark; from?: string }[] {
+  const parts = out.split("\0"), list: { path: string; git: Mark; from?: string }[] = [];
+  for (let i = 0; i + 1 < parts.length; i++) {
+    const s = parts[i].trim()[0];
+    if (!s) continue;
+    if (s === "R" || s === "C") { const from = parts[++i], to = parts[++i]; if (s === "R") list.push({ path: from, git: "D" }); list.push({ path: to, git: "A", from }); }
+    else list.push({ path: parts[++i], git: s === "A" ? "A" : s === "D" ? "D" : "M" });
+  }
+  return list;
+}
+
+/** GET /api/code/log: the commits that touched a file (through its renames), or the repository's; newest first. */
+async function log(root: string, query: URLSearchParams): Promise<GitLog> {
+  const prefix = await repoOf(root);
+  if (prefix === null) return { repo: false, commits: [] };
+  const file = query.get("path") ? at(root, query.get("path")).rel : "";
+  const skip = Math.max(0, Math.floor(Number(query.get("skip")) || 0)), limit = Math.min(200, Math.max(1, Math.floor(Number(query.get("limit")) || 30)));
+  const r = await git(root, ["log", `--format=%x1e${COMMIT}`, `--skip=${skip}`, `--max-count=${limit + 1}`, ...(file ? ["--follow", "--", file] : ["--shortstat"])], "", 15_000);
+  // (No commits yet: git says so as an error; that's an empty history.)
+  const commits = r.out.split("\x1e").slice(1).map((block) => {
+    const [line, ...rest] = block.split("\n"), c = commitOf(line), n = rest.join("\n").match(/(\d+) files? changed/);
+    if (!file && n) c.files = Number(n[1]);
+    return c;
+  }).filter((c) => c.id);
+  return { repo: true, commits: commits.slice(0, limit), ...(commits.length > limit ? { more: true } : {}) };
+}
+
+/** GET /api/code/show: a file as it was at a commit and just before it, under the name it had then. */
+async function show(root: string, query: URLSearchParams): Promise<GitShow> {
+  const f = at(root, query.get("path")), rev = revOf(query.get("rev")), prefix = await repoOf(root);
+  if (prefix === null) throw new Bad(400, "This folder isn't a git repository.");
+  const id = (await git(root, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], "", 5000)).out.trim();
+  if (!/^[0-9a-f]{40,64}$/.test(id)) throw new Bad(404, "That commit isn't in this repository.");
+  // What the file was called then, and before: its own history says (names from the repository's top).
+  let now = prefix + f.rel, was: string | null = now;
+  const hist = await git(root, ["log", "--follow", "-M", "--name-status", "-z", "--format=%x1e%H%x1f", "--", f.rel], "", 15_000);
+  for (const block of hist.out.split("\x1e")) {
+    const [h, names = ""] = block.split("\x1f");
+    if (h !== id) continue;
+    const e = namesOf(names.replace(/^[\0\n]+/, "")).pop();
+    if (e) { now = e.path; was = e.git === "A" ? e.from ?? null : e.path; }
+    break;
+  }
+  const out: GitShow = { path: f.rel, rev: id };
+  const [a, b] = await Promise.all([git(root, ["show", `${id}:${now}`], "", 8000), was ? git(root, ["show", `${id}^:${was}`], "", 8000) : null]);
+  const bad = (t: string) => t.includes("\0") || t.length > MAX_TEXT * 2;
+  if ((a.ok && bad(a.out)) || (b?.ok && bad(b.out))) return { ...out, binary: true };
+  // (The same line endings as the file here has, as with `head`.)
+  let crlf = false;
+  try { const st = fs.statSync(f.full); crlf = st.isFile() && st.size <= MAX_TEXT && fs.readFileSync(f.full).includes("\r\n"); } catch { /* not here anymore */ }
+  const fit = (t: string) => (crlf && !t.includes("\r\n") ? t.replace(/\n/g, "\r\n") : t);
+  if (a.ok) out.text = fit(a.out);
+  if (b?.ok) out.before = fit(b.out);
+  return out;
+}
+
+/** GET /api/code/commit: a commit's message in full, and the files it changed (those in the folder). */
+async function commitInfo(root: string, query: URLSearchParams): Promise<GitCommitInfo> {
+  const rev = revOf(query.get("rev")), prefix = await repoOf(root);
+  if (prefix === null) throw new Bad(400, "This folder isn't a git repository.");
+  const [meta, names] = await Promise.all([
+    git(root, ["show", "-s", `--format=${COMMIT}%x1f%b`, `${rev}^{commit}`], "", 8000),
+    git(root, ["diff-tree", "--no-commit-id", "--name-status", "-r", "-M", "-z", "--root", `${rev}^{commit}`], "", 15_000),
+  ]);
+  if (!meta.ok) throw new Bad(404, "That commit isn't in this repository.");
+  const changes = namesOf(names.out).filter((c) => c.path.startsWith(prefix)).map((c) => ({ path: c.path.slice(prefix.length), git: c.git }));
+  return { ...commitOf(meta.out), files: changes.length, body: meta.out.split("\x1f").slice(5).join("\x1f").trim(), changes };
+}
 
 // ---- The tree and its files --------------------------------------------------------------------------------------------
 
@@ -491,6 +594,84 @@ function watchEvents(root: string, req: http.IncomingMessage, res: http.ServerRe
   req.on("close", () => { clearInterval(beat); w.pages.delete(res); if (!w.pages.size) unwatch(w); });
 }
 
+// ---- Previews ----------------------------------------------------------------------------------------------------------
+
+/** What a file is served as, by its ending. Anything else is just bytes (never guessed at by the browser). */
+const TYPES: Record<string, string> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon", svg: "image/svg+xml",
+  pdf: "application/pdf", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime", ogv: "video/ogg",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac", opus: "audio/ogg",
+};
+/** And what a previewed site's own files are served as, besides those. */
+const SITE_TYPES: Record<string, string> = {
+  ...TYPES, html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
+  json: "application/json; charset=utf-8", map: "application/json; charset=utf-8", webmanifest: "application/manifest+json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8",
+  xml: "application/xml; charset=utf-8", csv: "text/csv; charset=utf-8", wasm: "application/wasm", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+};
+const MAX_RAW = 50 * 1024 * 1024;
+
+/** Sends a file's bytes (or the part a `Range` asks for, which is how a video is skipped through). `policy`: what the
+ *  browser may let it do when it's opened as a page of its own. */
+function sendFile(req: http.IncomingMessage, res: http.ServerResponse, full: string, types: Record<string, string>, policy: string) {
+  const st = fs.statSync(full);
+  if (!st.isFile()) throw new Bad(400, "That's a folder, not a file.");
+  if (st.size > MAX_RAW) throw new Bad(413, "That file is too big to show here.");
+  const type = types[path.extname(full).slice(1).toLowerCase()] || "application/octet-stream";
+  const head: Record<string, string | number> = { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Accept-Ranges": "bytes" };
+  // (A PDF is shown by the browser's own reader, which won't start in a sandbox; it can't run anything of this origin.)
+  if (type !== "application/pdf") head["Content-Security-Policy"] = policy;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
+  let start = 0, end = st.size - 1, status = 200;
+  if (m && (m[1] || m[2]) && st.size) {
+    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(end, Number(m[2])); } else start = Math.max(0, st.size - Number(m[2]));
+    if (start > end) { res.writeHead(416, { "Content-Range": `bytes */${st.size}` }); res.end(); return; }
+    status = 206; head["Content-Range"] = `bytes ${start}-${end}/${st.size}`;
+  }
+  head["Content-Length"] = st.size ? end - start + 1 : 0;
+  res.writeHead(status, head);
+  if (req.method === "HEAD" || !st.size) { res.end(); return; }
+  const stream = fs.createReadStream(full, { start, end });
+  stream.on("error", () => res.destroy());
+  res.on("close", () => stream.destroy());
+  stream.pipe(res);
+}
+
+/** Folders shown as a site (an HTML preview): a name nobody can guess → the folder. Only while the server runs. */
+const sites = new Map<string, string>();
+/** POST /api/code/site: the address a folder's pages are served under. The name is made from the folder and a secret
+ *  of this computer's, so it stays the same when the server starts again (an open preview keeps working). */
+let siteKey: Buffer | null = null;
+function site(root: string): { base: string } {
+  if (!siteKey) {
+    const file = path.join(DATA, "code", "site.key");
+    try { siteKey = fs.readFileSync(file); } catch { /* none yet */ }
+    if (!siteKey || siteKey.length < 32) { siteKey = crypto.randomBytes(32); try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, siteKey); } catch { /* this run only */ } }
+  }
+  const token = crypto.createHmac("sha256", siteKey).update(fold(root)).digest("hex").slice(0, 32);
+  if (!sites.has(token) && sites.size >= 64) sites.delete(sites.keys().next().value!);
+  sites.set(token, root);
+  return { base: `/api/code/site/${token}/` };
+}
+/** GET /api/code/site/<token>/<path>: a file of that folder (a folder's index.html). The page may run scripts but is
+ *  kept in a sandbox: an origin of its own, so it can't read anything of Archmarshal's. */
+function siteFile(rest: string, req: http.IncomingMessage, res: http.ServerResponse) {
+  const cut = rest.indexOf("/"), token = cut < 0 ? rest : rest.slice(0, cut), root = sites.get(token);
+  if (!root || !isDir(root)) throw new Bad(404, "This preview isn't there anymore. Open it again.");
+  let rel: string;
+  try { rel = decodeURIComponent(cut < 0 ? "" : rest.slice(cut + 1)); } catch { throw new Bad(400, "Say which path."); }
+  // (An absolute path, or one with a drive, is never a page of the site.)
+  if (path.isAbsolute(rel) || /^[a-zA-Z]:/.test(rel)) throw new Bad(400, "That path is outside the folder.");
+  const f = at(root, rel, { top: true });
+  let full = f.full;
+  if (isDir(full)) {
+    // (Without the slash at its end, the page's own links would be read against the folder above.)
+    if (cut < 0 || (rel && !rel.endsWith("/"))) { res.writeHead(302, { Location: `/api/code/site/${token}/${f.rel ? f.rel.split("/").map(encodeURIComponent).join("/") + "/" : ""}`, "Cache-Control": "no-store" }); res.end(); return; }
+    full = path.join(full, "index.html");
+  }
+  if (!fs.existsSync(full)) throw new Bad(404, "There's no such page in this folder.");
+  sendFile(req, res, full, SITE_TYPES, "sandbox allow-scripts allow-forms allow-popups");
+}
+
 // ---- The folders used lately -------------------------------------------------------------------------------------------
 
 const RECENT_FILE = path.join(DATA, "code", "folders.json");
@@ -516,7 +697,11 @@ export async function handleWorkspace(method: string, p: string, query: URLSearc
   try {
     switch (route) {
       case "GET places": reply(200, places()); break;
-      case "GET folders": reply(200, folders(query.get("path"))); break;
+      case "GET folders": reply(200, folders(query.get("path"), query.get("files") === "1")); break;
+      case "POST mkdir": reply(200, mkdir(body)); break;
+      case "GET log": reply(200, await log(rootOf(query.get("root")), query)); break;
+      case "GET show": reply(200, await show(rootOf(query.get("root")), query)); break;
+      case "GET commit": reply(200, await commitInfo(rootOf(query.get("root")), query)); break;
       case "GET tree": reply(200, await tree(rootOf(query.get("root")), query.get("dir") || "")); break;
       case "GET file": reply(200, await readFile(rootOf(query.get("root")), query.get("path") ?? "")); break;
       case "PUT file": reply(200, save(rootOf(body?.root), body)); break;
@@ -525,7 +710,11 @@ export async function handleWorkspace(method: string, p: string, query: URLSearc
       case "POST delete": reply(200, await remove(rootOf(body?.root), body)); break;
       case "GET git": reply(200, (await gitSnap(rootOf(query.get("root")))).state); break;
       case "GET watch": watchEvents(rootOf(query.get("root")), req, res); break;
-      default: return false;
+      case "GET raw": case "HEAD raw": { const root = rootOf(query.get("root")); sendFile(req, res, at(root, query.get("path") ?? "").full, TYPES, "sandbox"); break; }
+      case "POST site": reply(200, site(rootOf(body?.root))); break;
+      default:
+        if ((method !== "GET" && method !== "HEAD") || !route.slice(method.length + 1).startsWith("site/")) return false;
+        siteFile(route.slice(method.length + 6), req, res);
     }
   } catch (e) {
     if (res.headersSent) { res.end(); return true; }

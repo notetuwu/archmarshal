@@ -220,9 +220,11 @@ const WORD = /^[\w.\-]{1,60}$/;
 // windows on the card too, Windows then moves part of the model to main memory and every word waits on the bus. On the
 // processor pictures still work, read a little slower. If the model stops reusing what it read (every request reading
 // the whole conversation again: "reused 0" in Strata's /metrics), the reader is the first suspect; the start that showed
-// that on 2026-12-10 also had STRATA_VRAM_FREE=1 set, so it's not settled which of the two did it.)
+// that on 2026-12-10 also had STRATA_VRAM_FREE=1 set, and it reused again without it: that setting did it.
+// The conversation memory at half the size (--kv q4_0): it grows on the card with the conversation, and a long one
+// (48k tokens) pushed the model off the card again; reading it went from about 2,000 tokens a second to 150.)
 const launchArgs = (family: string, model: string) => ["launch", ...(family ? ["--family", family] : []), "--model", model,
-  "--context", String(strataContext()), "--parallel", "1", "--vision", "cpu", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
+  "--context", String(strataContext()), "--parallel", "1", "--vision", "cpu", "--kv", "q4_0", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
 
 // ---- Getting and running a model ----------------------------------------------------------------------------------------
 

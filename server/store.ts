@@ -134,7 +134,7 @@ export function newChat(): Chat {
 }
 export function deleteChat(id: string) { const f = chatFile(id); if (f) fs.rmSync(f, { force: true }); }
 
-function allChats(): Chat[] {
+export function allChats(): Chat[] {
   if (!fs.existsSync(CHATS)) return [];
   return fs.readdirSync(CHATS).filter((f) => f.endsWith(".json")).flatMap((f) => { const c = readChat(f.slice(0, -5)); return c ? [c] : []; })
     .sort((a, b) => b.updatedAt - a.updatedAt);

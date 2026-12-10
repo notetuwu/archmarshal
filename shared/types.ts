@@ -154,7 +154,10 @@ export interface Research {
 /** A picture sent with a message: its type ("image/jpeg") and its bytes in base64. */
 export interface Picture { type: string; data: string }
 
-export interface ChatMessage { role: "user" | "assistant"; text?: string; images?: Picture[]; parts?: Part[]; model?: string; at: number; /** A message another chat sent (chat_send / chat_start), not the person. */ from?: FromChat }
+export interface ChatMessage { role: "user" | "assistant"; text?: string; images?: Picture[]; parts?: Part[]; model?: string; at: number; /** A message another chat sent (chat_send / chat_start), not the person. */ from?: FromChat;
+  /** An answer still being written (cleared when its turn ends). One left set when the server starts again was cut off
+   *  by the server stopping: it's marked so in the chat. */ writing?: boolean;
+  /** Cut off by the server stopping (or restarting) while it was written. */ cut?: boolean }
 
 /** What the model is sent of the conversation, whichever provider answers. */
 export interface ModelMessage {

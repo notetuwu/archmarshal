@@ -590,6 +590,7 @@ function Answer({ m, at, apps, arts, host }: { m: Shown; at: number; apps: AppIn
       {shown}
       {m.live && !parts.length && <span className="muted dots">Thinking</span>}
       {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
+      {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>Cut off: Archmarshal's server stopped while this was being written. Send your message again.</span></div>}
       {research && <Sources r={research} />}
       {!m.live && <StepsFiles parts={parts} />}
     </div>

@@ -10,7 +10,7 @@ import { liveApps } from "./apps/registry";
 import { runCode } from "./code/harness";
 import { runResearch } from "./research";
 import type { Inbox } from "./runs";
-import { newChat, readChat, readSettings, writeChat } from "./store";
+import { allChats, newChat, readChat, readSettings, writeChat } from "./store";
 
 const MAX_ROUNDS = 6;
 
@@ -115,6 +115,22 @@ export interface TurnRequest {
   from?: FromChat;
 }
 
+/** Answers that were being written when the server stopped (a restart while developing, a crash, the computer going
+ *  down): their turn never ended, so they're marked as cut off, and the model's history is made whole again. Run once,
+ *  as the server starts. */
+export function markCutOff() {
+  for (const c of allChats()) {
+    const m = c.messages.at(-1);
+    if (m?.role !== "assistant" || !m.writing) continue;
+    delete m.writing;
+    m.cut = true;
+    for (const p of m.parts || []) if ((p.type === "tool" || p.type === "code") && (p.status === "running" || p.status === "asking")) { p.status = "error"; p.note = "Cut off"; }
+    if (c.history.at(-1)?.role === "user") c.history.push({ role: "assistant", content: (m.parts || []).flatMap((p) => (p.type === "text" ? [p.text] : [])).join("") || "(cut off before it answered)" });
+    writeChat(c);
+  }
+}
+markCutOff();
+
 export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, signal: AbortSignal, inbox?: Inbox) {
   const found = findModel(req.model);
   if (!found) throw new Error("Pick a model first (Settings → Local models or Online models adds them).");
@@ -139,7 +155,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   const text = req.from ? `Message from ${req.from.title} (chat ${req.from.chatId}): ${req.text}` : req.text;
   chat.messages.push({ role: "user", text: req.text, ...images, at: now, ...(req.from ? { from: req.from } : {}) });
   chat.history.push({ role: "user", content: text, ...images });
-  const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now };
+  const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now, writing: true };
   chat.messages.push(reply);
   const parts = reply.parts!;
   // (Renamed meanwhile, on the page: the name on disk is kept, not this turn's copy of it.)
@@ -248,6 +264,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
       const asked = [...chat.history].reverse().find((m) => m.role === "assistant" && m.toolCalls?.length);
       for (const c of asked?.toolCalls || []) if (!chat.history.some((m) => m.role === "tool" && m.toolCallId === c.id)) chat.history.push({ role: "tool", content: "Cancelled by the user.", toolCallId: c.id, toolName: c.name });
     }
+    delete reply.writing;
     save();
   }
   send({ type: "done", context: contextUse(chat, found.provider) });

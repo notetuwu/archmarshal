@@ -121,6 +121,11 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | A new file | `FilePlus` |
 | A question the model asks | `CircleHelp` |
 | Waiting for the person's OK | `ShieldQuestion` |
+| A project's Overview (its home tab) | `House` |
+| A tile below the others | `Rows2` |
+| More (a menu of the rest) | `Ellipsis` |
+| Add a folder to a project | `FolderPlus` |
+| A file kept from the model | `Lock` |
 | Not allowed, denied | `Ban` |
 | The working folder | `Folder` / `FolderOpen` |
 | Code mode's modes: ask before edits, edit automatically, plan, bypass permissions | `Hand`, `FilePen`, `Map`, `ShieldOff` |

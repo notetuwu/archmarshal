@@ -1664,3 +1664,42 @@ dialog.dialog.pj-changes { width: min(900px, calc(100vw - 32px)); }
 .steps-stuck em { color: var(--warn); font-style: normal; }
 .steps-stuck .btn { flex: none; align-self: center; }
 @media (prefers-reduced-motion: reduce) { .steps-stuck { animation: none; } }
+
+/* ==== A project's several folders in the files' side bar, and files kept from the model (src/code/FolderSection.tsx) ==== */
+.cs-roots { flex: 1 1 0; min-height: 72px; overflow-y: auto; display: flex; flex-direction: column; }
+.cs-roots .cs-tree { flex: none; min-height: 0; overflow: visible; padding-bottom: 6px; }
+.cs-roots .cs-tree-head { min-height: 24px; }
+.cs-root { flex: none; display: flex; flex-direction: column; }
+.cs-root + .cs-root { border-top: 1px solid var(--line); }
+.cs-root-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 28px; padding: 0 10px 0 8px; border: 0; background: var(--sidebar); color: var(--ink); font: inherit; font-size: .84em; font-weight: 700; text-align: left; cursor: pointer; }
+.cs-root-head:hover { background: var(--hover); }
+.cs-root-head > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-root-head b { flex: none; min-width: 16px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--muted); font-size: .86em; font-weight: 600; text-align: center; }
+.cs-root .cs-sec-body { max-height: 180px; }
+.cs-lock { flex: none; display: inline-grid; place-items: center; margin-left: 6px; color: var(--muted); opacity: .8; }
+.cs-lock .lucide { width: 11px; height: 11px; }
+/* On the project's overview: its folders, and what's kept from the model; the head's menu; the dialog. */
+.pj-lines { display: grid; gap: 4px; justify-items: center; max-width: min(820px, 100%); margin: 0 0 6px; color: var(--muted); font-size: .86em; }
+.pj-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; }
+.pj-line > .lucide { flex: none; align-self: center; width: 13px; height: 13px; opacity: .8; }
+.pj-line.warn { color: var(--warn); }
+.pj-line-items { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 2px; min-width: 0; }
+.pj-line-items > span { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-line-items > * + *::before { content: "·"; margin: 0 7px; color: var(--muted); opacity: .7; text-decoration: none; display: inline-block; }
+.pj-line-x { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 3px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; opacity: .6; }
+.pj-line-x:hover { opacity: 1; color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.pj-line-x .lucide { width: 11px; height: 11px; }
+.welcome.pj-home .tagline { margin-bottom: 14px; }
+.pj-head-more { flex: none; position: relative; }
+.pj-pop-folder { cursor: default; }
+.pj-pop-folder:hover { background: none; }
+.pj-pop-folder .icon-btn { width: 20px; height: 20px; font-size: 12px; }
+dialog.dialog.pj-kept { width: min(560px, calc(100vw - 32px)); }
+.pj-kept-say { margin: -4px 0 0; font-size: .9em; line-height: 1.5; }
+.pj-kept code { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); font: .92em ui-monospace, Consolas, monospace; }
+.pj-kept .field > span { display: block; margin-bottom: 5px; color: var(--muted); font-size: .84em; }
+.pj-kept textarea { width: 100%; font: .9em/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+.pj-kept .dialog-foot .fill { flex: 1; }
+.pj-line-items { display: block; text-align: center; }
+.pj-line-items > span { display: inline; white-space: normal; }
+.pj-line { align-items: flex-start; } .pj-line > .lucide { margin-top: 3px; align-self: flex-start; }

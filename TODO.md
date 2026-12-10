@@ -46,6 +46,10 @@ So later items can be handed to a project chat as one sentence each.
 
 ## Then
 
+- **A richer project page**: it recognises the project's own notes and gives them a place: a `TODO.md` (or similar)
+  as a tab in the side bar with its items to tick off, and asks to send one to a chat; an overview of the project's
+  memory and standing instructions (see Memory below); the files and links the chats shared, gathered in one
+  list. Which files it recognises, and what else belongs there, isn't decided.
 - **Retry**: a button on the person's message when the model didn't answer.
 - **A terminal in the chat / project page**: a shell for the person beside the files and chats. Shape not decided.
 - **SSH to Grace's Hetzner server**: at least a one-click terminal to it. Pinned terminals that keep what was in them

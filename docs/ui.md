@@ -224,6 +224,7 @@ An app with its own chat uses the small form, at the right of `.app`, opened and
 ```html
 <form class="cp-box">                      <!-- .over while files are dragged onto it -->
   <div class="cp-usage">…</div>            <!-- a warning that a limit is nearly used (optional) -->
+  <div class="cp-usage cp-starting">…</div><!-- the chat's model is being started (Strata; see The model menu) -->
   <div class="cp-attach">                  <!-- only when something is attached -->
     <span class="cp-file pic"><img><button>×</button></span>
     <span class="cp-file text">icon name<button>×</button></span>   <!-- a text file or a long paste; a click opens it to read -->
@@ -260,6 +261,8 @@ How it behaves, everywhere:
 ### The model menu
 
 The model is picked from `.menu` ([`src/ModelMenu.tsx`](../src/ModelMenu.tsx)): a quiet button with the name and a chevron (`.cp-tool.model-btn`), and a menu that opens to whichever side has more room (`.menu.up` or `.menu.down`). Inside: a search field when there are more than 8 entries (`.menu-find`), groups with a small heading (`.menu-head`), entries with a tick on the chosen one (`.menu-item`, `.on`), and a last entry that leads to the settings (`.menu-item.foot`). It closes on Escape and on a click elsewhere.
+
+Strata serves one model at a time, and the menu lists every model it has installed: the one that runs has a `.state.up` "running", the others say "starts when picked" in muted text (`.menu-hint`). Picking one of those starts Strata with it; when the running one is answering somebody, the menu asks first at its foot (`.menu-ask`: "Strata is answering something right now. Switch anyway?" with Keep it / Switch). While the model starts, a quiet line sits at the top of the message box (`.cp-usage.cp-starting`, [`src/StrataStart.tsx`](../src/StrataStart.tsx)): a spinner, "Starting qwen4-35b-a3b-balanced…", what Strata says it's at, the seconds, and Cancel. A message sent meanwhile waits and is answered once the model is there. Both forms of the chat have it.
 
 Use this same menu for any other prominent picker (which trip, which account, which stop).
 

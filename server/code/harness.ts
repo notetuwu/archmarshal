@@ -29,6 +29,7 @@ import { mcpFor } from "./mcp";
 import { commandNamesHidden, denySettings, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
 import { readProject } from "../projects";
 import { readChat } from "../store";
+import { strataReady } from "../strata";
 
 export interface CodeRun {
   /** What the person sends while the turn works (runs.ts): handed to the harness as it comes, which reads it at its
@@ -83,9 +84,11 @@ function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args: strin
 }
 
 /** A local model server is asked first whether it's there (the harness itself would try for minutes before saying). */
-async function reach(found: CodeRun["found"]) {
+async function reach(found: CodeRun["found"], signal?: AbortSignal) {
   const how = howOf(found.provider), ai = readSettings().ai;
   if (how === "strata") {
+    // (Stopped, or serving another model: started with this one first, as a chat's answer would be. The page shows that.)
+    await strataReady(found.model, signal).catch((e) => { if (signal?.aborted) throw e; });
     const ok = await fetch(`${ai.strataUrl}/v1/models`, { signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false);
     if (!ok) throw new Error(`Strata isn't answering at ${ai.strataUrl}. Start it (Settings → Local models), then send this again.`);
   }
@@ -701,7 +704,7 @@ export async function runCode(r: CodeRun): Promise<void> {
     r.chat.code = { folder: r.folder, allow: r.allow, ...(session ? { session } : {}) };
     r.save();
     usedFolder(r.folder);
-    await reach(r.found);
+    await reach(r.found, r.signal);
     if (r.signal.aborted) throw new Error("Cancelled");
     try { await once(r, bin, session, pickedUp); }
     catch (e) {

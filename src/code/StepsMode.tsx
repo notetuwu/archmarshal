@@ -1,8 +1,9 @@
-// Code mode as the chat sees it (ChatView.tsx): the Code switch in the message box, the row above the text that names
-// the working folder and says how much is allowed without asking, the to-do list pinned above the box while an answer
-// is written, and the place the chat sits in while Code is on (CodeSpace: the folder and its files beside the chat).
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, Folder, FolderOpen, ListChecks, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
+// Code mode as the chat sees it (ChatView.tsx): the Code switch and the mode button in the message box, the row above
+// the text that names the working folder, the line above the box that says what it's doing while an answer is written
+// (with its to-do list), and the place the chat sits in while Code is on (CodeSpace: the folder and its files beside it).
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Check, ChevronDown, FilePen, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
+import { post } from "../api";
 import type { CodeAllow, CodeInfo, CodeState, CodeStep } from "../../shared/code";
 import type { ChatMessage, ModelInfo, Part } from "../../shared/types";
 import { api } from "../api";
@@ -11,14 +12,17 @@ import { useStepsAsk } from "./StepsAsk";
 import { StepsChecklist } from "./StepsCode";
 import { nameOf } from "./StepsDiff";
 import { StepsHost, type StepsHostValue } from "./StepsHost";
-import "./steps.css";
 
-const FOLDER = "portal-code-folder", ALLOW = "portal-code-allow";
-const ALLOWS: { id: CodeAllow; name: ReactNode; title: string }[] = [
-  { id: "ask", name: "Ask first", title: "Ask first: it only reads by itself. You're asked before every change to a file and every command." },
-  { id: "edits", name: <>Edits<span className="steps-long"> allowed</span></>, title: "Edits allowed: it changes files in this folder without asking. You're asked before every command." },
-  { id: "all", name: <>Everything<span className="steps-long"> allowed</span></>, title: "Everything allowed: it changes files and runs any command without asking. Only for a folder and a task you trust." },
-];
+const FOLDER = "portal-code-folder", ALLOW = "portal-code-allow", ON = "portal-code";
+/** The modes (how much it may do without asking), in the order Shift+Tab goes through them: Claude Code's own, by its
+ *  names, in a menu like the trip planner's. */
+const MODES: Record<CodeAllow, { label: string; icon: typeof Hand; tip: string }> = {
+  ask: { label: "Ask before edits", icon: Hand, tip: "Claude asks before changing files or running commands." },
+  edits: { label: "Edit automatically", icon: FilePen, tip: "Files are edited without asking; commands still wait for your OK." },
+  plan: { label: "Plan mode", icon: MapIcon, tip: "Reads and explores, then proposes a plan for you to approve before anything changes." },
+  all: { label: "Bypass permissions", icon: ShieldOff, tip: "Nothing is asked. Use it in a folder under git." },
+};
+const ORDER: CodeAllow[] = ["ask", "edits", "plan", "all"];
 const isCode = (p: Part): p is CodeStep => p.type === "code";
 
 /** Whether code mode can be used at all (Claude Code is on this computer): asked once for the page. */
@@ -30,25 +34,44 @@ interface Args {
   /** The small chat beside something else: no code mode there. */
   side: boolean; picked?: ModelInfo; messages: Shown[]; busy: boolean; chatId: string | null;
   text: string; setText: (t: string) => void; box: RefObject<HTMLTextAreaElement | null>;
+  /** The conversation's scrolling part: it keeps its place when the chat moves into or out of the folder's place. */
+  log: RefObject<HTMLDivElement | null>;
   /** Code was switched on (deep research goes off: the two exclude each other). */
   onOn: () => void;
+  /** Stops the answer being written (Esc in the message box). */
+  onStop: () => void;
+  /** The chat is one of a project's (projects/ProjectView.tsx): Code is on, in this folder, for good, and the folder's
+   *  place is the project's, shared by its chats: it's told what this chat does to a file, and which file to open. */
+  embed?: { folder: string; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void };
+  /** Something more at the end of the folder's row (a chat that can become a project says so there). */
+  rowEnd?: ReactNode;
 }
 
-export function useStepsMode({ side, picked, messages, busy, chatId, text, setText, box, onOn }: Args) {
+export function useStepsMode({ side, picked, messages, busy, chatId, text, setText, box, log, onOn, onStop, embed, rowEnd }: Args) {
   const [info, setInfo] = useState<CodeInfo | null>(known);
   useEffect(() => { if (!side) codeInfo().then(setInfo, () => {}); }, [side]);
-  const [want, setWant] = useState(false);
-  const [folder, setFolderState] = useState<string | null>(() => localStorage.getItem(FOLDER) || null);
-  const [allow, setAllowState] = useState<CodeAllow>(() => { const a = localStorage.getItem(ALLOW); return a === "ask" || a === "all" ? a : "edits"; });
+  // A new chat starts with Code as it was left; a saved one has it when it worked in a folder (see adopt).
+  const [want, setWant] = useState(() => !chatId && !side && localStorage.getItem(ON) === "on");
+  const [ownFolder, setFolderState] = useState<string | null>(() => localStorage.getItem(FOLDER) || null), folder = embed ? embed.folder : ownFolder;
+  const [allow, setAllowState] = useState<CodeAllow>(() => { const a = localStorage.getItem(ALLOW); return a === "ask" || a === "all" || a === "plan" ? a : "edits"; });
   /** The chat has worked in its folder: it stays there. */
-  const [locked, setLocked] = useState(false);
-  const available = !!info?.available && !side, on = want && available, can = !!picked?.code;
+  const [ownLocked, setLocked] = useState(false), locked = embed ? true : ownLocked;
+  // (Left on from last time, with a model picked since that can't do it: it's off until one that can is picked.)
+  const available = !!info?.available && !side, can = !!picked?.code, on = embed ? !side : want && available && (can || locked);
   const setFolder = useCallback((f: string | null) => { setFolderState(f); if (f) localStorage.setItem(FOLDER, f); }, []);
   const setAllow = (a: CodeAllow) => { setAllowState(a); localStorage.setItem(ALLOW, a); };
   /** A saved chat that worked in a folder opens with Code on, in that folder, with what it was allowed. */
   const adopt = useCallback((c?: CodeState) => { if (c) { setWant(true); setFolderState(c.folder); setAllowState(c.allow); setLocked(true); } }, []);
-  // (The chat moves into, or out of, the folder's place: the cursor goes back into the box.)
-  const toggle = () => { if (!on && !can) return; if (!on) onOn(); setWant(!on); setTimeout(() => box.current?.focus(), 0); };
+  const told = useRef(embed);
+  told.current = embed;
+  /** The chat moves into, or out of, the folder's place: the conversation stays where it was scrolled to, and the
+   *  cursor goes back into the box. */
+  const move = (to: boolean) => {
+    const at = log.current?.scrollTop;
+    setWant(to);
+    setTimeout(() => { if (at != null && log.current) log.current.scrollTop = at; box.current?.focus(); }, 0);
+  };
+  const toggle = () => { if (!on && !can) return; if (!on) onOn(); localStorage.setItem(ON, on ? "off" : "on"); move(!on); };
 
   // The answer being written: what it's doing to a file right now (for follow mode), its to-do list, what it asks.
   const last = messages[messages.length - 1], live = busy && last?.role === "assistant" && !!last.live ? last : null;
@@ -67,14 +90,35 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const waitsOk = steps.some((s) => s.status === "asking" && s.kind !== "question");
   const question = steps.find((s) => s.status === "asking" && s.kind === "question" && s.questions?.length) || null;
   const ask = useStepsAsk({ step: question, chatId, text, setText, box });
+  // A plan that waits to be approved: what's sent from the message box meanwhile is "keep planning", with those words.
+  const plan = steps.find((s) => s.status === "asking" && s.kind === "plan") || null;
+  const textNow = useRef(text);
+  textNow.current = text;
+  const take = useCallback(() => { const t = textNow.current.trim(); if (t) setText(""); return t; }, [setText]);
+  const submit = () => {
+    if (ask.submit()) return true;
+    if (!plan) return false;
+    const say = take();
+    if (say && chatId) post("/api/code/approve", { chatId, stepId: plan.id, allow: false, say }).catch(() => setText(say));
+    return true;
+  };
+  // What it's doing right now, in a few words.
+  const running = [...steps].reverse().find((s) => s.status === "running"), lastPart = live?.parts?.[live.parts.length - 1];
+  /** How fast the model writes right now, and what its server says it is at (the harness says, once a second);
+   *  forgotten when the answer is through. */
+  const [tokS, setTokS] = useState(0), [serverSays, setServerSays] = useState("");
+  useEffect(() => { if (!busy) { setTokS(0); setServerSays(""); } }, [busy]);
+  const doing = running ? running.label : serverSays || (lastPart?.type === "text" ? "Writing" : "Thinking");
 
   // A file's name clicked in a step: it opens beside the chat.
   const [open, setOpen] = useState<CodeSpaceProps["open"]>(null);
   const openFile = useCallback((file: string, line?: number, diff?: boolean) => setOpen((o) => ({ n: (o?.n || 0) + 1, file, line, diff })), []);
-  const host = useMemo<StepsHostValue>(() => ({ chatId, open: on ? openFile : undefined }), [chatId, on, openFile]);
+  useEffect(() => { told.current?.onActivity(activity); }, [activity]);
+  useEffect(() => { if (open) told.current?.onOpen(open); }, [open]);
+  const host = useMemo<StepsHostValue>(() => ({ chatId, folder: on ? folder : null, open: on ? openFile : undefined, take, onMode: (a) => { setAllowState(a); localStorage.setItem(ALLOW, a); } }), [chatId, on, folder, openFile, take]);
 
   const name = folder ? nameOf(folder) : "";
-  const button = available && (
+  const button = available && !embed && (
     <button type="button" className={`cp-tool cp-mode cp-code${on ? " on" : ""}${can || on ? "" : " cant"}`} aria-pressed={on} aria-disabled={!can && !on} onClick={toggle}
       title={!can && !on ? `Code: the model works in a folder on this computer. ${picked?.name || "This model"} can't do that: pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`
         : on ? "Code is on: the model works in a folder on this computer. It reads, changes and runs things there, and you see every step. Click to switch off."
@@ -85,32 +129,86 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const row = on && (
     <div className="steps-row">
       <FolderPick folder={folder} locked={locked} recent={info?.recent || []} onFolder={setFolder} />
-      {!can && <span className="steps-row-warn" title={`${picked?.name || "This model"} can't work in a folder. Pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`}><TriangleAlert /> Pick another model</span>}
-      <span className="steps-fill" />
-      <div className="seg steps-allow" role="radiogroup" aria-label="What it may do without asking">
-        {ALLOWS.map((a) => <button type="button" key={a.id} role="radio" aria-checked={allow === a.id} className={`${allow === a.id ? "on" : ""}${a.id === "all" ? " all" : ""}`} title={a.title} onClick={() => setAllow(a.id)}>{a.name}</button>)}
-      </div>
+      {!can && <span className="steps-row-warn" title={`${picked?.name || "This model"} can't work in a folder. Pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`}><TriangleAlert /> <span>Pick another model</span></span>}
+      {rowEnd}
     </div>
   );
-  const pin = live && (todos || waitsOk) ? <StepsPin todos={todos} asking={waitsOk} /> : null;
 
   return {
     /** Code is on for this chat; and whether a message can be sent with it (a folder is picked, the model can). */
-    on, ready: !on || (!!folder && can), folder, name, button, row, pin, ask,
+    on, ready: !on || (!!folder && can), folder, name, button, row, ask, submit, locked,
+    /** Something waits that the message box answers (a question, a plan): Send is there for it, and what it says. */
+    answering: ask.open || !!plan, canAnswer: ask.open ? ask.canSend : !!text.trim(),
+    answerHint: ask.open ? "Or write your own answer…" : "Or say what should be different in the plan…",
+    /** The mode button of the tools row (only while Code is on). */
+    mode: on && <ModeMenu allow={allow} onAllow={setAllow} />,
+    /** Above the message box while an answer is written. */
+    status: on && live ? <StepsStatus doing={doing} since={live.at} todos={todos} asking={waitsOk} question={!!question} tokS={tokS} /> : null,
+    /** Keys of the message box that are code mode's: Shift+Tab goes to the next mode, Esc stops the answer. True: taken. */
+    keys: (e: ReactKeyboardEvent) => {
+      if (!on || e.nativeEvent.isComposing) return false;
+      if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setAllow(ORDER[(ORDER.indexOf(allow) + 1) % ORDER.length]); return true; }
+      if (e.key === "Escape" && busy) { e.preventDefault(); onStop(); return true; }
+      return false;
+    },
     /** What `streamChat` is sent as `code`. */
     body: on && folder ? { folder, allow } : undefined,
     placeholder: !folder ? "Pick a folder to work in first" : `What should be done in ${name}?`,
     why: !folder ? "Pick a folder to work in first (at the left)" : !can ? "Pick a model that can work in a folder" : "",
-    adopt, off: () => setWant(false),
+    /** The harness said how fast it writes. */
+    rate: (n: number, says?: string) => { setTokS(n); setServerSays(says || ""); },
+    adopt, off: () => { if (on) { localStorage.setItem(ON, "off"); move(false); } },
     /** A message went out with Code on: the chat's folder is settled. */
     sent: () => setLocked(true),
     /** The chat in its place: beside the folder and its files while Code is on. */
     wrap: (chat: ReactNode, hidden: boolean) => (
       <StepsHost.Provider value={host}>
-        {on ? <div className="steps-space" hidden={hidden}><CodeSpace folder={folder} onFolder={setFolder} locked={locked} activity={activity} open={open} busy={busy}>{chat}</CodeSpace></div> : chat}
+        {embed ? chat : on ? <div className="steps-space" hidden={hidden}><CodeSpace folder={folder} onFolder={setFolder} locked={locked} activity={activity} open={open} busy={busy}>{chat}</CodeSpace></div> : chat}
       </StepsHost.Provider>
     ),
   };
+}
+
+/** Closes something that floats on a click anywhere else, or Escape. */
+function useAway(open: boolean, wrap: RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc, true); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+}
+
+/** The mode button (icon and name) and, while open, the menu above it: each mode with its icon, name and what it
+ *  does, a tick on the one that's on. The trip planner's (companion.ts there). */
+function ModeMenu({ allow, onAllow }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useAway(open, wrap, () => setOpen(false));
+  const m = MODES[allow], Icon = m.icon;
+  return (
+    <div className="steps-mode-wrap" ref={wrap}>
+      <button type="button" className="cp-tool cp-mode steps-mode" data-mode={allow} aria-haspopup="menu" aria-expanded={open} title={`${m.label} mode: ${m.tip} Shift+Tab switches.`} onClick={() => setOpen((o) => !o)}>
+        <Icon /><span className="cp-label">{m.label}</span>
+      </button>
+      {open && (
+        <div className="cp-mode-menu" role="menu">
+          <div className="cp-mode-head">Mode <span className="muted">Shift+Tab to switch</span></div>
+          {ORDER.map((k) => {
+            const I = MODES[k].icon;
+            return (
+              <button type="button" key={k} role="menuitemradio" aria-checked={k === allow} className={`cp-mode-item${k === allow ? " on" : ""}`} data-mode={k} onClick={() => { onAllow(k); setOpen(false); }}>
+                <I /><span><b>{MODES[k].label}</b><small>{MODES[k].tip}</small></span>{k === allow && <Check className="cp-mode-on" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** The working folder in the message box: its name, and (until the chat has worked in it) a menu to change it. */
@@ -118,16 +216,9 @@ function FolderPick({ folder, locked, recent, onFolder }: { folder: string | nul
   const [open, setOpen] = useState(false);
   const [list, setList] = useState(recent);
   const wrap = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // (The folders used lately, as they are now.)
-    api<CodeInfo>("/api/code").then((i) => setList(i.recent), () => {});
-    const away = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc, true); };
-  }, [open]);
+  useAway(open, wrap, () => setOpen(false));
+  // (The folders used lately, as they are now.)
+  useEffect(() => { if (open) api<CodeInfo>("/api/code").then((i) => setList(i.recent), () => {}); }, [open]);
   if (!folder) return <span className="steps-folder none" title="Code works in one folder on this computer. Pick it in the bar at the left."><Folder /> <b>No folder yet</b></span>;
   if (locked) return <span className="steps-folder" title={`${folder}: this chat works in this folder. Start a new chat for another one.`}><FolderOpen /> <b>{nameOf(folder)}</b></span>;
   const others = [...new Set([folder, ...list])];
@@ -153,30 +244,36 @@ function FolderPick({ folder, locked, recent, onFolder }: { folder: string | nul
   );
 }
 
-/** Pinned above the message box while an answer is written: the harness's to-do list as it stands (it folds by itself
- *  once everything is done), and a line when a step higher up waits to be allowed. */
-function StepsPin({ todos, asking }: { todos: CodeStep["todos"] | null; asking: boolean }) {
+/** "12 s", "2 min 5 s". */
+const elapsed = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+
+/** Above the message box while an answer is written: a slim line that says what it's doing now, for how long, and how
+ *  to stop it; when a step higher up waits to be allowed, it says that instead. The harness's to-do list, when it keeps
+ *  one, unfolds above the line (and folds by itself once everything is done). */
+function StepsStatus({ doing, since, todos, asking, question, tokS }: { doing: string; since: number; todos: CodeStep["todos"] | null; asking: boolean; question: boolean; tokS: number }) {
+  const [secs, setSecs] = useState(() => Math.max(0, Math.round((Date.now() - since) / 1000)));
+  useEffect(() => { const t = setInterval(() => setSecs(Math.max(0, Math.round((Date.now() - since) / 1000))), 1000); return () => clearInterval(t); }, [since]);
   const [open, setOpen] = useState(true);
-  const n = todos?.length || 0, done = todos?.filter((t) => t.status === "completed").length || 0, doing = todos?.find((t) => t.status === "in_progress");
-  const allDone = n > 0 && done === n;
+  const n = todos?.length || 0, done = todos?.filter((t) => t.status === "completed").length || 0, allDone = n > 0 && done === n;
   useEffect(() => { if (allDone) setOpen(false); }, [allDone]);
   return (
-    <div className="steps-pin">
-      {asking && (
-        <button type="button" className="steps-pin-ask" title="Show the step that waits for you" onClick={() => document.querySelector(".steps-step.asking")?.scrollIntoView({ block: "center", behavior: "smooth" })}>
-          <ShieldQuestion /> Waiting for your OK above
-        </button>
-      )}
-      {todos && n > 0 && <>
-        <button type="button" className="steps-pin-head" aria-expanded={open} title={open ? "Fold the to-do list" : "Show the whole to-do list"} onClick={() => setOpen((o) => !o)}>
-          <ListChecks />
-          <span className={`grow${doing && !allDone ? " dots" : ""}`}>{allDone ? `All ${n} done` : doing ? doing.text : "To do"}</span>
-          <span className="steps-pin-bar" aria-hidden="true"><i style={{ width: `${(done / n) * 100}%` }} /></span>
-          <b>{done} of {n}</b>
-          <ChevronDown className={open ? "open" : ""} />
-        </button>
-        {open && <StepsChecklist todos={todos} live />}
-      </>}
+    <div className="steps-status">
+      {todos && n > 0 && open && <div className="steps-status-todo"><StepsChecklist todos={todos} live /></div>}
+      <div className="steps-status-line" role="status">
+        {asking
+          ? <button type="button" className="steps-status-ask" title="Show the step that waits for you" onClick={() => document.querySelector(".steps-step.asking")?.scrollIntoView({ block: "center", behavior: "smooth" })}><ShieldQuestion /> <span>Waiting for your OK above</span></button>
+          : question ? <span className="steps-status-now"><ShieldQuestion /> <span>Waiting for your answer</span></span>
+          : <span className="steps-status-now"><LoaderCircle className="spin" /> <span className="dots">{doing}</span></span>}
+        <span className="steps-status-time">{elapsed(secs)}</span>
+        {tokS > 0 && !asking && !question && <span className="steps-status-rate" title="How fast the model is writing right now">{tokS} tok/s</span>}
+        <span className="steps-status-esc"><kbd>Esc</kbd> to stop</span>
+        <span className="steps-fill" />
+        {todos && n > 0 && (
+          <button type="button" className="steps-status-count" aria-expanded={open} title={open ? "Fold the to-do list" : "Show the to-do list"} onClick={() => setOpen((o) => !o)}>
+            <ListChecks /> <span className="steps-pin-bar" aria-hidden="true"><i style={{ width: `${(done / n) * 100}%` }} /></span> {allDone ? `All ${n} done` : `${done} of ${n}`} <ChevronDown className={open ? "open" : ""} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

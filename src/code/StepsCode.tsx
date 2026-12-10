@@ -1,17 +1,18 @@
 // Code mode: one thing the Claude Code harness did in an answer, as a step of the trail (Trail.tsx) that opens to show
 // what it did: the command and what came back, the change to a file line by line, the to-do list, the question asked.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Bot, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
+import { Ban, Bot, Map as MapIcon, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
 import type { CodeStep } from "../../shared/code";
 import type { Part } from "../../shared/types";
 import { useCopy, type Node } from "../CodeBlock";
-import { Approval } from "./Approval";
+import { Approval, ApprovalPlan, PlanText } from "./Approval";
 import { StepsAnswers } from "./StepsAsk";
 import { cleanOutput, count, diffLines, foldSame, howLong, langOf, nameOf, type DiffRow } from "./StepsDiff";
 import { StepsHost } from "./StepsHost";
-import "./steps.css";
+import { canThumb, FileThumb } from "./FileThumb";
+import { chatColor, Projects } from "../projects/runs";
 
-const ICONS: Record<CodeStep["kind"], typeof Terminal> = { run: Terminal, read: FileText, edit: Pencil, write: FilePlus, search: Search, todo: ListChecks, web: Globe, agent: Bot, question: CircleHelp, other: Wrench };
+const ICONS: Record<CodeStep["kind"], typeof Terminal> = { run: Terminal, read: FileText, edit: Pencil, write: FilePlus, search: Search, todo: ListChecks, web: Globe, agent: Bot, question: CircleHelp, plan: MapIcon, other: Wrench };
 const isCode = (p: Part): p is CodeStep => p.type === "code";
 const changed = (s: CodeStep) => (s.kind === "edit" || s.kind === "write") && !!s.changes?.length;
 /** A step that must stay in sight however the trail is folded: it waits for the person, or it didn't work. */
@@ -41,10 +42,15 @@ function useColours(lang: string) {
  *  to be allowed, and shuts again once that's answered. */
 export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }) {
   const host = useContext(StepsHost);
+  // A step that started another chat of the project, or sent it a message: that chat, to click on.
+  // (The step doesn't say which chat by its id yet: it's the chat of this one's project whose title its words name.)
+  const projects = useContext(Projects), mine = host.chatId ? projects.byChat.get(host.chatId)?.project : undefined;
+  const other = projects.byChat.get((s as { chat?: string }).chat || "") || (mine && /chat_(start|send|read)$/.test(s.tool)
+    ? [...projects.byChat.values()].filter((c) => c.project === mine && c.id !== host.chatId && c.title && s.label.includes(c.title)).sort((a, b) => b.title.length - a.title.length)[0] : undefined);
   const question = s.kind === "question";
   const asking = s.status === "asking", running = s.status === "running", failed = s.status === "error", denied = s.status === "denied";
   const now = asking || running, approving = asking && !question;
-  const has = approving || changed(s) || !!s.command || !!s.output || !!s.todos?.length || !!s.questions?.length || ((failed || denied) && !!s.note);
+  const has = approving || changed(s) || !!s.command || !!s.output || !!s.todos?.length || !!s.questions?.length || !!s.plan || ((failed || denied) && !!s.note);
   const [open, setOpen] = useState(approving);
   const byHand = useRef(false);
   useEffect(() => { if (approving) setOpen(true); else if (!byHand.current) setOpen(false); }, [approving]);
@@ -62,10 +68,11 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
   const short = s.file ? nameOf(s.file) : "";
   let words = s.label;
   if (s.file) for (const f of [s.file, s.file.replace(/\//g, "\\"), short]) if (words.includes(f)) { words = words.replace(f, "").replace(/\s+/g, " ").trim(); break; }
+  if (other && words.includes(other.title)) words = words.replace(other.title, "").replace(/[:\s]+$/, "").trim();
   const Icon = ICONS[s.kind] || Wrench;
   const said = running ? <span className="dots">{words}</span> : words;
   return (
-    <div className={`trail-step steps-step ${s.status}${now ? " now" : ""}${failed ? " error" : ""}${fresh ? " fresh" : ""}`}>
+    <div className={`trail-step steps-step k-${s.kind} ${s.status}${now ? " now" : ""}${failed ? " error" : ""}${fresh ? " fresh" : ""}`}>
       <span className="trail-dot">{running ? <LoaderCircle className="spin" /> : failed && s.kind !== "run" ? <TriangleAlert /> : denied ? <Ban /> : asking && !question ? <ShieldQuestion /> : <Icon />}</span>
       <div className="trail-body steps-body">
         <div className={`steps-line${has ? " can" : ""}${wide ? " open" : ""}`} onClick={has ? toggle : undefined}>
@@ -76,9 +83,10 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
                 onClick={(e) => { e.stopPropagation(); host.open!(s.file!, s.line, changed(s)); }}>{short}</button>
             : <span className="steps-file" title={s.file}>{short}</span>)}
           {(s.added || s.removed) ? <span className="steps-delta">{!!s.added && <b className="add">+{s.added}</b>}{!!s.removed && <b className="del">−{s.removed}</b>}</span> : null}
-          {asking && <span className="chip warn steps-chip">Waiting for you</span>}
-          {denied && <span className="chip steps-chip">{question ? "Skipped" : "Not allowed"}</span>}
-          {s.note && !asking && <small className="steps-note-in" title={s.note}>{s.note}</small>}
+          {other && <button type="button" className="steps-file steps-chat" title={`${other.title}: show this chat`} onClick={(e) => { e.stopPropagation(); projects.openChat(other.id); }}><i style={{ background: chatColor(other.color) }} />{other.title}</button>}
+          {asking && <span className="steps-chip wait">Waiting for you</span>}
+          {denied && s.kind !== "plan" && <span className="steps-chip">{question ? "Skipped" : "Not allowed"}</span>}
+          {s.note && !asking && !denied && <small className="steps-note-in" title={s.note}>{s.note}</small>}
           <span className="steps-fill" />
           {s.ms != null && !now && <small className="steps-ms">{howLong(s.ms)}</small>}
           {has && <ChevronRight className="steps-chev" aria-hidden="true" />}
@@ -89,40 +97,43 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
   );
 }
 
-/** What a step shows when opened. */
+/** What a step shows when opened. One that waits to be allowed shows it inside the card that asks. */
 function More({ s, approving }: { s: CodeStep; approving: boolean }) {
+  const host = useContext(StepsHost);
+  const names: Partial<Record<CodeStep["kind"], string>> = { run: "Command", search: "Search", read: "Read", web: "From the web", agent: "Helper" };
+  const what = s.kind === "question" ? <StepsAnswers step={s} />
+    : s.kind === "todo" && s.todos?.length ? <StepsChecklist todos={s.todos} />
+    : changed(s) ? <><StepsChange step={s} open={host.open} root={host.folder} />{s.status === "error" && s.output && <StepsOutput title="What came back" output={s.output} />}</>
+    : (s.command || s.output) ? <StepsOutput title={(s.kind === "read" && s.file) || names[s.kind] || s.tool} kind={s.kind} command={s.command} output={s.output} live={s.status === "running" || s.status === "asking"} />
+    : null;
+  if (s.kind === "plan") return approving ? <ApprovalPlan step={s} /> : s.plan ? <div className="steps-card steps-plan-body"><PlanText text={s.plan} /></div> : null;
+  if (approving) return <Approval step={s}>{what}</Approval>;
   return <>
-    {(s.status === "error" || s.status === "denied") && s.note && <div className="steps-note"><TriangleAlert /> <span>{s.note}</span></div>}
-    {approving && s.note && <div className="steps-why">{s.note}</div>}
-    {s.kind === "question" ? <StepsAnswers step={s} />
-      : s.kind === "todo" && s.todos?.length ? <StepsChecklist todos={s.todos} />
-      : changed(s) ? <><StepsChange step={s} />{s.status === "error" && s.output && <StepsOutput output={s.output} />}</>
-      : (s.command || s.output) ? <StepsOutput command={s.command} shell={s.kind === "run"} output={s.output} live={s.status === "running" || s.status === "asking"} />
-      : approving ? <div className="steps-none">{s.label}</div> : null}
-    {approving && <Approval step={s} />}
+    {((s.status === "error" && (s.note || "").length > 48) || s.status === "denied") && s.note && <div className="steps-note"><TriangleAlert /> <span>{s.note}</span></div>}
+    {what}
   </>;
 }
 
 /** Output longer than this many lines is folded: a command shows its end (where the result is), anything else its start. */
 const FOLD = 14;
-/** A command the way a terminal shows it ("$ npm test"), or what was searched for, and what came back. */
-function StepsOutput({ command, shell, output, live }: { command?: string; shell?: boolean; output?: string; live?: boolean }) {
+/** A card with a head that names it ("Command"), the command the way a terminal shows it ("$ npm test") or what was
+ *  searched for, and under a hairline what came back. */
+function StepsOutput({ title, kind, command, output, live }: { title: string; kind?: CodeStep["kind"]; command?: string; output?: string; live?: boolean }) {
+  const shell = kind === "run", Icon = (kind && ICONS[kind]) || FileText;
   const text = useMemo(() => cleanOutput(output || ""), [output]);
   const lines = useMemo(() => (text ? text.split("\n") : []), [text]);
   const [all, setAll] = useState(false);
-  const [copied, copy] = useCopy(command || "");
+  const [copied, copy] = useCopy(command || text);
   const long = lines.length > FOLD + 4, cut = long && !all;
   const shown = !cut ? text : (shell ? lines.slice(-FOLD) : lines.slice(0, FOLD)).join("\n");
   const more = long && <button type="button" className="steps-all" onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show all ${lines.length} lines`}</button>;
   return (
-    <div className={`steps-term${shell ? " shell" : ""}`}>
-      {command && (
-        <div className="steps-cmd">
-          <span className="steps-prompt" aria-hidden="true">{shell ? "$" : <Search />}</span>
-          <pre>{command}</pre>
-          {shell && <button type="button" className="icon-btn" title={copied ? "Copied" : "Copy this command"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>}
-        </div>
-      )}
+    <div className={`steps-card steps-term${shell ? " shell" : ""}`}>
+      <div className="steps-card-head">
+        <Icon /><span className="steps-card-name">{title}</span>
+        <button type="button" className="icon-btn" title={copied ? "Copied" : command ? "Copy this command" : "Copy this"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
+      </div>
+      {command && <div className="steps-cmd">{shell && <span className="steps-prompt" aria-hidden="true">$</span>}<pre>{command}</pre></div>}
       {shell && more}
       {text ? <pre className={`steps-out${cut ? (shell ? " cut-top" : " cut") : ""}`}>{shown}</pre>
         : shell && !live ? <div className="steps-none">It printed nothing.</div> : null}
@@ -133,28 +144,49 @@ function StepsOutput({ command, shell, output, live }: { command?: string; shell
 
 /** A change is folded past this many lines. */
 const MOST_ROWS = 80;
-/** A change to a file, line by line: what went in green with a plus, what went out red with a minus, a few lines
- *  around each for the place; several changes of one edit one under the other. */
-function StepsChange({ step }: { step: CodeStep }) {
+type Numbered = { r: DiffRow; no: string };
+/** A change to a file as a card: the file's name and how much went in and out at the top, then line by line, what
+ *  went in green with a plus, what went out red with a minus, a few lines around each for the place. The lines are
+ *  numbered when it's known where the change is (the first change of an edit, a file written whole); several changes
+ *  of one edit come one under the other. */
+function StepsChange({ step, open, root }: { step: CodeStep; open?: (file: string, line?: number, diff?: boolean) => void; root?: string | null }) {
   const colour = useColours(langOf(step.file));
-  const hunks = useMemo(() => (step.changes || []).map((c) => foldSame(diffLines(c.old, c.new))), [step.changes]);
+  const hunks = useMemo(() => (step.changes || []).map((c, at): Numbered[] => {
+    const lines = diffLines(c.old, c.new), first = lines.findIndex((l) => l.kind !== "same");
+    // Where the hunk's first line is in the file: a new file starts at 1, an edit's first changed line is `line`.
+    const start = at > 0 ? 0 : !c.old ? 1 : step.line ? Math.max(1, step.line - Math.max(0, first)) : 0;
+    let o = start, n = start;
+    return foldSame(lines).map((r) => {
+      if (r.kind === "skip") { o += r.count; n += r.count; return { r, no: "" }; }
+      if (r.kind === "del") return { r, no: start ? String(o++) : "" };
+      if (r.kind === "add") return { r, no: start ? String(n++) : "" };
+      o++; return { r, no: start ? String(n++) : "" };
+    });
+  }), [step.changes, step.line]);
   const total = hunks.reduce((n, h) => n + h.length, 0);
   const [all, setAll] = useState(false);
-  let left = all ? Infinity : total > MOST_ROWS + 20 ? MOST_ROWS : Infinity;
-  const cut = left !== Infinity;
-  const row = (r: DiffRow, i: number) => (r.kind === "skip"
-    ? <div key={i} className="steps-dl skip"><span className="steps-sign" /><span>{count(r.count, "line")} the same</span></div>
-    : <div key={i} className={`steps-dl ${r.kind}`}><span className="steps-sign">{r.kind === "add" ? "+" : r.kind === "del" ? "−" : ""}</span><code>{r.text ? colour(r.text) : " "}</code></div>);
+  let left = all || total <= MOST_ROWS + 20 ? Infinity : MOST_ROWS;
+  const row = ({ r, no }: Numbered, i: number) => (r.kind === "skip"
+    ? <div key={i} className="steps-dl skip"><span className="steps-no" /><span className="steps-sign" /><span>{count(r.count, "line")} the same</span></div>
+    : <div key={i} className={`steps-dl ${r.kind}`}><span className="steps-no">{no}</span><span className="steps-sign">{r.kind === "add" ? "+" : r.kind === "del" ? "−" : ""}</span><code>{r.text ? colour(r.text) : " "}</code></div>);
+  const Icon = step.kind === "write" ? FilePlus : Pencil;
   return (
-    <div className="steps-diff">
+    <div className="steps-card steps-diff">
+      <div className="steps-card-head">
+        <Icon />
+        {step.file && open ? <button type="button" className="steps-card-name" title={`${step.file}: open it beside the chat, with what changed`} onClick={() => open(step.file!, step.line, true)}>{step.file}</button>
+          : <span className="steps-card-name">{step.file || "A change"}</span>}
+        {(step.added || step.removed) ? <span className="steps-delta">{!!step.added && <b className="add">+{step.added}</b>}{!!step.removed && <b className="del">−{step.removed}</b>}</span> : null}
+      </div>
+      {root && step.file && canThumb(step.file) && step.status === "done" && <div className="steps-thumb"><FileThumb root={root} path={step.file} v={step.ms} onClick={open ? () => open(step.file!) : undefined} /></div>}
       <div className="steps-diff-in">
         {hunks.map((h, at) => {
           if (left <= 0) return null;
           const rows = h.slice(0, left); left -= rows.length;
-          return <div key={at} className="steps-hunk">{rows.map(row)}</div>;
+          return <div key={at} className={`steps-hunk${h.some((x) => x.no) ? " nums" : ""}`}>{rows.map(row)}</div>;
         })}
       </div>
-      {(cut || all) && total > MOST_ROWS + 20 && <button type="button" className="steps-all" onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show all ${total} lines of the change`}</button>}
+      {total > MOST_ROWS + 20 && <button type="button" className="steps-all" onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show all ${total} lines of the change`}</button>}
     </div>
   );
 }
@@ -173,23 +205,25 @@ export function StepsChecklist({ todos, live }: { todos: NonNullable<CodeStep["t
   );
 }
 
-/** A run of steps in a line: "Did 23 things: 9 reads, 4 edits (+120 −31), 6 commands". */
+/** A run of steps in a line: "Read 13 files, edited 2 files (+120 −31), ran 6 commands". */
 export function StepsSummary({ steps }: { steps: CodeStep[] }) {
   const things = steps.filter((s) => s.kind !== "todo"), of = (...kinds: CodeStep["kind"][]) => things.filter((s) => kinds.includes(s.kind)).length;
-  const edits = things.filter((s) => s.kind === "edit" || s.kind === "write");
+  const edits = things.filter((s) => s.kind === "edit" || s.kind === "write"), files = new Set(edits.map((s) => s.file || s.id)).size;
   const added = edits.reduce((n, s) => n + (s.added || 0), 0), removed = edits.reduce((n, s) => n + (s.removed || 0), 0);
   const failed = things.filter((s) => s.status === "error" || s.status === "denied").length;
   const list: ReactNode[] = [];
-  const say = (n: number, one: string, many?: string, extra?: ReactNode) => { if (n) list.push(<span key={one}>{list.length ? ", " : ""}{count(n, one, many)}{extra}</span>); };
-  say(of("read"), "read");
-  say(edits.length, "edit", undefined, (added || removed) ? <> (<span className="steps-delta">{!!added && <b className="add">+{added}</b>}{!!removed && <b className="del">−{removed}</b>}</span>)</> : null);
-  say(of("run"), "command");
-  say(of("search"), "search", "searches");
-  say(of("web"), "page from the web", "pages from the web");
-  say(of("agent"), "helper");
-  say(of("question"), "question");
+  const say = (n: number, words: string, extra?: ReactNode) => { if (n) list.push(<span key={words}>{list.length ? `, ${words}` : words[0].toUpperCase() + words.slice(1)}{extra}</span>); };
+  say(of("read"), `read ${count(of("read"), "file")}`);
+  say(files, `edited ${count(files, "file")}`, (added || removed) ? <> <span className="steps-delta">{!!added && <b className="add">+{added}</b>}{!!removed && <b className="del">−{removed}</b>}</span></> : null);
+  say(of("run"), `ran ${count(of("run"), "command")}`);
+  say(of("search"), `searched ${count(of("search"), "time")}`);
+  say(of("web"), `opened ${count(of("web"), "page")}`);
+  say(of("agent"), `used ${count(of("agent"), "helper")}`);
+  say(of("question"), `asked ${count(of("question"), "question")}`);
+  say(of("plan"), `made ${count(of("plan"), "plan")}`);
+  say(of("other"), `did ${count(of("other"), "other thing")}`);
   if (!things.length) return <>Kept its to-do list</>;
-  return <>Did {count(things.length, "thing")}{list.length ? ": " : ""}{list}{failed ? <span className="steps-failed">, {failed} didn't work</span> : null}</>;
+  return <>{list}{failed ? <span className="steps-failed">, {failed} didn't work</span> : null}</>;
 }
 
 /** Under an answer: the files it changed (each with how much), to open beside the chat with what changed. */
@@ -210,7 +244,7 @@ export function StepsFiles({ parts }: { parts: Part[] }) {
     <div className="steps-files">
       <span className="steps-files-head"><Pencil /> Changed {count(files.length, "file")}</span>
       {files.map((f) => {
-        const inside = <><span>{nameOf(f.file)}</span>{(f.added || f.removed) ? <span className="steps-delta">{!!f.added && <b className="add">+{f.added}</b>}{!!f.removed && <b className="del">−{f.removed}</b>}</span> : null}</>;
+        const inside = <>{host.folder && canThumb(f.file) && <FileThumb root={host.folder} path={f.file} v={f.added + f.removed} />}<span>{nameOf(f.file)}</span>{(f.added || f.removed) ? <span className="steps-delta">{!!f.added && <b className="add">+{f.added}</b>}{!!f.removed && <b className="del">−{f.removed}</b>}</span> : null}</>;
         return host.open
           ? <button type="button" key={f.file} className="steps-file" title={`${f.file}: open it beside the chat, with what changed`} onClick={() => host.open!(f.file, f.line, true)}>{inside}</button>
           : <span key={f.file} className="steps-file" title={f.file}>{inside}</span>;

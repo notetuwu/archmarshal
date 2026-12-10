@@ -1,6 +1,11 @@
 // The frame around everything: the sidebar, and next to it the chat, an embedded app, search, settings or the theme.
 // It holds what every view shares: the settings (with the theme), the models, the apps and the list of chats.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CodeInfo } from "../shared/code";
+import type { ProjectSummary } from "../shared/projects";
+import { FolderPicker } from "./code/FolderPicker";
+import { ProjectView } from "./projects/ProjectView";
+import { Projects, useProjects } from "./projects/runs";
 import { ExternalLink, LoaderCircle, Play, RefreshCw, RotateCw, TriangleAlert } from "lucide-react";
 import { appThemeCss, themeVars, type Theme } from "../shared/theme";
 import type { AppInfo, ChatSummary, Focus, ModelList, SettingsView } from "../shared/types";
@@ -13,7 +18,7 @@ import { SearchView } from "./SearchView";
 import { Settings, type SettingsAt } from "./Settings";
 import { Sidebar } from "./Sidebar";
 
-export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" };
+export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "project"; id: string };
 
 function applyTheme(t: Theme) {
   const vars = themeVars(t), root = document.documentElement;
@@ -53,10 +58,44 @@ export function App() {
   const [chatKey, setChatKey] = useState(0);
   // The chat stays loaded behind the other views (an answer still being written goes on), so its id is kept on its own.
   const [chatId, setChatId] = useState<string | null>(null);
+  // Projects: the one opened last stays loaded behind the other views, like the chat; a chat of it to bring to the
+  // front, "new chat" asked for from the left bar, and the chat in front there (the left bar marks it).
+  const [projectId, setProjectId] = useState("");
+  const [projectShow, setProjectShow] = useState<{ chat: string; n: number } | null>(null);
+  const [projectFresh, setProjectFresh] = useState(0);
+  const [frontChat, setFrontChat] = useState("");
+  const openProject = useCallback((id: string, chat?: string) => {
+    setProjectId(id);
+    if (chat) setProjectShow((was) => ({ chat, n: (was?.n || 0) + 1 }));
+    setView({ kind: "project", id });
+  }, []);
+  const pj = useProjects((chat, project) => { if (project) openProject(project, chat); else goRef.current({ kind: "chat", id: chat }); });
   const go = (v: View) => {
+    // (A chat that belongs to a project is shown there, with the project's other chats.)
+    const of = v.kind === "chat" && v.id ? pj.byChat.get(v.id) : undefined;
+    if (of) return openProject(of.project, of.id);
+    if (v.kind === "project") return openProject(v.id);
     if (v.kind === "chat" && (v.id !== chatId || v.id === null)) { setChatKey((k) => k + 1); setChatId(v.id); }
     setView(v);
   };
+  const goRef = useRef(go);
+  goRef.current = go;
+  /** "New project": the folder is picked, and the project is made and shown. */
+  const [pickingFolder, setPickingFolder] = useState<string[] | null>(null);
+  const newProject = () => { api<CodeInfo>("/api/code").then((i) => setPickingFolder(i.recent || []), () => setPickingFolder([])); };
+  const [projectNote, setProjectNote] = useState("");
+  const makeProject = async (folder: string) => {
+    setPickingFolder(null);
+    try { const p = await post<{ id: string }>("/api/projects", { folder }); pj.refresh(); openProject(p.id); }
+    catch (e) { setProjectNote(`The project couldn't be made: ${(e as Error).message}`); setTimeout(() => setProjectNote(""), 8000); }
+  };
+  const deleteProject = async (p: ProjectSummary) => {
+    if (!confirm(`Remove the project "${p.name}"? Its chats stay, as ordinary chats, and the folder isn't touched.`)) return;
+    await api(`/api/projects/${p.id}`, { method: "DELETE" }).catch(() => {});
+    if (projectId === p.id) { setProjectId(""); if (view.kind === "project") setView({ kind: "chat", id: null }); }
+    pj.refresh(); refreshChats();
+  };
+  const shownProject = pj.projects.find((p) => p.id === projectId);
 
   const refreshChats = useCallback(() => api<ChatSummary[]>("/api/chats").then(setChats).catch(() => {}), []);
   const noModels = useRef(true);
@@ -192,8 +231,12 @@ export function App() {
   const old = shownApp && shownApp.running && frames[shownApp.id] && silent[shownApp.id] === frames[shownApp.id].key && ready[shownApp.id] !== frames[shownApp.id].key;
 
   return (
+    <Projects.Provider value={pj}>
     <div className={`shell${narrow ? " narrow" : ""}`}>
       <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
+        frontChat={frontChat} onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
+        onNewProjectChat={(id) => { openProject(id); setProjectFresh((n) => n + 1); }}
+        onRenameProject={async (id, name) => { await api(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }).catch(() => {}); pj.refresh(); }}
         onView={go} onOpenApp={openApp} badges={{ mail: mailUnread }} activity={activity.byApp} games={games} onGames={() => setGames((g) => !g)}
         onNewChat={() => go({ kind: "chat", id: null })}
         onRenameChat={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); }}
@@ -207,8 +250,15 @@ export function App() {
         <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
         <ChatView key={chatKey} hidden={view.kind !== "chat"} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
-          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()}
+          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined}
+          onProject={(id) => { pj.refresh(); setChatKey((k) => k + 1); setChatId(null); openProject(id); }}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
+        {shownProject && <ProjectView key={shownProject.id} hidden={view.kind !== "project"} project={shownProject} theme={settings.theme} models={models} model={activeModel} apps={apps}
+          show={projectShow} fresh={projectFresh} onFront={setFrontChat} onOpenApp={openApp} onOpenSettings={() => openSettings()}
+          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}
+        {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div>}
+        {pickingFolder && <FolderPicker recent={pickingFolder} onPick={makeProject} onClose={() => setPickingFolder(null)} />}
+        {projectNote && <div className="toasts"><div className="toast warn"><TriangleAlert /><span>{projectNote}</span></div></div>}
         {mailOpened && hasMail && <MailView hidden={view.kind !== "mail"} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
           chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
             onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} onAppChanged={() => {}} />} />}
@@ -240,5 +290,6 @@ export function App() {
         })}
       </div>
     </div>
+    </Projects.Provider>
   );
 }

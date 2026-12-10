@@ -1,10 +1,10 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, FileText, LoaderCircle, MessageCircle, Paperclip, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, X } from "lucide-react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ArrowUp, Bot, FileText, FolderKanban, LoaderCircle, MessageCircle, Paperclip, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, X } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
-import type { AppInfo, Chat, ChatMessage, ContextUse, Focus, ModelList, Part, Picture, Research, WebSource } from "../shared/types";
+import type { AppInfo, Chat, ChatEvent, ChatMessage, ContextUse, Focus, ModelList, Part, Picture, Research, WebSource } from "../shared/types";
 import { api, post, streamChat } from "./api";
 import { ARTIFACT_WIDE, Artifacts, Fence, fileKey, FilePanel, isPage, projectOf, type ArtifactHost, type OpenHow, type PanelShow } from "./Artifact";
 import { act, CardView, type CardHost } from "./cards";
@@ -14,6 +14,11 @@ import { sizeOf, TextReader } from "./TextReader";
 import { isStep, Trail, type Step } from "./Trail";
 import { StepsFiles } from "./code/StepsCode";
 import { useStepsMode } from "./code/StepsMode";
+import type { CodeSpaceProps } from "./code/CodeSpace";
+import type { ChatRun } from "../shared/projects";
+import { chatColor, followRun, Projects, runsLive } from "./projects/runs";
+import { queueDrop, queueSend, QueueStack } from "./projects/Queue";
+import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { UsageBanner } from "./UsageBanner";
 
@@ -26,6 +31,14 @@ interface Props {
   /** As a panel beside something else (the conversation open in Mail): a new chat that starts out about `focus`, with
    *  a few things to ask in place of the welcome. */
   side?: { focus: Focus; hints: string[] };
+  /** As one of a project's chats (projects/ProjectView.tsx): it works in `folder` for good, and the folder's place
+   *  (the files, the editor) is the project's, told what this chat does to a file and which file it wants shown. */
+  project?: { id: string; folder: string; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void };
+  /** What the server says this chat is doing: a turn that runs there without this page having started it (the page
+   *  was loaded again, another chat sent it a message) is joined and followed. */
+  run?: ChatRun;
+  /** This chat became a project's first chat ("Make it a project"). */
+  onProject?: (projectId: string) => void;
 }
 type Shown = ChatMessage & { error?: string; live?: boolean };
 /** Something attached to the message being written: a picture (made small enough to send), or a text file's contents
@@ -53,7 +66,7 @@ async function shrink(file: File): Promise<Picture> {
   return { type: "image/jpeg", data: canvas.toDataURL("image/jpeg", 0.85).split(",")[1] };
 }
 
-export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, onChat, onChanged, onOpenApp, onOpenSettings, onAppChanged, ask, side }: Props) {
+export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, onChat, onChanged, onOpenApp, onOpenSettings, onAppChanged, ask, side, project: inProject, run: runSaid, onProject }: Props) {
   const [messages, setMessages] = useState<Shown[]>([]);
   const [text, setText] = useState("");
   const [attached, setAttached] = useState<Attached[]>([]);
@@ -69,6 +82,12 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   /** Deep research, for the next message only: it's researched on the web and answered with a report and its sources. */
   const [deep, setDeep] = useState(false);
   const id = useRef(chatId);
+  /** The turn being written runs on the server by itself (it's watched, not streamed); nothing more can be sent
+   *  meanwhile; the chat's saved messages are here; the project it belongs to ("": none). */
+  const viaRun = useRef(false), busyNow = useRef(false), lockedNow = useRef(false);
+  const [loaded, setLoaded] = useState(!chatId);
+  const [ofProject, setOfProject] = useState(inProject?.id || "");
+  const allRuns = useContext(Projects).runs;
   const stop = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -119,7 +138,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 
   // Opened on a saved chat: its messages. (A new chat gets its id while its first answer streams; nothing to load.)
   useEffect(() => {
-    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); code.adopt(c.code); }).catch(() => {});
+    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); code.adopt(c.code); setOfProject(c.project || ""); setLoaded(true); }).catch(() => setLoaded(true));
     return () => stop.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -134,7 +153,25 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const usable = apps.filter((a) => a.enabled && a.running);
   const picked = models.models.find((m) => m.id === model);
   /** Code mode: the switch, the row with the folder, the folder's place around the chat (code/StepsMode.tsx). */
-  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, onOn: () => setDeep(false) });
+  /** Stop: a turn that runs on the server is told to stop there; one this page streams itself ends with the stream. */
+  const stopTurn = () => { if (viaRun.current && id.current) post(`/api/runs/${id.current}/stop`, {}).catch(() => stop.current?.abort()); else stop.current?.abort(); };
+  /** A code chat that has worked in its folder and isn't in a project yet can become one: its first chat. */
+  const [making, setMaking] = useState(false);
+  const makeProject = async () => {
+    if (!id.current || making) return;
+    setMaking(true);
+    try { const p = await post<{ id: string }>("/api/projects", { fromChat: id.current, folder: code.folder }); setOfProject(p.id); onProject?.(p.id); }
+    catch (e) { setFileNote(`It couldn't be made a project: ${(e as Error).message}`); }
+    setMaking(false);
+  };
+  const run = runSaid || (id.current ? allRuns[id.current] : undefined);
+  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject,
+    rowEnd: !inProject && !ofProject && onProject && id.current && lockedNow.current && (
+      <button type="button" className="steps-to-project" disabled={making} title="Make this chat a project: its folder with several chats that can work at the same time, each with its own model, and send each other messages" onClick={makeProject}>
+        {making ? <LoaderCircle className="spin" /> : <FolderKanban />} <span>Make it a project</span>
+      </button>
+    ) });
+  lockedNow.current = code.locked;
   coding.current = code.on;
   const toggleAgent = () => setAgent((a) => { localStorage.setItem("portal-agent", a ? "off" : "on"); return !a; });
   /** Web search is set up (Settings → Web search): what deep research, and looking things up, go through. */
@@ -191,39 +228,110 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const [answered, setAnswered] = useState(0);
   async function send(what = text, files = attached) {
     // While it asks a question, what's sent is the answer to it, not a new message.
-    if (what === text && code.ask.submit()) return;
+    if (what === text && code.submit()) return;
     const images = files.flatMap((f) => ("picture" in f ? [f.picture] : []));
     const q = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
-    if ((!q && !images.length) || busy || !model || !code.ready) return;
+    if (!q && !images.length) return;
+    // While it works, what's sent waits in the chat's queue, and is picked up when the model is ready for it.
+    if (busy) {
+      const chat = id.current;
+      if (!viaRun.current || !chat) return;
+      setText(""); setAttached([]); setReading(null); setFileNote("");
+      queueSend(chat, q, images).catch((e) => { setText((now) => now || what); setFileNote(`It couldn't be queued: ${(e as Error).message}`); });
+      return;
+    }
+    if (!model || !code.ready) return;
     const research = deep && web && !code.on;
     if (code.on) code.sent();
+    busyNow.current = true;
     setText(""); setAttached([]); setReading(null); setFileNote(""); setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
     setMessages((all) => [...all, { role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]);
     const ctrl = (stop.current = new AbortController());
+    viaRun.current = false;
+    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}) };
     try {
-      await streamChat({ chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}) }, (ev) => {
-        if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }
-        else if (ev.type === "text" || ev.type === "thinking") addDelta(ev.type, ev.delta);
-        else if (ev.type === "notice") addDelta("text", `> ${ev.text}\n\n`);
-        else if (ev.type === "tool" || ev.type === "research" || ev.type === "code") edit((m) => {
-          const parts = [...(m.parts || [])], at = parts.findIndex((p) => p.type === ev.type && p.id === ev.part.id);
-          if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
-          return { ...m, parts };
-        });
-        else if (ev.type === "summary") edit((m) => ({ ...m, parts: [...(m.parts || []), { type: "summary", text: ev.text }] }));
-        else if (ev.type === "done") { if (ev.context) setContext(ev.context); }
-        else if (ev.type === "error") edit((m) => ({ ...m, error: ev.error }));
-      }, ctrl.signal);
+      // Where turns run on the server by themselves, this one is started there and watched; else it's streamed here.
+      if (await runsLive()) {
+        const r = await post<{ chatId: string }>("/api/runs", body);
+        viaRun.current = true;
+        if (!id.current) { id.current = r.chatId; onChat(r.chatId); }
+        await followRun(r.chatId, onEvent, ctrl.signal);
+      } else await streamChat(body, onEvent, ctrl.signal);
     } catch (e) {
       if (!ctrl.signal.aborted) edit((m) => ({ ...m, error: (e as Error).message }));
     }
-    edit((m) => ({ ...m, live: false, parts: (m.parts || []).map((p) => ((p.type === "tool" || p.type === "research") && p.status === "running" ? { ...p, status: "error", note: "Stopped" }
+    ended();
+  }
+  /** One line of the answer as it comes: into the answer being written. */
+  function onEvent(ev: ChatEvent) {
+    if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }
+    else if (ev.type === "text" || ev.type === "thinking") addDelta(ev.type, ev.delta);
+    else if (ev.type === "notice") addDelta("text", `> ${ev.text}\n\n`);
+    else if (ev.type === "tool" || ev.type === "research" || ev.type === "code") edit((m) => {
+      const parts = [...(m.parts || [])], at = parts.findIndex((p) => p.type === ev.type && p.id === ev.part.id);
+      if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
+      return { ...m, parts };
+    });
+    else if (ev.type === "rate") code.rate(ev.tokS, ev.doing);
+    // A message of theirs that was waiting is picked up here: it shows at this place in the answer.
+    else if (ev.type === "queued") edit((m) => ((m.parts || []).some((p) => p.type === "queued" && p.id === ev.id) ? m : { ...m, parts: [...(m.parts || []), { type: "queued", id: ev.id, text: ev.text, ...(ev.images ? { images: ev.images } : {}) }] }));
+    else if (ev.type === "summary") edit((m) => ({ ...m, parts: [...(m.parts || []), { type: "summary", text: ev.text }] }));
+    else if (ev.type === "done") { if (ev.context) setContext(ev.context); }
+    else if (ev.type === "error") edit((m) => ({ ...m, error: ev.error }));
+  }
+  /** The turn is through (or was stopped): nothing is being written any more. */
+  function ended() {
+    edit((m) => (m?.role !== "assistant" ? m : { ...m, live: false, parts: (m.parts || []).map((p) => ((p.type === "tool" || p.type === "research") && p.status === "running" ? { ...p, status: "error", note: "Stopped" }
       : p.type === "code" && (p.status === "running" || p.status === "asking") ? { ...p, status: "error", note: "Stopped" } : p)) }));
     stop.current = null;
+    busyNow.current = false;
     setBusy(false);
     setAnswered((n) => n + 1);
     onChanged();
   }
+  /** A turn runs on the server that this page didn't start (it was loaded again meanwhile, or another chat sent this
+   *  one a message): the chat is read again for what was asked, and the turn is followed from its start. */
+  async function join(r: ChatRun) {
+    const chat = id.current;
+    if (!chat || busyNow.current) return;
+    busyNow.current = true;
+    const ctrl = new AbortController();
+    let started = false;
+    try {
+      const c = await api<Chat>(`/api/chats/${chat}`).catch(() => null);
+      await followRun(chat, (ev) => {
+        if (!started) {
+          if (ev.type === "done") return;
+          started = true; viaRun.current = true; stop.current = ctrl; setBusy(true); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
+          // (What the server kept of this turn's answer so far is left out: the events bring all of it again.)
+          setMessages((now) => {
+            const all: Shown[] = c?.messages || now;
+            let cut = all.length; while (cut > 0 && all[cut - 1].role === "assistant") cut--;
+            const fresh = cut > 0 && all[cut - 1].at >= r.since - 5000;
+            return [...(fresh ? all.slice(0, cut) : all), { role: "assistant", parts: [], model: r.model, at: r.since || Date.now(), live: true }];
+          });
+        }
+        onEvent(ev);
+      }, ctrl.signal);
+    } catch { /* the watching broke: the turn goes on, and is joined again when the server says so */ }
+    if (!started) { busyNow.current = false; return; }
+    ended();
+    if (!ctrl.signal.aborted) api<Chat>(`/api/chats/${chat}`).then((now) => setMessages(now.messages)).catch(() => {});
+  }
+  const runKey = run && (run.state === "working" || run.state === "waiting") ? run.since || 1 : 0;
+  // What was sent while it works and isn't picked up yet (the server says, so it's the same in every window).
+  const picked_up = new Set((messages[messages.length - 1]?.parts || []).flatMap((p) => (p.type === "queued" ? [p.id] : [])));
+  const queue = (run?.queue || []).filter((q) => !picked_up.has(q.id));
+  /** A queued message comes back into the message box, to be changed (and sent again). */
+  const unqueue = (q: Queued) => {
+    if (!id.current) return;
+    queueDrop(id.current, q.id).then(() => { setText((now) => (now ? `${q.text}\n${now}` : q.text)); box.current?.focus(); }, (e) => setFileNote(`It was already picked up: ${(e as Error).message}`));
+  };
+  const queued = id.current && queue.length > 0 && <QueueStack chatId={id.current} queue={queue} onEdit={unqueue} onError={(why) => setFileNote(why)} />;
+  useEffect(() => {
+    if (runKey && loaded && run && !busyNow.current) join(run);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runKey, loaded]);
 
   /** Summarizes the older messages now, instead of when the context is full. */
   async function squeeze() {
@@ -280,14 +388,14 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         </span>
       )}
       {code.row}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} placeholder={code.ask.open ? "Or write your own answer…" : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} placeholder={code.answering ? code.answerHint : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (code.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
@@ -311,13 +419,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           <Telescope /><span className="cp-label">Deep research</span>
         </button>
         {code.button}
+        {code.mode}
         <button type="button" className={`cp-tool cp-mode${agent ? " on" : ""}`} onClick={toggleAgent}
           title={agent ? "Agent: the model can use your apps' tools. Click for plain chat." : "Chat: the model only talks. Click to let it use your apps."}>
           {agent ? <><Bot /><span className="cp-label">Agent</span></> : <><MessageCircle /><span className="cp-label">Chat</span></>}
         </button>
-        {busy && <button type="button" className="rc-send stop" title="Stop" onClick={() => stop.current?.abort()}><Square /></button>}
-        {code.ask.open ? <button type="submit" className="rc-send" title="Send your answer (Enter)" disabled={!code.ask.canSend}><ArrowUp /></button>
-          : !busy && <button type="submit" className="rc-send" title={code.on && code.why ? code.why : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || !model || !code.ready}><ArrowUp /></button>}
+        {busy && <button type="button" className="rc-send stop" title="Stop" onClick={stopTurn}><Square /></button>}
+        {code.answering ? <button type="submit" className="rc-send" title="Send your answer (Enter)" disabled={!code.canAnswer}><ArrowUp /></button>
+          : busy ? viaRun.current && <button type="submit" className="rc-send" title="Send (Enter): it waits in the queue above and is picked up as soon as the model can take it" disabled={!text.trim() && !attached.length}><ArrowUp /></button>
+          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || !model || !code.ready}><ArrowUp /></button>}
       </div>
       {read && "text" in read && (
         <TextReader title={read.name} text={read.text} onClose={() => setReading(null)}
@@ -363,7 +473,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
             {messages.map((m, i) => (m.role === "user" ? <Asked key={i} m={m} /> : <Answer key={i} at={i} m={m} apps={apps} arts={arts} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
           </div>
         </div>
-        <div className="chat-foot">{code.pin}{notice}{composer}</div>
+        <div className="chat-foot">{code.status}{queued}{notice}{composer}</div>
       </div>
       {art && <aside className="art-panel" ref={setArtPanel}>{artFile && <FilePanel file={artFile} files={project.files} show={artShow} onFile={openFile} onPreviewed={sawPage} onClose={closeArt}
         zipName={zipNameOf(title.current)} />}</aside>}
@@ -373,11 +483,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 
 /** What they sent: the pictures, the text files as chips, and what they wrote. */
 function Asked({ m }: { m: Shown }) {
-  const { said, files } = split(m.text || "");
+  const { said: all, files } = split(m.text || "");
+  // A message another chat of the project sent: said so above it, in that chat's colour, and a click shows that chat.
+  const projects = useContext(Projects), from = m.from, sender = from && projects.byChat.get(from.chatId);
+  const said = from && all.startsWith(`Message from ${from.title}:`) ? all.slice(`Message from ${from.title}:`.length).trim() : all;
   const [reading, setReading] = useState<number | null>(null);
   const read = reading === null ? null : files[reading];
   return (
-    <div className="rc-msg me">
+    <div className={`rc-msg me${from ? " from" : ""}`} style={from ? { "--from": chatColor(sender?.color) } as React.CSSProperties : undefined}>
+      {from && <button type="button" className="from-chat" title="Another chat of this project sent this. Click to show that chat." onClick={() => projects.openChat(from.chatId)}><i /> From <b>{sender?.title || from.title}</b></button>}
       {(m.images?.length || files.length) ? (
         <div className="sent-files">
           {(m.images || []).map((p, i) => <img key={i} src={`data:${p.type};base64,${p.data}`} alt="" />)}
@@ -404,6 +518,7 @@ function Answer({ m, at, apps, arts, host }: { m: Shown; at: number; apps: AppIn
   const trail = () => { if (run.length) shown.push(<Trail key={`t${run[0].at}`} steps={run} live={!!m.live} apps={apps} />); run = []; };
   parts.forEach((p, i) => {
     const last = !!m.live && i === parts.length - 1;
+    if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title="You sent this while it was working; it was picked up here">{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <img key={n} src={`data:${x.type};base64,${x.data}`} alt="" />)}</div>}{split(p.text).said}</div>); return; }
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
     run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" || p.status === "asking" });
     if (p.type === "tool" && p.card && !isSkillNotice(p)) { trail(); if (host) shown.push(<CardView key={`c${i}`} card={p.card} host={{ ...host, partId: p.id, app: apps.find((a) => a.id === p.app) }} />); }

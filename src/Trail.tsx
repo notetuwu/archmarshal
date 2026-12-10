@@ -38,7 +38,7 @@ export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; app
 }
 
 /** In code mode an answer does dozens of things in a row. While it's written, the last of them show under "12 earlier
- *  steps"; once it's whole, the run is one line that says what was done ("Did 23 things: 9 reads, 4 edits, 6
+ *  steps"; once it's whole, the run is one line that says what was done ("Read 9 files, edited 2 files, ran 6
  *  commands") and opens to all of it. A step that waits for the person, or that didn't work, is never folded away. */
 const CODE_LAST = 6, CODE_MOST = 4;
 function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: boolean; apps: AppInfo[]; all: boolean; setAll: (all: boolean) => void }) {
@@ -47,7 +47,7 @@ function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: bo
   if (live) {
     const early = all || steps.length <= CODE_LAST + 1 ? [] : steps.slice(0, -CODE_LAST), kept = early.filter(stays), hidden = early.length - kept.length;
     return (
-      <div className="trail">
+      <div className="trail steps-trail">
         {hidden > 0 && (
           <div className="trail-step fold">
             <span className="trail-dot" aria-hidden="true">…</span>
@@ -59,12 +59,12 @@ function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: bo
       </div>
     );
   }
-  if (steps.length <= CODE_MOST) return <div className="trail">{steps.map(view)}</div>;
+  if (steps.length <= CODE_MOST) return <div className="trail steps-trail">{steps.map(view)}</div>;
   const code = steps.flatMap((s) => (s.p.type === "code" ? [s.p as CodeStep] : []));
   return (
-    <div className="trail">
+    <div className="trail steps-trail">
       <div className={`trail-step fold steps-sum${all ? " open" : ""}`}>
-        <span className="trail-dot" aria-hidden="true">{code.filter((c) => c.kind !== "todo").length || steps.length}</span>
+        <span className="trail-dot" aria-hidden="true">…</span>
         <div className="trail-body"><button type="button" aria-expanded={all} title={all ? "Fold these steps into this line" : "Show every step"} onClick={() => setAll(!all)}><span><StepsSummary steps={code} /></span><ChevronRight /></button></div>
       </div>
       {(all ? steps : steps.filter(stays)).map(view)}

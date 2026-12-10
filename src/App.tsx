@@ -64,6 +64,8 @@ export function App() {
   const [projectShow, setProjectShow] = useState<{ chat: string; n: number } | null>(null);
   const [projectFresh, setProjectFresh] = useState(0);
   const [frontChat, setFrontChat] = useState("");
+  /** The open chat, when it works in a folder and isn't in a project: it can become one (the left bar offers it). */
+  const [canBeProject, setCanBeProject] = useState("");
   const openProject = useCallback((id: string, chat?: string) => {
     setProjectId(id);
     if (chat) setProjectShow((was) => ({ chat, n: (was?.n || 0) + 1 }));
@@ -235,23 +237,27 @@ export function App() {
     <div className={`shell${narrow ? " narrow" : ""}`}>
       <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
         frontChat={frontChat} onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
+        canBeProject={canBeProject} onMakeProject={async (chat) => {
+          try { const p = await post<{ id: string }>("/api/projects", { fromChat: chat }); pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(p.id, chat); }
+          catch (e) { setProjectNote(`It couldn't be made a project: ${(e as Error).message}`); setTimeout(() => setProjectNote(""), 8000); }
+        }}
         onNewProjectChat={(id) => { openProject(id); setProjectFresh((n) => n + 1); }}
         onRenameProject={async (id, name) => { await api(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }).catch(() => {}); pj.refresh(); }}
         onView={go} onOpenApp={openApp} badges={{ mail: mailUnread }} activity={activity.byApp} games={games} onGames={() => setGames((g) => !g)}
         onNewChat={() => go({ kind: "chat", id: null })}
-        onRenameChat={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); }}
+        onRenameChat={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); pj.refresh(); }}
         onDeleteChat={async (id) => {
           await api(`/api/chats/${id}`, { method: "DELETE" });
           if (chatId === id) { setChatKey((k) => k + 1); setChatId(null); if (view.kind === "chat") setView({ kind: "chat", id: null }); }
-          refreshChats();
+          refreshChats(); pj.refresh();
         }} />
       {games && <Games onClose={() => setGames(false)} />}
       <div className={`page${activity.list.some((x) => x.app !== (view.kind === "app" ? view.id : "")) ? " island-on" : ""}`}>
         <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
         <ChatView key={chatKey} hidden={view.kind !== "chat"} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
-          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined}
-          onProject={(id) => { pj.refresh(); setChatKey((k) => k + 1); setChatId(null); openProject(id); }}
+          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
+          onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(id, was || undefined); }}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
         {shownProject && <ProjectView key={shownProject.id} hidden={view.kind !== "project"} project={shownProject} theme={settings.theme} models={models} model={activeModel} apps={apps}
           show={projectShow} fresh={projectFresh} onFront={setFrontChat} onOpenApp={openApp} onOpenSettings={() => openSettings()}

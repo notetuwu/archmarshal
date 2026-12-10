@@ -13,23 +13,42 @@ let live: Promise<boolean> | null = null;
 export const runsLive = () => (live ||= fetch("/api/runs").then((r) => r.ok, () => false).then((ok) => { if (!ok) live = null; return ok; }));
 
 /** Follows the turn a chat is running: every event from its start, then as they come, until it's through (or `signal`
- *  stops the watching: the turn itself goes on). When nothing runs, there is just a "done". */
-export async function followRun(chatId: string, onEvent: (ev: ChatEvent) => void, signal: AbortSignal) {
-  const res = await fetch(`/api/runs/${encodeURIComponent(chatId)}/events`, { signal });
-  if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error || `${res.status} ${res.statusText}`);
-  const reader = res.body.getReader(), dec = new TextDecoder();
-  let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (line) try { onEvent(JSON.parse(line)); } catch { /* a broken line: skipped */ }
+ *  stops the watching: the turn itself goes on). When nothing runs, there is just a "done". True: it ended with its
+ *  "done" (or an error said why); false: the stream broke off, or went silent while the server says the chat is idle
+ *  (the server started again in the middle of the turn), so what's shown may not be all of it. */
+export async function followRun(chatId: string, onEvent: (ev: ChatEvent) => void, signal: AbortSignal): Promise<boolean> {
+  const own = new AbortController(), stopped = () => own.abort();
+  signal.addEventListener("abort", stopped);
+  let last = Date.now(), ended = false;
+  const watch = window.setInterval(async () => {
+    if (Date.now() - last < 20_000) return;
+    last = Date.now();
+    const runs = await api<ChatRun[]>("/api/runs").catch(() => null);
+    const state = runs?.find((r) => r.chatId === chatId)?.state;
+    if (runs && state !== "working" && state !== "waiting") own.abort();
+  }, 5000);
+  try {
+    const res = await fetch(`/api/runs/${encodeURIComponent(chatId)}/events`, { signal: own.signal });
+    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error || `${res.status} ${res.statusText}`);
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      last = Date.now();
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        try { const ev = JSON.parse(line) as ChatEvent; if (ev.type === "done" || ev.type === "error") ended = true; onEvent(ev); } catch { /* a broken line: skipped */ }
+      }
     }
-  }
+  } catch (e) {
+    if (signal.aborted || !own.signal.aborted) throw e;
+  } finally { clearInterval(watch); signal.removeEventListener("abort", stopped); }
+  return ended;
 }
 
 /** What a chat is in a project, for whoever shows it (a message from it, a step that started it). */

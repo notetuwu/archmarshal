@@ -1,7 +1,7 @@
 // Code mode: one thing the Claude Code harness did in an answer, as a step of the trail (Trail.tsx) that opens to show
 // what it did: the command and what came back, the change to a file line by line, the to-do list, the question asked.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Bot, Map as MapIcon, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
+import { Ban, Bot, Map as MapIcon, MessageSquare, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
 import type { CodeStep } from "../../shared/code";
 import type { Part } from "../../shared/types";
 import { useCopy, type Node } from "../CodeBlock";
@@ -10,7 +10,7 @@ import { StepsAnswers } from "./StepsAsk";
 import { cleanOutput, count, diffLines, foldSame, howLong, langOf, nameOf, type DiffRow } from "./StepsDiff";
 import { StepsHost } from "./StepsHost";
 import { canThumb, FileThumb } from "./FileThumb";
-import { chatColor, Projects } from "../projects/runs";
+import { Projects } from "../projects/runs";
 
 const ICONS: Record<CodeStep["kind"], typeof Terminal> = { run: Terminal, read: FileText, edit: Pencil, write: FilePlus, search: Search, todo: ListChecks, web: Globe, agent: Bot, question: CircleHelp, plan: MapIcon, other: Wrench };
 const isCode = (p: Part): p is CodeStep => p.type === "code";
@@ -83,7 +83,7 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
                 onClick={(e) => { e.stopPropagation(); host.open!(s.file!, s.line, changed(s)); }}>{short}</button>
             : <span className="steps-file" title={s.file}>{short}</span>)}
           {(s.added || s.removed) ? <span className="steps-delta">{!!s.added && <b className="add">+{s.added}</b>}{!!s.removed && <b className="del">−{s.removed}</b>}</span> : null}
-          {other && <button type="button" className="steps-file steps-chat" title={`${other.title}: show this chat`} onClick={(e) => { e.stopPropagation(); projects.openChat(other.id); }}><i style={{ background: chatColor(other.color) }} />{other.title}</button>}
+          {other && <button type="button" className="steps-file steps-chat" title={`${other.title}: show this chat`} onClick={(e) => { e.stopPropagation(); projects.openChat(other.id); }}><MessageSquare />{other.title}</button>}
           {asking && <span className="steps-chip wait">Waiting for you</span>}
           {denied && s.kind !== "plan" && <span className="steps-chip">{question ? "Skipped" : "Not allowed"}</span>}
           {s.note && !asking && !denied && <small className="steps-note-in" title={s.note}>{s.note}</small>}

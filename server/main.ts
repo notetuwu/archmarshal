@@ -20,6 +20,7 @@ import { handleSkills } from "./skills";
 import { handleProjects } from "./projects";
 import { handleRuns, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
+import { handleVoice } from "./voice";
 import { handleWorkspace, recentFolders } from "./code/workspace";
 import { approve } from "./code/harness";
 import { findClaude } from "./claude";
@@ -264,6 +265,8 @@ async function api(req: Req, res: Res, url: URL) {
   // Skills (Settings → Skills): the ones here, what a GitHub repository offers, getting one, switching it on and off.
   // Projects, and turns that run by themselves (shared/projects.ts).
   if (p === "/api/projects" || p.startsWith("/api/projects/")) { if (await handleProjects(method || "GET", p, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
+  // Voice input: what's said into the microphone, turned into text here (voice.ts).
+  if (p === "/api/voice" || p.startsWith("/api/voice/")) { if (await handleVoice(method || "GET", p, req, res)) return; }
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });

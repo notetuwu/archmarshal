@@ -1,82 +1,84 @@
 // Voice input for the message box: a microphone button that records, and puts what was said into the box as text.
-// The speech is turned into text on this computer (worker.ts: Whisper in the page); nothing that's recorded is sent
-// anywhere. Click to start and again to stop (or Enter; Esc throws it away), or hold Ctrl+Space while writing. While
-// it records, what's been said so far shows in the box as a preview (worked out again every second or so); stopping
-// goes over the whole recording once more, with the better model, and that is the text that stays.
+// The speech is turned into text on this computer, by the server (server/voice.ts: Whisper on the processor); nothing
+// that's recorded is sent anywhere else. Click to start and again to stop (or Enter; Esc throws it away), or hold
+// Ctrl+Space while writing. While it records, the sound goes to the server every quarter second and the text comes
+// back as it's heard: it shows in the box, and that is the text. Stopping makes it text to change at once; the server
+// goes over the last words once more, and if that changed them they're put right in place (unless the person has
+// already typed on).
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { LoaderCircle, Mic } from "lucide-react";
-import type { FromWorker, ToWorker } from "./worker";
 
 /** A recording ends by itself after this long. */
-const MOST_SECONDS = 120;
-/** What Whisper hears: one channel, 16,000 samples a second. */
+const MOST_SECONDS = 300;
+/** What the server wants: one channel, 16,000 samples a second, as 16-bit numbers. */
 const RATE = 16000;
-
-/** The worker (made when the microphone is first used), what it's told and what it says. */
-let worker: Worker | null = null, ready = false, runs = 0;
-const heard = new Set<(m: FromWorker) => void>();
-function speech() {
-  if (!worker) {
-    worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<FromWorker>) => { if (e.data.type === "ready") ready = true; for (const f of [...heard]) f(e.data); };
-    worker.onerror = (e) => { for (const f of [...heard]) f({ type: "error", error: e.message || "The speech part of the page couldn't be loaded." }); };
-  }
-  return { tell: (m: ToWorker, give?: Transferable[]) => worker!.postMessage(m, give || []) };
-}
+/** How often what was recorded is sent. */
+const SEND_EVERY = 250;
 
 /** Collects what the microphone hears, in the sound thread (so nothing is lost while the page is busy). */
 const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor { process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } });`;
 
-/** What was recorded as Whisper wants it: one channel at 16 kHz. */
-async function to16k(chunks: Float32Array[], rate: number): Promise<Float32Array> {
-  const n = chunks.reduce((sum, c) => sum + c.length, 0), all = new Float32Array(n);
-  let at = 0; for (const c of chunks) { all.set(c, at); at += c.length; }
-  if (rate === RATE || !n) return all;
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil((n * RATE) / rate)), RATE), buf = off.createBuffer(1, n, rate);
-  buf.copyToChannel(all, 0);
-  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
-  return (await off.startRendering()).getChannelData(0);
+/** Brings the microphone's sound down to 16 kHz as it comes: each sample out is the average of the ones it covers
+ *  (which also takes out what's too high to be kept), carried over from one piece to the next. */
+function downTo16k(rate: number) {
+  const step = rate / RATE;
+  let sum = 0, n = 0, pos = 0;
+  return (chunks: Float32Array[]): Int16Array => {
+    const out: number[] = [];
+    for (const c of chunks) for (let i = 0; i < c.length; i++) {
+      sum += c[i]; n++; pos++;
+      if (pos >= step) { pos -= step; out.push(Math.max(-32768, Math.min(32767, Math.round((sum / n) * 32767)))); sum = 0; n = 0; }
+    }
+    return Int16Array.from(out);
+  };
 }
 
-type State = "idle" | "asking" | "recording" | "getting" | "transcribing";
+/** "wrapping": stopped before any text was there (a word or two, or the model still being fetched): the text comes in a moment. */
+type State = "idle" | "asking" | "recording" | "wrapping";
 interface Rec {
-  stream: MediaStream; ctx: AudioContext; chunks: Float32Array[]; frame: number; timer: number; held: boolean;
-  /** The preview: the pass under way (its id, when it began, how far the recording was then), when the next is due,
-   *  the language heard, and what's settled of a long recording (its text, and where the rest starts). */
-  peek: number; began: number; upTo: number; next: number; language?: string; settled: string; from: number;
+  stream: MediaStream; ctx: AudioContext; chunks: Float32Array[]; frame: number; timer: number; sender: number; held: boolean;
+  /** The recording on the server, what was heard so far, and the sending under way (one piece after the other). */
+  id: string; text: string; down: (chunks: Float32Array[]) => Int16Array; sending: Promise<unknown>; events?: EventSource;
 }
-/** A preview pass starts this long after the one before it began (or as soon as that one is back). */
-const PEEK_EVERY = 1200;
-/** In a long recording, what's older than this is settled: only what came after is worked out again. */
-const SETTLE_SECONDS = 18;
 /** Where in the box the text goes: the selection when the recording began. */
 export interface VoiceAt { from: number; to: number }
 
-/** `onText`: what was said, to put into the box where the cursor is. `onNote`: something to say in the box's note
- *  line (no microphone, not allowed); "" takes it away. */
+const api = (path: string, init?: RequestInit) => fetch(`/api/voice${path}`, init);
+
+/** `onText`: what was said, to put into the box in place of `at` (the selection when the recording began; or, to put
+ *  the last words right, the text that was just put there). `onNote`: something to say in the box's note line (no
+ *  microphone, not allowed); "" takes it away. */
 export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaElement | null>; onText: (text: string, at: VoiceAt) => void; onNote: (note: string) => void }) {
-  /** What's been said so far, as heard up to now (null: nothing is being recorded or worked out). */
+  /** What's been said so far, as heard up to now (null: nothing is being recorded). */
   const [preview, setPreview] = useState<string | null>(null);
   const at = useRef<VoiceAt>({ from: 0, to: 0 });
   const [state, setState] = useState<State>("idle");
   const [secs, setSecs] = useState(0);
-  const [got, setGot] = useState(0);
-  const rec = useRef<Rec | null>(null), btn = useRef<HTMLButtonElement>(null), now = useRef<State>("idle"), mine = useRef(0);
+  /** How far the speech model is, while it's fetched (the first time): 0..1, null when it's there. */
+  const [got, setGot] = useState<number | null>(null);
+  const rec = useRef<Rec | null>(null), btn = useRef<HTMLButtonElement>(null), now = useRef<State>("idle");
   const to = (s: State) => { now.current = s; setState(s); };
   const give = useRef({ onText, onNote });
   give.current = { onText, onNote };
 
-  /** The microphone is let go of; what was recorded comes back (nothing, when it's thrown away). */
+  /** Sends what was recorded since the last time. */
+  const send = (r: Rec) => {
+    if (!r.id || !r.chunks.length) return;
+    const pcm = r.down(r.chunks.splice(0));
+    if (pcm.length) r.sending = r.sending.then(() => api(`/${r.id}/audio`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: pcm.buffer as ArrayBuffer })).catch(() => {});
+  };
+
+  /** The microphone is let go of; the recording comes back (nothing, when there was none). */
   const end = useCallback(() => {
     const r = rec.current;
     if (!r) return null;
     rec.current = null;
-    cancelAnimationFrame(r.frame); clearInterval(r.timer); clearTimeout(r.next);
+    cancelAnimationFrame(r.frame); clearInterval(r.timer); clearInterval(r.sender);
     for (const t of r.stream.getTracks()) t.stop();
-    const rate = r.ctx.sampleRate;
     r.ctx.close().catch(() => {});
+    r.events?.close();
     btn.current?.style.removeProperty("--level");
-    return { chunks: r.chunks, rate };
+    return r;
   }, []);
 
   const start = useCallback(async (held = false) => {
@@ -104,7 +106,8 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
       src.connect(tap); src.connect(meter);
       meter.fftSize = 512;
       const wave = new Float32Array(meter.fftSize), began = Date.now();
-      const r: Rec = { stream, ctx, chunks, frame: 0, held, peek: 0, began: 0, upTo: 0, next: 0, settled: "", from: 0, timer: window.setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); setSecs(s); if (s >= MOST_SECONDS) stopRef.current(); }, 250) };
+      const r: Rec = { stream, ctx, chunks, frame: 0, held, id: "", text: "", down: downTo16k(ctx.sampleRate), sending: Promise.resolve(), sender: 0,
+        timer: window.setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); setSecs(s); if (s >= MOST_SECONDS) stopRef.current(); }, 250) };
       // How loud it is right now, for the button's meter.
       const level = () => {
         meter.getFloatTimeDomainData(wave);
@@ -114,68 +117,65 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
       };
       const el = box.current;
       at.current = el ? { from: el.selectionStart, to: el.selectionEnd } : { from: 1e9, to: 1e9 };
-      rec.current = r; setSecs(0); setPreview(""); to("recording"); level();
-      // The models are got ready meanwhile (the first time they're fetched: that takes a while).
-      if (!ready) speech().tell({ type: "load" });
-      // The preview: what's been said so far is worked out again and again, one pass after the other.
-      const peek = async () => {
-        if (rec.current !== r || r.peek) return;
-        const part = r.chunks.slice(r.from);
-        if (part.reduce((n, c) => n + c.length, 0) < ctx.sampleRate * 1.4) { r.next = window.setTimeout(peek, 250); return; }
-        r.peek = ++runs; r.began = Date.now(); r.upTo = r.chunks.length;
-        try { const audio = await to16k(part, ctx.sampleRate); if (rec.current === r) speech().tell({ type: "peek", id: r.peek, audio, language: r.language }, [audio.buffer]); }
-        catch { r.peek = 0; }
+      rec.current = r; setSecs(0); setPreview(""); setGot(null); to("recording"); level();
+      // The server takes the recording as it comes (what's said before it answers is kept, and sent first).
+      const made = await api("/start", { method: "POST" }).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`${x.status}`))));
+      if (rec.current !== r) { void api(`/${made.id}`, { method: "DELETE" }).catch(() => {}); return; }
+      r.id = String(made.id);
+      r.events = new EventSource(`/api/voice/${r.id}/text`);
+      r.events.onmessage = (e) => {
+        if (rec.current !== r) return;
+        let m: { text?: string; loading?: number; error?: string };
+        try { m = JSON.parse(e.data); } catch { return; }
+        if (typeof m.text === "string") { r.text = m.text; setPreview(m.text); }
+        else if (typeof m.loading === "number") setGot(m.loading >= 1 ? null : m.loading);
+        else if (m.error) { end(); to("idle"); setPreview(null); give.current.onNote(`The speech couldn't be turned into text: ${m.error}`); }
       };
-      peekRef.current = peek;
-      r.next = window.setTimeout(peek, 600);
-    } catch (e) { for (const t of stream.getTracks()) t.stop(); to("idle"); give.current.onNote(`The recording couldn't start: ${(e as Error).message}.`); }
+      r.sender = window.setInterval(() => send(r), SEND_EVERY);
+    } catch (e) {
+      end(); for (const t of stream.getTracks()) t.stop();
+      to("idle"); setPreview(null);
+      give.current.onNote(`The recording couldn't start: ${(e as Error).message}. (Is Archmarshal's server running?)`);
+    }
   }, []);
 
-  /** Done speaking: it's turned into text, and the text goes into the box. */
+  /** Done speaking: what's in the box is text now. The server hears the last words once more, and they're put right
+   *  if that changed them and nothing was typed meanwhile. */
   const stop = useCallback(async () => {
     if (now.current === "asking") { setPreview(null); return to("idle"); }
-    const got = end();
-    if (!got) return;
-    const id = ++runs; mine.current = id;
-    to(ready ? "transcribing" : "getting");
+    const r = end();
+    if (!r) return;
+    const el = box.current, where = at.current, said = r.text.trim();
+    setPreview(null);
+    // What ChatView puts into the box for a text (a space before it when needed, one after it): how long that is.
+    const before = (el?.value || "").slice(0, Math.min(where.from, (el?.value || "").length));
+    const put = (text: string) => (before && !/\s$/.test(before) ? 1 : 0) + text.length + 1;
+    let shown = "";
+    if (said) { give.current.onText(said, where); to("idle"); await new Promise((f) => requestAnimationFrame(() => f(null))); shown = box.current?.value ?? ""; }
+    else to("wrapping");
     try {
-      const audio = await to16k(got.chunks, got.rate);
-      if (audio.length < RATE * 0.3) { to("idle"); setPreview(null); box.current?.focus(); return; }
-      speech().tell({ type: "run", id, audio }, [audio.buffer]);
-    } catch (e) { to("idle"); setPreview(null); give.current.onNote(`What was recorded couldn't be read: ${(e as Error).message}.`); }
+      if (!r.id) throw new Error("it had only just begun");
+      send(r);
+      await r.sending;
+      const fin = await api(`/${r.id}/stop`, { method: "POST" }).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`${x.status}`))));
+      const text = String(fin.text || "").trim();
+      if (!said) { if (text) give.current.onText(text, where); else give.current.onNote("Nothing could be made out. Try again, a little closer to the microphone."); }
+      // (The last words came out differently on the last pass: put right, as long as the box is as it was left.)
+      else if (text && text !== said && (box.current?.value ?? "") === shown) give.current.onText(text, { from: before.length, to: before.length + put(said) });
+    } catch (e) { if (!said) give.current.onNote(`The speech couldn't be turned into text: ${(e as Error).message}.`); }
+    if (now.current === "wrapping") { to("idle"); box.current?.focus(); }
   }, [end, box]);
-  const peekRef = useRef<() => void>(() => {});
   const stopRef = useRef(stop);
   stopRef.current = stop;
-  const cancel = useCallback(() => { if (now.current === "recording" || now.current === "asking") { end(); to("idle"); setPreview(null); box.current?.focus(); } }, [end, box]);
+  const cancel = useCallback(() => {
+    if (now.current !== "recording" && now.current !== "asking") return;
+    const r = end();
+    if (r?.id) void api(`/${r.id}`, { method: "DELETE" }).catch(() => {});
+    to("idle"); setPreview(null); box.current?.focus();
+  }, [end, box]);
 
-  // What the worker says: how far the model is, that it's ready, the text, or what went wrong.
-  useEffect(() => {
-    const on = (m: FromWorker) => {
-      if (m.type === "progress") setGot(m.total ? m.loaded / m.total : 0);
-      else if (m.type === "ready") { if (now.current === "getting") to("transcribing"); }
-      else if (m.type === "peek") {
-        const r = rec.current;
-        if (!r || m.id !== r.peek) return;
-        r.peek = 0; r.language = m.language;
-        // (Stammering, "P-P-P-P-P": the small model lost its way on this pass; what was there before stays.)
-        const lost = /(.{1,6}?)\1{5,}/.test(m.text);
-        const all = lost ? "" : [r.settled, m.text].filter(Boolean).join(" ");
-        if (!lost) setPreview(all);
-        // (A long recording: what's been heard up to here stays as it is; only what comes after is worked out again.)
-        if (!lost && r.chunks.slice(r.from, r.upTo).reduce((n, c) => n + c.length, 0) > r.ctx.sampleRate * SETTLE_SECONDS) { r.settled = all; r.from = r.upTo; }
-        r.next = window.setTimeout(() => peekRef.current(), Math.max(120, PEEK_EVERY - (Date.now() - r.began)));
-      }
-      else if (m.type === "text") { if (m.id === mine.current && (now.current === "transcribing" || now.current === "getting")) { to("idle"); setPreview(null); if (m.text) give.current.onText(m.text, at.current); else give.current.onNote("Nothing could be made out. Try again, a little closer to the microphone."); } }
-      else if (m.type === "error" && rec.current && m.id === rec.current.peek) rec.current.peek = 0;
-      else if (m.type === "error" && (m.id === undefined || m.id === mine.current) && (now.current === "transcribing" || now.current === "getting")) {
-        to("idle"); setPreview(null);
-        give.current.onNote(`The speech couldn't be turned into text: ${m.error}${/fetch|network|load/i.test(m.error) ? " (The speech model is fetched from huggingface.co the first time: that needs the internet once.)" : ""}`);
-      }
-    };
-    heard.add(on);
-    return () => { heard.delete(on); end(); };
-  }, [end]);
+  // (The page goes away, or the chat: the microphone is let go of, and the server forgets the recording.)
+  useEffect(() => () => { const r = end(); if (r?.id) void api(`/${r.id}`, { method: "DELETE" }).catch(() => {}); }, [end]);
 
   // While it records: Enter ends it, Esc throws it away, and letting go of Ctrl+Space ends a held recording.
   const live = state === "recording" || state === "asking";
@@ -191,25 +191,25 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
     return () => { document.removeEventListener("keydown", down, true); document.removeEventListener("keyup", up, true); };
   }, [live, cancel]);
 
-  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`, pct = Math.round(got * 100);
+  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`, getting = got !== null && (state === "recording" || state === "wrapping");
   const button = (
-    <button type="button" ref={btn} className={`cp-tool cp-voice${state === "recording" ? " rec" : state !== "idle" ? " busy" : ""}`} aria-pressed={state === "recording"} disabled={state === "getting" || state === "transcribing"}
+    <button type="button" ref={btn} className={`cp-tool cp-voice${state === "recording" ? " rec" : state !== "idle" ? " busy" : ""}`} aria-pressed={state === "recording"} disabled={state === "wrapping"}
       onClick={() => (state === "recording" || state === "asking" ? stop() : start())}
-      title={state === "recording" ? "Recording. Click (or Enter) when you're done: what you said goes into the message box as text. Esc throws it away."
-        : state === "getting" ? "The speech models are fetched from huggingface.co: once, then the browser keeps them. What you said stays on this computer."
-        : state === "transcribing" ? "What you said is being turned into text, on this computer…"
-        : "Speak instead of typing: click, talk, click again, and it's in the message box as text (or hold Ctrl+Space while writing). The speech is turned into text on this computer; nothing you say is sent anywhere."}>
-      {state === "getting" || state === "transcribing" || state === "asking" ? <LoaderCircle className="spin" /> : <Mic />}
+      onPointerEnter={() => { if (state === "idle") void api("/warm").catch(() => {}); }}
+      title={getting ? "The speech model is fetched from huggingface.co: once (about 290 MB), then it's kept on this computer. What you say stays here; keep talking, the text comes when it's there."
+        : state === "recording" ? "Recording. Click (or Enter) when you're done: what's in the message box is your text then. Esc throws it away."
+        : "Speak instead of typing: click, talk, and it's written into the message box as you speak; click again when you're done (or hold Ctrl+Space while writing). The speech is turned into text on this computer; nothing you say is sent anywhere."}>
+      {state === "wrapping" || state === "asking" ? <LoaderCircle className="spin" /> : <Mic />}
       {state === "recording" && <><span className="cp-voice-meter" aria-hidden="true"><i /><i /><i /><i /></span><span className="cp-voice-time">{clock}</span></>}
-      {state === "getting" && <span className="cp-voice-say">Getting the speech model{pct ? `, ${pct}%` : ""}… <small>once</small></span>}
-      {state === "transcribing" && <span className="cp-voice-say">Transcribing…</span>}
+      {getting && <span className="cp-voice-say">Getting the speech model, {Math.round((got || 0) * 100)}%… <small>once</small></span>}
     </button>
   );
   return {
     button, state,
-    /** While it records and until the text is there: what's been heard so far, and where in the box it belongs. */
-    preview: preview === null ? null : { text: preview, ...at.current, final: state !== "recording" },
-    /** Ctrl+Space in the message box: held, it records; let go, it's turned into text. True: the key was taken. */
+    /** While it records: what's been heard so far, and where in the box it belongs. (`final` is never set any more:
+     *  there is no going over it all at the end.) */
+    preview: preview === null ? null : { text: preview, ...at.current, final: false },
+    /** Ctrl+Space in the message box: held, it records; let go, the text stays. True: the key was taken. */
     keys: (e: ReactKeyboardEvent) => {
       if (e.code !== "Space" || !e.ctrlKey || e.altKey || e.metaKey) return false;
       e.preventDefault();

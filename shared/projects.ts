@@ -96,6 +96,8 @@ export interface FromChat { chatId: string; title: string }
 //   - a code chat picks it up by itself at the next break between two steps (as Claude Code does: the message is
 //     handed to the running harness, which reads it once the step it's at is through), in the same turn;
 //   - any other chat starts on it when the turn is through.
+//   Stop ends what it's doing and keeps the queue: it goes on with the next message that waits (to stop for good,
+//   take the waiting messages back first, or stop again).
 //   "Send now" doesn't wait: what the model is writing or running is interrupted, and it goes on with this message.
 // POST   /api/runs/:chatId/queue {text, images?}   → Queued. (Nothing running: the turn simply starts, as POST /api/runs.)
 // DELETE /api/runs/:chatId/queue/:id               → {ok} (takes it back; 409 once it was picked up)

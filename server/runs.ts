@@ -168,10 +168,11 @@ export async function startRun(req: Request, waiting: Queued[] = []): Promise<st
   ).then(() => {
     ended = true;
     live.delete(id);
-    // What the person sent and the turn didn't get to (or was stopped for): the next turn is that, at once. (Stopped by
-    // the person: nothing goes on by itself, and what waited is dropped.)
+    // What the person sent and the turn didn't get to (or was stopped for): the next turn is that, at once. Stopped by
+    // the person, too: Stop ends what it's doing, and it goes on with the next message they had waiting (as Claude Code
+    // does); the rest of the queue stays behind that one.
     run.inbox.close();
-    const rest = run.stopped && !run.then ? [] : [...(run.then ? [run.then] : []), ...run.inbox.queue.filter((q) => q.id !== run.then?.id)];
+    const rest = [...(run.then ? [run.then] : []), ...run.inbox.queue.filter((q) => q.id !== run.then?.id)];
     tell(id, { queue: undefined });
     if (rest.length) {
       const chat = readChat(id), code = run.req.code && chat?.code ? { folder: chat.code.folder, allow: chat.code.allow } : run.req.code;
@@ -206,7 +207,8 @@ export function lastAnswer(chatId: string): string {
   return text || "(It ended without writing an answer.)";
 }
 
-/** Stops a chat's turn (and drops the messages that wait behind it). False: it wasn't working. */
+/** Stops a chat's turn. What the person had waiting behind it stays, and the next of those starts; messages from other
+ *  chats that waited are dropped (the person said stop: chats don't go on calling each other). False: it wasn't working. */
 export function stopRun(chatId: string): boolean {
   queued.delete(chatId);
   const run = live.get(chatId);

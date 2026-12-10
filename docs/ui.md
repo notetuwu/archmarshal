@@ -143,6 +143,7 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | Follow what the harness is doing | `LocateFixed` |
 | Copy | `Copy` |
 | Look again, reload, try again | `RefreshCw` |
+| Retry a message that got no answer (send it again) | `RotateCcw` |
 | Restart or update the app | `RotateCw` |
 | Start something that isn't running, or go on with something paused | `Play` |
 | Pause something under way, to go on with later (a download) | `Pause` |

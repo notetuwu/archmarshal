@@ -113,6 +113,19 @@ export interface TurnRequest {
   /** The message comes from another chat of the project (its chat_send or chat_start), not from the person: it's
    *  marked so in the chat, and the model is told who wrote it. */
   from?: FromChat;
+  /** The turn is sent again because its answer never came (the page's Retry): the question and its empty or failed
+   *  answer are replaced by this one, not added to. */
+  retry?: boolean;
+}
+
+/** An answer that got nothing of it: empty (no text and no steps), cut off by the server stopping, or stopped part
+ *  way. What a retry (TurnRequest.retry) replaces. */
+function gotNothing(m: ChatMessage): boolean {
+  if (m.role !== "assistant" || m.writing) return false;
+  if (m.cut) return true;
+  const parts = m.parts || [];
+  if (!parts.some((p) => p.type === "text" || p.type === "thinking" || p.type === "tool" || p.type === "research" || p.type === "code")) return true;
+  return parts.some((p) => "note" in p && (p.note === "Stopped" || p.note === "Cancelled" || p.note === "Cut off"));
 }
 
 /** Answers that were being written when the server stopped (a restart while developing, a crash, the computer going
@@ -139,6 +152,18 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   // (A project's chat that was given a name when it was made keeps it.)
   if (!chat.messages.length && (!chat.title || chat.title === "New chat")) chat.title =req.text.replace(/\n*\[File: [^\]\n]+\]\n```\n[\s\S]*?\n```/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || (req.images.length ? "A picture" : "New chat");
   if (req.focus !== undefined) chat.focus = req.focus;
+  // A retry of a turn whose answer never came: that question and its empty or failed answer are replaced by this
+  // turn, not added to — the page kept its copy of the message, so the chat must hold one of each.
+  if (req.retry) {
+    const last = chat.messages.at(-1), asked = chat.messages.at(-2);
+    if (last?.role === "assistant" && asked?.role === "user" && gotNothing(last)) {
+      chat.messages.length -= 2;
+      // (And the model's history: the question and everything after it — the answer, tool results, "(no answer)" —
+      // go with it; this turn's question takes their place.)
+      const from = chat.history.findLastIndex((m) => m.role === "user");
+      if (from >= 0) chat.history.length = from;
+    }
+  }
   send({ type: "chat", id: chat.id, title: chat.title });
 
   // Which apps can help right now: switched on, running, and for this model (mail isn't shown to a model over the

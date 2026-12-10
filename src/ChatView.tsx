@@ -1,6 +1,6 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, RotateCcw, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
@@ -67,6 +67,12 @@ type Shown = ChatMessage & { error?: string; live?: boolean };
 /** Something attached to the message being written: a picture (made small enough to send), or a text file's contents
  *  (`pasted`: a long text that was pasted into the box, kept out of it as a file). */
 type Attached = { name: string } & ({ picture: Picture } | { text: string; pasted?: boolean });
+
+/** An answer that got nothing of it: no text and no steps, ended with an error, cut off by the server stopping, or
+ *  stopped part way. The message it belongs to gets a Retry button (see `retry`). */
+const noAnswer = (m?: Shown) => !!m && m.role === "assistant" && !m.live && (!!m.cut || !!m.error
+  || !(m.parts || []).some((p) => p.type === "text" || isStep(p))
+  || (m.parts || []).some((p) => isStep(p) && "note" in p && (p.note === "Stopped" || p.note === "Cancelled" || p.note === "Cut off")));
 
 const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|html?|ics|log|ini|toml|js|ts|tsx|jsx|py|css|sql|sh)$/i;
 /** A text file goes into the message as a named block; the bubble shows it as a chip (see `split`). */
@@ -292,9 +298,13 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 
   /** Counts the answers finished here: the usage warning in the message box is asked for again after each. */
   const [answered, setAnswered] = useState(0);
-  async function send(what = text, files = attached) {
-    // While it asks a question, what's sent is the answer to it, not a new message.
-    if (what === text && code.submit()) return;
+  /** Sends what's in the box; or, with `retryAt`, the message at that place again (the Retry button): the same text
+   *  and pictures as a new turn, and the empty or failed answer after it is replaced by the new one, not added to. */
+  async function send(what = text, files = attached, retryAt?: number) {
+    // While it asks a question, what's sent is the answer to it, not a new message. (A retry never is.)
+    if (retryAt == null && what === text && code.submit()) return;
+    // A retry: only when nothing is being written and the answer it replaces is still the one that never came.
+    if (retryAt != null && (!id.current || busy || busyNow.current || !noAnswer(messages[retryAt + 1]))) return;
     const images = files.flatMap((f) => ("picture" in f ? [f.picture] : []));
     const q = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
     if (!q && !images.length) return;
@@ -326,7 +336,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       return;
     }
     // A chat that keeps going, between two rounds: what's said is a note for its next round, not a turn of its own.
-    if (loopOpen(loop) && id.current) {
+    // (A retry is a turn of its own, though: it replaces the answer that never came.)
+    if (retryAt == null && loopOpen(loop) && id.current) {
       if (!what.trim()) return;
       setText(""); setAttached([]); setReading(null);
       loopSay(id.current, q).then(() => setFileNote("Told. It gets this with its next round."), (e) => { setText((now) => now || what); setFileNote(`It couldn't be told: ${(e as Error).message}`); });
@@ -340,12 +351,16 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       try { id.current = await inProject.create(apart ? "worktree" : "folder", model, code.body?.allow); }
       catch (e) { busyNow.current = false; setFileNote(`The chat couldn't be started: ${(e as Error).message}`); return; }
     }
-    setText(""); setAttached([]); setReading(null); setFileNote(""); setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
-    setMessages((all) => [...all, { role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]);
+    if (retryAt == null) { setText(""); setAttached([]); setReading(null); setFileNote(""); }
+    setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
+    // (A retry: the message stands as it is; its empty or failed answer becomes the one being written.)
+    setMessages((all) => (retryAt != null
+      ? [...all.slice(0, retryAt + 1), { role: "assistant", parts: [], model, at: Date.now(), live: true }]
+      : [...all, { role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]));
     const ctrl = (stop.current = new AbortController());
     viaRun.current = false;
     let whole = true;
-    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}) };
+    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}), ...(retryAt != null ? { retry: true } : {}) };
     try {
       // Where turns run on the server by themselves, this one is started there and watched; else it's streamed here.
       if (await runsLive()) {
@@ -361,6 +376,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // (The stream broke off: what the server kept of the turn is what there is.)
     if (!whole && !ctrl.signal.aborted && id.current) api<Chat>(`/api/chats/${id.current}`).then((now) => { if (!busyNow.current) setMessages(now.messages); }).catch(() => {});
   }
+  /** The Retry button under a message whose answer never came: sends that message again (the same text and pictures),
+   *  and the empty or failed answer is replaced by the new one. */
+  const retry = (at: number) => {
+    const m = messages[at];
+    if (!m || m.role !== "user" || m.from || !noAnswer(messages[at + 1])) return;
+    void send(m.text || "", (m.images || []).map((p) => ({ name: "picture", picture: p })), at);
+  };
+  /** Whether a message gets its Retry button: its answer never came, and nothing is loading or being written. */
+  const canRetry = (i: number) => loaded && !busy && !(run && (run.state === "working" || run.state === "waiting")) && !messages[i]?.from && noAnswer(messages[i + 1]);
   /** One line of the answer as it comes: into the answer being written. */
   function onEvent(ev: ChatEvent) {
     if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }
@@ -591,7 +615,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         {quietChat && !loop && <button type="button" className={`icon-btn quiet-mark${loud ? "" : " on"}`} aria-pressed={!loud} title={loud ? "This chat is quiet, and you're shown everything it says all the same. Click to fold away what it says between its steps." : "Quiet: what it says between its steps is folded away here. Click to see everything."} onClick={toggleLoud}><VolumeX /></button>}
         <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
           <div className="chat-col">
-            {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} />) : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
+            {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} retry={canRetry(i) ? () => retry(i) : undefined} />) : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
           </div>
         </div>
         <div className="chat-foot">{code.status}{queued}{notice}{composer}</div>
@@ -602,8 +626,9 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   );
 }
 
-/** What they sent: the pictures, the text files as chips, and what they wrote. */
-function Asked({ m }: { m: Shown }) {
+/** What they sent: the pictures, the text files as chips, and what they wrote. And, when the answer to it never came,
+ *  a quiet Retry under it. */
+function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
   const { said: all, files } = split(m.text || "");
   // A message another chat of the project sent: said so above it, in that chat's colour, and a click shows that chat.
   const projects = useContext(Projects), from = m.from, sender = from && projects.byChat.get(from.chatId);
@@ -611,17 +636,20 @@ function Asked({ m }: { m: Shown }) {
   const [reading, setReading] = useState<number | null>(null);
   const read = reading === null ? null : files[reading];
   return (
-    <div className={`rc-msg me${from ? " from" : ""}`} >
-      {from && <button type="button" className="from-chat" title="Another chat of this project sent this. Click to show that chat." onClick={() => projects.openChat(from.chatId)}><i /> From <b>{sender?.title || from.title}</b></button>}
-      {(m.images?.length || files.length) ? (
-        <div className="sent-files">
-          {(m.images || []).map((p, i) => <img key={i} src={`data:${p.type};base64,${p.data}`} alt="" />)}
-          {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={`${f.name} (${sizeOf(f.text)}): click to read it`} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
-        </div>
-      ) : null}
-      {said}
-      {read && <TextReader title={read.name} text={read.text} onClose={() => setReading(null)} />}
-    </div>
+    <>
+      <div className={`rc-msg me${from ? " from" : ""}`} >
+        {from && <button type="button" className="from-chat" title="Another chat of this project sent this. Click to show that chat." onClick={() => projects.openChat(from.chatId)}><i /> From <b>{sender?.title || from.title}</b></button>}
+        {(m.images?.length || files.length) ? (
+          <div className="sent-files">
+            {(m.images || []).map((p, i) => <img key={i} src={`data:${p.type};base64,${p.data}`} alt="" />)}
+            {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={`${f.name} (${sizeOf(f.text)}): click to read it`} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
+          </div>
+        ) : null}
+        {said}
+        {read && <TextReader title={read.name} text={read.text} onClose={() => setReading(null)} />}
+      </div>
+      {retry && <button type="button" className="link-btn rc-retry" onClick={retry} title="Send your message again: the answer that never came is replaced by the new one."><RotateCcw /> Retry</button>}
+    </>
   );
 }
 

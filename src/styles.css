@@ -1592,6 +1592,8 @@ dialog.dialog.pj-changes { width: min(900px, calc(100vw - 32px)); }
 .from-chat i { display: none; }
 .from-chat b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .from-chat:hover b { text-decoration: underline; }
+/* Retry under a message whose answer never came: quiet, at the side of its bubble. */
+.rc-retry { align-self: flex-end; margin-top: calc(-10px * var(--pad)); }
 .trail-body button.steps-chat { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font); }
 .steps-chat .lucide { flex: none; width: 11px; height: 11px; color: var(--muted); }
 /* On a code chat's folder row: it can become a project. */

@@ -1,42 +1,41 @@
-// A project: its folder and files at the left (CodeSpace), and at the right its chats, as tabs across the top of the
-// chat column, one shown or two side by side. Each chat is a whole chat with its own model and mode; they can work at
-// the same time. "+" opens a new chat at once (it's made with its first message). Follow mode follows the chat that
-// has the focus. A chat that works in a separate copy of the project says so in one line above it, with the way to
-// look at what it changed and to bring that into the project.
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Bot, ChevronDown, Columns2, Ellipsis, Files, FolderOpen, LoaderCircle, Plus, Trash2, TriangleAlert, X } from "lucide-react";
+// A project's page. Its head says where you are: the project's name, and the chat that's open. Under it, the folder
+// and files at the left (CodeSpace) and the project's chats at the right, tiled like the files (ChatTiles.tsx): one
+// tile or several, each with its own tabs. The first tab is the project's home, the Overview: a message box that
+// starts a new chat, and the project's chats by what they need (you, time, nothing), each with the chats it started
+// to help it. Follow mode and the files follow the chat in the tile that has the focus. A chat that works in a
+// separate copy of the project says so in one line above it, with the way to look at what it changed and to bring
+// that into the project.
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ChevronRight, Columns2, Ellipsis, Files, FolderOpen, House, LoaderCircle, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
 import type { CodeAllow } from "../../shared/code";
-import type { ProjectSummary } from "../../shared/projects";
+import type { ChatRun, ProjectSummary } from "../../shared/projects";
 import type { Theme } from "../../shared/theme";
 import type { AppInfo, ModelList } from "../../shared/types";
 import { api, post } from "../api";
 import { ChatView } from "../ChatView";
 import { CodeSpace, type CodeSpaceProps } from "../code/CodeSpace";
-import { count } from "../code/StepsDiff";
 import { baseName, callFolder } from "../code/files";
-import { helpersOf, RunMark } from "./parts";
+import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, groupOf, groupsOf, keptOf, mapGroups, moveTab, pane, removeTab, resize, tabsOf, type Space } from "../code/space";
+import { count } from "../code/StepsDiff";
+import { ChatTiles, type TilesCtx } from "./ChatTiles";
+import { helpersOf, RunMark, shortAgo } from "./parts";
 import { Projects } from "./runs";
 
 type PChat = ProjectSummary["chats"][number];
 type Activity = CodeSpaceProps["activity"];
 type Opened = NonNullable<CodeSpaceProps["open"]>;
-/** A tab: a chat of the project, or a new one that isn't made yet (`chat` is "" until its first message; `text`: what
- *  its box starts with). */
-interface Tab { key: string; chat: string; text?: string }
+/** The tab that is the project's home. */
+const HOME = "overview";
 
 interface Props {
   hidden: boolean; project: ProjectSummary; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
-  /** A chat to bring to the front (a click in the left bar); a new `n` each time. */
+  /** A chat to open (a click on a message from it, a step that names it); a new `n` each time. */
   show?: { chat: string; n: number } | null;
-  /** "New chat" was asked for from the left bar: a new `n` each time. */
-  fresh?: number;
   onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: () => void; onAppChanged: (id: string) => void;
-  /** The chat in front changed (for the left bar's mark). */
-  onFront: (chatId: string) => void;
 }
 
 const kept = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
-const EXAMPLES = ["Look around this folder and tell me what it is and how it's built.", "Find what's most likely to break here, and say why.", "Run the tests and fix what fails."];
 
 /** Closes something that floats on a click anywhere else, or Escape. */
 function useAway(open: boolean, close: () => void) {
@@ -51,60 +50,42 @@ function useAway(open: boolean, close: () => void) {
   return el;
 }
 
-export function ProjectView({ hidden, project, theme, models, model, apps, show, fresh, onOpenApp, onOpenSettings, onAppChanged, onFront }: Props) {
+export function ProjectView({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged }: Props) {
   const { runs, refresh } = useContext(Projects);
   const chats = project.chats, byId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
   const family = useMemo(() => helpersOf(project), [project]);
-  /** The tabs (in their order), the one in front, and the one beside it when two are shown. */
-  const [tabs, setTabs] = useState<Tab[]>(() => {
-    const was = (kept<string[]>(`portal-pj-tabs:${project.id}`) || []).filter((id) => byId.has(id));
-    const first = [...family.own].sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    return (was.length ? was : first ? [first.id] : []).map((id) => ({ key: id, chat: id }));
+  // A tab's key is its chat's id; a new chat's tab has a key of its own ("new-3") until it's made with its first
+  // message, and keeps that key for as long as this page is open (`made` says which chat it became).
+  const [made, setMade] = useState<Record<string, string>>({});
+  const chatOf = (key: string) => made[key] || (byId.has(key) ? key : "");
+  const keyOf = useCallback((chat: string) => Object.keys(made).find((k) => made[k] === chat) || chat, [made]);
+  const drafts = useRef(0);
+  /** The new chat that the Overview's message box starts (there is always one waiting). */
+  const [homeDraft, setHomeDraft] = useState(() => `new-${++drafts.current}`);
+  const [space, setSpace] = useState<Space>(() => {
+    const was = fromKept(kept(`portal-pj-tiles:${project.id}`), 30);
+    let s = mapGroups(was, (g) => ({ ...g, tabs: g.tabs.filter((t) => t.path === HOME || byId.has(t.path)) }));
+    if (!s.root) { const first = pane([{ path: HOME }]); return { root: first, focus: first.id }; }
+    if (!tabsOf(s).some((t) => t.path === HOME)) { const first = groupsOf(s)[0]; s = mapGroups(s, (g) => (g.id === first.id ? { ...g, tabs: [{ path: HOME }, ...g.tabs] } : g)); }
+    return { ...s, focus: s.focus || groupsOf(s)[0].id };
   });
-  const [front, setFront] = useState<string>(() => kept<string>(`portal-pj-front:${project.id}`) || "");
-  const [beside, setBeside] = useState("");
-  /** Which of the two shown has the focus: what's clicked in the tabs goes there, and follow mode follows it. */
-  const [focus, setFocus] = useState<"front" | "beside">("front");
-  const made = useRef(new Set<string>());
-  // (A tab whose chat is gone, deleted in the left bar, goes with it.)
-  const open = tabs.filter((t) => !t.chat || byId.has(t.chat) || made.current.has(t.chat));
-  const inFront = open.find((t) => t.key === front) || open[0], second = open.find((t) => t.key === beside && t !== inFront);
-  const focused = focus === "beside" && second ? second : inFront;
-  const ids = open.map((t) => t.chat).filter(Boolean).join("|");
-  useEffect(() => { localStorage.setItem(`portal-pj-tabs:${project.id}`, JSON.stringify(ids ? ids.split("|") : [])); localStorage.setItem(`portal-pj-front:${project.id}`, JSON.stringify(inFront?.chat || "")); }, [project.id, ids, inFront?.chat]);
-  useEffect(() => { onFront(focused?.chat || ""); }, [focused?.chat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The layout is kept, by chat (a new chat that isn't made yet isn't).
+  useEffect(() => {
+    const named = mapGroups(space, (g) => { const tabs = g.tabs.flatMap((t) => (t.path === HOME ? [t] : chatOf(t.path) ? [{ path: chatOf(t.path) }] : [])); return { ...g, tabs, active: g.active === HOME ? HOME : chatOf(g.active || "") || tabs[0]?.path || null }; });
+    localStorage.setItem(`portal-pj-tiles:${project.id}`, JSON.stringify(keptOf(named.root)));
+  }, [space, made]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (A tab whose chat is gone, deleted elsewhere, goes with it.)
+  const gone = tabsOf(space).filter((t) => t.path !== HOME && !t.path.startsWith("new-") && !byId.has(t.path)).map((t) => t.path).join("|");
+  useEffect(() => { if (gone) setSpace((s) => { const dead = new Set(gone.split("|")); return mapGroups(s, (g) => ({ ...g, tabs: g.tabs.filter((t) => !dead.has(t.path)), active: dead.has(g.active || "") ? null : g.active })); }); }, [gone]);
+  // (A pane must have a chosen tab.)
+  useEffect(() => { if (groupsOf(space).some((g) => !g.active || !g.tabs.some((t) => t.path === g.active))) setSpace((s) => mapGroups(s, (g) => (g.tabs.some((t) => t.path === g.active) ? g : { ...g, active: g.tabs[0]?.path ?? null }))); }, [space]);
 
-  /** Shows a chat: its tab comes to the front (in the half that has the focus, when two are shown). */
-  const bring = useCallback((key: string) => {
-    if (focus === "beside" && beside && key !== front) setBeside(key); else { setFront(key); if (key === beside) setBeside(""); }
-  }, [focus, beside, front]);
-  const openChat = useCallback((id: string) => { setTabs((t) => (t.some((x) => x.chat === id) ? t : [...t, { key: id, chat: id }])); bring(tabsNow.current.find((x) => x.chat === id)?.key || id); }, [bring]);
-  const tabsNow = useRef(tabs);
-  tabsNow.current = tabs;
+  const openChat = useCallback((chat: string) => setSpace((s) => { const key = keyOf(chat); return groupOf(s, key) ? activate(s, key) : addTab(s, { path: key }); }), [keyOf]);
   const shown = useRef(show?.n || 0);
   useEffect(() => { if (show && show.n !== shown.current) { shown.current = show.n; openChat(show.chat); } }, [show, openChat]);
-  /** "+": a new chat, there at once. It's made (and listed) with its first message. */
-  const drafts = useRef(0);
-  const add = useCallback((text?: string) => {
-    const empty = tabsNow.current.find((t) => !t.chat && !text);
-    const key = empty?.key || `new-${++drafts.current}`;
-    if (!empty) setTabs((t) => [...t, { key, chat: "", ...(text ? { text } : {}) }]);
-    setFront(key); setFocus("front"); if (key === beside) setBeside("");
-  }, [beside]);
-  const asked = useRef(fresh || 0);
-  useEffect(() => { if (fresh && fresh !== asked.current) { asked.current = fresh; add(); } }, [fresh, add]);
-  const close = (key: string) => {
-    const at = open.findIndex((t) => t.key === key), rest = open.filter((t) => t.key !== key);
-    setTabs(rest);
-    if (key === second?.key) { setBeside(""); setFocus("front"); }
-    if (key === inFront?.key) { setFront(second?.key || rest[Math.min(at, rest.length - 1)]?.key || ""); if (second) { setBeside(""); setFocus("front"); } }
-  };
-  const split = () => {
-    if (second) { setBeside(""); setFocus("front"); return; }
-    const other = open.find((t) => t !== inFront);
-    if (other) { setBeside(other.key); setFocus("beside"); }
-    else { const c = [...family.own].sort((a, b) => b.updatedAt - a.updatedAt).find((x) => x.id !== inFront?.chat); if (c) { setTabs((t) => [...t, { key: c.id, chat: c.id }]); setBeside(c.id); setFocus("beside"); } }
-  };
+  const goHome = () => setSpace((s) => activate(s, HOME));
+  const add = (group?: string) => setSpace((s) => addTab(s, { path: `new-${++drafts.current}` }, { group }));
+  const close = (key: string) => setSpace((s) => removeTab(s, key));
 
   // What a new chat of the project starts with (its model and mode), when the project says.
   const [defaults, setDefaults] = useState<{ model: string; allow: CodeAllow } | null>(null);
@@ -112,10 +93,10 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   // Each chat has its own model: the one it was started with, until another is picked for it here.
   const [picked, setPicked] = useState<Record<string, string>>(() => kept<Record<string, string>>(`portal-pj-models:${project.id}`) || {});
   const able = (m?: string) => !!m && models.models.some((x) => x.id === m);
-  const modelOf = (t: Tab) => [picked[t.key], t.chat ? byId.get(t.chat)?.model : defaults?.model, model].find(able) || model;
-  const pick = (key: string, m: string) => setPicked((p) => { const next = { ...p, [key]: m }; localStorage.setItem(`portal-pj-models:${project.id}`, JSON.stringify(next)); return next; });
+  const modelOf = (key: string) => [picked[chatOf(key) || key], chatOf(key) ? byId.get(chatOf(key))?.model : defaults?.model, model].find(able) || model;
+  const pick = (key: string, m: string) => setPicked((p) => { const next = { ...p, [chatOf(key) || key]: m }; localStorage.setItem(`portal-pj-models:${project.id}`, JSON.stringify(next)); return next; });
 
-  // What each chat does to a file, and which file it wants shown: the folder's place gets the focused chat's.
+  // What each chat does to a file, and which file it wants shown: the folder's place gets the focused tile's chat's.
   const [acts, setActs] = useState<Record<string, Activity>>({});
   const [opened, setOpened] = useState<Opened | null>(null);
   const opens = useRef(0);
@@ -126,101 +107,124 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   };
   const working = (id?: string) => { const s = id ? runs[id]?.state : undefined; return s === "working" || s === "waiting"; };
   const apartOf = (c?: PChat) => !!c && c.place.kind === "worktree" && !c.place.ended;
-  const here = focused?.chat ? byId.get(focused.chat) : undefined;
-  // (A separate copy is a folder named by a number: it's shown as the project's.)
+  // (The files' side shows a separate copy under the project's name, not under its folder's.)
   for (const c of project.chats) if (apartOf(c)) callFolder(c.place.path, `${baseName(project.folder)} (copy)`);
+  const at = activeOf(space) || HOME, atKey = at === HOME ? homeDraft : at, here = byId.get(chatOf(atKey));
   const folder = apartOf(here) ? here!.place.path : project.folder;
   const othersBusy = chats.some((c) => runs[c.id]?.state === "working");
 
-  /** A new chat is made, with its first message: in the folder, or in a separate copy. */
+  /** A new chat is made, with its first message: in the folder, or in a separate copy. The Overview's becomes a tab
+   *  of its own, and the Overview gets a new one to start. */
   const create = (key: string) => async (place: "folder" | "worktree", m: string, allow?: CodeAllow) => {
     const r = await post<{ chatId: string }>(`/api/projects/${project.id}/chats`, { model: m, place, ...(allow ? { allow } : {}) });
-    made.current.add(r.chatId);
-    setTabs((t) => t.map((x) => (x.key === key ? { ...x, chat: r.chatId } : x)));
+    setMade((now) => ({ ...now, [key]: r.chatId }));
+    if (key === homeDraftNow.current) { setHomeDraft(`new-${++drafts.current}`); setSpace((s) => addTab(s, { path: key }, { group: groupOf(s, HOME)?.id })); }
     refresh();
     return r.chatId;
   };
+  const homeDraftNow = useRef(homeDraft);
+  homeDraftNow.current = homeDraft;
 
-  const [more, setMore] = useState(false), moreEl = useAway(more, () => setMore(false));
-  const [helpers, setHelpers] = useState<{ key: string; x: number } | null>(null), helpersEl = useAway(!!helpers, () => setHelpers(null));
-  const helped = helpers && open.find((t) => t.key === helpers.key), helping = helped?.chat ? family.of.get(helped.chat) || [] : [];
-  const titleOf = (t: Tab) => (t.chat && byId.get(t.chat)?.title) || "New chat";
-  const column = (t: Tab) => {
-    const c = t.chat ? byId.get(t.chat) : undefined, isShown = t === inFront || t === second, own = apartOf(c);
-    return (
-      <div key={t.key} className={`pj-chat${second && focused === t ? " focus" : ""}${t === second ? " beside" : ""}`} hidden={!isShown} style={{ order: t === second ? 2 : 1 }}
-        onPointerDownCapture={() => setFocus(t === second ? "beside" : "front")} onFocusCapture={() => setFocus(t === second ? "beside" : "front")}>
-        {c && c.place.kind === "worktree" && <Apart project={project.id} chat={c} busy={working(c.id)} onChanged={refresh} />}
-        <ChatView hidden={hidden || !isShown} chatId={t.key === t.chat ? t.chat : null} theme={theme} models={models} model={modelOf(t)} onModel={(m) => pick(t.key, m)} apps={apps} run={t.chat ? runs[t.chat] : undefined}
-          project={{ id: project.id, name: project.name, folder: own ? c!.place.path : project.folder, ...told(t.key), allow: defaults?.allow, text: t.text,
-            ...(t.key !== t.chat ? { create: create(t.key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}) }}
-          onChat={() => {}} onChanged={refresh} onOpenApp={onOpenApp} onOpenSettings={onOpenSettings} onAppChanged={onAppChanged} />
-      </div>
-    );
+  // What a tab shows lives in an element of its own, which its tile takes in: so a chat moved to another tile, or
+  // made from the Overview, is the same one, with what was typed and what it's writing.
+  const hosts = useMemo(() => new Map<string, HTMLDivElement>(), []);
+  const host = (key: string) => {
+    const k = key === HOME ? homeDraft : key;
+    if (!hosts.has(k)) { const el = document.createElement("div"); el.className = "pj-host"; hosts.set(k, el); }
+    return hosts.get(k)!;
   };
+  const keys = [homeDraft, ...tabsOf(space).map((t) => t.path).filter((k) => k !== HOME)];
+  useEffect(() => { for (const k of [...hosts.keys()]) if (!keys.includes(k)) { hosts.get(k)!.remove(); hosts.delete(k); tell.delete(k); } }, [keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inSight = (key: string) => groupsOf(space).some((g) => g.active === (key === homeDraft ? HOME : key));
+  const titleOf = (key: string) => (key === HOME ? "Overview" : byId.get(chatOf(key))?.title || "New chat");
+
+  const ctx: TilesCtx = {
+    space, host, title: titleOf, fixed: (key) => key === HOME,
+    mark: (key) => (key === HOME ? <House className="cs-ico" /> : <RunMark run={runs[chatOf(key)]} />),
+    activate: (key) => setSpace((s) => activate(s, key)), close, add,
+    focusGroup: (id) => setSpace((s) => (s.focus === id ? s : { ...s, focus: id })),
+    move: (key, to) => { if (key !== HOME) setSpace((s) => moveTab(s, key, to)); },
+    resize: (split, i, where) => setSpace((s) => resize(s, split, i, where)), evenOut: (split, i) => setSpace((s) => evenOut(s, split, i)),
+  };
+  const group = focusedOf(space), canTile = !!group && at !== HOME && canSplit(space, at, group.id);
 
   return (
-    <div className="pj steps-space" hidden={hidden}>
-      <CodeSpace folder={folder} onFolder={() => {}} locked activity={(focused && acts[focused.key]) || null} open={opened} busy={working(focused?.chat)}>
-        <div className="pj-col">
-          <div className="pj-tabs">
-            <div className="pj-tabs-list" role="tablist" aria-label={`The chats of ${project.name}`}>
-              {open.map((t) => {
-                const on = t === inFront || t === second, mine = t.chat ? family.of.get(t.chat) || [] : [];
-                return (
-                  <div key={t.key} role="tab" tabIndex={0} aria-selected={on} className={`pj-tab${on ? " on" : ""}${second && t === focused ? " focus" : ""}`} title={titleOf(t)}
-                    ref={(el) => { if (el && t === focused) el.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
-                    onClick={() => bring(t.key)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); bring(t.key); } }} onAuxClick={(e) => { if (e.button === 1) close(t.key); }}>
-                    <RunMark run={t.chat ? runs[t.chat] : undefined} />
-                    <span className="pj-tab-name">{titleOf(t)}</span>
-                    {mine.length > 0 && (
-                      <button type="button" className={`pj-tab-helpers${mine.some((h) => runs[h.id]?.state === "waiting") ? " waits" : ""}`} aria-haspopup="menu" title={`The ${count(mine.length, "chat")} this chat started to help it`}
-                        onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(), box = e.currentTarget.closest(".pj-tabs")!.getBoundingClientRect(); setHelpers(helpers?.key === t.key ? null : { key: t.key, x: Math.max(4, Math.min(r.left - box.left - 20, box.width - 290)) }); }}><Bot /> {mine.length}</button>
-                    )}
-                    <button type="button" className="icon-btn pj-tab-x" title="Close this tab (the chat stays in the project, in the left bar)" onClick={(e) => { e.stopPropagation(); close(t.key); }}><X /></button>
-                  </div>
-                );
-              })}
-              <button type="button" className="icon-btn pj-add" title="New chat in this project" onClick={() => add()}><Plus /></button>
-            </div>
-            {helpers && helping.length > 0 && (
-              <div ref={helpersEl} className="menu down pj-pop" role="menu" style={{ left: helpers.x }}>
-                <div className="menu-head"><span>Helpers</span><small>chats this chat started</small></div>
-                {helping.map((h) => <button type="button" key={h.id} role="menuitem" className="menu-item" onClick={() => { setHelpers(null); openChat(h.id); }}><RunMark run={runs[h.id]} /><span className="grow">{h.title || "New chat"}</span></button>)}
-              </div>
-            )}
-            <div className="menu-wrap" ref={moreEl}>
-              <button type="button" className={`icon-btn${more ? " on" : ""}`} title="All chats of this project" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((m) => !m)}><ChevronDown /></button>
-              {more && (
-                <div className="menu down pj-pop right" role="menu">
-                  <div className="menu-head"><span>{project.name}</span><small>{count(chats.length, "chat")}</small></div>
-                  <div className="menu-list">
-                    {[...chats].sort((a, b) => b.updatedAt - a.updatedAt).map((c) => (
-                      <button type="button" key={c.id} role="menuitem" className={`menu-item${c.id === focused?.chat ? " on" : ""}`} onClick={() => { setMore(false); openChat(c.id); }}>
-                        <RunMark run={runs[c.id]} /><span className="grow">{c.title || "New chat"}</span>{family.top(c.id) !== c.id && <span className="cap">helper</span>}
-                      </button>
-                    ))}
-                    {!chats.length && <div className="menu-empty">No chat yet.</div>}
-                  </div>
+    <div className="pj" hidden={hidden}>
+      <div className="pj-head">
+        <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={`${project.name}: the project's overview\n${project.folder}`} onClick={goHome}><FolderOpen /><b>{project.name}</b></button>
+        {at !== HOME && <><ChevronRight className="pj-head-sep" /><span className="pj-head-chat" title={titleOf(at)}><RunMark run={runs[chatOf(at)]} /><span>{titleOf(at)}</span></span></>}
+        <span className="fill" />
+        <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
+        <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat under the others (a tile of its own, below)" : "Open a second chat in this tile first: then one of them can go under the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>
+      </div>
+      <div className="steps-space pj-space">
+        <CodeSpace folder={folder} onFolder={() => {}} locked activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))}>
+          <ChatTiles ctx={ctx} />
+        </CodeSpace>
+      </div>
+      {keys.map((key) => {
+        const c = byId.get(chatOf(key)), own = apartOf(c), isHome = key === homeDraft, draft = !c && !made[key];
+        const col: ReactNode = <>
+          {c && c.place.kind === "worktree" && <Apart project={project.id} chat={c} busy={working(c.id)} onChanged={refresh} />}
+          <ChatView hidden={hidden || !inSight(key)} chatId={byId.has(key) && !made[key] ? key : null} theme={theme} models={models} model={modelOf(key)} onModel={(m) => pick(key, m)} apps={apps} run={chatOf(key) ? runs[chatOf(key)] : undefined}
+            project={{ id: project.id, name: project.name, folder: own ? c!.place.path : project.folder, ...told(key), allow: defaults?.allow,
+              ...(draft ? { create: create(key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}),
+              ...(isHome ? { below: <Overview project={project} runs={runs} models={models} family={family} onOpen={openChat} /> } : {}) }}
+            onChat={() => {}} onChanged={refresh} onOpenApp={onOpenApp} onOpenSettings={onOpenSettings} onAppChanged={onAppChanged} />
+        </>;
+        return createPortal(col, host(key), key);
+      })}
+    </div>
+  );
+}
+
+/** How many of the chats that are neither working nor waiting the Overview lists before "Show all". */
+const RECENT = 6;
+/** The project's chats as the Overview lists them: the ones that need the person first, then the ones at work, then
+ *  the rest, newest first. A row is a chat the person started; the chats it started to help it are inside its row. */
+function Overview({ project, runs, models, family, onOpen }: { project: ProjectSummary; runs: Record<string, ChatRun>; models: ModelList; family: ReturnType<typeof helpersOf>; onOpen: (chat: string) => void }) {
+  const [all, setAll] = useState(false);
+  const stateOf = (c: PChat) => {
+    const states = [c, ...(family.of.get(c.id) || [])].map((x) => runs[x.id]?.state || "idle");
+    return states.includes("waiting") || runs[c.id]?.state === "error" ? "needs" : states.includes("working") ? "working" : "recent";
+  };
+  const sorted = [...family.own].sort((a, b) => b.updatedAt - a.updatedAt);
+  const groups: [id: string, name: string, list: PChat[]][] = [["needs", "Needs you", sorted.filter((c) => stateOf(c) === "needs")], ["working", "Working", sorted.filter((c) => stateOf(c) === "working")], ["recent", "Recent", sorted.filter((c) => stateOf(c) === "recent")]];
+  const modelName = (id?: string) => (id && models.models.find((m) => m.id === id)?.name) || "";
+  if (!sorted.length) return <p className="pj-over-none muted">No chat in this project yet. Say above what should be done, and the first one starts. Several can work here at the same time.</p>;
+  return (
+    <div className="pj-over">
+      {groups.map(([id, name, list]) => {
+        if (!list.length) return null;
+        const top = id === "recent" && !all ? list.slice(0, RECENT) : list;
+        return (
+          <section key={id} className={`pj-over-group ${id}`}>
+            <h2>{name}<span>{list.length}</span></h2>
+            {top.map((c) => {
+              const run = runs[c.id], helpers = family.of.get(c.id) || [], apart = c.place.kind === "worktree" && !c.place.ended;
+              const doing = run && run.state !== "idle" && run.doing;
+              return (
+                <div key={c.id} className="pj-over-row">
+                  <button type="button" className="pj-over-chat" onClick={() => onOpen(c.id)} title={`${c.title || "New chat"}: open this chat`}>
+                    <RunMark run={run} />
+                    <span className="pj-over-main">
+                      <b>{c.title || "New chat"}</b>
+                      <small>{doing ? <span className={`pj-over-doing ${run!.state}`}>{doing}</span> : null}{[!doing && modelName(c.model), apart && "works in a separate copy"].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</small>
+                    </span>
+                    <span className="row-time">{shortAgo(c.updatedAt)}</span>
+                  </button>
+                  {helpers.length > 0 && (
+                    <div className="pj-over-helpers" aria-label="The chats this chat started to help it">
+                      {helpers.map((h) => <button type="button" key={h.id} onClick={() => onOpen(h.id)} title={`${h.title || "New chat"}: a chat that "${c.title}" started to help it. Open it.`}><RunMark run={runs[h.id]} /><span>{h.title || "New chat"}</span></button>)}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-            <button type="button" className={`icon-btn${second ? " on" : ""}`} disabled={open.length < 2 && chats.length < 2} title={second ? "Show one chat again" : "Show two chats side by side"} onClick={split}><Columns2 /></button>
-          </div>
-          <div className={`pj-chats${second ? " split" : ""}`}>
-            {open.map(column)}
-            {!inFront && (
-              <div className="pj-none">
-                <FolderOpen />
-                <h3>{project.name}</h3>
-                <p className="muted" title={project.folder}>{chats.length ? "Pick one of this project's chats in the left bar, or start another." : "Start a chat in this project. Several can work in it at the same time."}</p>
-                <button type="button" className="btn primary" onClick={() => add()}><Plus /> New chat</button>
-                <div className="pj-asks">{EXAMPLES.map((e) => <button type="button" key={e} onClick={() => add(e)}><span>{e}</span><ArrowRight /></button>)}</div>
-              </div>
-            )}
-          </div>
-        </div>
-      </CodeSpace>
+              );
+            })}
+            {top.length < list.length && <button type="button" className="link-btn pj-over-more" onClick={() => setAll(true)}>Show all {list.length}</button>}
+          </section>
+        );
+      })}
     </div>
   );
 }

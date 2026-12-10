@@ -62,8 +62,6 @@ export function App() {
   // front, "new chat" asked for from the left bar, and the chat in front there (the left bar marks it).
   const [projectId, setProjectId] = useState("");
   const [projectShow, setProjectShow] = useState<{ chat: string; n: number } | null>(null);
-  const [projectFresh, setProjectFresh] = useState(0);
-  const [frontChat, setFrontChat] = useState("");
   /** The open chat, when it works in a folder and isn't in a project: it can become one (the left bar offers it). */
   const [canBeProject, setCanBeProject] = useState("");
   const openProject = useCallback((id: string, chat?: string) => {
@@ -236,12 +234,11 @@ export function App() {
     <Projects.Provider value={pj}>
     <div className={`shell${narrow ? " narrow" : ""}`}>
       <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
-        frontChat={frontChat} onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
+        onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
         canBeProject={canBeProject} onMakeProject={async (chat) => {
           try { const p = await post<{ id: string }>("/api/projects", { fromChat: chat }); pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(p.id, chat); }
           catch (e) { setProjectNote(`It couldn't be made a project: ${(e as Error).message}`); setTimeout(() => setProjectNote(""), 8000); }
         }}
-        onNewProjectChat={(id) => { openProject(id); setProjectFresh((n) => n + 1); }}
         onRenameProject={async (id, name) => { await api(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }).catch(() => {}); pj.refresh(); }}
         onView={go} onOpenApp={openApp} badges={{ mail: mailUnread }} activity={activity.byApp} games={games} onGames={() => setGames((g) => !g)}
         onNewChat={() => go({ kind: "chat", id: null })}
@@ -260,7 +257,7 @@ export function App() {
           onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(id, was || undefined); }}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
         {shownProject && <ProjectView key={shownProject.id} hidden={view.kind !== "project"} project={shownProject} theme={settings.theme} models={models} model={activeModel} apps={apps}
-          show={projectShow} fresh={projectFresh} onFront={setFrontChat} onOpenApp={openApp} onOpenSettings={() => openSettings()}
+          show={projectShow} onOpenApp={openApp} onOpenSettings={() => openSettings()}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}
         {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div>}
         {pickingFolder && <FolderPicker recent={pickingFolder} onPick={makeProject} onClose={() => setPickingFolder(null)} />}

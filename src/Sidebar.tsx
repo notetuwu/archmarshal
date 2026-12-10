@@ -1,6 +1,7 @@
-// The sidebar: a new chat, search, the projects with their chats, the chats that belong to no project, the apps, and
-// settings and theme at the bottom. A chat is one line everywhere: what it's doing at the left (nothing when it's
-// idle), its name, and when it was last used at the right, which gives way to its actions under the pointer.
+// The sidebar says where: a new chat, search, the projects (one line each: its name, and at the right whether one of
+// its chats works or waits for you; what's in a project is on its own page), the chats that belong to no project,
+// the apps, and settings and theme at the bottom. A chat is one line: what it's doing at the left (nothing when
+// it's idle), its name, and when it was last used at the right, which gives way to its actions under the pointer.
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Ellipsis, Folder, FolderKanban, FolderOpen, Gamepad2, LayoutGrid, Menu, MessageSquare, Palette, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
 import type { Theme } from "../shared/theme";
@@ -10,7 +11,7 @@ import { AppIcon } from "./icons";
 import { ActivityRing } from "./Activity";
 import type { Activity } from "../shared/activity";
 import type { ChatRun, ProjectSummary } from "../shared/projects";
-import { helpersOf, RunMark, shortAgo } from "./projects/parts";
+import { RunMark, shortAgo } from "./projects/parts";
 import { Projects } from "./projects/runs";
 
 /** An app with a page to show: an added one that has one, or Mail (part of the portal) once a Gmail account is connected. */
@@ -28,9 +29,9 @@ interface Props {
   badges?: Record<string, number>;
   /** What each app is busy with: a ring in place of its dot. */
   activity?: Record<string, Activity>;
-  /** Projects: the chat in front in the project that's shown; a project's chat to show, a new chat in one, a new
-   *  project (the folder is asked for), and a project's new name or its end (its chats stay). */
-  frontChat?: string; onProjectChat: (project: string, chat?: string) => void; onNewProjectChat: (project: string) => void; onNewProject: () => void;
+  /** Projects: one is opened, a new one is made (the folder is asked for), and a project's new name or its end (its
+   *  chats stay). */
+  onProjectChat: (project: string, chat?: string) => void; onNewProject: () => void;
   onRenameProject: (id: string, name: string) => void; onDeleteProject: (p: ProjectSummary) => void;
   /** The chat that's open works in a folder and isn't in a project: it can become one. */
   canBeProject?: string; onMakeProject?: (chatId: string) => void;
@@ -39,18 +40,13 @@ interface Props {
 const stored = <T,>(key: string, or: T): T => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? or; } catch { return or; } };
 
 export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, onNewChat, onOpenApp, onDeleteChat, onRenameChat, games, onGames, badges, activity, settingsOpen, onSettings,
-  frontChat, onProjectChat, onNewProjectChat, onNewProject, onRenameProject, onDeleteProject, canBeProject, onMakeProject }: Props) {
+  onProjectChat, onNewProject, onRenameProject, onDeleteProject, canBeProject, onMakeProject }: Props) {
   const { projects, runs, byChat } = useContext(Projects);
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [chatsOpen, setChatsOpen] = useState(true);
   const [appsOpen, setAppsOpen] = useState(true);
   /** The chat or project whose name is being typed. */
   const [naming, setNaming] = useState("");
-  /** The projects folded shut; the ones showing all their chats; the chats whose helpers are shown. */
-  const [shut, setShut] = useState<Record<string, boolean>>(() => stored("portal-pj-shut", {}));
-  const [all, setAll] = useState<Record<string, boolean>>({});
-  const [helpers, setHelpers] = useState<Record<string, boolean>>({});
-  const fold = (id: string, to: boolean) => setShut((s) => { const next = { ...s, [id]: to }; localStorage.setItem("portal-pj-shut", JSON.stringify(next)); return next; });
   /** A project's menu ("…"): which project, and where on the page. */
   const [menu, setMenu] = useState<{ p: ProjectSummary; x: number; y: number } | null>(null);
   const menuEl = useRef<HTMLDivElement>(null);
@@ -64,7 +60,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
 
   // A chat that finished since it was last looked at has a dot, until it's opened. (What finished before this
   // browser first saw the list doesn't count.)
-  const shownChat = view.kind === "project" ? frontChat || "" : view.kind === "chat" ? view.id || "" : "";
+  const shownChat = view.kind === "chat" ? view.id || "" : "";
   const [seen, setSeen] = useState<Record<string, number>>(() => stored("portal-seen", {}));
   const since = useRef<number>(stored("portal-seen-from", 0) || (localStorage.setItem("portal-seen-from", String(Date.now())), Date.now()));
   const shownEnded = shownChat && runs[shownChat]?.state === "idle" ? runs[shownChat].since : 0;
@@ -94,31 +90,6 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
       </div>
     ));
 
-  /** A project's chats: the ones the person started, newest first. The chats a chat started itself (its helpers)
-   *  aren't lines of their own: the chat says how many it has, and a click on that shows them under it. */
-  const chatsOf = (p: ProjectSummary): ReactNode => {
-    const here = view.kind === "project" && view.id === p.id, { own, of } = helpersOf(p);
-    const sorted = [...own].sort((a, b) => b.updatedAt - a.updatedAt);
-    // (The chat in front is always in the list, also when it's not among the newest.)
-    const top = all[p.id] ? sorted : sorted.filter((c, i) => i < MOST || (here && (c.id === frontChat || (of.get(c.id) || []).some((h) => h.id === frontChat))));
-    return <>
-      {top.map((c) => {
-        const mine = of.get(c.id) || [], open = helpers[c.id] || (here && mine.some((h) => h.id === frontChat));
-        const waits = mine.some((h) => runs[h.id]?.state === "waiting"), busy = mine.some((h) => runs[h.id]?.state === "working");
-        return (
-          <div key={c.id} className="row-group">
-            {row(c, { on: here && frontChat === c.id, open: () => onProjectChat(p.id, c.id), more: mine.length > 0 && (
-              <button type="button" className={`row-helpers${waits ? " waits" : busy ? " busy" : ""}`} aria-expanded={open} title={`${open ? "Hide" : "Show"} the chats this chat started to help it${waits ? " (one of them waits for you)" : busy ? " (at work)" : ""}`}
-                onClick={(e) => { e.stopPropagation(); setHelpers((h) => ({ ...h, [c.id]: !open })); }}>{mine.length} {mine.length === 1 ? "helper" : "helpers"}</button>
-            ) })}
-            {open && mine.map((h) => row(h, { on: here && frontChat === h.id, open: () => onProjectChat(p.id, h.id), inset: true }))}
-          </div>
-        );
-      })}
-      {sorted.length > top.length && <button className="nav row quiet" onClick={() => setAll((a) => ({ ...a, [p.id]: true }))}><span className="row-mark" /><span className="grow">Show {sorted.length - top.length} more</span></button>}
-      {!own.length && <button className="nav row quiet" onClick={() => onNewProjectChat(p.id)} title="Start the first chat of this project"><span className="row-mark" /><span className="grow">Start a chat…</span></button>}
-    </>;
-  };
   const plain = chats.filter((c) => !byChat.has(c.id));
 
   return (
@@ -145,27 +116,22 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
             </button>
           )}
           {projects.map((p) => {
-            const here = view.kind === "project" && view.id === p.id, open = here || !shut[p.id];
-            const waits = p.chats.some((c) => runs[c.id]?.state === "waiting"), busy = p.chats.some((c) => runs[c.id]?.state === "working");
+            const here = view.kind === "project" && view.id === p.id;
+            const state = p.chats.some((c) => runs[c.id]?.state === "waiting") ? "waiting" : p.chats.some((c) => runs[c.id]?.state === "working") ? "working" : p.chats.some((c) => runs[c.id]?.state === "error") ? "error" : "idle";
+            const says = state === "waiting" ? "A chat of this project waits for you" : state === "working" ? "A chat of this project is working" : state === "error" ? "A chat of this project ended with an error" : "";
             return naming === p.id
               ? <input key={p.id} className="rename" autoFocus defaultValue={p.name} maxLength={80} onFocus={(e) => e.currentTarget.select()}
                   onBlur={(e) => { const now = e.currentTarget.value.trim(); setNaming(""); if (now && now !== p.name) onRenameProject(p.id, now); }}
                   onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setNaming(""); }} />
               : (
-                <div key={p.id} className="pj-side">
-                  <div role="button" tabIndex={0} className={`nav pj-side-head${here ? " here" : ""}`} title={`${p.name}\n${p.folder}`}
-                    onClick={() => { fold(p.id, false); onProjectChat(p.id); }}
-                    onDoubleClick={() => setNaming(p.id)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter") { fold(p.id, false); onProjectChat(p.id); } if (e.key === "F2") setNaming(p.id); }}>
-                    {open ? <FolderOpen className="pj-folder" /> : <Folder className="pj-folder" />}
-                    <span className="grow">{p.name}</span>
-                    {!open && (waits || busy) && <RunMark run={{ chatId: "", state: waits ? "waiting" : "working", since: 0 }} />}
-                    <span className="row-acts">
-                      <button className="icon-btn" title="New chat in this project" onClick={(e) => { e.stopPropagation(); fold(p.id, false); onNewProjectChat(p.id); }}><Plus /></button>
-                      <button className="icon-btn" title="Rename or remove this project" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ p, x: r.left, y: r.bottom + 4 }); }}><Ellipsis /></button>
-                    </span>
-                    {!here && <span role="button" className="pj-fold" title={open ? "Fold this project" : "Show its chats"} onClick={(e) => { e.stopPropagation(); fold(p.id, open); }}><Chev open={open} /></span>}
-                  </div>
-                  {open && chatsOf(p)}
+                <div key={p.id} role="button" tabIndex={0} className={`nav row pj-side-head${here ? " on" : ""}`} title={`${p.name}${says ? `\n${says}` : ""}\n${p.folder}`}
+                  onClick={() => onProjectChat(p.id)} onDoubleClick={() => setNaming(p.id)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter") onProjectChat(p.id); if (e.key === "F2") setNaming(p.id); }}>
+                  {here ? <FolderOpen className="pj-folder" /> : <Folder className="pj-folder" />}
+                  <span className="grow">{p.name}</span>
+                  <span className="row-time">{state === "idle" ? <span title={`${p.chats.length} chat${p.chats.length === 1 ? "" : "s"}`}>{p.chats.length || ""}</span> : <RunMark run={{ chatId: "", state, since: 0, doing: says }} />}</span>
+                  <span className="row-acts">
+                    <button className="icon-btn" title="Rename or remove this project" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ p, x: r.left, y: r.bottom + 4 }); }}><Ellipsis /></button>
+                  </span>
                 </div>
               );
           })}

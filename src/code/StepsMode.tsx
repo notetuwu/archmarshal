@@ -63,6 +63,9 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const setAllow = (a: CodeAllow) => { setAllowState(a); localStorage.setItem(ALLOW, a); };
   /** A saved chat that worked in a folder opens with Code on, in that folder, with what it was allowed. */
   const adopt = useCallback((c?: CodeState) => { if (c) { setWant(true); setFolderState(c.folder); setAllowState(c.allow); setLocked(true); } }, []);
+  // (A new chat of a project starts in the project's mode, once that's known.)
+  const startIn = !chatId ? embed?.allow : undefined;
+  useEffect(() => { if (startIn) setAllowState(startIn); }, [startIn]);
   const told = useRef(embed);
   told.current = embed;
   /** The chat moves into, or out of, the folder's place: the conversation stays where it was scrolled to, and the

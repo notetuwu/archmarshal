@@ -385,7 +385,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // (about four characters a token).
     // Between two requests to the model (a step runs) the last speed stays: it says how fast the model is, not that it
     // has stopped. A request that was over before it could be watched still counts, by what Strata measured of it.
-    let chars = 0, lastRate = -1, lastDoing = "", lastSlow = "", slowFor = 0, lastRequest: string | null = null;
+    let chars = 0, lastRate = -1, lastDoing = "", lastSlow = "", progress = 0, stillFor = 0, lastRequest: string | null = null;
     const rateTimer = setInterval(async () => {
       let tokS = chars >= 40 ? Math.round(chars / 4) : 0, doing = "", slow = ""; chars = 0;
       if (how === "strata") {
@@ -393,13 +393,17 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         const live = m?.live, req = Array.isArray(m?.requests) ? m.requests[0] : null;
         tokS = 0;
         doing = phaseWords(live);
-        // Slow beyond reason for 20 s on end: it reads or writes a few tokens a second while the bus is busy moving its
-        // memory to the card (another program took some of the card's memory after it started). A restart lays it out
-        // anew.
-        const bus = Number(m?.hardware?.gpu_pcie_rx_mb) || 0, busy = live && live.state !== "idle";
-        const crawling = busy && (bus > 4000 || (Number(live.tok_s) > 0 && Number(live.tok_s) < 12) || (live.state === "reading" && Number(live.elapsed_s) > 40));
-        slowFor = crawling ? slowFor + 1 : 0;
-        if (slowFor >= 20) slow = live.state === "reading" ? `It has been reading the conversation for ${Math.round(Number(live.elapsed_s) || 0)} s; that should take seconds.` : `It writes ${Math.round(Number(live.tok_s) || 0)} tokens a second instead of about 100.`;
+        // Stuck: it gets nowhere. Slow is not stuck (slow shows as the speed beside the time): the hint comes only when
+        // what it has read and written hasn't grown for 60 s on end while it works, or when it has been on one request
+        // for 4 minutes without writing a word. A restart lays it out anew.
+        const busy = live && live.state !== "idle", got = (Number(live?.prompt_read) || 0) + (Number(live?.generated) || 0);
+        // (While it reads, Strata doesn't always say how far it got: then only the 4 minutes count.)
+        const seen = live?.prompt_read != null || Number(live?.generated) > 0;
+        if (busy && got > progress) { progress = got; stillFor = 0; } else if (busy && seen) stillFor++; else if (!busy) { progress = 0; stillFor = 0; }
+        const silent = busy && !(Number(live.generated) > 0) && Number(live.elapsed_s) > 240;
+        if (stillFor >= 60 || silent) slow = live.state === "reading" || !(Number(live.generated) > 0)
+          ? `It has been reading the conversation for ${Math.round(Number(live.elapsed_s) || 0)} s without getting further.`
+          : `It hasn't written a word for ${stillFor} s.`;
         if (live && live.state !== "idle" && Number(live.generated) >= 16 && Number(live.tok_s) > 0) tokS = Math.round(Number(live.tok_s));
         else if (req?.id && lastRequest !== null && req.id !== lastRequest && Number(req.output_tokens) >= 16) tokS = Math.round(Number(req.decode_tok_s) || 0);
         lastRequest = req?.id || "";

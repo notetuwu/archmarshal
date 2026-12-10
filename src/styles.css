@@ -775,3 +775,829 @@ ul.trail-more .lucide { flex: none; width: .9em; height: .9em; align-self: cente
 .skill-name:hover { color: var(--accent); text-decoration: underline; }
 .reader-text.skill-text { font: inherit; white-space: normal; padding: 14px 18px; }
 .skill-files select { max-width: 100%; }
+
+/* ==== Code mode: the folder side bar, the editor and its tiles, the folder picker (src/code/CodeSpace.tsx and its files) ==== */
+/* ---- Code mode's place (src/code/CodeSpace.tsx): the folder's files as a second side bar, the open files beside it,
+   and the chat beside those. Nothing here scrolls as a whole: the tree, the editor and the chat each scroll alone. ---- */
+.cs { flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; position: relative; overflow: hidden; }
+.cs-chat { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* With files open the editor has the room, and the chat is a panel at the right (as wide as asked for, as far as the editor keeps room of its own). */
+.cs.editing > .cs-chat { flex: 0 0 var(--cs-chat); }
+.cs-edit { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+/* The panes of tabs, tiled: a split lays its children in a row or a column, each with its share. */
+.cs-cols { flex: 1; min-height: 0; display: flex; position: relative; }
+.cs-splitbox { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.cs-splitbox.stacked { flex-direction: column; }
+.cs-kid { min-width: 0; min-height: 0; display: flex; }
+.cs-splitbox.stacked > .cs-kid { flex-direction: column; }
+.cs-group { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* The edges of the whole area, while a tab is dragged: dropped there, it gets a pane along that whole side. */
+.cs-outer { position: absolute; z-index: 7; }
+.cs-outer.left { left: 0; top: 0; bottom: 0; width: 16px; } .cs-outer.right { right: 0; top: 0; bottom: 0; width: 16px; }
+.cs-outer.up { left: 0; right: 0; top: 0; height: 16px; } .cs-outer.down { left: 0; right: 0; bottom: 0; height: 16px; }
+.cs-drop.whole { z-index: 6; }
+.cs-drop.whole.left { right: 67%; } .cs-drop.whole.right { left: 67%; } .cs-drop.whole.up { bottom: 67%; } .cs-drop.whole.down { top: 67%; }
+.cs-split.flat { width: auto; height: 1px; cursor: row-resize; }
+.cs-split.flat::after { inset: -4px 0; }
+/* Where a dragged tab would land: on a group's editor (its middle, or an edge for a group of its own), or among tabs. */
+.cs-dropzone { position: absolute; inset: 0; z-index: 6; }
+.cs-drop { position: absolute; inset: 0; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); pointer-events: none; transition: inset .1s; }
+.cs-drop.left { right: 50%; } .cs-drop.right { left: 50%; } .cs-drop.up { bottom: 50%; } .cs-drop.down { top: 50%; }
+.cs-tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+.cs-tab.on.drop-before { box-shadow: inset 2px 0 0 var(--accent), inset 0 2px 0 var(--accent); }
+.cs-tab.dragged { opacity: .5; }
+.cs-drop-end { flex: none; width: 2px; align-self: stretch; background: var(--accent); }
+.cs-split { flex: none; width: 1px; background: var(--line); position: relative; z-index: 3; cursor: col-resize; touch-action: none; transition: background-color .15s .1s, box-shadow .15s .1s; }
+.cs-split::after { content: ""; position: absolute; inset: 0 -4px; }
+.cs-split:hover, .cs-split.on { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* The side bar: the folder, the field to find a file, the tree, and git's branch at the bottom. */
+.cs-side { flex: none; width: var(--cs-side); min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sidebar); }
+.cs-side-top { display: flex; align-items: center; gap: 2px; flex: none; min-height: 42px; padding: 4px 6px; position: relative; }
+.cs-folder { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; }
+button.cs-folder { cursor: pointer; }
+button.cs-folder:hover { background: var(--hover); }
+.cs-folder b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95em; letter-spacing: -.005em; }
+.cs-folder .lucide { color: var(--muted); font-size: 13px; }
+.cs-working { flex: none; width: 5.3em; color: var(--accent); font-size: .8em; white-space: nowrap; }
+/* While the harness works, a light runs along under the folder's name. */
+.cs.busy .cs-side-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 45% 100% no-repeat; animation: cs-run 1.5s ease-in-out infinite; }
+@keyframes cs-run { from { background-position: -80% 0; } to { background-position: 180% 0; } }
+.cs-follow.on { color: var(--accent); background: var(--accent-soft); }
+.cs-follow.paused { color: var(--warn); animation: cs-paused 1.6s ease-in-out infinite; }
+@keyframes cs-paused { 50% { opacity: .45; } }
+.cs-find { flex: none; position: relative; margin: 0 8px 4px; display: flex; align-items: center; }
+.cs-find > .lucide { position: absolute; left: 9px; color: var(--muted); font-size: 13px; pointer-events: none; }
+.cs-find input { height: 28px; padding: 0 30px 0 28px; font-size: .88em; }
+.cs-find kbd { position: absolute; right: 8px; font: inherit; font-size: .72em; color: var(--muted); opacity: .8; pointer-events: none; white-space: nowrap; }
+.cs-find .icon-btn { position: absolute; right: 3px; width: 22px; height: 22px; font-size: 13px; }
+.cs-tree-head { flex: none; display: flex; align-items: center; gap: 1px; min-height: 28px; padding: 0 6px 0 14px; }
+.cs-tree-head > span { flex: 1; font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.cs-tree-head .icon-btn { width: 24px; height: 24px; font-size: 14px; }
+
+.cs-tree { flex: 1 1 0; min-height: 72px; overflow: auto; padding: 1px 0 14px; font-size: .9em; outline: none; }
+.cs-row { display: flex; align-items: center; min-height: 24px; padding: calc(1px * var(--pad)) 8px; position: relative; isolation: isolate; cursor: pointer; white-space: nowrap; user-select: none; }
+.cs-row:hover { background: var(--hover); }
+.cs-row.on { background: var(--accent-soft); }
+.cs-tree:focus-visible .cs-row.sel, .cs-found .cs-row.sel { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+.cs-guide { flex: none; width: 12px; align-self: stretch; position: relative; }
+.cs-guide::before { content: ""; position: absolute; left: 7px; top: calc(-1px * var(--pad)); bottom: calc(-1px * var(--pad)); border-left: 1px solid var(--line); transition: border-color .2s; }
+.cs-tree:hover .cs-guide::before { border-left-color: var(--line-strong); }
+.cs-chev { flex: none; width: 14px; height: 14px; margin-right: 3px; color: var(--muted); transition: rotate .12s; }
+.cs-chev.open { rotate: 90deg; }
+svg.cs-ico { flex: none; width: 15px; height: 15px; margin-right: 7px; color: var(--muted); }
+.cs-ico.dir { color: color-mix(in srgb, var(--accent) 72%, var(--muted)); }
+.cs-ico.t-fn { color: var(--code-fn); } .cs-ico.t-num { color: var(--code-num); } .cs-ico.t-kw { color: var(--code-kw); } .cs-ico.t-type { color: var(--code-type); } .cs-ico.t-str { color: var(--code-str); }
+.cs-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-row.ignored > .cs-label, .cs-row.ignored > .cs-ico { opacity: .48; }
+.cs-row.note { cursor: default; color: var(--muted); font-style: italic; }
+.cs-row.note:hover { background: none; }
+.cs-row.note.warn { color: var(--warn); }
+.cs-row.git-M > .cs-label { color: color-mix(in srgb, var(--warn) 78%, var(--ink)); }
+.cs-row.git-A > .cs-label { color: color-mix(in srgb, var(--ok) 78%, var(--ink)); }
+.cs-row.git-D > .cs-label { color: var(--muted); text-decoration: line-through; }
+.cs-git { flex: none; width: 14px; margin-left: 6px; text-align: center; font-size: .8em; font-weight: 700; }
+.git-M .cs-git, .git-M .cs-git-dot { color: var(--warn); } .git-A .cs-git, .git-A .cs-git-dot { color: var(--ok); } .git-D .cs-git { color: var(--muted); }
+.cs-git-dot { flex: none; width: 6px; height: 6px; margin: 0 4px 0 10px; border-radius: 50%; background: currentColor; opacity: .75; }
+/* What changed on disk a moment ago lights up, and fades. */
+.cs-fresh { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in srgb, var(--accent) 34%, transparent); animation: cs-fresh 1.7s ease-out forwards; }
+@keyframes cs-fresh { 0%, 15% { opacity: 1; } 100% { opacity: 0; } }
+/* The file the harness is at: a beating dot. */
+.cs-beat, .cs-doing i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: cs-beat 1.2s ease-out infinite; }
+.cs-beat { margin-left: 6px; }
+@keyframes cs-beat { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+input.cs-name { flex: 1; min-width: 0; height: 22px; padding: 0 5px; font-size: 1em; border-radius: calc(var(--radius) / 2); }
+.cs-found .cs-row { padding-left: 12px; }
+.cs-found .cs-label { flex: 0 1 auto; }
+.cs-found small { flex: 1; min-width: 0; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .88em; }
+.cs-note { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 10px 14px; color: var(--muted); white-space: normal; line-height: 1.4; }
+.cs-note.warn { color: var(--warn); }
+.cs-note .lucide { flex: none; }
+.cs-note > span { flex: 1; min-width: 120px; }
+.cs-side-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8em; white-space: nowrap; }
+.cs-branch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
+.cs-branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-branch b { color: var(--warn); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cs-offline { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); }
+/* Git, under the tree: parts that fold (GitPanels.tsx). */
+.cs-sec { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); position: relative; }
+.cs-sec-grip { position: absolute; left: 0; right: 0; top: -3px; height: 6px; z-index: 2; }
+.cs-sec.open > .cs-sec-grip { cursor: row-resize; }
+.cs-sec.open > .cs-sec-grip:hover, .cs-sec-grip.on { background: linear-gradient(transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px); }
+.cs-sec-head { flex: none; display: flex; align-items: center; gap: 4px; width: 100%; height: 26px; padding: 0 10px 0 8px; border: 0; background: none; color: var(--muted); text-align: left; cursor: pointer; }
+.cs-sec-head:hover { color: var(--ink); }
+.cs-sec-head > span { font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; white-space: nowrap; }
+.cs-sec-head small { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8em; opacity: .85; }
+.cs-sec-head b { flex: none; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--hover); color: var(--ink); font-size: .74em; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.cs-sec-body { flex: 0 1 auto; min-height: 44px; overflow: auto; padding-bottom: 6px; font-size: .9em; }
+.cs-sec-body .cs-row { padding-left: 12px; }
+.cs-sec-body .cs-row > small { flex: 0 1 auto; min-width: 0; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .86em; }
+.cs-sec-body .cs-row > .cs-label { flex: 1 1 auto; }
+.cs-sec-body .cs-commit > small { flex: none; }
+.cs-sec-body .cs-note { padding: 8px 14px; }
+.cs-older { margin: 4px 14px; }
+/* No folder yet. */
+.cs-start { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 0; overflow: auto; padding: 26px 16px 16px; }
+svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
+.cs-start > b { font-size: 1.05em; }
+.cs-start p { margin: 0 0 6px; color: var(--muted); font-size: .9em; line-height: 1.45; }
+.cs-recent { align-self: stretch; display: flex; flex-direction: column; gap: 1px; margin: 12px -8px 0; }
+.cs-recent-row { display: flex; align-items: center; gap: 10px; padding: calc(5px * var(--pad)) 9px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.cs-recent-row:hover { background: var(--hover); }
+.cs-recent-row > .lucide { color: var(--muted); }
+.cs-recent-row span { display: grid; min-width: 0; }
+.cs-recent-row b { font-size: .92em; font-weight: 600; }
+.cs-recent-row b, .cs-recent-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-recent-row small { color: var(--muted); font-size: .78em; }
+/* Folded away: a thin rail. In a narrow space the files lie over the editor when asked for. */
+.cs-rail { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--sidebar); border-right: 1px solid var(--line); }
+.cs-rail-busy { display: grid; place-items: center; width: 28px; height: 28px; color: var(--accent); }
+.cs.peek { padding-left: 44px; }
+.cs.peek > .cs-side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: min(var(--cs-side), calc(100% - 40px)); border-right: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); }
+.cs-shade { position: absolute; inset: 0; z-index: 7; }
+.cs-toast { position: absolute; left: 50%; bottom: 36px; translate: -50% 0; z-index: 9; width: max-content; max-width: min(540px, calc(100% - 24px)); }
+.cs-toast .toast { padding-right: 6px; }
+
+/* ---- The open files: tabs, the editor, and a line that says where the cursor is ---- */
+.cs-tabbar { flex: none; display: flex; height: 36px; background: var(--sidebar); }
+.cs-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-tab { flex: none; display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 0 5px 0 12px; border-right: 1px solid var(--line); color: var(--muted); font-size: .88em; cursor: pointer; white-space: nowrap; user-select: none; }
+.cs-tab:hover { color: var(--ink); }
+.cs-tab.on { background: var(--bg); color: var(--ink); box-shadow: inset 0 2px 0 var(--line-strong); }
+.cs-group.focused .cs-tab.on { box-shadow: inset 0 2px 0 var(--accent); }
+.cs-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cs-tab svg.cs-ico { margin-right: 0; width: 14px; height: 14px; }
+.cs-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-tab.preview .cs-tab-name { font-style: italic; }
+.cs-tab.gone .cs-tab-name { text-decoration: line-through; }
+.cs-tab.git-M .cs-tab-name { color: color-mix(in srgb, var(--warn) 78%, var(--ink)); }
+.cs-tab.git-A .cs-tab-name { color: color-mix(in srgb, var(--ok) 78%, var(--ink)); }
+.cs-tab small { color: var(--muted); font-size: .88em; }
+.cs-doing { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .86em; line-height: 19px; }
+.cs-tab-x { flex: none; width: 20px; height: 20px; font-size: 13px; opacity: 0; }
+.cs-tab:hover .cs-tab-x, .cs-tab.on .cs-tab-x, .cs-tab.dirty .cs-tab-x, .cs-tab-x:focus-visible { opacity: 1; }
+.cs-tab-x i { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.cs-tab.dirty .cs-tab-x:not(:hover) .lucide { display: none; }
+.cs-tab.dirty .cs-tab-x:not(:hover) i { display: block; }
+.cs-tabtools { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 12%, var(--sidebar)); font-size: .88em; }
+.cs-bar:not(.warn) { background: var(--sidebar); color: var(--muted); }
+.cs-bar > .lucide { flex: none; color: var(--muted); }
+.cs-bar.warn > .lucide { color: var(--warn); }
+.cs-bar > span { flex: 1; min-width: 0; }
+.cs-bar .btn.small { height: 26px; }
+.cs-body { flex: 1; min-height: 0; position: relative; display: flex; }
+.cs-host { flex: 1; min-width: 0; min-height: 0; }
+.cs-none { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 10px; padding: 24px; color: var(--muted); text-align: center; }
+.cs-none.warn { color: var(--warn); }
+.cs-status { flex: none; display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-size: .78em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs-status-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-status-path i { font-style: normal; opacity: .5; margin: 0 3px; }
+.cs-status-path span:last-child { color: var(--ink); }
+.cs-saved.dirty { color: var(--warn); font-weight: 600; }
+.cs-status-at { opacity: .8; }
+.cs-status-follow { display: inline-flex; align-items: center; gap: 5px; height: 20px; margin-right: -6px; padding: 0 7px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: 1em; cursor: pointer; }
+.cs-status-follow:hover { background: var(--hover); color: var(--ink); }
+.cs-status-follow.on { color: var(--accent); }
+.cs-status-follow.paused { color: var(--warn); }
+
+/* The editor (CodeMirror), in the theme's colours; the code's own colours are the ones code blocks have. */
+.cs-host .cm-editor { height: 100%; background: var(--bg); color: var(--ink); font-size: .93em; }
+.cs-host .cm-editor.cm-focused { outline: none; }
+.cs-host .cm-editor .cm-scroller { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; line-height: 1.55; font-variant-ligatures: none; }
+.cs-host .cm-editor .cm-content { padding: 8px 0 40px; caret-color: var(--accent); }
+.cs-host .cm-editor .cm-line { padding: 0 14px 0 6px; }
+.cs-host .cm-editor .cm-cursor, .cs-host .cm-editor .cm-dropCursor { border-left: 2px solid var(--accent); }
+.cs-host .cm-editor .cm-gutters { background: var(--bg); color: color-mix(in srgb, var(--muted) 62%, transparent); border-right: 0; }
+.cs-host .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 44px; padding: 0 6px 0 14px; font-variant-numeric: tabular-nums; }
+.cs-host .cm-editor .cm-foldGutter .cm-gutterElement { width: 14px; padding: 0; text-align: center; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.cs-host .cm-editor .cm-gutters:hover .cm-foldGutter .cm-gutterElement { opacity: 1; }
+.cs-host .cm-editor .cm-activeLine { background: color-mix(in srgb, var(--ink) 4.5%, transparent); }
+.cs-host .cm-editor .cm-activeLineGutter { background: none; color: var(--ink); }
+.cs-host .cm-editor .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--muted) 24%, transparent); }
+.cs-host .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.cs-host .cm-editor .cm-selectionMatch { background: color-mix(in srgb, var(--ink) 13%, transparent); }
+.cs-host .cm-editor .cm-searchMatch { background: color-mix(in srgb, var(--warn) 30%, transparent); outline: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); }
+.cs-host .cm-editor .cm-searchMatch.cm-searchMatch-selected { background: color-mix(in srgb, var(--accent) 45%, transparent); outline-color: var(--accent); }
+.cs-host .cm-editor .cm-matchingBracket, .cs-host .cm-editor.cm-focused .cm-matchingBracket { background: color-mix(in srgb, var(--ink) 15%, transparent); outline: 1px solid var(--line-strong); color: inherit; }
+.cs-host .cm-editor .cm-nonmatchingBracket, .cs-host .cm-editor.cm-focused .cm-nonmatchingBracket { background: color-mix(in srgb, var(--warn) 30%, transparent); }
+.cs-host .cm-editor .cm-foldPlaceholder { margin: 0 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); color: var(--muted); }
+.cs-host .cm-editor .cm-specialChar { color: var(--warn); }
+.cs-host .cm-editor .cm-tooltip { border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+.cs-host .tok-keyword, .cs-host .tok-operatorKeyword, .cs-host .tok-heading { color: var(--code-kw); }
+.cs-host .tok-string, .cs-host .tok-string2, .cs-host .tok-inserted { color: var(--code-str); }
+.cs-host .tok-number, .cs-host .tok-bool, .cs-host .tok-atom, .cs-host .tok-literal, .cs-host .tok-labelName { color: var(--code-num); }
+.cs-host .tok-variableName.tok-definition, .cs-host .tok-propertyName.tok-definition, .cs-host .tok-macroName, .cs-host .tok-link, .cs-host .tok-url { color: var(--code-fn); }
+.cs-host .tok-typeName, .cs-host .tok-className, .cs-host .tok-namespace, .cs-host .tok-propertyName, .cs-host .tok-variableName2 { color: var(--code-type); }
+.cs-host .tok-comment, .cs-host .tok-meta { color: var(--code-com); }
+.cs-host .tok-comment { font-style: italic; }
+.cs-host .tok-heading, .cs-host .tok-strong { font-weight: 700; }
+.cs-host .tok-emphasis { font-style: italic; }
+.cs-host .tok-punctuation, .cs-host .tok-operator { color: color-mix(in srgb, var(--ink) 72%, var(--muted)); }
+.cs-host .tok-invalid { color: var(--warn); }
+/* What differs from the last commit (cm-changes.ts): a bar beside the line numbers, ticks along the scrollbar, and
+   one change opened under its line. The three colours are the code mode's own, for what's new, changed and gone. */
+:root { --cs-add: var(--ok); --cs-mod: var(--code-fn); --cs-del: #e5484d; }
+.cs-host .cm-editor .cs-chg { width: 5px; cursor: pointer; }
+.cs-host .cm-editor .cs-chg .cm-gutterElement { position: relative; width: 5px; padding: 0; }
+.cs-host .cm-editor .cs-chg .cs-chg-add::before, .cs-host .cm-editor .cs-chg .cs-chg-mod::before { content: ""; position: absolute; inset: 0 1px 0 1px; background: var(--cs-add); transition: inset .1s; }
+.cs-host .cm-editor .cs-chg .cs-chg-mod::before { background: var(--cs-mod); }
+.cs-host .cm-editor .cs-chg .cs-chg-add:hover::before, .cs-host .cm-editor .cs-chg .cs-chg-mod:hover::before { inset: 0; }
+.cs-host .cm-editor .cs-chg .cs-chg-del::before { content: ""; position: absolute; left: 0; top: -4px; border: 4px solid transparent; border-left: 5px solid var(--cs-del); }
+.cs-overview { position: absolute; top: 0; bottom: 14px; right: 0; width: 5px; z-index: 3; pointer-events: none; }
+.cs-overview i { position: absolute; left: 1px; right: 0; border-radius: 1px; background: var(--cs-mod); opacity: .9; }
+.cs-overview i.add { background: var(--cs-add); } .cs-overview i.del { background: var(--cs-del); }
+.cs-peek { margin: 2px 0 4px; border-block: 1px solid color-mix(in srgb, var(--cs-mod) 55%, var(--line-strong)); background: var(--sidebar); font-family: var(--font); cursor: default; }
+.cs-peek-head { display: flex; align-items: center; gap: 2px; padding: 2px 8px 2px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .88em; }
+.cs-peek-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-peek-head .icon-btn { flex: none; width: 24px; height: 24px; font-size: 14px; }
+.cs-peek-body { max-height: 240px; overflow: auto; padding: 4px 0; font: 1em/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; white-space: pre; }
+.cs-peek-body > div { padding: 0 14px 0 34px; position: relative; width: max-content; min-width: 100%; }
+.cs-peek-body > div::before { content: attr(data-sign); position: absolute; left: 14px; opacity: .8; }
+.cs-peek-del { background: color-mix(in srgb, var(--cs-del) 17%, transparent); }
+.cs-peek-add { background: color-mix(in srgb, var(--cs-add) 17%, transparent); }
+/* Find in the file (Ctrl+F): CodeMirror's own panel, with the kit's controls. */
+.cs-host .cm-editor .cm-panels { background: var(--sidebar); color: var(--ink); border: 0; z-index: 2; }
+.cs-host .cm-editor .cm-panels-top { border-bottom: 1px solid var(--line); }
+.cs-host .cm-editor .cm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; padding: 7px 36px 7px 12px; font-family: var(--font); font-size: .92em; }
+.cs-host .cm-editor .cm-search br { flex-basis: 100%; height: 0; content: ""; }
+.cs-host .cm-editor .cm-search input.cm-textfield { width: 190px; height: 26px; margin: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--ink); font-size: 1em; }
+.cs-host .cm-editor .cm-search .cm-button { height: 26px; margin: 0; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .95em; cursor: pointer; text-transform: capitalize; }
+.cs-host .cm-editor .cm-search .cm-button:hover { background: var(--hover); }
+.cs-host .cm-editor .cm-search label { display: inline-flex; align-items: center; gap: 5px; margin: 0 2px; color: var(--muted); font-size: .95em; cursor: pointer; }
+.cs-host .cm-editor .cm-search input[type="checkbox"] { width: 15px; height: 15px; }
+.cs-host .cm-editor .cm-search input[type="checkbox"]::before { width: 10px; height: 10px; }
+.cs-host .cm-editor .cm-search button[name="close"] { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.cs-host .cm-editor .cm-search button[name="close"]:hover { background: var(--hover); color: var(--ink); }
+/* What changed since the last commit, shown in the text ("Changes"): new lines greenish, what was there before above them. */
+.cs-host .cm-editor .cm-changedLine, .cs-host .cm-editor .cm-insertedLine { background: color-mix(in srgb, var(--cs-add) 13%, transparent); }
+.cs-host .cm-editor .cm-changedText { background: color-mix(in srgb, var(--ok) 28%, transparent); }
+.cs-host .cm-editor .cm-deletedChunk { padding-left: 6px; background: color-mix(in srgb, var(--cs-del) 13%, transparent); }
+.cs-host .cm-editor .cm-deletedChunk .cm-deletedLine, .cs-host .cm-editor .cm-deletedLine { background: none; }
+.cs-host .cm-editor .cm-deletedChunk .cm-deletedText, .cs-host .cm-editor .cm-deletedText { background: color-mix(in srgb, var(--cs-del) 30%, transparent); text-decoration: none; }
+.cs-host .cm-editor .cm-deletedChunk del { text-decoration: none; }
+.cs-host .cm-editor .cm-changeGutter { width: 3px; padding: 0; }
+.cs-host .cm-editor .cm-changedLineGutter { background: var(--ok); }
+.cs-host .cm-editor .cm-deletedLineGutter { background: var(--cs-del); }
+.cs-host .cm-editor .cm-collapsedLines { padding: 4px 16px; border-block: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-family: var(--font); font-size: .9em; }
+.cs-host .cm-editor .cm-collapsedLines:hover { color: var(--ink); }
+/* Lines that just changed on disk light up, and fade: new ones greenish, changed ones amber (git's colours in the tree). And the line
+   follow points at. */
+.cs-host .cm-line.cs-flash-add { animation: cs-flash-add 2.3s ease-out forwards; }
+.cs-host .cm-line.cs-flash-chg { animation: cs-flash-chg 2.3s ease-out forwards; }
+.cs-host .cm-line.cs-flash-at { animation: cs-flash-at 1.8s ease-out forwards; }
+@keyframes cs-flash-add { 0%, 30% { background: color-mix(in srgb, var(--ok) 30%, transparent); box-shadow: inset 3px 0 0 var(--ok); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+@keyframes cs-flash-chg { 0%, 30% { background: color-mix(in srgb, var(--warn) 24%, transparent); box-shadow: inset 3px 0 0 var(--warn); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+@keyframes cs-flash-at { 0%, 35% { background: color-mix(in srgb, var(--ink) 13%, transparent); box-shadow: inset 3px 0 0 var(--muted); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .cs-host .cm-line[class*="cs-flash-"], .cs-fresh { animation-timing-function: step-end; }
+  .cs-beat, .cs-doing i, .cs-follow.paused, .cs.busy .cs-side-top::after { animation: none; }
+}
+
+/* The right-click menu of the tree: the kit's menu, where the pointer is. */
+.menu.cs-ctx { position: fixed; width: 216px; gap: 1px; padding: 5px; }
+.cs-ctx .menu-item { min-height: 28px; padding: 3px 9px; font-size: .9em; }
+.cs-ctx .menu-item > .lucide { color: var(--muted); }
+.cs-ctx hr { width: auto; margin: 3px 4px; border: 0; border-top: 1px solid var(--line); }
+
+/* ---- Picking the folder (FolderPicker.tsx): the trip planner's folder browser, with its measures. The folders'
+   amber is a colour of its own, as there. ---- */
+:root { --cs-folder: #e8a33d; }
+dialog.dialog.cs-dp { width: min(900px, 95vw); height: min(620px, 88vh); max-height: none; padding: 0; border-color: var(--line); border-radius: 14px; overflow: hidden; }
+dialog.dialog.cs-dp[open] { display: flex; flex-direction: column; }
+dialog.dialog.cs-dp::backdrop { background: rgba(0, 0, 0, .35); }
+.cs-dp .dp-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; border-bottom: 1px solid var(--line); }
+.cs-dp .dp-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.cs-dp .dp-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.cs-dp .dp-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px minmax(0, 1fr); }
+.cs-dp .dp-places { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; padding: 10px 8px; border-right: 1px solid var(--line); background: var(--field); }
+.cs-dp .dp-places button { all: unset; flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--ink); cursor: pointer; }
+.cs-dp .dp-places button svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.cs-dp .dp-places button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-dp .dp-places button:hover { background: var(--hover); }
+.cs-dp .dp-places button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cs-dp .dp-places button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.cs-dp .dp-places button.on svg { color: var(--accent); }
+.cs-dp .dp-group { flex: none; display: flex; align-items: center; gap: 7px; margin: 10px 8px 4px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cs-dp .dp-group:first-child { margin-top: 2px; }
+.cs-dp .dp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cs-dp .dp-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.cs-dp .dp-bar .icon-btn { flex: none; width: 30px; height: 30px; font-size: 16px; }
+.cs-dp .dp-bar .btn { flex: none; height: 32px; padding: 0 10px; font-size: 12.5px; white-space: nowrap; }
+.cs-dp .dp-path { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); overflow-x: auto; scrollbar-width: none; cursor: text; }
+.cs-dp .dp-path:hover { border-color: var(--line-strong); }
+.cs-dp .dp-path > span { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.cs-dp .dp-path button { all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 6px; font-size: 13px; white-space: nowrap; color: var(--muted); cursor: pointer; }
+.cs-dp .dp-path button:hover { background: var(--hover); color: var(--ink); }
+.cs-dp .dp-path button:focus-visible { outline: 2px solid var(--accent); }
+.cs-dp .dp-path button.on { color: var(--ink); font-weight: 600; cursor: default; }
+.cs-dp .dp-path button.on:hover { background: none; }
+.cs-dp .dp-sep { color: var(--muted); opacity: .6; }
+.cs-dp input.dp-type { padding: 0 10px; font-size: 13px; overflow: hidden; }
+.cs-dp input.dp-type.bad { border-color: var(--warn); }
+.cs-dp .dp-type-error { flex: none; display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); font-size: 12.5px; }
+.cs-dp .dp-cols, .cs-dp .dp-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 70px; gap: 10px; align-items: center; padding: 0 14px; }
+.cs-dp .dp-cols { flex: none; height: 30px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--line); }
+.cs-dp .dp-cols span:last-child { text-align: right; }
+.cs-dp .dp-list { flex: 1; min-height: 0; overflow: auto; outline: none; padding: 4px 0; }
+.cs-dp .dp-row { height: 34px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+.cs-dp .dp-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-dp .dp-row > span:last-child { display: flex; justify-content: flex-end; }
+.cs-dp .dp-row:hover { background: var(--hover); }
+.cs-dp .dp-row.sel { background: var(--accent-soft); }
+.cs-dp .dp-row.sel .dp-name { color: var(--accent); }
+.cs-dp .dp-list:focus-visible .dp-row.sel { box-shadow: inset 2px 0 0 var(--accent); }
+.cs-dp .dp-row.file { cursor: default; opacity: .55; }
+.cs-dp .dp-row.file:hover { background: none; }
+.cs-dp .dp-name { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--ink); font-weight: 500; }
+.cs-dp .dp-name > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.cs-dp .dp-name svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.cs-dp .dp-row:not(.file) .dp-name svg { color: var(--cs-folder); }
+.cs-dp input.dp-new { flex: 1; min-width: 0; height: 26px; padding: 0 8px; font-size: 13px; border-radius: 6px; }
+.cs-dp .dp-go { all: unset; display: grid; place-items: center; width: 26px; height: 26px; margin-left: auto; border-radius: 6px; color: var(--muted); cursor: pointer; }
+.cs-dp .dp-go:hover { background: var(--hover); color: var(--ink); }
+.cs-dp .dp-msg { display: flex; align-items: center; gap: 7px; margin: 0; padding: 14px; color: var(--muted); font-size: 13px; }
+.cs-dp .dp-msg.warn { color: var(--warn); }
+.cs-dp .dp-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.cs-dp .dp-sel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.cs-dp .dp-sel > svg { flex: none; width: 16px; height: 16px; color: var(--cs-folder); }
+.cs-dp .dp-sel-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cs-dp .dp-hint { color: var(--muted); }
+.cs-dp .dp-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--hover); color: var(--muted); }
+.cs-dp .dp-acts { flex: none; display: flex; gap: 8px; }
+@media (max-width: 720px) {
+  .cs-dp .dp-main { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .cs-dp .dp-places { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .cs-dp .dp-cols span:nth-child(n+2), .cs-dp .dp-row > span:nth-child(2) { display: none; }
+  .cs-dp .dp-cols, .cs-dp .dp-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
+.cs-ctx .menu-item:disabled { opacity: .45; cursor: default; }
+.cs-ctx .menu-item:disabled:hover { background: none; }
+/* A narrow pane keeps its room for the tabs: its buttons go (splitting is in a tab's right-click menu too, and Ctrl+F finds). */
+.cs-group { container-type: inline-size; }
+@container (max-width: 380px) { .cs-tabtools .icon-btn:nth-child(n+2) { display: none; } }
+@container (max-width: 230px) { .cs-tabtools { display: none; } }
+/* What a file makes, shown in the editor (src/code/Previews.tsx): a picture on squares, a picture or reading text beside
+   the text it's made of, and the folder's pages in a frame with an address. */
+/* The text and its preview share the tab at the line between them, which is dragged (beside each other, or the preview
+   under the text). While it's dragged the preview lets the pointer through, so the drag isn't lost over it. */
+.cs-body.with-side > .cs-host { flex: 0 0 var(--cs-text-share, 50%); }
+.cs-body.with-side.below { flex-direction: column; }
+.cs-body.with-side.below > .cs-host { min-height: 0; }
+.cs-body.with-side.below > .cs-sideview { border-left: 0; }
+.cs-body.with-side > .cs-sideview { border-left: 0; }
+.cs-body.sizing { user-select: none; }
+.cs-body.sizing > .cs-sideview, .cs-body.sizing > .cs-host { pointer-events: none; }
+.cs-sideview { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; border-left: 1px solid var(--line); background: var(--bg); }
+.cs-canvas { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; outline: none; --sq: color-mix(in srgb, var(--ink) 7%, var(--bg));
+  background: conic-gradient(var(--sq) 25%, transparent 0 50%, var(--sq) 0 75%, transparent 0) 0 0 / 18px 18px, var(--bg); }
+.cs-canvas.light { background: #fff; } .cs-canvas.dark { background: #16161a; }
+.cs-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.cs-canvas-in { flex: 1; min-width: 0; min-height: 0; overflow: hidden; position: relative; touch-action: none; user-select: none; }
+.cs-canvas-in.movable { cursor: grab; } .cs-canvas-in.dragging { cursor: grabbing; }
+.cs-canvas-in img { display: block; position: absolute; left: 0; top: 0; max-width: none; pointer-events: none; will-change: transform; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
+.cs-canvas-tools { position: absolute; right: 12px; bottom: 12px; max-width: calc(100% - 24px); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-pop); opacity: .55; transition: opacity .15s; }
+.cs-canvas:hover .cs-canvas-tools, .cs-canvas:focus-within .cs-canvas-tools { opacity: 1; }
+.cs-canvas-tools .icon-btn { width: 26px; height: 26px; font-size: 14px; }
+.cs-canvas-tools .seg { margin: 0 3px; }
+.cs-canvas-tools .seg button { height: 24px; padding: 0 9px; font-size: .82em; }
+.cs-canvas-tools > i { width: 1px; height: 16px; margin: 0 3px; background: var(--line); }
+.cs-zoom { min-width: 42px; text-align: center; color: var(--muted); font-size: .8em; font-variant-numeric: tabular-nums; }
+.cs-sideview-note { flex: none; display: flex; align-items: center; gap: 7px; padding: 4px 12px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 12%, var(--sidebar)); color: var(--warn); font-size: .84em; }
+.cs-read { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px 40px; }
+.cs-read > * { max-width: 760px; }
+.cs-read h1 { font-size: 1.5em; } .cs-read h2 { font-size: 1.25em; } .cs-read h3 { font-size: 1.1em; }
+.cs-read h1, .cs-read h2 { padding-bottom: .25em; border-bottom: 1px solid var(--line); }
+.cs-read img { max-width: 100%; }
+.cs-preview-btn.on { color: var(--accent); background: var(--accent-soft); }
+.cs-web-wrap { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.cs-web { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.cs-web-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
+.cs-web-bar .icon-btn { flex: none; text-decoration: none; }
+.cs-web-bar a.icon-btn[aria-disabled="true"] { opacity: .35; pointer-events: none; }
+input.cs-web-at { flex: 1; min-width: 0; height: 26px; margin: 0 4px; padding: 0 10px; border-radius: 999px; font-size: .86em; }
+/* (On white, as a page expects.) */
+.cs-web-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: white; }
+/* A small picture of an image file (FileThumb.tsx), for a step's card. */
+.cs-thumb { display: inline-grid; place-items: center; width: 72px; height: 72px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; --sq: color-mix(in srgb, var(--ink) 8%, var(--field));
+  background: conic-gradient(var(--sq) 25%, transparent 0 50%, var(--sq) 0 75%, transparent 0) 0 0 / 12px 12px, var(--field); }
+button.cs-thumb { cursor: pointer; }
+button.cs-thumb:hover { border-color: var(--accent); }
+.cs-thumb img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* ==== Code mode: the steps in the chat, approvals, questions, the mode menu (src/code/Steps*.tsx, Approval.tsx) ==== */
+/* Code mode, the chat's side: the steps of the trail that open (StepsCode.tsx), the card that asks to be allowed
+   (Approval.tsx), the question in the message box (StepsAsk.tsx), and the switch, the mode button, the folder row and
+   the status line of the message box (StepsMode.tsx). */
+
+/* What went into a file and what went out: data colours, with a dark and a light value each. */
+:root, html[data-scheme="dark"] { --diff-add: #5ec98a; --diff-del: #f47c7c; }
+html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
+
+/* ---- The chat's place while Code is on: CodeSpace fills it, the chat is one of its columns ---- */
+.steps-space { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.chat.coding { min-width: 0; container: codechat / inline-size; }
+.chat.coding .welcome .tagline { max-width: 520px; text-align: center; }
+/* As a narrow column beside the editor: the switches show only their icons, like in the small chat. */
+@container codechat (max-width: 640px) {
+  .chat-log { padding-left: 14px; padding-right: 14px; }
+  .chat-foot { padding-left: 12px; padding-right: 12px; }
+  .cp-label { display: none; }
+  .cp-mode { width: 30px; padding: 0; }
+  .cp-tools { gap: 2px; }
+  .cp-ring span { display: none; }
+  .welcome { padding: 14px; }
+  .welcome .mark { font-size: 1.7em; }
+  .steps-status-esc { display: none; }
+}
+
+/* ---- The Code switch, the mode button with its menu, and the row above the text with the folder ---- */
+.cp-code.on { border-color: var(--accent); background: var(--accent-soft); }
+.cp-code.cant { opacity: .45; cursor: default; }
+.cp-code.cant:hover { color: var(--muted); background: transparent; }
+.steps-mode-wrap { position: relative; display: flex; flex: none; }
+.steps-mode { color: var(--ink); }
+.steps-mode .cp-label { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
+.steps-mode[data-mode="all"] { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); color: color-mix(in srgb, var(--warn) 65%, var(--ink)); }
+.steps-mode[data-mode="all"] .lucide { color: var(--warn); }
+/* (The trip planner's mode menu.) */
+.cp-mode-menu { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 40; width: 290px; max-width: calc(100vw - 32px); padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-pop); display: grid; gap: 2px; cursor: default; }
+.cp-mode-head { font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 8px 6px; display: flex; justify-content: space-between; }
+.cp-mode-head .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.cp-mode-item { display: grid; grid-template-columns: 18px 1fr 16px; gap: 9px; align-items: start; text-align: left; padding: 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.cp-mode-item:hover, .cp-mode-item.on { background: var(--hover); }
+.cp-mode-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cp-mode-item > .lucide { width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+.cp-mode-item.on > .lucide:first-child { color: var(--accent); }
+.cp-mode-item[data-mode="all"] > .lucide:first-child { color: var(--warn); }
+.cp-mode-item b { display: block; font-size: .93em; }
+.cp-mode-item small { display: block; font-size: .82em; color: var(--muted); line-height: 1.35; margin-top: 1px; }
+.cp-mode-item > .cp-mode-on { color: var(--ink); margin-top: 3px; }
+.steps-row { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 2px -4px; cursor: default; }
+.steps-fill { flex: 1; min-width: 0; }
+.steps-folder { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 5.5em; max-width: 100%; height: 26px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font: inherit; font-size: .84em; white-space: nowrap; }
+.steps-folder b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.steps-folder .lucide { flex: none; width: 1.05em; height: 1.05em; color: var(--accent); }
+.steps-folder.can { cursor: pointer; padding-right: 6px; }
+.steps-folder.can:hover, .steps-folder.open { background: color-mix(in srgb, var(--accent) 22%, var(--accent-soft)); }
+.steps-folder.can .lucide:last-child { width: .95em; height: .95em; color: var(--muted); transition: rotate .15s; }
+.steps-folder.open .lucide:last-child { rotate: 180deg; }
+.steps-folder.none { background: color-mix(in srgb, var(--warn) 14%, var(--field)); }
+.steps-folder.none .lucide { color: var(--warn); }
+.steps-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.steps-folder-wrap { flex: 0 1 auto; min-width: 5.5em; }
+.steps-folder-wrap .menu-item .grow { display: block; line-height: 1.3; }
+.steps-folder-wrap .menu-list { overflow-x: hidden; }
+.steps-path { display: block; color: var(--muted); font-size: .84em; overflow: hidden; text-overflow: ellipsis; }
+.steps-row-warn { display: inline-flex; align-items: center; gap: 5px; flex: 0 100 auto; min-width: 1.2em; overflow: hidden; color: var(--warn); font-size: .82em; white-space: nowrap; }
+.steps-row-warn span { overflow: hidden; text-overflow: ellipsis; }
+.steps-row-warn .lucide { flex: none; width: 1.05em; height: 1.05em; }
+
+/* ---- Above the message box while an answer is written: what it's doing now, for how long, how to stop it ---- */
+.steps-status { width: min(820px, 100%); margin: 0 auto 6px; display: flex; flex-direction: column; gap: 6px; font-size: .86em; color: var(--muted); }
+.steps-status-line { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 22px; padding: 0 6px; }
+.steps-status-now, .steps-status .steps-status-ask { display: inline-flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; color: var(--ink); }
+.steps-status-now > span, .steps-status-ask > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps-status-now .lucide, .steps-status-ask .lucide { flex: none; width: 1.1em; height: 1.1em; color: var(--accent); }
+.steps-status button { border: 0; border-radius: var(--radius); background: none; padding: 1px 4px; margin: 0 -4px; color: inherit; font: inherit; cursor: pointer; }
+.steps-status button:hover { background: var(--hover); color: var(--ink); }
+.steps-status button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.steps-status .steps-status-ask { color: color-mix(in srgb, var(--warn) 65%, var(--ink)); font-weight: 600; }
+.steps-status .steps-status-ask .lucide { color: var(--warn); }
+.steps-status-time { flex: none; font-variant-numeric: tabular-nums; }
+.steps-status-esc { flex: none; white-space: nowrap; opacity: .85; }
+.steps-status kbd, .steps-btn kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--field); color: inherit; font: .86em/1.5 var(--font); }
+.steps-status .steps-status-count { display: inline-flex; align-items: center; gap: 7px; flex: none; font-variant-numeric: tabular-nums; }
+.steps-status-count .lucide { width: 1.05em; height: 1.05em; transition: rotate .15s; }
+.steps-status-count .lucide.open { rotate: 180deg; }
+.steps-pin-bar { flex: none; width: 48px; height: 5px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.steps-pin-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s ease; }
+.steps-status-todo { padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); max-height: 170px; overflow: auto; animation: notice-up .24s ease-out; }
+@media (prefers-reduced-motion: reduce) { .steps-status-todo { animation: none; } }
+
+/* ---- The trail in code mode: quiet rows, small markers without a ring, a faint line between them ---- */
+.trail.steps-trail { --dot: 1.55em; }
+.steps-trail .trail-step { column-gap: 8px; padding-bottom: 5px; }
+.steps-trail .trail-step:last-child { padding-bottom: 0; }
+.steps-trail .trail-step:not(:last-child)::before { top: calc(var(--dot) + 1px); bottom: -1px; background: var(--line); }
+.steps-trail .trail-step .trail-dot, .steps-trail .trail-step.now .trail-dot, .steps-trail .trail-step.error .trail-dot { border-color: transparent; background: none; }
+.steps-trail .trail-dot .lucide { width: 1em; height: 1em; }
+.steps-trail .trail-step.fold .trail-dot { border: 0; }
+
+/* A step: one quiet line. */
+.steps-body { display: flex; flex-direction: column; min-width: 0; }
+.steps-line { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: var(--dot); border-radius: var(--radius); }
+.steps-line.can { cursor: pointer; }
+.steps-line.can:hover .steps-head, .steps-line.open .steps-head { color: var(--ink); }
+.trail-body .steps-head { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border-radius: 4px; }
+.steps-step.asking .steps-head { flex-shrink: 0; max-width: 100%; }
+.trail-body .steps-file, .steps-files .steps-file { flex: 0 2 auto; min-width: 3em; max-width: 60%; padding: 0 6px; border: 0; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: color-mix(in srgb, var(--ink) 88%, var(--muted)); font: .9em/1.6 ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+.trail-body button.steps-file, .steps-files button.steps-file { cursor: pointer; transition: background-color .12s, color .12s; }
+.trail-body button.steps-file:hover, .steps-files button.steps-file:hover { background: var(--accent-soft); color: var(--ink); }
+.steps-delta { display: inline-flex; gap: 5px; flex: none; font-size: .92em; font-variant-numeric: tabular-nums; }
+.steps-delta b { font-weight: 600; }
+.steps-delta .add { color: var(--diff-add); }
+.steps-delta .del { color: var(--diff-del); }
+.steps-chip { flex: none; font-size: .9em; white-space: nowrap; opacity: .85; }
+.steps-chip::before { content: "· "; }
+.steps-chip.wait { color: var(--warn); opacity: 1; }
+.trail-body small.steps-note-in { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail-body small.steps-note-in::before { content: "· "; }
+.steps-step.error small.steps-note-in { color: var(--warn); opacity: 1; }
+/* How long it took, and the arrow that opens it: there when the pointer is on the line, or the step is open. */
+.trail-body small.steps-ms { flex: none; font-size: .9em; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; }
+.steps-chev { flex: none; width: 1em; height: 1em; opacity: 0; transition: rotate .2s ease, opacity .15s; }
+.steps-line:hover .steps-ms, .steps-line.open .steps-ms, .steps-line:focus-within .steps-ms { opacity: .7; }
+.steps-line:hover .steps-chev, .steps-line:focus-within .steps-chev { opacity: .7; }
+.steps-line.open .steps-chev { rotate: 90deg; opacity: .9; }
+@media (hover: none) { .steps-chev { opacity: .5; } .trail-body small.steps-ms { opacity: .6; } }
+.steps-step.denied .trail-dot { color: var(--muted); }
+.steps-step.denied:not(.k-plan) .steps-head { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.steps-step.asking .trail-dot { color: var(--warn); }
+.steps-step.asking .steps-head { color: var(--ink); font-weight: 600; }
+/* The line that sums up a run of steps, and opens to them. */
+.steps-sum .trail-dot { font-size: .86em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.steps-sum .trail-body button { display: inline-flex; align-items: baseline; gap: 5px; max-width: 100%; padding: .1em 0; line-height: 1.45; text-align: left; }
+.steps-sum .trail-body button > span { min-width: 0; }
+.steps-sum .trail-body .lucide { flex: none; align-self: center; width: 1em; height: 1em; opacity: .6; transition: rotate .2s ease; }
+.steps-sum.open .trail-body .lucide { rotate: 90deg; }
+.steps-failed { color: var(--warn); }
+
+/* What a step unfolds: it grows open under its line. */
+.steps-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+.steps-fold.open { grid-template-rows: 1fr; opacity: 1; }
+.steps-more { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; line-height: 1.5; }
+.steps-fold.open .steps-more { padding: 4px 0 8px; }
+@media (prefers-reduced-motion: reduce) { .steps-fold, .steps-chev { transition: none; } }
+.steps-note { display: flex; align-items: baseline; gap: 7px; color: var(--warn); overflow-wrap: anywhere; }
+.steps-note .lucide { flex: none; width: 1em; height: 1em; align-self: center; }
+.steps-why { color: var(--muted); overflow-wrap: anywhere; }
+.steps-none { color: var(--muted); padding: 7px 12px; font-style: italic; }
+.trail-body .steps-all { align-self: stretch; padding: 4px 12px; border-top: 1px solid var(--line); color: var(--accent); font-size: .92em; text-align: left; }
+.trail-body .steps-all:hover { color: var(--accent); text-decoration: underline; }
+
+/* A card: a head that names it (the file, "Command"), and under it what it holds. */
+.steps-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); overflow: hidden; }
+.steps-card-head { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px 0 11px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--field) 50%, var(--panel)); color: var(--muted); font-size: .92em; }
+.steps-card-head:last-child { border-bottom: 0; }
+.steps-card-head > .lucide { flex: none; width: 1em; height: 1em; }
+.trail-body .steps-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--ink); font-weight: 600; }
+.steps-diff .steps-card-name { font: 600 .96em ui-monospace, Consolas, monospace; }
+.trail-body button.steps-card-name:hover { color: var(--accent); text-decoration: underline; }
+.steps-card-head .steps-delta { margin-right: 8px; }
+.trail-body .steps-card-head .icon-btn { flex: none; display: inline-grid; width: 24px; height: 24px; font-size: 13px; color: var(--muted); }
+.trail-body .steps-card-head .icon-btn:hover { color: var(--ink); background: var(--hover); }
+/* A command and what it printed; or what was read or found. */
+.steps-cmd { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; }
+.steps-cmd pre { flex: 1; min-width: 0; margin: 0; max-height: 9.5em; overflow: auto; color: var(--ink); font: .92em/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.steps-prompt { flex: none; color: var(--accent); font: 700 .92em/1.55 ui-monospace, Consolas, monospace; user-select: none; }
+.steps-out { margin: 0; padding: 8px 12px; max-height: 420px; overflow: auto; color: color-mix(in srgb, var(--ink) 78%, var(--muted)); font: .88em/1.5 ui-monospace, Consolas, monospace; white-space: pre; tab-size: 4; }
+.steps-cmd ~ .steps-out, .steps-cmd ~ .steps-none { border-top: 1px solid var(--line); }
+.steps-out.cut { mask-image: linear-gradient(to bottom, black calc(100% - 2.5em), transparent); }
+.steps-out.cut-top { mask-image: linear-gradient(to top, black calc(100% - 2.5em), transparent); }
+/* A change to a file, line by line, the lines numbered in a gutter. */
+.steps-diff-in { max-height: 440px; overflow: auto; }
+.steps-hunk { display: grid; width: max-content; min-width: 100%; padding: 4px 0; font: .88em/1.55 ui-monospace, Consolas, monospace; }
+.steps-hunk + .steps-hunk { border-top: 1px dashed var(--line-strong); }
+.steps-dl { display: flex; white-space: pre; tab-size: 2; color: color-mix(in srgb, var(--ink) 72%, var(--muted)); }
+.steps-dl code { flex: none; padding: 0 12px 0 0; border: 0; background: none; font: inherit; }
+.steps-no { display: none; flex: none; position: sticky; left: 0; z-index: 1; width: 3.4em; padding-right: .7em; text-align: right; user-select: none; background: var(--field); color: color-mix(in srgb, var(--muted) 70%, transparent); font-variant-numeric: tabular-nums; }
+.steps-hunk.nums .steps-no { display: block; }
+.steps-sign { flex: none; width: 1.7em; text-align: center; user-select: none; font-weight: 700; }
+.steps-hunk:not(.nums) .steps-sign { position: sticky; left: 0; width: 2.2em; background: var(--field); }
+.steps-dl.add { background: color-mix(in srgb, var(--diff-add) 15%, transparent); color: var(--ink); }
+.steps-dl.add .steps-sign { color: var(--diff-add); }
+.steps-dl.add .steps-no, .steps-hunk:not(.nums) .steps-dl.add .steps-sign { background: color-mix(in srgb, var(--diff-add) 15%, var(--field)); }
+.steps-dl.del { background: color-mix(in srgb, var(--diff-del) 14%, transparent); color: var(--ink); }
+.steps-dl.del .steps-sign { color: var(--diff-del); }
+.steps-dl.del .steps-no, .steps-hunk:not(.nums) .steps-dl.del .steps-sign { background: color-mix(in srgb, var(--diff-del) 14%, var(--field)); }
+.steps-dl.skip { color: var(--muted); font-style: italic; font-family: var(--font); background: color-mix(in srgb, var(--line) 45%, transparent); margin: 2px 0; }
+.steps-dl.skip .steps-no, .steps-dl.skip .steps-sign { background: none !important; }
+.steps-dl.skip .steps-sign::before { content: "⋯"; }
+.steps-diff .hljs-keyword, .steps-diff .hljs-selector-tag, .steps-diff .hljs-name, .steps-diff .hljs-doctag { color: var(--code-kw); }
+.steps-diff .hljs-string, .steps-diff .hljs-regexp, .steps-diff .hljs-code, .steps-diff .hljs-link { color: var(--code-str); }
+.steps-diff .hljs-number, .steps-diff .hljs-literal, .steps-diff .hljs-symbol, .steps-diff .hljs-bullet { color: var(--code-num); }
+.steps-diff .hljs-title, .steps-diff .hljs-section, .steps-diff .hljs-selector-id, .steps-diff .hljs-selector-class { color: var(--code-fn); }
+.steps-diff .hljs-type, .steps-diff .hljs-built_in, .steps-diff .hljs-attr, .steps-diff .hljs-attribute, .steps-diff .hljs-variable, .steps-diff .hljs-template-variable { color: var(--code-type); }
+.steps-diff .hljs-comment, .steps-diff .hljs-quote, .steps-diff .hljs-meta { color: var(--code-com); font-style: italic; }
+
+/* The to-do list: in a step, and above the message box. */
+.steps-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.steps-todo li { display: flex; align-items: flex-start; gap: 9px; color: var(--muted); line-height: 1.45; }
+.steps-tick { flex: none; display: grid; place-items: center; width: 1.15em; height: 1.15em; margin-top: .15em; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+.steps-tick .lucide { width: .78em; height: .78em; stroke-width: 3; }
+.steps-todo li.completed { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.steps-todo li.completed .steps-tick { border-color: transparent; background: var(--ok-soft); color: var(--ok); }
+.steps-todo li.in_progress { color: var(--ink); font-weight: 600; }
+.steps-todo li.in_progress .steps-tick { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 3px var(--field), inset 0 0 0 1em var(--accent); }
+.steps-todo li.in_progress .steps-tick:has(.lucide) { border-color: transparent; box-shadow: none; }
+
+/* The card that asks to be allowed: the tool and what it will do, what exactly, and the buttons at the right. */
+.steps-approve { display: flex; flex-direction: column; gap: 10px; padding: 11px 12px 10px; border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--line-strong)); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow); color: var(--ink); }
+.steps-approve-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.steps-approve-head .lucide { flex: none; width: 1.1em; height: 1.1em; color: var(--warn); }
+.steps-approve-head b { flex: none; }
+.steps-approve-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.steps-approve-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.steps-approve-foot .dots { margin-right: auto; }
+.trail-body .steps-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .96em; font-weight: 600; white-space: nowrap; }
+.trail-body .steps-btn:hover { background: var(--hover); color: var(--ink); }
+.trail-body .steps-btn.quiet { border-color: transparent; background: none; color: var(--muted); font-weight: 500; }
+.trail-body .steps-btn.quiet:hover { background: var(--hover); color: var(--ink); }
+.trail-body .steps-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.trail-body .steps-btn.primary:hover { background: var(--accent); color: var(--accent-ink); filter: brightness(1.08); }
+.trail-body .steps-btn:disabled { opacity: .55; cursor: default; }
+.steps-btn kbd { opacity: .8; }
+.steps-btn.primary kbd { border-color: color-mix(in srgb, var(--accent-ink) 35%, transparent); background: color-mix(in srgb, var(--accent-ink) 12%, transparent); }
+
+/* A plan to approve (plan mode), and a plan that was answered, as it reads. */
+.steps-plan { border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong)); }
+.steps-plan .steps-approve-head .lucide { color: var(--accent); }
+.steps-plan-body { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); max-height: 460px; overflow: auto; color: var(--ink); }
+.steps-plan-text { font-size: 1.04em; line-height: 1.55; }
+
+/* Under an answer: the files it changed. */
+.steps-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .86em; color: var(--muted); }
+.steps-files-head { display: inline-flex; align-items: center; gap: 6px; margin-right: 2px; }
+.steps-files-head .lucide { width: 1em; height: 1em; }
+.steps-files .steps-file { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; line-height: 1.9; }
+.steps-files .steps-file > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- A question in the message box (the trip planner's): the box grows upwards to hold it ---- */
+.cp-ask { box-sizing: border-box; display: grid; gap: 8px; margin: -8px -8px 4px -12px; padding: 12px 8px 8px; max-height: min(46vh, 380px); overflow-y: auto; border-bottom: 1px solid var(--line); cursor: default; }
+.cp-ask.moving { box-sizing: border-box; overflow: hidden; align-content: start; }
+.cp-ask.closing { pointer-events: none; }
+.cp-ask-head { display: flex; align-items: baseline; gap: 10px; padding: 0 6px; }
+.cp-ask-head .cp-ask-q { flex: 1; min-width: 0; font-weight: 600; font-size: .96em; line-height: 1.45; }
+.cp-ask .hint { flex: none; margin: 0; color: var(--muted); font-size: .8em; font-weight: 400; }
+.cp-ask-at { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .76em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-ask-skip { flex: none; font-size: .84em; }
+.cp-ask-list { display: grid; gap: 4px; }
+.cp-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 10px 7px 8px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); font-size: .93em; line-height: 1.4; cursor: pointer; transition: border-color .12s, background-color .12s; }
+.cp-opt:hover, .cp-opt:focus-visible { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); background: var(--hover); }
+.cp-opt:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.cp-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.cp-opt-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius); background: var(--field); color: var(--muted); font-size: .82em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-opt.on .cp-opt-n { background: var(--accent); color: var(--accent-ink); }
+.cp-opt-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cp-opt-text .hint { margin-left: 6px; font-size: .88em; }
+.cp-opt-text small { display: block; color: var(--muted); font-size: .9em; }
+.cp-opt > .lucide { flex: none; width: 15px; height: 15px; color: var(--accent); visibility: hidden; }
+.cp-opt.on > .lucide { visibility: visible; }
+.cp-opt.other { border-style: dashed; background: none; }
+.cp-opt.other.on { border-style: solid; background: var(--accent-soft); }
+.cp-ask .steps-note { padding: 0 6px; font-size: .88em; }
+/* In the trail, a question that was asked and what was answered. */
+.steps-asked { display: grid; gap: 6px; }
+.cp-ask-done { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); }
+.cp-ask-done .cp-ask-q { color: var(--ink); font-weight: 600; line-height: 1.4; }
+.cp-ask-answer { display: flex; align-items: flex-start; gap: 6px; color: var(--ok); }
+.cp-ask-answer.none { color: var(--muted); font-style: italic; }
+.cp-ask-answer .lucide { flex: none; width: 1em; height: 1em; margin-top: .25em; }
+
+/* A long command in a step never makes the conversation scroll sideways. */
+.chat.coding .chat-log { overflow-x: hidden; }
+.steps-trail .trail-step, .steps-trail .trail-body { min-width: 0; }
+/* The status line: the dots after what it's doing take their room from the start, so nothing after them moves; the
+   speed sits beside the time. */
+.steps-status-now .dots::after { width: 1.2em; animation-name: dots-reveal; }
+@keyframes dots-reveal { from { clip-path: inset(0 100% 0 0); } }
+.steps-status-rate { flex: none; font-variant-numeric: tabular-nums; }
+
+/* ==== Projects: the list in the left bar, a project's chats as tabs, a chat in its own copy (src/projects/*) ==== */
+/* A chat's colour in its project, and the red of a turn that failed: data colours, a dark and a light value each. */
+:root, html[data-scheme="dark"] { --pj-1: #e8875f; --pj-2: #5fa8e8; --pj-3: #6fca8b; --pj-4: #c48ce8; --pj-5: #e3c15c; --pj-6: #5bcfc6; --pj-7: #e86f93; --pj-8: #9ba6ba; --pj-error: #f0605f; }
+html[data-scheme="light"] { --pj-1: #c9562a; --pj-2: #2473c4; --pj-3: #23874a; --pj-4: #8a43c0; --pj-5: #a37b06; --pj-6: #0c8880; --pj-7: #c7335f; --pj-8: #66718a; --pj-error: #cf222e; }
+.pj-color { flex: none; width: 8px; height: 8px; border-radius: 3px; }
+/* What a chat is doing: a spinner while it works, a dot when it waits for you (amber) or its turn failed (red). */
+.run-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+svg.run-dot { width: 12px; height: 12px; margin: 0 -2px; color: var(--accent); }
+.run-dot.waiting { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+.run-dot.error { background: var(--pj-error); }
+.pj-own { flex: none; width: 11px; height: 11px; color: var(--muted); }
+/* The left bar. */
+.nav.group .icon-btn { width: 22px; height: 22px; font-size: 13px; opacity: 0; }
+.nav.group:hover .icon-btn, .nav.group .icon-btn:focus-visible { opacity: 1; }
+.side-list.projects { flex: 0 1 auto; max-height: 46vh; }
+.shell.narrow .side-list.projects { display: none; }
+.side-list .nav.pj-side-head { gap: 5px; padding-left: 3px; color: var(--ink); font-weight: 600; }
+.side-list .nav.pj-side-head.here .grow { color: var(--accent); }
+.side-list .nav.pj-side-chat { gap: 8px; }
+.pj-side + .pj-side { margin-top: 3px; }
+
+/* The project's view: the chats as tabs across the top of the chat column. */
+.pj-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pj-tabs { display: flex; align-items: center; gap: 2px; flex: none; height: 36px; padding-right: 6px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
+.pj-tabs-list { display: flex; flex: 1; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pj-tab { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 1 190px; min-width: 84px; padding: 0 4px 0 11px; border-right: 1px solid var(--line); color: var(--muted); font-size: .88em; white-space: nowrap; cursor: pointer; user-select: none; }
+.pj-tab:hover { color: var(--ink); background: var(--hover); }
+.pj-tab.on { color: var(--ink); background: var(--bg); box-shadow: inset 0 2px 0 var(--line-strong), 0 1px 0 var(--bg); }
+.pj-tab.on:only-child, .pj-tabs-list:not(:has(.pj-tab.focus)) .pj-tab.on, .pj-tab.on.focus { box-shadow: inset 0 2px 0 var(--accent), 0 1px 0 var(--bg); }
+.pj-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pj-tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pj-tab .icon-btn { flex: none; width: 20px; height: 20px; font-size: 12px; opacity: 0; }
+.pj-tab:hover .icon-btn, .pj-tab.on .icon-btn, .pj-tab .icon-btn:focus-visible { opacity: 1; }
+.pj-tabs > .icon-btn { flex: none; }
+.pj-chats { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.pj-chat { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pj-chats.split .pj-chat.beside { border-left: 1px solid var(--line); }
+.pj-chats.split .pj-chat.focus { box-shadow: inset 0 2px 0 var(--chat); }
+/* (Two chats side by side need more room than the one the editor leaves a chat.) */
+.pj .cs.editing > .cs-chat:has(.pj-chats.split) { flex: 0 1 min(62%, 900px); }
+.pj-none { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.pj-none > .lucide { width: 28px; height: 28px; color: var(--muted); opacity: .6; }
+/* Above a chat that works in a copy of its own. */
+.pj-own-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; flex: none; padding: 5px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 5%, var(--sidebar)); color: var(--muted); font-size: .86em; }
+.pj-own-bar > .lucide { flex: none; width: 1.05em; height: 1.05em; color: var(--accent); }
+.pj-own-bar code { font: .95em ui-monospace, Consolas, monospace; color: var(--ink); }
+.pj-own-bar .fill { flex: 1; }
+.pj-own-bar .link-btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.pj-own-bar .link-btn .lucide { width: 1em; height: 1em; }
+.pj-own-bar .link-btn.quiet { color: var(--muted); }
+.pj-own-bar .link-btn:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.pj-own-bar.ended > .lucide { color: var(--muted); }
+.pj-own-note { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+/* "New chat" in a project, and what a chat changed in its copy. */
+dialog.dialog.pj-new { width: min(520px, calc(100vw - 32px)); overflow: visible; }
+.pj-new .dialog-in { overflow: visible; }
+.pj-new .field > span { display: block; margin-bottom: 5px; color: var(--muted); font-size: .84em; }
+.pj-new-model { display: flex; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); }
+.pj-new-model .menu-wrap, .pj-new-model .model-btn { flex: 1; max-width: none; justify-content: space-between; }
+.pj-new-model .model-btn { height: var(--control-h); color: var(--ink); font-size: .95em; }
+.pj-places { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pj-place { display: grid; grid-template-columns: 18px 1fr; gap: 9px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pj-place:hover { background: var(--hover); }
+.pj-place.on { border-color: var(--accent); background: var(--accent-soft); }
+.pj-place > .lucide { width: 16px; height: 16px; margin-top: 2px; color: var(--accent); }
+.pj-place b { display: block; font-size: .95em; }
+.pj-place small { display: block; margin-top: 2px; color: var(--muted); font-size: .82em; line-height: 1.35; }
+.pj-changes .dialog-in { overflow: hidden; }
+.pj-changes-sum { margin-top: -8px; color: var(--muted); font-size: .88em; }
+.pj-changes-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: .92em; }
+.pj-changes .steps-card { flex: none; }
+.pj-changes .steps-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.pj-changes .steps-diff-in { max-height: none; }
+.pj-git { flex: none; color: var(--muted); font-size: .9em; }
+.pj-git[data-git="A"] { color: var(--diff-add); }
+.pj-git[data-git="D"] { color: var(--diff-del); }
+/* A message another chat sent, and a step that points to another chat. */
+.rc-msg.me.from { align-self: flex-start; border: 1px solid color-mix(in srgb, var(--from) 40%, var(--line)); border-radius: var(--radius-lg); border-bottom-left-radius: 3px; background: color-mix(in srgb, var(--from) 9%, var(--panel)); }
+.from-chat { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .82em; cursor: pointer; }
+.from-chat i { width: 8px; height: 8px; border-radius: 3px; background: var(--from); }
+.from-chat b { color: color-mix(in srgb, var(--from) 70%, var(--ink)); }
+.from-chat:hover b { text-decoration: underline; }
+.trail-body button.steps-chat { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font); }
+.steps-chat i { flex: none; width: 7px; height: 7px; border-radius: 2px; }
+/* On a code chat's folder row: it can become a project. */
+.steps-to-project { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; margin-left: auto; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: .82em; white-space: nowrap; cursor: pointer; }
+.steps-to-project:hover { color: var(--ink); border-style: solid; background: var(--hover); }
+.steps-to-project .lucide { width: 1.05em; height: 1.05em; color: var(--accent); }
+@container codechat (max-width: 520px) { .steps-to-project span { display: none; } .steps-to-project { padding: 0 8px; } }
+.pj-own-what { flex: 1 1 auto; min-width: 0; }
+.pj-own-acts { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; }
+.side-list.projects { flex: 0 0 auto; }
+.side-list .nav.pj-side-head .icon-btn { display: none; }
+.side-list .nav.pj-side-head:hover .icon-btn, .side-list .nav.pj-side-head:focus-within .icon-btn { display: inline-grid; opacity: 1; }
+.pj-tab { flex-basis: 220px; }
+/* A picture a step wrote or changed: small, in its card and beside its name under the answer. */
+.steps-thumb { display: flex; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.steps-files .steps-file .cs-thumb { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; }
+
+/* ==== Messages sent while a chat works: the queue above the message box (src/projects/Queue.tsx) ==== */
+.queue { display: flex; flex-direction: column; gap: 3px; width: min(820px, 100%); margin: 0 auto 6px; }
+.queue-row { display: flex; align-items: center; gap: 9px; min-width: 0; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: .88em; animation: notice-up .2s ease-out; }
+.queue-row:hover, .queue-row:focus-within, .queue-row:focus-visible { border-color: var(--line-strong); }
+.queue-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.queue-tag { flex: none; color: var(--muted); font-size: .8em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.queue-pics { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--muted); }
+.queue-pics .lucide { width: 1em; height: 1em; }
+.queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-acts { display: none; align-items: center; gap: 2px; flex: none; }
+.queue-row:hover .queue-acts, .queue-row:focus-within .queue-acts, .queue-row:focus .queue-acts { display: inline-flex; }
+@media (hover: none) { .queue-acts { display: inline-flex; } }
+.queue-now { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: calc(var(--radius) - 2px); background: var(--field); color: var(--ink); font: inherit; font-size: .92em; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.queue-now:hover { border-color: var(--accent); background: var(--accent-soft); }
+.queue-now .lucide { width: 1em; height: 1em; color: var(--accent); }
+.queue .icon-btn { width: 22px; height: 22px; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .queue-row { animation: none; } }
+/* One that was picked up: a message of theirs in the middle of the answer. */
+.rc-msg.me.queued-in { max-width: 86%; margin: 2px 0; }
+dialog.dialog.pj-changes { width: min(900px, calc(100vw - 32px)); }
+.pj-changes-list { font-size: 1em; }
+.pj-own-bar .link-btn { font-size: 1em; }
+
+/* ==== Voice input: the microphone in the message box (src/voice/Voice.tsx) ==== */
+.cp-voice { flex: none; }
+.cp-voice.rec { gap: 7px; padding: 0 9px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); animation: voice-pulse 1.5s ease-in-out infinite; }
+.cp-voice.rec .lucide { color: var(--accent); }
+.cp-voice.busy { gap: 7px; padding: 0 8px; color: var(--ink); opacity: 1; }
+.cp-voice.busy .lucide { color: var(--accent); }
+.cp-voice-meter { display: inline-flex; align-items: center; gap: 2px; height: 16px; }
+.cp-voice-meter i { width: 3px; height: calc(3px + var(--level, 0) * var(--k, 1) * 13px); border-radius: 2px; background: var(--accent); transition: height .08s linear; }
+.cp-voice-meter i:nth-child(1) { --k: .55; } .cp-voice-meter i:nth-child(3) { --k: .8; } .cp-voice-meter i:nth-child(4) { --k: .45; }
+.cp-voice-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cp-voice-say { white-space: nowrap; }
+.cp-voice-say small { color: var(--muted); }
+@keyframes voice-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cp-voice.rec { animation: none; } }
+.chat.side .cp-voice-say small { display: none; }

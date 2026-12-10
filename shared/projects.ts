@@ -1,0 +1,107 @@
+// Projects (the Projects section of the left bar, shaped like Claude desktop's): a folder with several chats that can
+// work at the same time, each with its own model, and that can message each other and start one another. What the
+// server and the page say to each other about them, and about turns that run on the server by themselves ("runs").
+
+import type { CodeAllow } from "./code";
+
+/** A project: its folder, its chats (newest first), and what a new chat in it starts with. Kept in data/projects/. */
+export interface Project {
+  id: string; name: string; folder: string; createdAt: number; updatedAt: number;
+  chats: string[];
+  defaults: { model: string; allow: CodeAllow };
+  /** Standing instructions every chat of the project is given (like a CLAUDE.md the person writes here). */
+  instructions?: string;
+}
+
+/** Where a project's chat works: in the project's folder itself, or in a copy of its own (a git worktree on a branch
+ *  of its own, under data/worktrees/), so chats that work at the same time don't change each other's files. */
+export interface ChatPlace {
+  kind: "folder" | "worktree";
+  /** The folder it works in (the project's, or its worktree's). */
+  path: string;
+  /** A worktree's branch, and the commit it started from. */
+  branch?: string; base?: string;
+  /** A worktree whose work went back into the project's folder ("merged"), or was thrown away. */
+  ended?: "merged" | "discarded";
+}
+
+/** What a chat is doing, for the dots in the left bar and the project's list (Claude desktop's session states). */
+export type RunState = "idle" | "working" | "waiting" | "error";
+export interface ChatRun {
+  chatId: string; state: RunState;
+  /** In a few words, while working ("Editing src/app.ts", "Writing a Grep call"); why, when "error"; what it waits
+   *  for, when "waiting" (an OK, an answer, a plan to approve). */
+  doing?: string;
+  /** When the turn started (working, waiting) or ended. */
+  since: number;
+  model?: string;
+  /** Chats this one was started by (a master), or that it started. */
+  startedBy?: string;
+  /** What the person sent while it works, not picked up yet (see Queued below). */
+  queue?: Queued[];
+}
+
+/** GET /api/projects: every project, with its chats as the left bar lists them. */
+export interface ProjectSummary {
+  id: string; name: string; folder: string; updatedAt: number;
+  chats: { id: string; title: string; updatedAt: number; model?: string; place: ChatPlace; run: ChatRun; startedBy?: string; color: number }[];
+}
+
+// ---- Routes (server/projects.ts) ----
+// GET    /api/projects                         → ProjectSummary[]
+// GET    /api/projects/:id                     → Project & ProjectSummary
+// POST   /api/projects {folder, name?, fromChat?} → Project. fromChat: a code chat becomes the project's first chat
+//        (its folder is the project's; it works in the folder itself).
+// PATCH  /api/projects/:id {name?, defaults?, instructions?} → Project
+// DELETE /api/projects/:id                     → {ok}. Its chats stay, as ordinary chats; worktrees are left as they are.
+// POST   /api/projects/:id/chats {model?, allow?, place?: "folder"|"worktree", title?, text?} → {chatId}. A new chat of
+//        the project (model and allow default to the project's). With `text`, its first turn starts at once (a run).
+// GET    /api/projects/:id/chats/:chatId/diff  → {files: {path, git: "M"|"A"|"D", added, removed}[], patch: string}: what
+//        a worktree chat changed against where it started (committed or not).
+// POST   /api/projects/:id/chats/:chatId/merge → {ok, merged: string[]} or 409 {error, conflicts: string[]}: commits the
+//        worktree's changes and merges its branch into the project folder's branch; the worktree is then removed.
+// POST   /api/projects/:id/chats/:chatId/discard → {ok}: the worktree and its branch are removed, its work dropped.
+
+// ---- Runs (server/runs.ts): turns that go on without the page ----
+// A turn of any chat (code or not) runs on the server until it's done, whether or not a page is watching: closing
+// the tab, reloading, or opening another chat doesn't stop it. Only Stop does.
+// POST /api/runs {chatId?, text, images?, model, tools, focus?, research?, code?} → {chatId}. Starts a turn (the same
+//      request as POST /api/chat). 409 when that chat already has a turn running.
+// GET  /api/runs/:chatId/events → ndjson: every ChatEvent of the turn running now, from its start, then live, ending
+//      with "done"/"error"; when nothing runs, just {type:"done"}. Any number of pages can watch.
+// POST /api/runs/:chatId/stop → {ok}
+// GET  /api/runs → ChatRun[] for every chat that has run since the server started (idle ones included, with `since`).
+// GET  /api/runs/watch → server-sent events: one ChatRun per `data:` line whenever a chat's state or `doing` changes.
+
+// ---- Chats talking to chats (server/code/mcp.ts) ----
+// A code chat of a project is given these tools (an MCP server Archmarshal serves itself at /mcp/<token>, one token per
+// run, so it knows which chat calls). The names as the model sees them:
+//   chats_list()                               the project's chats: id, title, model, state, what each does now.
+//   chat_send(chat, message, wait?)            a message to another chat of the project: it starts a turn there with
+//                                              "Message from <this chat's title>: …"; wait: until that chat answers, and
+//                                              its answer is the result. A chat that is working gets it after its turn.
+//   chat_start(task, model?, title?, place?, wait?)  a new chat of the project (a worker), started on `task`; model:
+//                                              one of `models_list`; the worker is told who started it and to answer
+//                                              there. wait: until it's done, with its final answer as the result.
+//   chat_read(chat)                            another chat's last answer, and what it's doing.
+//   models_list()                              the models a new chat can use (id, name, local, whether it can code).
+// Limits: no chat may message itself; at most 4 chats started per run, at most 3 levels deep; a message's turn is
+// marked `startedBy`. The person sees each of these calls as a step, and the started chat in the left bar.
+
+/** A message that came from another chat: how its turn's user message is marked (Chat.messages[].from). */
+export interface FromChat { chatId: string; title: string }
+
+// ---- Messages sent while a chat works (the queue above the message box, as in Claude desktop) ----
+// The person can keep writing while a turn runs. What they send then waits in the chat's queue:
+//   - a code chat picks it up by itself at the next break between two steps (as Claude Code does: the message is
+//     handed to the running harness, which reads it once the step it's at is through), in the same turn;
+//   - any other chat starts on it when the turn is through.
+//   "Send now" doesn't wait: what the model is writing or running is interrupted, and it goes on with this message.
+// POST   /api/runs/:chatId/queue {text, images?}   → Queued. (Nothing running: the turn simply starts, as POST /api/runs.)
+// DELETE /api/runs/:chatId/queue/:id               → {ok} (takes it back; 409 once it was picked up)
+// POST   /api/runs/:chatId/queue/:id/now           → {ok}
+// PATCH  /api/runs/:chatId/queue/:id {text}        → Queued (edited while it waits)
+// The queue is part of ChatRun (`queue`), so /api/runs/watch says when it changes; and in the turn's events a message
+// that was picked up arrives as {type: "queued", id, text, images?} at the place in the answer where the model got it
+// (the page then shows it as a message of the person's in the middle of the answer, and drops it from the queue).
+export interface Queued { id: string; text: string; images?: { type: string; data: string }[]; at: number }

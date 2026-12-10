@@ -6,6 +6,7 @@
 // the browser then opens that other project. So a port only counts as free when nothing listens on it on either
 // address, and Vite is bound to 127.0.0.1 on exactly that port.
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
@@ -21,6 +22,19 @@ async function free(from, taken = []) {
     if (!taken.includes(port) && await canListen(port, "127.0.0.1") && await canListen(port, "::1")) return port;
   }
   throw new Error(`No free port from ${from} on.`);
+}
+
+// Vite keeps a note of its running dev server (node_modules/.vite/lock) and refuses to start a second one. A note left
+// by one that was ended without its say (a sign-out, a restart of the computer) stays, and when Windows has given its
+// process number to one of its own services, Vite can't tell it's gone. A note whose address doesn't answer is old.
+const locks = path.join(root, "node_modules", ".vite", "lock");
+for (const name of fs.existsSync(locks) ? fs.readdirSync(locks) : []) {
+  const file = path.join(locks, name);
+  try {
+    const url = JSON.parse(fs.readFileSync(file, "utf8")).urls?.local?.[0];
+    const alive = url ? await fetch(url, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false) : true;
+    if (!alive) fs.rmSync(file, { force: true });
+  } catch { /* not a note of Vite's: left as it is */ }
 }
 
 const api = await free(Number(process.env.API_PORT) || 8787);

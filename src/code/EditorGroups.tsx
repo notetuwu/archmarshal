@@ -3,11 +3,39 @@
 // group's editor: its middle to join that group, an edge to get a group of its own there.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Columns2, FileDiff, GitCommitHorizontal, LoaderCircle, Pin, RefreshCw, Rows2, Search, TriangleAlert, X } from "lucide-react";
+import { AppWindow, Columns2, FileDiff, GitCommitHorizontal, LoaderCircle, PanelBottom, PanelRight, Pin, RefreshCw, Rows2, Search, TriangleAlert, X } from "lucide-react";
 import type { Editors } from "./cm";
 import { baseName, dirName, fileKind, fmtSize, previewOf } from "./files";
 import { ImageView, MarkdownSide, SvgSide, WebView } from "./Previews";
 import { canSplit, groupsOf, type Doc, type Edge, type Group, type Node, type Space, type Tab, type Target } from "./space";
+
+/** How the text and its preview share a tab: the text's share of the room, and whether the preview is under the text
+ *  (else beside it). The same for every file, and remembered. */
+const SIDE_KEY = "code-side-split";
+function useSideSplit() {
+  const [at, setAt] = useState<{ share: number; below: boolean }>(() => {
+    try { const v = JSON.parse(localStorage.getItem(SIDE_KEY) || "null"); if (v && typeof v.share === "number") return { share: Math.max(0.15, Math.min(0.85, v.share)), below: !!v.below }; } catch { /* as at first */ }
+    return { share: 0.5, below: false };
+  });
+  const [dragging, setDragging] = useState(false);
+  const keep = (v: { share: number; below: boolean }) => { try { localStorage.setItem(SIDE_KEY, JSON.stringify(v)); } catch { /* storage blocked */ } return v; };
+  /** The line between the two is dragged: the text gets the room up to the pointer. */
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const body = e.currentTarget.parentElement;
+    if (!body || e.button !== 0) return;
+    e.preventDefault();
+    const line = e.currentTarget;
+    line.setPointerCapture(e.pointerId);
+    setDragging(true);
+    const move = (ev: PointerEvent) => {
+      const r = body.getBoundingClientRect();
+      setAt((now) => ({ ...now, share: Math.max(0.15, Math.min(0.85, now.below ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width)) }));
+    };
+    const up = () => { line.removeEventListener("pointermove", move); line.removeEventListener("pointerup", up); line.removeEventListener("pointercancel", up); setDragging(false); setAt((now) => keep(now)); };
+    line.addEventListener("pointermove", move); line.addEventListener("pointerup", up); line.addEventListener("pointercancel", up);
+  };
+  return { ...at, dragging, drag, even: () => setAt((now) => keep({ ...now, share: 0.5 })), flip: () => setAt((now) => keep({ ...now, below: !now.below })) };
+}
 
 /** What the groups need from CodeSpace. */
 export interface EditorCtx {
@@ -126,6 +154,7 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
    *  switched off; Markdown's reading text when switched on). */
   const kind = active && tab && !tab.at && !tab.web ? previewOf(active) : null;
   const side = doc?.state === "ready" && (kind === "svg" || kind === "md") && (tab?.side ?? kind === "svg") ? kind : null;
+  const split = useSideSplit();
   const sideText = useMemo(() => (side && active && editors ? editors.text(active) : ""), [side, active, editors, doc?.rev, doc?.mtime]);
   const canDiff = !!active && doc?.state === "ready" && !tab?.at && ctx.originalOf(active) != null;
   const many = group.tabs.length > 1;
@@ -175,6 +204,7 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
         <div className="cs-tabtools">
           {kind && <button type="button" className={`icon-btn cs-preview-btn${side ? " on" : ""}`} aria-pressed={kind === "html" ? undefined : !!side} onClick={() => active && ctx.togglePreview(active)}
             title={kind === "html" ? "Preview: show this page as a browser does, in a pane beside it (it follows the files as they change)" : kind === "svg" ? (side ? "The picture is shown beside the text. Click for the text alone." : "Preview: show the picture this draws, beside the text") : side ? "It's shown as it reads, beside the text. Click for the text alone." : "Preview: show it as it reads, beside the text"}><AppWindow /></button>}
+          {side && <button type="button" className="icon-btn" onClick={split.flip} title={split.below ? "The preview is under the text. Click to put it beside the text." : "The preview is beside the text. Click to put it under the text."}>{split.below ? <PanelRight /> : <PanelBottom />}</button>}
           {!tab?.at && !tab?.web && doc?.state !== "image" && <button type="button" className={`icon-btn${tab?.diff && canDiff ? " on" : ""}`} disabled={!canDiff} aria-pressed={!!tab?.diff && canDiff} onClick={() => active && ctx.toggleDiff(active)}
             title={!canDiff ? "Nothing changed in this file since the last commit (or the folder isn't a git repository)" : tab?.diff ? "Showing what changed since the last commit. Click to show the file alone." : "Show what changed in this file since the last commit"}><FileDiff /></button>}
           {!tab?.web && doc?.state !== "image" && <button type="button" className="icon-btn" disabled={doc?.state !== "ready"} title="Find in this file (Ctrl+F)" onClick={() => active && editors?.find(active)}><Search /></button>}
@@ -188,8 +218,9 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
       {doc?.state === "ready" && !doc.gone && doc.stale && <div className="cs-bar warn"><TriangleAlert /><span>It changed on disk, and you have changes here that aren't saved.</span><button type="button" className="btn small" title="Take what's on disk; your changes here are lost" onClick={() => active && ctx.reload(active)}>Reload</button><button type="button" className="btn small" title="Go on with your text; saving puts it over what's on disk" onClick={() => active && ctx.keepMine(active)}>Keep mine</button></div>}
       {doc?.state === "ready" && !doc.gone && !doc.stale && doc.conflict && <div className="cs-bar warn"><TriangleAlert /><span>Not saved: the file changed on disk since it was opened.</span><button type="button" className="btn small" title="Put your text over what's on disk" onClick={() => active && ctx.save(active, true)}>Overwrite</button><button type="button" className="btn small" title="Take what's on disk; your changes here are lost" onClick={() => active && ctx.reload(active)}>Reload</button></div>}
       {tab?.at && doc?.state === "ready" && <div className="cs-bar"><GitCommitHorizontal /><span>What <b>{tab.at.short}</b>{tab.at.subject ? ` (${tab.at.subject})` : ""} changed in this file. It can't be edited here.</span></div>}
-      <div className={`cs-body${side ? " with-side" : ""}`}>
+      <div className={`cs-body${side ? ` with-side${split.below ? " below" : ""}${split.dragging ? " sizing" : ""}` : ""}`} style={side ? ({ "--cs-text-share": `${(split.share * 100).toFixed(2)}%` } as React.CSSProperties) : undefined}>
         <div className="cs-host" ref={host} hidden={doc?.state !== "ready"} />
+        {side && <div className={`cs-split${split.below ? " flat" : ""}${split.dragging ? " on" : ""}`} role="separator" aria-orientation={split.below ? "horizontal" : "vertical"} title="Drag to give the text or the preview more room (double-click: half each)" onPointerDown={split.drag} onDoubleClick={split.even} />}
         {side === "svg" && <SvgSide text={sideText} name={nameOf(tab!)} />}
         {side === "md" && <MarkdownSide text={sideText} />}
         {doc?.state === "image" && active && <ImageView root={ctx.root} path={active} v={doc.mtime} onSize={(w, h) => ctx.sized(active, w, h)} />}

@@ -620,6 +620,9 @@ function sendFile(req: http.IncomingMessage, res: http.ServerResponse, full: str
   const head: Record<string, string | number> = { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Accept-Ranges": "bytes" };
   // (A PDF is shown by the browser's own reader, which won't start in a sandbox; it can't run anything of this origin.)
   if (type !== "application/pdf") head["Content-Security-Policy"] = policy;
+  // (A sandboxed preview has no origin of its own: its module scripts, fetch and fonts are only given to it with this.
+  // It names the page's own "null" origin, so an ordinary web page elsewhere still can't read the files.)
+  if (req.headers.origin === "null") head["Access-Control-Allow-Origin"] = "null";
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
   let start = 0, end = st.size - 1, status = 200;
   if (m && (m[1] || m[2]) && st.size) {

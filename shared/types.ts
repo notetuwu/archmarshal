@@ -2,6 +2,7 @@
 import type { Card, Manifest } from "./protocol";
 import type { Theme } from "./theme";
 import type { CodeState, CodeStep } from "./code";
+import type { ChatPlace, FromChat } from "./projects";
 
 /** The services reached with an API key (the same four the trip planner knows). */
 export type CloudId = "gemini" | "anthropic" | "openai" | "openrouter";
@@ -128,7 +129,9 @@ export type Part =
   | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "done" | "error"; note?: string; card?: Card }
   | Research
   /** Code mode: one thing the harness did in the folder (shared/code.ts). */
-  | CodeStep;
+  | CodeStep
+  /** A message of the person's that was picked up in the middle of this answer (sent while it was being written). */
+  | { type: "queued"; id: string; text: string; images?: Picture[] };
 
 /** A page deep research read and took notes from. `n` is its number in the report's citations ([3]). */
 export interface WebSource { n: number; url: string; title: string; site: string; /** YYYY-MM-DD, when the page says. */ date?: string; /** The report cites it (known once it's written). */ cited?: boolean }
@@ -145,7 +148,7 @@ export interface Research {
 /** A picture sent with a message: its type ("image/jpeg") and its bytes in base64. */
 export interface Picture { type: string; data: string }
 
-export interface ChatMessage { role: "user" | "assistant"; text?: string; images?: Picture[]; parts?: Part[]; model?: string; at: number }
+export interface ChatMessage { role: "user" | "assistant"; text?: string; images?: Picture[]; parts?: Part[]; model?: string; at: number; /** A message another chat sent (chat_send / chat_start), not the person. */ from?: FromChat }
 
 /** What the model is sent of the conversation, whichever provider answers. */
 export interface ModelMessage {
@@ -164,6 +167,10 @@ export interface Chat {
   focus?: Focus | null;
   /** Code mode: the folder this chat works in, once it has (shared/code.ts). */
   code?: CodeState;
+  /** The project this chat belongs to (shared/projects.ts), where it works, and its colour there (an index into the palette). */
+  project?: string; place?: ChatPlace; color?: number;
+  /** The chat that started this one (a master), when one did. */
+  startedBy?: string;
 }
 export interface ChatSummary { id: string; title: string; updatedAt: number; snippet?: string }
 
@@ -175,6 +182,10 @@ export type ChatEvent =
   | { type: "tool"; part: Extract<Part, { type: "tool" }> }
   | { type: "research"; part: Research }
   | { type: "code"; part: CodeStep }
+  /** Code mode: how fast the model is writing right now, in tokens a second (0: it isn't, it waits for a step). */
+  /** A message the person sent while the answer was being written, at the place the model picked it up (shared/projects.ts). */
+  | { type: "queued"; id: string; text: string; images?: Picture[] }
+  | { type: "rate"; tokS: number; /** What the model server says it is at ("Reading the conversation", "Writing a Grep call"), when it says. */ doing?: string }
   | { type: "notice"; text: string }
   | { type: "summary"; text: string }
   | { type: "done"; context?: ContextUse }
@@ -185,3 +196,4 @@ export type ChatEvent =
 export interface ActionRef { chatId: string; partId: string; row?: number; index: number }
 /** What pressing it led to. */
 export interface ActionResult { card?: Card; open?: unknown; app: string }
+

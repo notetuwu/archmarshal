@@ -17,9 +17,10 @@ import type { Answer, ToolDef } from "./ai";
 
 let found: { bin: string | null; at: number } | null = null;
 /** The CLI: CLAUDE_BIN, the PATH, the usual install folders, then the one that comes with the VS Code extension.
- *  Remembered: found once for good, not found for half a minute (it may be installed meanwhile). */
+ *  Remembered: found for as long as it's there, not found for half a minute (it may be installed meanwhile). */
 export function findClaude(): string | null {
-  if (found && (found.bin || Date.now() - found.at < 30_000)) return found.bin;
+  // (Found: kept while the file is still there. The one that comes with the VS Code extension goes when that updates.)
+  if (found && (found.bin ? fs.existsSync(found.bin) || !!process.env.CLAUDE_BIN : Date.now() - found.at < 30_000)) return found.bin;
   found = { bin: lookUp(), at: Date.now() };
   return found.bin;
 }

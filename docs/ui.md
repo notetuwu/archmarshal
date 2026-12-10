@@ -108,6 +108,7 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | Rename, edit | `Pencil` |
 | Take it back | `Undo2` |
 | Attach a file | `Paperclip` |
+| Speak instead of typing (voice input) | `Mic` |
 | A text file; a picture | `FileText`; `Image` |
 | Send; stop the answer | `ArrowUp`; `Square` |
 | Goes on to something (a suggestion, a button that opens the app) | `ArrowRight` |
@@ -115,6 +116,21 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | Opens in a new tab, or outside the app | `ExternalLink` |
 | Download; upload or import | `Download`; `Upload` |
 | Download all files of a chat (a zip) | `FolderDown` |
+| Code mode (the switch in the message box) | `SquareTerminal` |
+| A command that was run | `Terminal` |
+| A new file | `FilePlus` |
+| A question the model asks | `CircleHelp` |
+| Waiting for the person's OK | `ShieldQuestion` |
+| Not allowed, denied | `Ban` |
+| The working folder | `Folder` / `FolderOpen` |
+| Code mode's modes: ask before edits, edit automatically, plan, bypass permissions | `Hand`, `FilePen`, `Map`, `ShieldOff` |
+| A project (a folder with several chats working in it); make a chat a project | `FolderKanban` |
+| A chat that works in a copy of its own (a branch); merge it into the folder | `GitBranch`; `GitMerge` |
+| What changed (a chat's changes in its copy) | `FileDiff` |
+| Two side by side (two chats of a project) | `Columns2` |
+| Send a queued message now | `CornerDownLeft` |
+| A file's preview (what the page or picture looks like) | `AppWindow` |
+| Follow what the harness is doing | `LocateFixed` |
 | Copy | `Copy` |
 | Look again, reload, try again | `RefreshCw` |
 | Restart or update the app | `RotateCw` |
@@ -283,6 +299,19 @@ A fenced code block of more than 30 lines (`ARTIFACT_LINES` in [`src/Artifact.ts
 - **Download all** (`FolderDown`, with two or more files) saves every file as one zip named after the chat ([`src/zip.ts`](../src/zip.ts), no compression).
 - **Inside the preview** the chat's files also answer `fetch()` by name, stylesheets take their `@import`s and SVG `url()`s from them, and modules import each other. Going elsewhere by script (`location.href = …`, `location.assign()`, `window.open()`, a GET form's button) is followed like a link. When a page leaves in a way that can't be followed, `.art-note` says so and offers to show the page again (`RefreshCw`).
 - **The small chat has no artifacts**: there, code of any length stays in the text.
+
+### Code mode
+
+The **Code** switch in the message box (`SquareTerminal`, beside Deep research and Agent) is shown only when Claude Code is on this computer (`GET /api/code`), and works with a model that has `code: true`. With it on, the turn is run by the Claude Code harness in a working folder ([`server/code/harness.ts`](../server/code/harness.ts)), and the chat sits inside `CodeSpace` ([`src/code/CodeSpace.tsx`](../src/code/CodeSpace.tsx)). What the two sides say to each other is in [`shared/code.ts`](../shared/code.ts).
+
+- **Layout**: the folder's side bar (`.cs-side`: find field, the tree, and the **Source control** and **Timeline** sections that fold at its foot), then the editor when a file is open, then the chat as a column at the right (about 420 px, with a splitter). With no file open the chat has the room. Nothing scrolls as a page.
+- **The folder picker** ([`FolderPicker.tsx`](../src/code/FolderPicker.tsx)) is the trip planner's, measure for measure (its pixel sizes are kept on purpose): places at the left, one field with the path as crumbs (a click on its empty part makes it a field to type a path into), Paste and New folder beside it, Name / Modified / Size.
+- **The editor** is CodeMirror, loaded when first needed ([`cm.ts`](../src/code/cm.ts)). Its panes tile as a tree of splits, as deep as the person likes ([`space.ts`](../src/code/space.ts), [`EditorGroups.tsx`](../src/code/EditorGroups.tsx)): a tab dragged to a pane's edge, or to the edge of the whole area, splits there. A file is open in one pane at a time. Lines that differ from the last commit have a bar in the gutter and a tick by the scrollbar; a click on the bar shows that change under the line.
+- **Follow** (`LocateFixed`, on by default): a file the harness reads or edits opens by itself and scrolls there; going elsewhere pauses it for that run.
+- **The mode** is a button in the tool row with a menu above it, Claude Code's own four: Ask before edits, Edit automatically, Plan mode, Bypass permissions (Shift+Tab goes through them). The row above the text holds the working folder.
+- **Steps** ([`StepsCode.tsx`](../src/code/StepsCode.tsx)) are lines of the trail (class `steps-trail`): quiet one-line rows that open to a card: a command with its output, a diff with the file's name and line numbers, a to-do list. A finished run folds to one line ("Read 3 files, edited 1 file +2 −2, ran 1 command").
+- **Asking**: a step that waits for the person opens by itself as a card with what it wants to do and Deny / Always allow / Allow at the right ([`Approval.tsx`](../src/code/Approval.tsx)). A plan is a card with the plan and Keep planning / Yes, ask before edits / Yes, and edit automatically; what's written in the message box goes along as what should be different. A question sits in the message box, which grows upwards to hold it, with answers to pick ([`StepsAsk.tsx`](../src/code/StepsAsk.tsx), the trip planner's `cp-ask`).
+- While it works, a line above the message box says what it's doing, for how long, and that Esc stops it.
 
 ### The notice above the message box
 

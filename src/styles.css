@@ -1650,3 +1650,7 @@ dialog.dialog.pj-changes { width: min(900px, calc(100vw - 32px)); }
 @keyframes voice-dot { 50% { opacity: .25; } }
 .cp-box textarea.cp-ghost { position: absolute; width: 1px; height: 1px !important; min-height: 0; padding: 0; opacity: 0; pointer-events: none; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .cp-voice-layer em::after { animation: none; } }
+/* A project's menus (all its chats, a chat's helpers): a long title is cut with dots, never scrolled sideways. */
+.menu.pj-pop { overflow-x: hidden; max-width: calc(100vw - 24px); }
+.menu.pj-pop .menu-item { min-width: 0; max-width: 100%; }
+.menu.pj-pop .menu-item > .grow, .menu.pj-pop .menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

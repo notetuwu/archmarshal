@@ -11,6 +11,7 @@ import { CodeSpace, type CodeSpaceProps } from "./CodeSpace";
 import { useStepsAsk } from "./StepsAsk";
 import { StepsChecklist } from "./StepsCode";
 import { nameOf } from "./StepsDiff";
+import { folderName } from "./files";
 import { StepsHost, type StepsHostValue } from "./StepsHost";
 
 const FOLDER = "portal-code-folder", ALLOW = "portal-code-allow", ON = "portal-code";
@@ -117,7 +118,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   useEffect(() => { if (open) told.current?.onOpen(open); }, [open]);
   const host = useMemo<StepsHostValue>(() => ({ chatId, folder: on ? folder : null, open: on ? openFile : undefined, take, onMode: (a) => { setAllowState(a); localStorage.setItem(ALLOW, a); } }), [chatId, on, folder, openFile, take]);
 
-  const name = folder ? nameOf(folder) : "";
+  const name = folder ? folderName(folder) : "";
   const button = available && !embed && (
     <button type="button" className={`cp-tool cp-mode cp-code${on ? " on" : ""}${can || on ? "" : " cant"}`} aria-pressed={on} aria-disabled={!can && !on} onClick={toggle}
       title={!can && !on ? `Code: the model works in a folder on this computer. ${picked?.name || "This model"} can't do that: pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`
@@ -220,12 +221,12 @@ function FolderPick({ folder, locked, recent, onFolder }: { folder: string | nul
   // (The folders used lately, as they are now.)
   useEffect(() => { if (open) api<CodeInfo>("/api/code").then((i) => setList(i.recent), () => {}); }, [open]);
   if (!folder) return <span className="steps-folder none" title="Code works in one folder on this computer. Pick it in the bar at the left."><Folder /> <b>No folder yet</b></span>;
-  if (locked) return <span className="steps-folder" title={`${folder}: this chat works in this folder. Start a new chat for another one.`}><FolderOpen /> <b>{nameOf(folder)}</b></span>;
+  if (locked) return <span className="steps-folder" title={`${folder}: this chat works in this folder. Start a new chat for another one.`}><FolderOpen /> <b>{folderName(folder)}</b></span>;
   const others = [...new Set([folder, ...list])];
   return (
     <div className="menu-wrap steps-folder-wrap" ref={wrap}>
       <button type="button" className={`steps-folder can${open ? " open" : ""}`} title={`${folder}: the folder this chat will work in. Click to pick another.`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <FolderOpen /> <b>{nameOf(folder)}</b><ChevronDown />
+        <FolderOpen /> <b>{folderName(folder)}</b><ChevronDown />
       </button>
       {open && (
         <div className="menu up" role="listbox">

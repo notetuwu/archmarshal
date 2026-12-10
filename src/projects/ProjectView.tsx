@@ -13,6 +13,7 @@ import { api, post } from "../api";
 import { ChatView } from "../ChatView";
 import { CodeSpace, type CodeSpaceProps } from "../code/CodeSpace";
 import { count } from "../code/StepsDiff";
+import { baseName, callFolder } from "../code/files";
 import { helpersOf, RunMark } from "./parts";
 import { Projects } from "./runs";
 
@@ -126,6 +127,8 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   const working = (id?: string) => { const s = id ? runs[id]?.state : undefined; return s === "working" || s === "waiting"; };
   const apartOf = (c?: PChat) => !!c && c.place.kind === "worktree" && !c.place.ended;
   const here = focused?.chat ? byId.get(focused.chat) : undefined;
+  // (A separate copy is a folder named by a number: it's shown as the project's.)
+  for (const c of project.chats) if (apartOf(c)) callFolder(c.place.path, `${baseName(project.folder)} (copy)`);
   const folder = apartOf(here) ? here!.place.path : project.folder;
   const othersBusy = chats.some((c) => runs[c.id]?.state === "working");
 

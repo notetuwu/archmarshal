@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ChevronDown, Folder, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, Search, TriangleAlert, X } from "lucide-react";
 import type { CodeInfo, CodeStep, GitCommit, GitState, WatchEvent } from "../../shared/code";
 import type { EditorHooks, Editors } from "./cm";
-import { baseName, fmtSize, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, watchUrl } from "./files";
+import { baseName, folderName, fmtSize, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, watchUrl } from "./files";
 import { FileTree, FoundFiles, findFiles, useFileIndex, useTree, type GitMark } from "./FileTree";
 import { FolderPicker } from "./FolderPicker";
 import { EditorGroups, type EditorCtx } from "./EditorGroups";
@@ -467,8 +467,8 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, chil
               <div className="cs-side-top">
                 <button type="button" className="icon-btn" title="Fold the files away (they stay a click away)" onClick={() => setRailed(true)}><PanelLeftClose /></button>
                 {locked
-                  ? <span className="cs-folder" title={`${folder}\nThe folder stays the same once the chat has messages.`}><b>{baseName(folder)}</b></span>
-                  : <button type="button" className="cs-folder" title={`${folder}\nClick to work in another folder`} onClick={() => setPicking(true)}><b>{baseName(folder)}</b><ChevronDown /></button>}
+                  ? <span className="cs-folder" title={`${folder}\nThe folder stays the same once the chat has messages.`}><b>{folderName(folder)}</b></span>
+                  : <button type="button" className="cs-folder" title={`${folder}\nClick to work in another folder`} onClick={() => setPicking(true)}><b>{folderName(folder)}</b><ChevronDown /></button>}
                 {busy && <span className="cs-working dots" title="It's working in this folder">working</span>}
                 {followBtn}
               </div>

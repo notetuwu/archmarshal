@@ -38,6 +38,12 @@ export async function saveFile(root: string, path: string, text: string, mtime?:
 }
 
 export const baseName = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+/** Folders that are shown under another name than their own: a chat's separate copy of a project is a folder named
+ *  by a number, and is called after the project. */
+const called = new Map<string, string>();
+export const callFolder = (path: string, name: string) => { called.set(path.replace(/[\\/]+$/, "").toLowerCase(), name); };
+/** A folder's name as it's shown. */
+export const folderName = (p: string) => called.get(p.replace(/[\\/]+$/, "").toLowerCase()) || baseName(p);
 export const dirName = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 export const joinPath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 /** Every folder above a path, nearest last: "a/b/c.ts" → ["a", "a/b"]. */

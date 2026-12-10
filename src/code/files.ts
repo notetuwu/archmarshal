@@ -1,20 +1,31 @@
 // Code mode's folder, from the page's side: asking the server for it (the routes of shared/code.ts), paths, which icon
 // a file gets, and what the page remembers in the browser (widths, open tabs, opened folders).
 import { Database, File, FileArchive, FileCode, FileCog, FileJson, FileLock, FileSpreadsheet, FileTerminal, FileText, FileType, Image, type LucideIcon } from "lucide-react";
-import type { CodeInfo, FileText as FileData, FolderList, GitState, Place, TreeList } from "../../shared/code";
+import type { CodeInfo, FileText as FileData, FolderList, GitCommitInfo, GitLog, GitShow, GitState, Place, TreeList } from "../../shared/code";
 import { api, post } from "../api";
 
 const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
 export const getInfo = () => api<CodeInfo>("/api/code");
 /** The server answers with the places as a list, or wrapped ({places}). */
 export const getPlaces = () => api<Place[] | { places: Place[] }>("/api/code/places").then((r) => (Array.isArray(r) ? r : r.places || []));
-export const getFolders = (path: string) => api<FolderList>(`/api/code/folders?${qs({ path })}`);
+export const getFolders = (path: string, files = false) => api<FolderList>(`/api/code/folders?${qs(files ? { path, files: "1" } : { path })}`);
+export const getLog = (root: string, path: string, skip = 0) => api<GitLog>(`/api/code/log?${qs({ root, ...(path ? { path } : {}), skip: String(skip), limit: "40" })}`);
+export const getShow = (root: string, path: string, rev: string) => api<GitShow>(`/api/code/show?${qs({ root, path, rev })}`);
+export const getCommit = (root: string, rev: string) => api<GitCommitInfo>(`/api/code/commit?${qs({ root, rev })}`);
 export const getTree = (root: string, dir: string) => api<TreeList>(`/api/code/tree?${qs({ root, dir })}`);
 export const getFile = (root: string, path: string) => api<FileData>(`/api/code/file?${qs({ root, path })}`);
 export const getGit = (root: string) => api<GitState>(`/api/code/git?${qs({ root })}`);
 export const newEntry = (root: string, path: string, dir: boolean) => post<unknown>("/api/code/new", { root, path, dir });
 export const renameEntry = (root: string, from: string, to: string) => post<unknown>("/api/code/rename", { root, from, to });
 export const deleteEntry = (root: string, path: string) => post<unknown>("/api/code/delete", { root, path });
+/** A file's bytes as they are (a picture for an <img>). `v`: a number that changes when the file does, so it's fetched again. */
+export const rawUrl = (root: string, path: string, v?: number) => `/api/code/raw?${qs({ root, path, ...(v ? { v: String(Math.round(v)) } : {}) })}`;
+/** Where the folder's files are served as a website (for previewing its pages): an address that ends in "/". It's the
+ *  same for the same folder, but has to be asked for again after the server started anew, so it's asked for each load. */
+export const getSite = (root: string) => post<{ base: string }>("/api/code/site", { root }).then((r) => (r.base.endsWith("/") ? r.base : `${r.base}/`));
+export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|ico|bmp|avif)$/i.test(name);
+/** What a file's text can be shown as, beside the text: a picture (SVG), a page (HTML), or reading text (Markdown). */
+export const previewOf = (name: string): "svg" | "html" | "md" | null => (/\.svg$/i.test(name) ? "svg" : /\.html?$/i.test(name) ? "html" : /\.(md|markdown|mdx)$/i.test(name) ? "md" : null);
 export const watchUrl = (root: string) => `/api/code/watch?${qs({ root })}`;
 
 /** Saves a file. `mtime`: only if it's still as it was then; `conflict` says it wasn't (with the time it has now). */

@@ -46,6 +46,9 @@ So later items can be handed to a project chat as one sentence each.
 
 ## Then
 
+- **A better picture viewer in Keep going's panel**: the one for a round's screenshots is tiresome to click through.
+  Make it like the trip planner's photo viewer (look at how that one works first: big picture, a strip of the others,
+  keys, swipe), across all rounds at once, and with the newest pictures first.
 - **A richer project page**: it recognises the project's own notes and gives them a place: a `TODO.md` (or similar)
   as a tab in the side bar with its items to tick off, and asks to send one to a chat; an overview of the project's
   memory and standing instructions (see Memory below); the files and links the chats shared, gathered in one

@@ -380,11 +380,13 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
    *  and the empty or failed answer is replaced by the new one. */
   const retry = (at: number) => {
     const m = messages[at];
-    if (!m || m.role !== "user" || m.from || !noAnswer(messages[at + 1])) return;
+    if (!m || m.role !== "user" || m.from || at !== messages.length - 2 || !noAnswer(messages[at + 1])) return;
     void send(m.text || "", (m.images || []).map((p) => ({ name: "picture", picture: p })), at);
   };
-  /** Whether a message gets its Retry button: its answer never came, and nothing is loading or being written. */
-  const canRetry = (i: number) => loaded && !busy && !(run && (run.state === "working" || run.state === "waiting")) && !messages[i]?.from && noAnswer(messages[i + 1]);
+  /** Whether a message gets its Retry button: its answer never came, nothing is loading or being written, and it is the
+   *  last thing asked (a turn replaces the answer after the last message; an older failed answer stands with the chat
+   *  that moved on past it). */
+  const canRetry = (i: number) => i === messages.length - 2 && loaded && !busy && !(run && (run.state === "working" || run.state === "waiting")) && !messages[i]?.from && noAnswer(messages[i + 1]);
   /** One line of the answer as it comes: into the answer being written. */
   function onEvent(ev: ChatEvent) {
     if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }

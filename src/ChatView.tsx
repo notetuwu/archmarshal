@@ -183,8 +183,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const runNow = useRef(run);
   runNow.current = run;
   /** Voice input (voice/Voice.tsx): what was said goes into the box where the cursor is, with a space after it. */
-  const voice = useVoice({ box, onNote: setFileNote, onText: (said) => {
-    const el = box.current, from = el ? el.selectionStart : text.length, to = el ? el.selectionEnd : from;
+  const voice = useVoice({ box, onNote: setFileNote, onText: (said, { from, to }) => {
     let caret = 0;
     setText((now) => {
       const before = now.slice(0, Math.min(from, now.length)), after = now.slice(Math.min(to, now.length));
@@ -435,14 +434,19 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         </span>
       )}
       {code.row}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} placeholder={code.answering ? code.answerHint : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
+      {voice.preview && (
+        <div className={`cp-voice-layer${voice.preview.final ? " final" : ""}`} aria-live="polite" title={voice.preview.final ? "Being turned into text…" : "What's been heard so far. Stop (click the microphone, or Enter) and it becomes text you can change; Esc throws it away."}>
+          {text.slice(0, voice.preview.from)}<em>{text.slice(0, voice.preview.from) && !/\s$/.test(text.slice(0, voice.preview.from)) ? " " : ""}{voice.preview.text || (voice.preview.final ? "" : "Listening…")}</em>{text.slice(voice.preview.to)}
+        </div>
+      )}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview} placeholder={code.answering ? code.answerHint : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (voice.keys(e) || code.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (code.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>

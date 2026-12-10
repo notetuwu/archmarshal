@@ -9,7 +9,7 @@ import { findModel, listModels } from "./ai";
 import { handleCatalog } from "./apps/catalog";
 import { findApps, startApp, startAppsMarked } from "./apps/launch";
 import { liveApps, manifestOf, restartApp } from "./apps/registry";
-import { compactChat, contextUse, runAction, runTurn } from "./chat";
+import { compactChat, contextUse, runAction } from "./chat";
 import { type Outgoing, SignedOut, contacts, deleteDraft, clientForCopy, cloudAccount, driveAccount, setDriveAccount, gmailAccounts, gmailSignOut, gmailToken, googleStatus, listLabels, listThreads, mailAttachment, mailInline, moveThread, parseClient, readDraft, readThread, saveDraft, sendMail, setClient, startGmailSignIn, unreadCount } from "./google";
 import { MAIL_TASKS, type MailAsk, mailAi, mailFind } from "./mail-ai";
 import { listSubscriptions, markOpened, unsubscribe } from "./subscriptions";
@@ -17,6 +17,9 @@ import { limits, usageNotice } from "./limits";
 import { ensureOllama, handleOllama } from "./ollama";
 import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
+import { handleProjects } from "./projects";
+import { handleRuns, startRun, turnOf, watchRun } from "./runs";
+import { handleMcp } from "./code/mcp";
 import { handleWorkspace, recentFolders } from "./code/workspace";
 import { approve } from "./code/harness";
 import { findClaude } from "./claude";
@@ -44,6 +47,9 @@ function refused(req: Req) {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
   if (!local.test(req.headers.host || "")) return true;
   const origin = req.headers.origin;
+  // (A previewed page is sandboxed, so what it loads itself (module scripts, fetch, fonts) comes with the origin
+  // "null": that may read the files of the previewed folder, and nothing else.)
+  if (origin === "null" && req.method === "GET" && (req.url || "").startsWith("/api/code/site/")) return false;
   return !!origin && !local.test(origin.replace(/^https?:\/\//, ""));
 }
 
@@ -256,6 +262,9 @@ async function api(req: Req, res: Res, url: URL) {
   // SearXNG (Settings → Web search): how it stands, setting it up, starting it, taking it away.
   if (p === "/api/searxng" || p.startsWith("/api/searxng/")) return handleSearxng(method || "GET", p, (status, b) => json(res, status, b));
   // Skills (Settings → Skills): the ones here, what a GitHub repository offers, getting one, switching it on and off.
+  // Projects, and turns that run by themselves (shared/projects.ts).
+  if (p === "/api/projects" || p.startsWith("/api/projects/")) { if (await handleProjects(method || "GET", p, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
+  if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
   if (p === "/api/code/approve" && method === "POST") return json(res, 200, { ok: approve(await body(req)) });
@@ -331,28 +340,18 @@ async function api(req: Req, res: Res, url: URL) {
     c.title = title; writeChat(c);
     return json(res, 200, { ok: true });
   }
-  // One turn of the chat, streamed as one JSON object per line.
+  // One turn of the chat, streamed as one JSON object per line. The turn itself runs on the server by itself (runs.ts):
+  // this is its start and a first look at it, so a page that goes away (closed, reloaded) doesn't stop it. Stopping
+  // is POST /api/runs/<chat>/stop.
   if (p === "/api/chat" && method === "POST") {
-    const b = await body(req);
-    // Pictures: a few, as base64 (the page has already made them small).
-    const images = (Array.isArray(b.images) ? b.images : []).filter((i: any) => /^image\/(jpeg|png|webp|gif)$/.test(i?.type) && typeof i?.data === "string" && i.data.length < 8e6).slice(0, 6)
-      .map((i: any) => ({ type: i.type as string, data: i.data as string }));
-    if (!String(b.text || "").trim() && !images.length) return json(res, 400, { error: "Nothing to send" });
+    const turn = turnOf(await body(req));
+    if (turn === "Nothing to send") return json(res, 400, { error: turn });
     res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache" });
-    const cancel = new AbortController();
-    let finished = false;
-    res.on("close", () => { if (!finished) cancel.abort(new Error("Cancelled")); });
-    const send = (ev: ChatEvent) => { try { res.write(`${JSON.stringify(ev)}\n`); } catch { /* the page is gone */ } };
-    // What the chat is about from now on (an "ask" button on a card): null takes it away, nothing sent leaves it.
-    const f = b.focus, focus = f === null ? null : typeof f?.app === "string" && typeof f.label === "string" ? { app: f.app.slice(0, 40), label: f.label.slice(0, 160), value: f.value } : undefined;
-    // Code mode: the folder to work in (its full path) and how much may be done there without asking.
-    const code = typeof b.code?.folder === "string" && b.code.folder.trim() && !b.code.folder.includes("\0") && path.isAbsolute(b.code.folder)
-      ? { folder: path.resolve(b.code.folder), allow: (["ask", "edits", "all"].includes(b.code.allow) ? b.code.allow : "ask") as "ask" | "edits" | "all" } : undefined;
-    if (b.code && !code) { send({ type: "error", error: "Pick a folder to work in first (its full path)." }); finished = true; return res.end(); }
-    try { await runTurn({ chatId: b.chatId, text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(code ? { code } : {}) }, send, cancel.signal); }
-    catch (e) { if (!cancel.signal.aborted) send({ type: "error", error: (e as Error).message }); }
-    finished = true;
-    return res.end();
+    const fail = (error: string) => { res.write(`${JSON.stringify({ type: "error", error } satisfies ChatEvent)}\n`); res.end(); };
+    if (typeof turn === "string") return fail(turn);
+    let chatId: string;
+    try { chatId = await startRun(turn); } catch (e) { return fail((e as Error).message); }
+    return watchRun(chatId, req, res);
   }
   json(res, 404, { error: "Not found" });
 }
@@ -387,6 +386,13 @@ async function main() {
       try { await api(req, res, url); }
       catch (e) { if (!res.headersSent) json(res, 500, { error: (e as Error).message }); else res.end(); }
       return;
+    }
+    // The MCP server a project's code chat talks to the other chats through (server/code/mcp.ts): only the harness on
+    // this computer, with its run's token.
+    if (url.pathname.startsWith("/mcp/")) {
+      if (refused(req) || req.headers.origin) return json(res, 403, { error: "Not for you." });
+      try { if (await handleMcp(req, res, url.pathname)) return; } catch (e) { if (!res.headersSent) json(res, 500, { error: (e as Error).message }); else res.end(); return; }
+      return json(res, 404, { error: "No such token." });
     }
     // While developing, Vite serves the page (and passes /api on to this server); once built, it's served from here.
     if (PROD) return serveBuilt(url.pathname, res);

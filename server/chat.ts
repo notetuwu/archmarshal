@@ -2,12 +2,14 @@
 // page as it happens. The chat is saved after every step, so a turn that's cancelled keeps what it had.
 import fs from "node:fs";
 import type { CodeAllow } from "../shared/code";
+import type { FromChat } from "../shared/projects";
 import type { ActionRef, ActionResult, Chat, ChatEvent, ChatMessage, ContextUse, Focus, ModelMessage, Part, Picture, Provider } from "../shared/types";
 import { askModel, findModel, NoToolsError, type ToolDef } from "./ai";
 import type { LiveApp, LiveTool, RunContext } from "./apps/app";
 import { liveApps } from "./apps/registry";
 import { runCode } from "./code/harness";
 import { runResearch } from "./research";
+import type { Inbox } from "./runs";
 import { newChat, readChat, readSettings, writeChat } from "./store";
 
 const MAX_ROUNDS = 6;
@@ -108,14 +110,18 @@ export interface TurnRequest {
   /** Code mode: the turn is run by the Claude Code harness in this folder (a chat that already works in a folder keeps
    *  it while it's there), allowed this much without asking. */
   code?: { folder: string; allow: CodeAllow };
+  /** The message comes from another chat of the project (its chat_send or chat_start), not from the person: it's
+   *  marked so in the chat, and the model is told who wrote it. */
+  from?: FromChat;
 }
 
-export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, signal: AbortSignal) {
+export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, signal: AbortSignal, inbox?: Inbox) {
   const found = findModel(req.model);
   if (!found) throw new Error("Pick a model first (Settings → Local models or Online models adds them).");
   const chat = (req.chatId && readChat(req.chatId)) || newChat();
   // A new chat is named after its first message (without the contents of attached text files).
-  if (!chat.messages.length) chat.title = req.text.replace(/\n*\[File: [^\]\n]+\]\n```\n[\s\S]*?\n```/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || (req.images.length ? "A picture" : "New chat");
+  // (A project's chat that was given a name when it was made keeps it.)
+  if (!chat.messages.length && (!chat.title || chat.title === "New chat")) chat.title =req.text.replace(/\n*\[File: [^\]\n]+\]\n```\n[\s\S]*?\n```/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || (req.images.length ? "A picture" : "New chat");
   if (req.focus !== undefined) chat.focus = req.focus;
   send({ type: "chat", id: chat.id, title: chat.title });
 
@@ -130,8 +136,9 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
 
   const now = Date.now();
   const images = req.images.length ? { images: req.images } : {};
-  chat.messages.push({ role: "user", text: req.text, ...images, at: now });
-  chat.history.push({ role: "user", content: req.text, ...images });
+  const text = req.from ? `Message from ${req.from.title} (chat ${req.from.chatId}): ${req.text}` : req.text;
+  chat.messages.push({ role: "user", text: req.text, ...images, at: now, ...(req.from ? { from: req.from } : {}) });
+  chat.history.push({ role: "user", content: text, ...images });
   const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now };
   chat.messages.push(reply);
   const parts = reply.parts!;
@@ -145,6 +152,21 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     send({ type, delta });
   };
 
+  /** What the person sent while this turn works, taken now: it shows in the answer where the model got it, and the
+   *  model reads it as their next message. False: nothing waited. */
+  const takeQueued = (): boolean => {
+    let any = false;
+    for (let q = inbox?.next(); q; q = inbox?.next()) {
+      const pictures = q.images?.length ? { images: q.images } : {};
+      parts.push({ type: "queued", id: q.id, text: q.text, ...pictures });
+      send({ type: "queued", id: q.id, text: q.text, ...pictures });
+      chat.history.push({ role: "user", content: q.text, ...pictures });
+      any = true;
+    }
+    if (any) save();
+    return any;
+  };
+
   try {
     // Too long for the model by now: the older messages are summarized first (keeping the last exchange, or when even
     // that is too much, only the message just sent).
@@ -156,7 +178,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     // Deep research: the question is researched on the web and answered with a report (research.ts), not by the
     // model and its tools.
     // Code mode: the harness works in the chat's folder with this model behind it (code/harness.ts), its steps as parts.
-    if (req.code) await runCode({ chat, text: req.text, folder: chat.code?.folder && fs.existsSync(chat.code.folder) ? chat.code.folder : req.code.folder, allow: req.code.allow, found, signal, send, save, parts, grow });
+    if (req.code) await runCode({ inbox, chat, text, folder: chat.code?.folder && fs.existsSync(chat.code.folder) ? chat.code.folder : req.code.folder, allow: req.code.allow, found, signal, send, save, parts, grow });
     else if (req.research) await runResearch({ chat, question: req.text, found, signal, send, save, parts, grow });
     else for (let round = 0; round < MAX_ROUNDS; round++) {
       const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
@@ -178,7 +200,9 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
         answer = await ask([]);
       }
       chat.history.push({ role: "assistant", content: answer.text, ...(answer.toolCalls.length ? { toolCalls: answer.toolCalls } : {}) });
-      if (!answer.toolCalls.length) break;
+      // Through, unless the person wrote meanwhile (runs.ts keeps what they send while it works): the answer goes on
+      // with that, in the same turn.
+      if (!answer.toolCalls.length) { if (takeQueued()) { round = -1; continue; } break; }
 
       for (const call of answer.toolCalls) {
         const tool = tools.find((t) => t.name === call.name), app = appOf(call.name);
@@ -205,6 +229,8 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
         chat.history.push({ role: "tool", content: result, toolCallId: call.id, toolName: call.name });
         save();
       }
+      // (Between two rounds of tools: what the person wrote meanwhile is read with the results.)
+      takeQueued();
     }
   } finally {
     // Cancelled part way: a tool still marked as running is closed, and the model's history stays well-formed (every

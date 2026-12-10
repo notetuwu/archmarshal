@@ -3,7 +3,8 @@
 //
 // The harness is talked to as the editor extensions talk to it: one JSON object per line in both directions
 // (stream-json). It writes what the model says as it comes, every tool it calls and what came back; and when a tool
-// needs the person's say (a command, an edit under "ask") or the model has a question for them (AskUserQuestion), it
+// needs the person's say (a command, an edit under "ask"), the model has a question for them (AskUserQuestion) or, in
+// plan mode, a plan it wants to carry out (ExitPlanMode), it
 // writes a `can_use_tool` request and waits for the answer on its input. The step is then "asking" in the page, and
 // the person's answer comes back through POST /api/code/approve.
 //
@@ -12,16 +13,26 @@
 // /v1/messages at their root); an Anthropic key; OpenRouter (which has an endpoint made for it). For all but the plan
 // the harness gets a config folder of its own under data/, so the person's login, settings, memory and connectors
 // are neither used nor sent anywhere.
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Chat, ChatEvent, Part, Provider } from "../../shared/types";
 import type { CodeAllow, CodeApproval, CodeQuestion, CodeStep } from "../../shared/code";
 import { findClaude } from "../claude";
 import { DATA, readSettings } from "../store";
+import os from "node:os";
+import crypto from "node:crypto";
 import { usedFolder } from "./workspace";
+import type { Inbox } from "../runs";
+import type { Queued } from "../../shared/projects";
+import { mcpFor } from "./mcp";
+import { readProject } from "../projects";
+import { readChat } from "../store";
 
 export interface CodeRun {
+  /** What the person sends while the turn works (runs.ts): handed to the harness as it comes, which reads it at its
+   *  next break between two steps. */
+  inbox?: Inbox;
   chat: Chat; text: string; folder: string; allow: CodeAllow; found: { provider: Provider; model: string }; signal: AbortSignal;
   send: (ev: ChatEvent) => void; save: () => void; parts: Part[]; grow: (type: "text" | "thinking", delta: string) => void;
 }
@@ -33,7 +44,7 @@ const short = (s: string, n = 80) => { const one = s.replace(/\s+/g, " ").trim()
 
 /** The harness's tools that make sense here (names this version doesn't have are skipped by it). Left out: the ones
  *  for its own terminal (plan mode, worktrees, schedules), which also keeps what a small local model has to read short. */
-const TOOLS = ["Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Task", "TodoWrite", "TaskStop", "BashOutput", "KillShell", "WebFetch", "AskUserQuestion"];
+const TOOLS = ["Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Task", "TodoWrite", "TaskStop", "BashOutput", "KillShell", "WebFetch", "AskUserQuestion", "ExitPlanMode"];
 
 const SYSTEM = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left. When what they want can be understood in ways that lead to different work, ask them with the AskUserQuestion tool before starting rather than guessing.";
 
@@ -103,6 +114,39 @@ function relTo(folder: string, file: unknown): string | undefined {
   return (rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : full).split(path.sep).join("/");
 }
 
+/** The tools of code/mcp.ts as the harness names them (the server is given to it as "archmarshal"). */
+const OURS = "mcp__archmarshal__";
+
+/** The file the harness keeps its plan in while in plan mode (in its own config folder, not the project). */
+const isPlanFile = (file: string | undefined) => !!file && /\/(claude-config|\.claude)\/plans\/[^/]+\.md$/.test(file);
+
+/** What Strata says it's at, in the status line's words ("" when it's only thinking or writing text, which the page
+ *  already shows). Reading a long conversation in is the slow part of a step: it says how far it got. */
+function phaseWords(live: any): string {
+  if (!live || live.state === "idle") return "";
+  const phase = String(live.phase || "");
+  const tool = /tool call: *(\w+)/i.exec(phase)?.[1];
+  if (tool) return `Writing a ${tool} call`;
+  if (/prefill|prompt|read/i.test(phase) || (live.prompt_read != null && live.prompt_total && live.prompt_read < live.prompt_total)) {
+    const done = Number(live.prompt_read), all = Number(live.prompt_total);
+    return all > 0 && done >= 0 ? `Reading the conversation (${Math.round((done / all) * 100)}%)` : "Reading the conversation";
+  }
+  return "";
+}
+
+/** The plan file is the harness's own note, not a file of the project: its step doesn't count as a change to the folder
+ *  (no file to open, no lines added). */
+function notProject(step: CodeStep) { step.kind = "other"; delete step.file; delete step.changes; delete step.added; delete step.removed; delete step.line; }
+
+/** A command without the "cd <the folder> &&" a model likes to put in front (it runs there anyway): for its label. */
+function inFolder(folder: string, command: string): string {
+  const m = /^cd\s+("([^"]+)"|'([^']+)'|(\S+))\s*(?:&&|;)\s*/.exec(command);
+  if (!m) return command;
+  // (Git Bash writes a drive as /c/…)
+  const same = (p: string) => path.resolve(p.replace(/^\/([a-zA-Z])\//, "$1:/")).toLowerCase() === path.resolve(folder).toLowerCase();
+  return same(m[2] || m[3] || m[4]) && command.length > m[0].length ? command.slice(m[0].length) : command;
+}
+
 /** How many lines an edit put in and took out: what's left of each side once the lines they share at the start and
  *  the end are set aside. */
 function lineCounts(old: string, now: string): { added: number; removed: number } {
@@ -131,7 +175,7 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
   if (tool === "Bash" || tool === "PowerShell") {
     step.kind = "run";
     if (typeof i.command === "string") step.command = i.command;
-    say("run", step.command ? short(step.command) : "a command");
+    say("run", step.command ? short(inFolder(folder, step.command)) : "a command");
   } else if (tool === "Read") {
     step.kind = "read";
     if (file) step.file = file;
@@ -148,12 +192,14 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
       step.added = 0; step.removed = 0;
       for (const c of changes) { const n = lineCounts(c.old, c.new); step.added += n.added; step.removed += n.removed; }
     }
-    say("edit", file || "a file");
+    say("edit", isPlanFile(file) ? "the plan" : file || "a file");
+    if (isPlanFile(file)) notProject(step);
   } else if (tool === "Write") {
     step.kind = "write";
     if (file) step.file = file;
     if (typeof i.content === "string") { step.changes = [{ old: "", new: cut(i.content) }]; step.added = i.content ? i.content.replace(/\n$/, "").split("\n").length : 0; step.removed = 0; step.line = 1; }
-    say("write", file || "a file");
+    say("write", isPlanFile(file) ? "the plan down" : file || "a file");
+    if (isPlanFile(file)) notProject(step);
   } else if (tool === "Grep" || tool === "Glob") {
     step.kind = "search";
     if (typeof i.pattern === "string") step.command = i.pattern;
@@ -177,6 +223,24 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
     const qs = questionsOf(i);
     if (qs.length) step.questions = qs;
     step.label = tense === 2 && qs[0] ? `Asked: ${short(qs[0].q, 70)}` : "Asked you a question";
+  } else if (tool.startsWith(OURS)) {
+    // The project's other chats (code/mcp.ts): seen, messaged, started.
+    step.kind = "agent";
+    const name = tool.slice(OURS.length), title = typeof i.chat === "string" && i.chat ? short(readChat(i.chat)?.title || i.chat, 50) : "";
+    const words: Record<string, [string, string, string]> = {
+      chat_start: ["Start a chat", "Starting a chat", "Started a chat"], chat_send: ["Send a message to", "Sending a message to", "Sent a message to"],
+      chat_read: ["Read the answer of", "Reading the answer of", "Read the answer of"], chats_list: ["Look at the project's chats", "Looking at the project's chats", "Looked at the project's chats"],
+      models_list: ["Look at the models", "Looking at the models", "Looked at the models"],
+    };
+    const w = words[name];
+    step.label = !w ? name : name === "chat_start" ? `${w[tense]}${typeof i.title === "string" && i.title ? `: ${short(i.title, 50)}` : ""}${i.wait === true && tense === 1 ? " (waiting for it)" : ""}`
+      : name === "chat_send" ? `${w[tense]} ${title || "a chat"}${i.wait === true && tense === 1 ? " (waiting for its answer)" : ""}` : name === "chat_read" ? `${w[tense]} ${title || "a chat"}` : w[tense];
+    const said = name === "chat_start" ? i.task : name === "chat_send" ? i.message : undefined;
+    if (typeof said === "string" && said) step.command = cut(said, 4000);
+  } else if (tool === "ExitPlanMode") {
+    step.kind = "plan";
+    if (typeof i.plan === "string" && i.plan) step.plan = cut(i.plan);
+    step.label = step.status === "done" ? "Plan approved" : step.status === "denied" ? "Plan sent back" : "Proposed a plan";
   } else {
     step.kind = "other";
     step.label = `${tool}${typeof i.description === "string" && i.description ? `: ${short(i.description, 60)}` : ""}`;
@@ -188,6 +252,14 @@ function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.map((c: any) => (c?.type === "text" && typeof c.text === "string" ? c.text : c?.type === "image" ? "[a picture]" : "")).filter(Boolean).join("\n");
+}
+
+/** What a project's chat is told besides: that it's one of several, how to work with the others, and what the person
+ *  wrote for all of them. */
+function inProject(chat: Chat): string {
+  const project = chat.project ? readProject(chat.project) : null;
+  if (!project) return "";
+  return `\n\nThis chat is one of several in the user's project "${project.name}"; the others may be working at the same time, each with its own model${chat.place?.kind === "worktree" ? ". You work in a copy of the project of your own (a git worktree on its own branch), so change files only here; the user merges your work later" : ", in the same folder: don't undo changes you didn't make"}. With the archmarshal tools you can see the other chats (chats_list), message one (chat_send) and start a new one as a worker on a self-contained task (chat_start); use them when the user asks for it or when work clearly splits, not for things you can simply do. A message that begins "Message from … (chat …)" comes from another chat, not from the user.${project.instructions?.trim() ? `\n\nThe user's standing instructions for this project:\n${project.instructions.trim().slice(0, 8000)}` : ""}`;
 }
 
 // ---- Asking the person -----------------------------------------------------------------------------------------------
@@ -203,7 +275,7 @@ export function approve(a: CodeApproval): boolean {
   if (!answer) return false;
   const answers: Record<string, string> = {};
   if (a.answers && typeof a.answers === "object") for (const [q, v] of Object.entries(a.answers)) if (typeof v === "string") answers[q] = v.slice(0, 4000);
-  answer({ chatId: a.chatId, stepId: a.stepId, allow: a.allow === true, always: a.always === true, answers });
+  answer({ chatId: a.chatId, stepId: a.stepId, allow: a.allow === true, always: a.always === true, answers, ...(a.then === "edits" || a.then === "ask" ? { then: a.then } : {}), ...(typeof a.say === "string" && a.say.trim() ? { say: a.say.trim().slice(0, 4000) } : {}) });
   return true;
 }
 
@@ -244,6 +316,18 @@ function killTree(child: ChildProcessWithoutNullStreams) {
   } else { try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill(); } }
 }
 
+/** The harnesses running now: ended with the server (a restart while it works would leave them behind, still at it). */
+const running = new Set<ChildProcessWithoutNullStreams>();
+function endAll() {
+  for (const c of running) {
+    if (!c.pid || c.exitCode !== null) continue;
+    try { if (process.platform === "win32") spawnSync("taskkill", ["/T", "/F", "/PID", String(c.pid)], { windowsHide: true, stdio: "ignore", timeout: 4000 }); else process.kill(-c.pid, "SIGTERM"); } catch { /* gone already */ }
+  }
+  running.clear();
+}
+process.once("exit", endAll);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(sig, () => { endAll(); process.exit(0); });
+
 /** What was said in the chat before the harness came into it (or before its session was lost), for a session that
  *  starts fresh: the summary and the last messages, shortened. */
 function earlier(chat: Chat): string {
@@ -263,34 +347,110 @@ function plainError(msg: string, found: CodeRun["found"]): string {
 }
 
 /** One start of the harness: resolves when it's through with the turn. */
-function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void> {
+function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q: Queued) => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const { env, args: modelArgs } = pointAt(r.found), how = howOf(r.found.provider)!;
-    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config",
-      "--permission-prompt-tool", "stdio", "--permission-mode", r.allow === "all" ? "bypassPermissions" : r.allow === "edits" ? "acceptEdits" : "default",
+    const { env, args: modelArgs } = pointAt(r.found), how = howOf(r.found.provider)!, first = how === "plan" || how === "anthropic";
+    // A project's chat is given the project's other chats as tools (code/mcp.ts), by an address made for this run.
+    const mcp = r.chat.project ? mcpFor(r.chat.id) : null;
+    let mcpFile = "";
+    if (mcp) { mcpFile = path.join(os.tmpdir(), `archmarshal-mcp-${crypto.randomUUID()}.json`); fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { archmarshal: { type: "http", url: mcp.url } } })); }
+    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--replay-user-messages",
+      "--permission-prompt-tool", "stdio", "--permission-mode", r.allow === "all" ? "bypassPermissions" : r.allow === "edits" ? "acceptEdits" : r.allow === "plan" ? "plan" : "default",
       // (Searching the web is done by Anthropic's servers: only they have it.)
-      "--tools", [...TOOLS, ...(how === "plan" || how === "anthropic" ? ["WebSearch"] : [])].join(","),
-      "--append-system-prompt", SYSTEM, ...modelArgs, ...(resume ? ["--resume", resume] : [])];
+      // (And in plan mode the harness only starts helpers after a safety check that its own service does: without it
+      // every helper is refused, so there are none.)
+      "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").join(","),
+      "--append-system-prompt", SYSTEM + inProject(r.chat), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []), ...(resume ? ["--resume", resume] : [])];
     let child: ChildProcessWithoutNullStreams;
+    const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); };
     try { child = spawn(bin, args, { cwd: r.folder, windowsHide: true, env, detached: process.platform !== "win32" }); }
-    catch (e) { return reject(new Error(`Claude Code couldn't be started: ${(e as Error).message}`)); }
+    catch (e) { forget(); return reject(new Error(`Claude Code couldn't be started: ${(e as Error).message}`)); }
 
     let buf = "", stderr = "", result: any = null, settled = false, gap = false, endTimer: NodeJS.Timeout | undefined;
     /** The steps of this run by the tool call's id; when each started; the calls of the message being streamed by their place in it. */
     const steps = new Map<string, CodeStep>(), began = new Map<string, number>(), inputs = new Map<string, any>(), streamed = new Set<string>(), asked = new Set<string>();
     const write = (o: object) => { try { child.stdin.write(`${JSON.stringify(o)}\n`); } catch { /* it's gone */ } };
     const show = (step: CodeStep) => r.send({ type: "code", part: step });
+    // How fast it writes, said once a second while it does: Strata's own count when it's Strata, else what streamed in
+    // (about four characters a token).
+    // Between two requests to the model (a step runs) the last speed stays: it says how fast the model is, not that it
+    // has stopped. A request that was over before it could be watched still counts, by what Strata measured of it.
+    let chars = 0, lastRate = -1, lastDoing = "", lastRequest: string | null = null;
+    const rateTimer = setInterval(async () => {
+      let tokS = chars >= 40 ? Math.round(chars / 4) : 0, doing = ""; chars = 0;
+      if (how === "strata") {
+        const m: any = await fetch(`${readSettings().ai.strataUrl}/metrics`, { signal: AbortSignal.timeout(800) }).then((x) => x.json(), () => null);
+        const live = m?.live, req = Array.isArray(m?.requests) ? m.requests[0] : null;
+        tokS = 0;
+        doing = phaseWords(live);
+        if (live && live.state !== "idle" && Number(live.generated) >= 16 && Number(live.tok_s) > 0) tokS = Math.round(Number(live.tok_s));
+        else if (req?.id && lastRequest !== null && req.id !== lastRequest && Number(req.output_tokens) >= 16) tokS = Math.round(Number(req.decode_tok_s) || 0);
+        lastRequest = req?.id || "";
+      }
+      if (settled) return;
+      if ((tokS > 0 && tokS !== lastRate) || doing !== lastDoing) { if (tokS > 0) lastRate = tokS; lastDoing = doing; r.send({ type: "rate", tokS: lastRate > 0 ? lastRate : 0, doing }); }
+    }, 1000);
+
+    // Messages to the harness: each is written with an id of its own, and the harness says (by writing it back) when
+    // the model gets it; until then it waits in the harness's own queue, from which it can still be taken back. The
+    // first is the turn's; the others are what the person sends meanwhile. A result ends the run only when nothing
+    // waits any more: otherwise the harness goes straight on with what does, and so does the answer.
+    const sent = new Map<string, Queued | null>(), untaken = new Set<string>(), asks = new Map<string, (r: any) => void>();
+    let closing = false, idle = false, interrupted = false;
+    const say = (content: object[], q: Queued | null) => { const uuid = crypto.randomUUID(); sent.set(uuid, q); untaken.add(uuid); write({ type: "user", message: { role: "user", content }, uuid }); };
+    const pictures = (images: { type: string; data: string }[] | undefined) => (images || []).map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } }));
+    /** Asks the harness something about itself; its answer, or null when none comes. */
+    const control = (request: object): Promise<any> => new Promise((answer) => {
+      const id = crypto.randomUUID();
+      const timer = setTimeout(() => { asks.delete(id); answer(null); }, 5000);
+      asks.set(id, (said) => { clearTimeout(timer); asks.delete(id); answer(said); });
+      write({ type: "control_request", request_id: id, request });
+    });
+    /** The turn is through and nothing waits: the input is closed so the harness ends (and it's ended if it doesn't). */
+    const end = () => {
+      if (closing) return;
+      closing = true;
+      r.inbox?.close();
+      try { child.stdin.end(); } catch { /* gone */ }
+      endTimer = setTimeout(() => killTree(child), 10_000);
+    };
+    r.inbox?.open(
+      (q) => { if (closing || settled) return false; say([...pictures(q.images), { type: "text", text: q.text }], q); return true; },
+      async (id) => {
+        const uuid = [...untaken].find((u) => sent.get(u)?.id === id);
+        if (!uuid) return false;
+        const said = await control({ subtype: "cancel_async_message", message_uuid: uuid });
+        if (said?.cancelled !== true || !untaken.has(uuid)) return false;
+        untaken.delete(uuid);
+        // (It was all that kept the run open.)
+        if (idle && !untaken.size) end();
+        return true;
+      },
+      () => {
+        // "Send now": what the model is writing or running is cut off (the harness's own interrupt, which leaves its
+        // session whole), and it goes on with what waits. A step that was asking is no longer asked.
+        interrupted = true;
+        for (const id of asked) waiting.get(keyOf(r.chat.id, id))?.(null);
+        void control({ subtype: "interrupt" });
+      },
+    );
+    /** Steps that were cut off (by "send now"): they got no result, or one that says the person didn't want it. */
+    const cutOff = () => { for (const st of steps.values()) if (st.status === "running" || st.status === "asking") { st.status = "error"; st.note = "Stopped"; show(st); } };
 
     const finish = (err?: Error) => {
       if (settled) return;
       settled = true;
-      clearTimeout(endTimer);
+      r.inbox?.close();
+      for (const answer of [...asks.values()]) answer(null);
+      clearTimeout(endTimer); clearInterval(rateTimer); forget();
       r.signal.removeEventListener("abort", stop);
       for (const id of asked) waiting.get(keyOf(r.chat.id, id))?.(null);
       // Whatever didn't get its result: stopped, or left behind by a harness that ended early.
       for (const s of steps.values()) if (s.status === "running" || s.status === "asking") { s.status = "error"; s.note = r.signal.aborted ? "Stopped" : "Didn't finish"; show(s); }
       if (err) reject(err); else resolve();
     };
+    running.add(child);
+    child.once("close", () => running.delete(child));
     const stop = () => { killTree(child); finish(new Error("Cancelled")); };
     if (r.signal.aborted) return stop();
     r.signal.addEventListener("abort", stop);
@@ -314,16 +474,19 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
       const q = ev.request, id = String(q.tool_use_id || `ask-${ev.request_id}`), tool = String(q.tool_name || "");
       const reply = (response: object) => write({ type: "control_response", response: { subtype: "success", request_id: ev.request_id, response } });
       const step = stepOf(id, tool, q.input);
-      const question = tool === "AskUserQuestion";
-      if (!question && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
+      const question = tool === "AskUserQuestion", plan = tool === "ExitPlanMode";
+      // (The project's own chats are the person's own app, and every call shows as a step: never asked.)
+      if (tool.startsWith(OURS)) { show(stepOf(id, tool, q.input)); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
+      if (!question && !plan && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       step.status = "asking";
       describe(step, r.folder, q.input, 0);
-      if (!question && typeof q.decision_reason === "string" && q.decision_reason) step.note = short(q.decision_reason, 200); else delete step.note;
+      if (!question && !plan && typeof q.decision_reason === "string" && q.decision_reason) step.note = short(q.decision_reason, 200); else delete step.note;
       show(step); r.save();
       asked.add(id);
       const said = await new Promise<CodeApproval | null>((answer) => waiting.set(keyOf(r.chat.id, id), answer));
       waiting.delete(keyOf(r.chat.id, id)); asked.delete(id);
-      if (!said || settled) return;
+      if (settled) return;
+      if (!said) { if (interrupted && step.status === "asking") { step.status = "error"; step.note = "Stopped"; show(step); r.save(); } return; }
       delete step.note;
       if (question) {
         if (said.allow && said.answers && Object.keys(said.answers).length) {
@@ -334,6 +497,20 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
           step.status = "denied";
           reply({ behavior: "deny", message: "The person chose not to answer this question. Go on with your best judgement, or say what you need to know." });
         }
+      } else if (plan) {
+        if (said.allow) {
+          // Approved: the harness leaves plan mode for the mode the person picked (said in the same answer, as its own
+          // "allow and switch to…" does), and the chat keeps that mode.
+          const next: CodeAllow = said.then === "edits" ? "edits" : "ask";
+          step.status = "done";
+          reply({ behavior: "allow", updatedInput: q.input || {}, updatedPermissions: [{ type: "setMode", mode: next === "edits" ? "acceptEdits" : "default", destination: "session" }] });
+          r.allow = next;
+          if (r.chat.code) r.chat.code.allow = next;
+        } else {
+          step.status = "denied";
+          reply({ behavior: "deny", message: said.say ? `The user wants changes to the plan: ${said.say}\nStay in plan mode: change the plan accordingly and propose it again.` : "The user didn't approve this plan. Stay in plan mode and keep planning: ask them what they'd like changed if that isn't clear." });
+        }
+        describe(step, r.folder, q.input, 0);
       } else if (said.allow) {
         if (said.always) allowed.set(r.chat.id, [...(allowed.get(r.chat.id) || []), ruleOf(q)].slice(-200));
         step.status = "running"; began.set(id, Date.now());
@@ -341,7 +518,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
         reply({ behavior: "allow", updatedInput: q.input || {} });
       } else {
         step.status = "denied";
-        reply({ behavior: "deny", message: "The person said no to this. Don't try to get it done another way: go on without it, or ask them what they'd like instead." });
+        reply({ behavior: "deny", message: `The person said no to this${said.say ? `, and wrote: ${said.say}\n` : ". "}Don't try to get it done another way: go on without it, or ask them what they'd like instead.` });
       }
       show(step); r.save();
     };
@@ -351,11 +528,12 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
       const id = String(block.tool_use_id || ""), step = steps.get(id);
       if (!step) return;
       const text = resultText(block.content), ms = Date.now() - (began.get(id) || Date.now());
-      if (step.kind === "question") { if (step.status !== "done") step.status = "denied"; step.ms = ms; show(step); r.save(); return; }
+      if (step.kind === "question" || step.kind === "plan") { if (step.status !== "done") step.status = "denied"; describe(step, r.folder, inputs.get(id), 0); step.ms = ms; show(step); r.save(); return; }
       if (step.status !== "denied") {
         step.status = block.is_error ? "error" : "done";
         step.output = cut(text);
-        if (block.is_error) step.note = short(text.replace(/^Error:\s*/i, "").split("\n").find((l) => l.trim()) || "", 200); else delete step.note;
+        if (block.is_error && interrupted) step.note = "Stopped";
+        else if (block.is_error) step.note = short(text.replace(/^Error:\s*/i, "").split("\n").find((l) => l.trim()) || "", 200); else delete step.note;
         // What the harness itself says of it: where a read began, where an edit landed.
         if (extra && typeof extra === "object") {
           if (step.kind === "read" && extra.file?.startLine > 0) step.line = extra.file.startLine;
@@ -391,6 +569,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
         else if (e.type === "content_block_start" && e.content_block?.type === "tool_use") show(stepOf(String(e.content_block.id), String(e.content_block.name), e.content_block.input));
         else if (e.type === "content_block_delta" && own) {
           const d = e.delta || {};
+          chars += String(d.thinking || d.text || d.partial_json || "").length;
           if (d.type === "thinking_delta" && d.thinking) r.grow("thinking", d.thinking);
           if (d.type === "text_delta" && d.text) {
             // (Text after a pause for another request to the model, with no step in between: a new paragraph.)
@@ -403,8 +582,16 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
         for (const b of ev.message?.content || []) {
           if (b?.type === "tool_use") show(stepOf(String(b.id), String(b.name), b.input));
           // (Not streamed, as some servers do: the text as a whole.)
-          else if (b?.type === "text" && b.text && !ev.parent_tool_use_id && !streamed.has(ev.message?.id)) r.grow("text", b.text);
+          else if (b?.type === "text" && b.text && !ev.parent_tool_use_id && !streamed.has(ev.message?.id) && ev.message?.model !== "<synthetic>") r.grow("text", b.text);
         }
+      } else if (ev.type === "user" && ev.isReplay) {
+        // The harness has given the model one of our messages: one the person sent meanwhile shows in the answer here.
+        const uuid = String(ev.uuid || ""), q = sent.get(uuid);
+        untaken.delete(uuid); idle = false;
+        if (interrupted) { cutOff(); interrupted = false; }
+        if (q) { pickedUp(q); gap = false; }
+      } else if (ev.type === "control_response") {
+        asks.get(String(ev.response?.request_id || ""))?.(ev.response?.subtype === "success" ? ev.response.response ?? {} : null);
       } else if (ev.type === "user") {
         const blocks = Array.isArray(ev.message?.content) ? ev.message.content : [];
         const results = blocks.filter((b: any) => b?.type === "tool_result");
@@ -413,10 +600,11 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
         if (ev.request?.subtype === "can_use_tool") void ask(ev);
         else write({ type: "control_response", response: { subtype: "error", request_id: ev.request_id, error: "Not supported here." } });
       } else if (ev.type === "result") {
-        result = ev;
-        // Its turn is over: the input is closed so it ends (and it's ended if it doesn't).
-        try { child.stdin.end(); } catch { /* gone */ }
-        endTimer = setTimeout(() => killTree(child), 10_000);
+        result = ev; result.cut = interrupted;
+        idle = true;
+        if (interrupted) cutOff();
+        // (With a message of the person's still waiting, the harness goes on with it by itself.)
+        if (!untaken.size) end();
       }
     };
 
@@ -436,7 +624,11 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
       if (!result) {
         return finish(new Error(plainError(`Claude Code stopped without finishing (${code})${said ? `: ${said}` : how === "plan" ? ": is it signed in? Run “claude” in a terminal once." : "."}`, r.found)));
       }
-      if (result.is_error) return finish(new Error(plainError(String(result.result || (Array.isArray(result.errors) && result.errors[0]) || (result.subtype === "error_max_turns" ? "It stopped after too many steps. Say “go on” to continue." : `Claude Code stopped (${result.subtype || "error"}).`)), r.found)));
+      // (A turn can be marked as failed though it ended with the model's answer, seen after a helper was refused in plan
+      // mode: an error is one whose words aren't the answer that was already written.)
+      const told = typeof result.result === "string" ? result.result.trim() : "", written = r.parts.findLast((p) => p.type === "text");
+      const answered = !!told && written?.type === "text" && written.text.trim().endsWith(told);
+      if (result.is_error && !answered && !result.cut) return finish(new Error(plainError(String(result.result || (Array.isArray(result.errors) && result.errors[0]) || (result.subtype === "error_max_turns" ? "It stopped after too many steps. Say “go on” to continue." : `Claude Code stopped (${result.subtype || "error"}).`)), r.found)));
       // (Nothing was written as an answer but the result has one.)
       if (typeof result.result === "string" && result.result.trim() && !r.parts.some((p) => p.type === "text" && p.text.trim())) r.grow("text", result.result);
       finish();
@@ -444,15 +636,35 @@ function once(r: CodeRun, bin: string, resume: string | undefined): Promise<void
 
     // The message: the person's words (after what was said before, for a session that starts fresh), and their pictures.
     const mine = r.chat.history.at(-1), images = mine?.role === "user" ? mine.images || [] : [];
-    const content = [...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } })), { type: "text", text: (resume ? "" : earlier(r.chat)) + r.text }];
-    write({ type: "user", message: { role: "user", content } });
+    say([...pictures(images), { type: "text", text: (resume ? "" : earlier(r.chat)) + r.text }], null);
   });
 }
 
 /** One turn of a chat in code mode. The harness goes on in its own session where the chat's last turn ended; when
  *  that session is gone it starts fresh, told what was said before. */
 export async function runCode(r: CodeRun): Promise<void> {
-  const from = r.parts.length;
+  let from = r.parts.length;
+  /** For the chat's own record (its title, a later turn without code mode, a session that has to start fresh): the
+   *  answer since the person's last message, and in a line what was done. */
+  const record = (always: boolean) => {
+    const mine = r.parts.slice(from);
+    const did = mine.flatMap((p) => (p.type === "code" && p.kind !== "read" && p.kind !== "search" && (p.status === "done" || p.status === "error") ? [p.label] : []));
+    const text = mine.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n").trim();
+    if (r.chat.history.at(-1)?.role === "user" && (always || text || did.length)) {
+      r.chat.history.push({ role: "assistant", content: `${text || (always ? "(still working)" : "(no answer)")}${did.length ? `\n\n(Done in ${r.folder}: ${did.slice(0, 30).join("; ")}${did.length > 30 ? "; …" : ""})` : ""}` });
+    }
+  };
+  /** The model got a message the person sent while it worked: it stands in the answer where that was. */
+  const pickedUp = (q: Queued) => {
+    record(true);
+    const pictures = q.images?.length ? { images: q.images } : {};
+    r.parts.push({ type: "queued", id: q.id, text: q.text, ...pictures });
+    r.send({ type: "queued", id: q.id, text: q.text, ...pictures });
+    r.chat.history.push({ role: "user", content: q.text, ...pictures });
+    from = r.parts.length;
+    r.inbox?.taken(q.id);
+    r.save();
+  };
   try {
     const bin = findClaude();
     if (!bin) throw new Error("Claude Code wasn't found on this computer, and code mode works through it. Install it (claude.com/claude-code), or set CLAUDE_BIN to its path.");
@@ -466,20 +678,11 @@ export async function runCode(r: CodeRun): Promise<void> {
     usedFolder(r.folder);
     await reach(r.found);
     if (r.signal.aborted) throw new Error("Cancelled");
-    try { await once(r, bin, session); }
+    try { await once(r, bin, session, pickedUp); }
     catch (e) {
       if (!(e instanceof NoSession)) throw e;
       delete r.chat.code.session;
-      await once(r, bin, undefined);
+      await once(r, bin, undefined, pickedUp);
     }
-  } finally {
-    // For the chat's own record (its title, a later turn without code mode, a session that has to start fresh): the
-    // answer, and in a line what was done.
-    const mine = r.parts.slice(from);
-    const did = mine.flatMap((p) => (p.type === "code" && p.kind !== "read" && p.kind !== "search" && (p.status === "done" || p.status === "error") ? [p.label] : []));
-    const text = mine.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n").trim();
-    if (r.chat.history.at(-1)?.role === "user" && (text || did.length)) {
-      r.chat.history.push({ role: "assistant", content: `${text || "(no answer)"}${did.length ? `\n\n(Done in ${r.folder}: ${did.slice(0, 30).join("; ")}${did.length > 30 ? "; …" : ""})` : ""}` });
-    }
-  }
+  } finally { record(false); }
 }

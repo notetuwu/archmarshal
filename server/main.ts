@@ -19,6 +19,7 @@ import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
 import { handleProjects } from "./projects";
 import { handleLoop } from "./loop";
+import { handleLive } from "./live";
 import { sharpen } from "./sharpen";
 import { handleRuns, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
@@ -272,6 +273,8 @@ async function api(req: Req, res: Res, url: URL) {
   // Keep going (shared/loop.ts), and Sharpen: a rough message made into a clear ask.
   if (p.startsWith("/api/loop/")) { if (await handleLoop(method || "GET", p, method === "GET" ? null : await body(req), req, res)) return; }
   if (p === "/api/sharpen" && method === "POST") { try { return json(res, 200, await sharpen(await body(req))); } catch (e) { return json(res, 502, { error: (e as Error).message }); } }
+  // The built copy rebuilding itself (live.ts).
+  if (p === "/api/live" || p.startsWith("/api/live/")) { if (handleLive(method || "GET", p, (status, b) => json(res, status, b))) return; }
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });

@@ -1,14 +1,16 @@
-// The copy of Archmarshal that's used day to day ("live"), apart from the one being worked on: a built copy of the
-// main branch in ../archmarshal-live (a git worktree at main, detached), run without watching files, on the usual
-// address (http://127.0.0.1:5180) and with the usual data (this folder's data/). Changes being made in this folder don't
-// touch it, and `npm run dev` works with data of its own (data-dev/, see scripts/dev.mjs).
+// The copy of Archmarshal that's used day to day ("live"), apart from the one being worked on: a built copy of this
+// folder in ../archmarshal-live (a git worktree, detached), run without watching files, on the usual address
+// (http://127.0.0.1:5180) and with the usual data (this folder's data/). So Archmarshal can be worked on from inside
+// it (a Code chat in this folder): changes made here don't touch it until it's rebuilt (its Rebuild button, or
+// `update`). `npm run dev` works with data of its own (data-dev/, see scripts/dev.mjs).
 //
-//   node scripts/live.mjs update   takes main as it is now: checks it out there, installs what changed, builds the page,
-//                                  and starts it again (what the person uses is then the new version)
+//   node scripts/live.mjs update   takes this folder as it is now (see snapshot()), installs what changed, builds the
+//                                  page, and starts it again (what the person uses is then the new version)
 //   node scripts/live.mjs start    starts it (hidden, in the background), if it isn't running
 //   node scripts/live.mjs stop     stops it
-//   node scripts/live.mjs status   says whether it runs, and which version of main it is
+//   node scripts/live.mjs status   says whether it runs, and which version it is
 //   node scripts/live.mjs open     starts it if needed and opens it in a window of its own
+//   node scripts/live.mjs rebuild  update, apart from the running copy (its Rebuild button)
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -52,7 +54,8 @@ async function start() {
   const log = fs.openSync(path.join(data, "logs", "live.log"), "a");
   const { PORTAL_DATA: _d, APP_PORT: _a, API_PORT: _i, ...env } = process.env;
   const child = spawn(process.execPath, ["--import", "tsx", "server/main.ts", "--prod"], {
-    cwd: live, env: { ...env, PORT: String(PORT), PORTAL_DATA: data }, detached: true, windowsHide: true, stdio: ["ignore", log, log],
+    // (ARCHMARSHAL_LIVE: this script, for its Rebuild button; see server/live.ts.)
+    cwd: live, env: { ...env, PORT: String(PORT), PORTAL_DATA: data, ARCHMARSHAL_LIVE: path.join(root, "scripts", "live.mjs") }, detached: true, windowsHide: true, stdio: ["ignore", log, log],
   });
   child.unref();
   write({ ...s, pid: child.pid, startedAt: Date.now() });
@@ -61,9 +64,26 @@ async function start() {
   console.log(`Running: http://127.0.0.1:${PORT} (version ${read().commit?.slice(0, 7) || "?"})`);
 }
 
+// What's built: this folder as it is now, changes not committed and new files included (not what .gitignore leaves
+// out), so what's worked on here, by hand or by a chat, is in the next build. It's taken as a commit of its own on top
+// of the one checked out, made with an index of its own: the branch, and what's staged here, stay as they are.
+function snapshot() {
+  const idx = path.join(data, "live-index");
+  const git = (args) => execFileSync("git", args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: idx }, windowsHide: true, encoding: "utf8" }).trim();
+  fs.rmSync(idx, { force: true });
+  try {
+    git(["read-tree", "HEAD"]);
+    git(["add", "-A"]);
+    const tree = git(["write-tree"]), head = git(["rev-parse", "HEAD"]);
+    if (tree === git(["rev-parse", "HEAD^{tree}"])) return head;
+    return git(["commit-tree", tree, "-p", head, "-m", "Archmarshal as it was in the folder (built copy)"]);
+  } finally { fs.rmSync(idx, { force: true }); }
+}
+
 async function update() {
-  if (!fs.existsSync(live)) run("git", ["worktree", "add", "--detach", live, "main"]);
-  else run("git", ["checkout", "--detach", "--force", "main"], live);
+  const take = snapshot();
+  if (!fs.existsSync(live)) run("git", ["worktree", "add", "--detach", live, take]);
+  else run("git", ["checkout", "--detach", "--force", take], live);
   const commit = run("git", ["rev-parse", "HEAD"], live, true).trim();
   // Packages only when the lock file changed since the last install there.
   const lock = crypto.createHash("sha1").update(fs.readFileSync(path.join(live, "package-lock.json"))).digest("hex");
@@ -90,14 +110,47 @@ async function open() {
   console.log(`Opened its window (${path.basename(browser)}).`);
 }
 
+// The Rebuild button: an update asked for by the running copy itself. It goes on apart from it (the server it would stop
+// is the one that started it: stopping takes the server's whole tree, so this starts itself again with no parent left
+// and leaves at once), and how it went is kept in live.json (`rebuild`), which the page reads while it waits.
+async function rebuild() {
+  if (!process.env.LIVE_REBUILD_APART) {
+    fs.mkdirSync(path.join(data, "logs"), { recursive: true });
+    const log = fs.openSync(path.join(data, "logs", "live.log"), "a");
+    spawn(process.execPath, [import.meta.filename, "rebuild"], { cwd: root, env: { ...process.env, LIVE_REBUILD_APART: "1" }, detached: true, windowsHide: true, stdio: ["ignore", log, log] }).unref();
+    return;
+  }
+  const at = Date.now(), before = read().commit;
+  write({ ...read(), rebuild: { at, state: "building" } });
+  console.log(`--- Rebuild asked for, ${new Date(at).toLocaleString()} ---`);
+  try { await update(); write({ ...read(), rebuild: { at, state: "done" } }); }
+  catch (e) {
+    let error = String(e.message || e).slice(0, 2000);
+    // A build that fails stops before the running copy is touched. A new version that doesn't start is put back to
+    // the one before (built again), so there's always one to use.
+    if (!(await answers()) && before) {
+      try {
+        await stop();
+        run("git", ["checkout", "--detach", "--force", before], live);
+        run("npx", ["vite", "build", "--logLevel", "warn"], live);
+        write({ ...read(), commit: before });
+        await start();
+        error += "\n\nThe version before is running again.";
+      } catch (e2) { error += `\n\nPutting the version before back didn't work either: ${e2.message}`; }
+    }
+    write({ ...read(), rebuild: { at, state: "failed", error } });
+    throw e;
+  }
+}
+
 async function status() {
   const s = read();
   console.log(alive(s.pid) ? `Running (pid ${s.pid}) on http://127.0.0.1:${PORT}` : "Not running.");
   if (s.commit) console.log(`Version: ${s.commit.slice(0, 7)}, built ${new Date(s.builtAt).toLocaleString()}`);
-  try { const behind = run("git", ["rev-list", "--count", `${s.commit}..main`], root, true).trim(); if (behind !== "0") console.log(`main is ${behind} commit(s) ahead: \`node scripts/live.mjs update\` takes them.`); } catch { /* no commit yet */ }
+  if (s.rebuild) console.log(`Last rebuild: ${s.rebuild.state}, ${new Date(s.rebuild.at).toLocaleString()}${s.rebuild.error ? `\n${s.rebuild.error}` : ""}`);
 }
 
 const what = process.argv[2] || "status";
-const todo = { update, start, stop, status, open }[what];
-if (!todo) { console.log("node scripts/live.mjs update | start | stop | status | open"); process.exit(1); }
+const todo = { update, start, stop, status, open, rebuild }[what];
+if (!todo) { console.log("node scripts/live.mjs update | start | stop | status | open | rebuild"); process.exit(1); }
 todo().catch((e) => { console.error(e.message); process.exit(1); });

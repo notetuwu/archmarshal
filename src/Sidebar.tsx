@@ -9,6 +9,7 @@ import type { AppInfo, ChatSummary } from "../shared/types";
 import type { View } from "./App";
 import { AppIcon } from "./icons";
 import { ActivityRing } from "./Activity";
+import { Rebuild } from "./Rebuild";
 import type { Activity } from "../shared/activity";
 import type { ChatRun, ProjectSummary } from "../shared/projects";
 import { RunMark, shortAgo } from "./projects/parts";
@@ -163,6 +164,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
         </div>
       )}
       <span className="side-fill" />
+      <Rebuild />
       <button className={`nav${games ? " on" : ""}`} onClick={onGames} title="Games, to pass the time while an answer is made"><Gamepad2 /><span className="grow">Games</span></button>
       <button className={`nav${settingsOpen && settingsOpen !== "theme" ? " on" : ""}`} onClick={() => onSettings()} title="Settings"><Settings /><span className="grow">Settings</span></button>
       <button className={`nav${settingsOpen === "theme" ? " on" : ""}`} onClick={() => onSettings({ place: "theme" })} title="Theme (in the settings)"><Palette /><span className="grow">Theme</span></button>

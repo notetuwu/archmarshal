@@ -1,11 +1,13 @@
 // When Archmarshal runs as the installed app (started by packaging/start.cjs, from the installer or a download): its
 // version, its window (a Chromium browser in app mode with a profile of its own, else the default browser), and the
 // note in the data folder that lets a second start find the running one and just open the window again. It quits when
-// its window is closed and no chat is working (one that is still working is waited for).
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+// no page of it has been open for a while and no chat is working (one that is still working is waited for). Whether a
+// page is open is told by the page itself (its connection to /api/runs/watch), not by the browser's process: Edge and
+// Chrome hand a new window over to a process of their own, and the one started here ends at once.
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { runStates } from "./runs";
+import { pagesWatching, runStates } from "./runs";
 import { DATA } from "./store";
 
 declare const __APP_VERSION__: string | undefined;
@@ -20,7 +22,9 @@ export const VERSION: string = typeof __APP_VERSION__ === "string" ? __APP_VERSI
 })();
 
 const RUNNING = path.join(DATA, "running.json");
-let port = 0, window: ChildProcess | null = null;
+let port = 0;
+/** Quit after this long with no page open (a reload, or the window being opened again, takes a few seconds). */
+const NO_PAGE_MS = 30_000;
 
 /** Set by main.ts: stops the server, so an update's new version can take its port. */
 let shutdown: () => Promise<void> = async () => {};
@@ -50,8 +54,6 @@ export function openWindow() {
     const child = spawn(browser, [`--app=${url}`, `--user-data-dir=${path.join(DATA, "window")}`, "--no-first-run", "--no-default-browser-check", "--window-size=1500,950"], { stdio: "ignore", detached: true });
     child.unref();
     child.once("error", () => openInBrowser(url));
-    // The first start of the profile is the window's process; a later one hands over to it and ends at once.
-    if (!window || window.exitCode !== null) { window = child; child.once("exit", windowClosed); }
     return;
   }
   openInBrowser(url);
@@ -62,16 +64,18 @@ function openInBrowser(url: string) {
   spawn(cmd, args as string[], { stdio: "ignore", detached: true }).unref();
 }
 
-/** The window was closed: quit, once no chat is working (one may be closed while the window is away for a moment). */
-function windowClosed() {
-  window = null;
-  const check = () => {
-    if (window) return; // opened again
-    if (runStates().some((r) => r.state === "working" || r.state === "waiting")) { setTimeout(check, 30_000).unref(); return; }
-    console.log("The window was closed: quitting.");
+/** Quits once no page has been open for NO_PAGE_MS and no chat is working. Before the first page comes, it waits
+ *  longer: a browser started for the first time takes a while. */
+function quitWhenClosed() {
+  const began = Date.now();
+  let seen = false, lastPage = Date.now();
+  setInterval(() => {
+    if (pagesWatching() > 0) { seen = true; lastPage = Date.now(); return; }
+    if (Date.now() - lastPage < (seen ? NO_PAGE_MS : Math.max(NO_PAGE_MS, 120_000 - (Date.now() - began)))) return;
+    if (runStates().some((r) => r.state === "working" || r.state === "waiting")) return;
+    console.log("No window has been open for a while: quitting.");
     void stopServer().then(() => process.exit(0));
-  };
-  setTimeout(check, 1500).unref();
+  }, 5_000).unref();
 }
 
 /** The server listens: note where (for a second start), and open the window unless started without one. */
@@ -82,6 +86,7 @@ export function started(at: number) {
   const forget = () => { try { if (JSON.parse(fs.readFileSync(RUNNING, "utf8")).pid === process.pid) fs.rmSync(RUNNING, { force: true }); } catch { /* gone */ } };
   process.once("exit", forget);
   if (!process.argv.includes("--no-window")) openWindow();
+  quitWhenClosed();
 }
 
 /** POST /api/desktop/window: a second start asks the running one to open its window. */

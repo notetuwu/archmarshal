@@ -75,6 +75,8 @@ const states = new Map<string, ChatRun>();
 /** Messages from other chats to a chat that is working: each starts a turn of its own once the one before is through. */
 const queued = new Map<string, Request[]>();
 const pages = new Set<http.ServerResponse>();
+/** How many pages follow along right now (each open window of the app keeps one connection here). */
+export const pagesWatching = () => pages.size;
 
 /** That chat already has a turn running (409). */
 export class Busy extends Error { constructor() { super("This chat is still working. Wait for it, or stop it first."); } }

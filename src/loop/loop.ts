@@ -93,10 +93,16 @@ export function loopWords(l: LoopState): { words: string; why: string } {
     case "holding": return { words: "Holding", why: lower(why) || "the model isn't answering right now; it tries again by itself" };
     case "paused": return { words: "Paused", why: "" };
     case "done": return { words: "Done", why: "" };
-    case "stopped": return { words: "Stopped", why: lower(why) };
+    // (Stopped by itself because nothing was left to do: a good end, to be looked at.)
+    case "stopped": return l.likelyDone ? { words: "Looks finished", why: "review it" } : { words: "Stopped", why: lower(why) };
     case "failed": return { words: "Failed", why: lower(why) };
   }
 }
+/** It stopped by itself looking finished (the last rounds changed almost nothing): told as a good end. */
+export const loopLikely = (l?: LoopState) => !!l && l.status === "stopped" && !!l.likelyDone;
+/** The window is told this with a chat's id when its loop's strip can't find the step that waits ("Show it"): the
+ *  chat's view then looks at its turn anew (ChatView.tsx). */
+export const CATCH_UP = "portal-loop-catch-up";
 /** "42 min", "1 h 20 min". */
 export const worked = (min: number) => { const m = Math.max(0, Math.round(min)); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; };
 /** A chat's line in the project's overview: "Keep going · round 3 of 12 · 5 of 9 done". */
@@ -115,12 +121,12 @@ export function loopRun(chatId: string, run?: ChatRun, l?: LoopState): ChatRun |
 }
 
 // ---- Starting one: what was chosen last ----
-export interface LoopOpts { maxRounds: number; maxMinutes: number; /** Who gives the final verdict: "" the model that builds, "auto" a Claude model when there is one, else a model's id. */ judge: string; quiet: boolean }
+export interface LoopOpts { /** 0: not picked ("Auto"): the server decides by the size of the task. */ maxRounds: number; maxMinutes: number; /** Who gives the final verdict: "" the model that builds, "auto" a Claude model when there is one, else a model's id. */ judge: string; quiet: boolean }
 const OPTS = "portal-loop-opts";
 export function loopOpts(): LoopOpts {
   let kept: Partial<LoopOpts> = {};
   try { kept = JSON.parse(localStorage.getItem(OPTS) || "{}") || {}; } catch { /* as if nothing was kept */ }
-  return { maxRounds: Number(kept.maxRounds) || LOOP_DEFAULTS.maxRounds, maxMinutes: Number(kept.maxMinutes) || LOOP_DEFAULTS.maxMinutes, judge: typeof kept.judge === "string" ? kept.judge : "auto", quiet: typeof kept.quiet === "boolean" ? kept.quiet : LOOP_DEFAULTS.quiet };
+  return { maxRounds: Number(kept.maxRounds) || 0, maxMinutes: Number(kept.maxMinutes) || LOOP_DEFAULTS.maxMinutes, judge: typeof kept.judge === "string" ? kept.judge : "auto", quiet: typeof kept.quiet === "boolean" ? kept.quiet : LOOP_DEFAULTS.quiet };
 }
 export const keepLoopOpts = (o: LoopOpts) => { try { localStorage.setItem(OPTS, JSON.stringify(o)); } catch { /* storage blocked */ } };
 /** The model that gives the final verdict, for what was chosen ("": the model that builds). "auto" is a Claude model
@@ -184,6 +190,7 @@ export function useLoopAlerts(names: (chatId: string) => { project: string; titl
       if (alertsState() !== "on") return;
       const who = now.current.names(chatId), { words, why } = loopWords(l);
       const body = l.status === "done" ? "Done: everything on its list is met. Review what it built and bring it into the project."
+        : loopLikely(l) ? "It looks finished: the last rounds changed almost nothing. Review what it built."
         : l.status === "waiting" ? `It waits for your OK${why ? `: ${why}` : " before it goes on."}` : `${words}${why ? `: ${why}` : ""}.`;
       try {
         const shown = new Notification(`${who?.project ? `${who.project} · ` : ""}${who?.title || "Keep going"}`, { body, tag: `portal-loop-${chatId}` });

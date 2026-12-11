@@ -14,10 +14,9 @@ export function LoopStartRow({ models, model, opts, onOpts }: { models: ModelLis
   const judge = judgeOf(opts, models, model);
   return (
     <div className="loop-opts">
-      <span className="loop-opt" title="It stops after this many rounds at the latest. A round: it builds, then what it built is checked and looked at.">
-        <span>Up to</span>
-        <span className="loop-seg" role="radiogroup" aria-label="Rounds at the most">{ROUNDS.map((n) => <button type="button" key={n} role="radio" aria-checked={opts.maxRounds === n} className={opts.maxRounds === n ? "on" : ""} onClick={() => set({ maxRounds: n })}>{n}</button>)}</span>
-        <span>rounds</span>
+      <span className="loop-opt" title="How many rounds it may take at the most. A round: it builds, then what it built is checked and looked at. Auto: Archmarshal decides by the size of the task (a small one gets a few rounds, a big one more).">
+        <span>Rounds</span>
+        <span className="loop-seg" role="radiogroup" aria-label="Rounds at the most">{[0, ...ROUNDS].map((n) => <button type="button" key={n} role="radio" aria-checked={opts.maxRounds === n} className={opts.maxRounds === n ? "on" : ""} onClick={() => set({ maxRounds: n })}>{n || "auto"}</button>)}</span>
       </span>
       <span className="loop-opt" title="It stops after this much work at the latest (waiting for a busy model doesn't count)">
         <span className="loop-seg" role="radiogroup" aria-label="Time at the most">{HOURS.map((h) => <button type="button" key={h} role="radio" aria-checked={opts.maxMinutes === h * 60} className={opts.maxMinutes === h * 60 ? "on" : ""} onClick={() => set({ maxMinutes: h * 60 })}>{h} h</button>)}</span>

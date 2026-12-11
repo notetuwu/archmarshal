@@ -25,7 +25,7 @@ import { RenameField } from "./Rename";
 import { helpersOf, RunMark, shortAgo } from "./parts";
 import { Projects } from "./runs";
 import type { LoopState } from "../../shared/loop";
-import { loopBusy, loopLine, loopRun, useLoops } from "../loop/loop";
+import { loopBusy, loopLikely, loopLine, loopRun, useLoops } from "../loop/loop";
 import { LoopPanel } from "../loop/LoopPanel";
 
 type PChat = ProjectSummary["chats"][number];
@@ -304,7 +304,7 @@ function Overview({ project, runs, loops, models, family, onOpen }: { project: P
                     <RunMark run={run} />
                     <span className="pj-over-main">
                       <b>{c.title || "New chat"}</b>
-                      <small>{doing ? <span className={`pj-over-doing ${loop ? (loop.status === "waiting" ? "waiting" : loop.status === "done" ? "done" : loopBusy(loop) ? "working" : "") : run!.state}`}>{doing}</span> : null}{[!doing && modelName(c.model), apart && !loop && "works in a separate copy"].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</small>
+                      <small>{doing ? <span className={`pj-over-doing ${loop ? (loop.status === "waiting" ? "waiting" : loop.status === "done" || loopLikely(loop) ? "done" : loopBusy(loop) ? "working" : "") : run!.state}`}>{doing}</span> : null}{[!doing && modelName(c.model), apart && !loop && "works in a separate copy"].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</small>
                     </span>
                     <span className="row-time">{shortAgo(c.updatedAt)}</span>
                   </button>

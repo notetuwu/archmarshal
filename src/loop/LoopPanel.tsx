@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Hourglass, LoaderCircle, Pause, Pencil, Play, Plus, Repeat, ShieldQuestion, Square, TriangleAlert, Undo2, VolumeX, X } from "lucide-react";
 import type { LoopItem, LoopRound, LoopState } from "../../shared/loop";
 import { count } from "../code/StepsDiff";
-import { askLoop, loopBusy, loopChange, loopDo, loopOpen, loopSay, loopWords, metOf, ownItem, roundOf, setLoop, shotUrl, useLoop, useLoud, worked } from "./loop";
+import { askLoop, CATCH_UP, loopBusy, loopChange, loopDo, loopLikely, loopOpen, loopSay, loopWords, metOf, ownItem, roundOf, setLoop, shotUrl, useLoop, useLoud, worked } from "./loop";
 
 const OPEN = "portal-loop-open";
 const keptOpen = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(OPEN) || "{}") || {}; } catch { return {}; } };
@@ -23,7 +23,7 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
   const [byHand, setByHand] = useState<boolean | undefined>(() => keptOpen()[chatId]);
   const [loud, toggleLoud] = useLoud(chatId);
   const [doing, setDoing] = useState(""), [note, setNote] = useState("");
-  const [shot, setShot] = useState<number | null>(null);
+  const [shot, setShot] = useState<number | null>(null), [looking, setLooking] = useState(false);
   const [allRounds, setAllRounds] = useState(false);
   if (!l) return null;
   // (Open while it runs, shut once it's over, until the person says otherwise for this chat.)
@@ -37,24 +37,43 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
   const more = { ...(outOfRounds ? { maxRounds: l.maxRounds + 6 } : {}), ...(outOfTime ? { maxMinutes: l.maxMinutes + 120 } : {}) };
   const goOn = l.status === "paused" ? "Go on" : `Take it up again${outOfRounds ? ", with 6 more rounds" : ""}${outOfTime ? `${outOfRounds ? " and" : ", with"} 2 more hours` : ""}`;
   const host = () => root.current?.closest(".pj-host") || document;
-  const toApproval = () => host().querySelector(".steps-step.asking")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  /** "Show it": to the step that waits. When none is on the page (this page missed the turn it's in), the chat's view
+   *  is told to look at its turn anew, and the step is gone to as soon as it's there. */
+  const toApproval = async () => {
+    if (looking) return;
+    const find = () => host().querySelector(".steps-step.asking"), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let el = find();
+    if (!el) {
+      setLooking(true);
+      await wait(500);
+      if (!(el = find())) window.dispatchEvent(new CustomEvent(CATCH_UP, { detail: chatId }));
+      for (let i = 0; i < 40 && !el; i++) { await wait(400); el = find(); }
+      setLooking(false);
+    }
+    if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    else { setNote("The step that waits for you isn't showing yet. Try once more in a moment; if it still isn't there, load the page again."); window.setTimeout(() => setNote(""), 12_000); }
+  };
   const toRound = (r: number) => host().querySelector(`[data-loop-round="${r}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
   /** The list as the person changed it: shown at once, then told to the server (which has the last word). */
   const save = (items: LoopItem[]) => { setLoop(chatId, { ...l, items }); loopChange(chatId, { items }).catch(failed); };
   const change = (id: string, to: Partial<LoopItem>) => save(l.items.map((i) => (i.id === id ? { ...i, ...to } : i)));
 
-  const Mark = l.status === "done" ? CheckCircle2 : l.status === "waiting" ? ShieldQuestion : l.status === "holding" ? Hourglass : l.status === "paused" ? Pause : l.status === "failed" ? TriangleAlert : Repeat;
+  const likely = loopLikely(l);
+  /** What it's doing right now, in its own sentence, when it says (it is the strip's main words while it works). */
+  const saying = busy && !l.pausing ? (l.doing || "").trim() : "";
+  const Mark = l.status === "done" || likely ? CheckCircle2 : l.status === "waiting" ? ShieldQuestion : l.status === "holding" ? Hourglass : l.status === "paused" ? Pause : l.status === "failed" ? TriangleAlert : Repeat;
   const rounds = [...l.rounds].sort((a, b) => b.n - a.n), shownRounds = allRounds ? rounds : rounds.slice(0, 4);
   const shots = rounds.flatMap((r) => (r.shots || []).map((s) => ({ ...s, round: r.n })));
   const hint = l.status === "done" && met.done < met.of ? "but something on the list is open again" : l.status === "done" ? (copy === "merged" ? "it's in the project" : copy === "discarded" ? "" : "review what it built and bring it into the project, above") : l.pausing && busy ? "pausing once this step is through" : l.pausing && l.status === "waiting" ? `${why ? `${why} ` : ""}(it pauses after that)` : why;
 
   return (
-    <div className={`loop ${l.status}${open ? " open" : ""}`} data-loop-chat={chatId} ref={root}>
+    <div className={`loop ${l.status}${likely ? " likely" : ""}${open ? " open" : ""}`} data-loop-chat={chatId} ref={root}>
       <div className="loop-strip" role="button" tabIndex={0} aria-expanded={open} title={open ? "Fold this away (the line stays)" : "Show the list of what done means, the rounds, and what it assumed"}
         onClick={toggle} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } }}>
         <span className="loop-mark">{busy && l.status !== "holding" ? <LoaderCircle className="spin" /> : <Mark />}</span>
-        <span className="loop-status" title={`${words}${hint ? `: ${hint}` : ""}`}><b>{words}</b>{hint && <span>: {hint}</span>}</span>
-        {l.status === "waiting" && <button type="button" className="btn small loop-show" title="Show the step that waits for your OK" onClick={(e) => { e.stopPropagation(); toApproval(); }}>Show it</button>}
+        {saying ? <span className="loop-status doing" title={`${words}: ${saying}`}><b>{saying}</b></span>
+          : <span className="loop-status" title={`${words}${hint ? `: ${hint}` : ""}`}><b>{words}</b>{hint && <span>: {hint}</span>}</span>}
+        {l.status === "waiting" && <button type="button" className="btn small loop-show" title="Show the step that waits for your OK" disabled={looking} onClick={(e) => { e.stopPropagation(); void toApproval(); }}>{looking && <LoaderCircle className="spin" />}Show it</button>}
         {n > 0 && <span className="loop-round" title={`It has gone round ${count(n, "time")}, of ${l.maxRounds} at the most`}>Round {n} <span>of {l.maxRounds}</span></span>}
         {met.of > 0 && <span className="loop-met" title={`${met.done} of the ${count(met.of, "thing")} on its list are met`}><span className="loop-bar" aria-hidden="true"><i style={{ width: `${(met.done / met.of) * 100}%` }} /></span>{met.done} of {met.of}<span> done</span></span>}
         {l.workedMinutes >= 1 && <span className="loop-time" title={`It has worked for ${worked(l.workedMinutes)}, of ${worked(l.maxMinutes)} at the most (waiting doesn't count)`}>{worked(l.workedMinutes)}</span>}
@@ -75,8 +94,9 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
           {l.status === "waiting" && <p className="loop-say warn"><ShieldQuestion /> <span>It wants to do something it has to ask about first{why ? `: ${why}` : ""}. It goes on by itself once you've answered.</span></p>}
           {l.status === "holding" && <p className="loop-say"><Hourglass /> <span>Holding: {why}. Nothing is wanted of you.</span></p>}
           {(l.status === "stopped" || l.status === "failed") && (
-            <div className="loop-say warn">
-              <TriangleAlert /> <span>{words}{why ? `: ${why}` : ""}. What it built so far is in its copy{copy === "open" ? " (the bar above)" : ""}.</span>
+            <div className={`loop-say ${likely ? "ok" : "warn"}`}>
+              {likely ? <><CheckCircle2 /> <span>It looks finished: its last rounds changed almost nothing and only gathered proof, so it stopped by itself{l.why ? ` (${l.why.trim().replace(/\.$/, "")})` : ""}. {copy === "merged" ? "What it built is in the project." : copy === "discarded" ? "Its separate copy was thrown away." : "Review what it built and bring it into the project: the bar above this, \u201cWorking in a separate copy\u201d."} If something is still missing, add it to the list and send it on.</span></>
+                : <><TriangleAlert /> <span>{words}{why ? `: ${why}` : ""}. What it built so far is in its copy{copy === "open" ? " (the bar above)" : ""}.</span></>}
               <span className="loop-say-acts">
                 <button type="button" className="btn small" disabled={!!doing} title="Go on where it was, with the limits as they are" onClick={() => act("resume", more)}><Play /> Take it up again</button>
                 <button type="button" className="btn small" disabled={!!doing} title={`Go on, with ${l.maxRounds + 6} rounds at the most instead of ${l.maxRounds}`} onClick={() => act("resume", { ...more, maxRounds: l.maxRounds + 6 })}>+6 rounds</button>
@@ -199,7 +219,10 @@ function Round({ r, chatId, now, onShow, onShot }: { r: LoopRound; chatId: strin
       </button>
       {(r.checks?.length || 0) > 0 && (
         <span className="loop-checks" aria-label="Its checks">
-          {r.checks!.map((k, i) => <i key={i} className={k.ok ? "ok" : "bad"} title={`${k.name}: ${k.ok ? "passed" : "failed"}${k.detail ? `\n${k.detail}` : ""}`}>{k.ok ? <Check /> : <TriangleAlert />}<span>{k.name}</span></i>)}
+          {r.checks!.map((k, i) => (!k.ok && /^look\b/i.test(k.name)
+            // (Looking at the pages found something new: an observation for the next round, which doesn't hold up "done".)
+            ? <i key={i} className="seen" title={`${k.name}: things noticed when looking at it (they don't hold up "done")${k.detail ? `\n${k.detail}` : ""}`}><span>{k.name}</span></i>
+            : <i key={i} className={k.ok ? "ok" : "bad"} title={`${k.name}: ${k.ok ? "passed" : "failed"}${k.detail ? `\n${k.detail}` : ""}`}>{k.ok ? <Check /> : <TriangleAlert />}<span>{k.name}</span></i>))}
         </span>
       )}
       {said && <span className="loop-verdict" title={saidTitle}>{said}</span>}

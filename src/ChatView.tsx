@@ -24,7 +24,7 @@ import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { StrataStart } from "./StrataStart";
 import { UsageBanner } from "./UsageBanner";
-import { askAlerts, judgeOf, loopOpen, loopOpts, loopSay, loopStart, roundTitle, setLoop, useLoop, useLoud } from "./loop/loop";
+import { askAlerts, CATCH_UP, judgeOf, loopOpen, loopOpts, loopSay, loopStart, roundOf, roundTitle, setLoop, useLoop, useLoud } from "./loop/loop";
 import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
 import { sharpenUsed, useSharpen } from "./loop/Sharpen";
@@ -114,6 +114,13 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   /** The turn being written runs on the server by itself (it's watched, not streamed); nothing more can be sent
    *  meanwhile; the chat's saved messages are here; the project it belongs to ("": none). */
   const viaRun = useRef(false), busyNow = useRef(false), lockedNow = useRef(false);
+  /** The turn whose events this page follows right now: when it started (0: started here, not said yet), the loop's
+   *  round it belongs to, and the way to let go of it. */
+  const following = useRef<{ since: number; round: number; ctrl: AbortController } | null>(null);
+  /** Lets go of the turn that's followed (its stream is taken for dead, or for an older turn's): once it has ended
+   *  here, the chat is looked at anew, whatever the runs' watch last said. */
+  const letGo = useRef(false);
+  const drop = () => { const f = following.current; if (f) { letGo.current = true; f.ctrl.abort(); } };
   const [loaded, setLoaded] = useState(!chatId);
   const [ofProject, setOfProject] = useState(inProject?.id || "");
   const allRuns = useContext(Projects).runs;
@@ -234,11 +241,19 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const sharp = useSharpen({ text, setText, model, folder: code.on ? code.folder : undefined, project: inProject?.id || ofProject || undefined, box, onNote: setFileNote, most: MOST_TYPED });
   // (The mode changed: what was said about Keep going no longer stands.)
   useEffect(() => { if (!code.loop) setCant(null); }, [code.loop]);
-  // Between two rounds nothing is being written, and the loop goes on all the same: what it added to the conversation
-  // meanwhile (a round's message, a verdict) is read when it says it moved on.
-  const loopAt = loop ? `${loop.status}|${loop.rounds.length}` : "";
+  // Between two rounds nothing is being written, and the loop goes on all the same. Whenever it says it moved on (a
+  // new round, another step of one) while this page follows no turn, the chat is read again and, when a turn runs,
+  // that turn is joined: the loop's own word is a second way to learn of a new round, beside the run's state. And when
+  // it says it's a round further than the turn this page still follows, that turn is over: it's let go of, and the
+  // one that runs is joined.
+  const loopAt = loop ? `${loop.status}|${loop.rounds.length}` : "", loopRound = loop ? roundOf(loop) : 0;
+  const roundNow = useRef(loopRound);
+  roundNow.current = loopRound;
   useEffect(() => {
-    if (loopAt && loaded && id.current && !busyNow.current) api<Chat>(`/api/chats/${id.current}`).then((now) => { if (!busyNow.current && now.messages.length) setMessages(now.messages); }).catch(() => {});
+    if (!loopAt || !loaded || !id.current) return;
+    const f = following.current;
+    if (!busyNow.current) void catchUp();
+    else if (f && loopRound > f.round) drop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loopAt]);
   lockedNow.current = code.locked;
@@ -323,7 +338,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       busyNow.current = true; setStarting(true); setCant(null); setFileNote("");
       void askAlerts(); // (asked the first time one is started: it tells them when it's done or needs them)
       try {
-        const r = await loopStart({ project: inProject.id, text: q, model, ...(images.length ? { images } : {}), maxRounds: loopOpt.maxRounds, maxMinutes: loopOpt.maxMinutes, judge: "", finalJudge: judgeOf(loopOpt, models, model), quiet: loopOpt.quiet });
+        const r = await loopStart({ project: inProject.id, text: q, model, ...(images.length ? { images } : {}), ...(loopOpt.maxRounds ? { maxRounds: loopOpt.maxRounds } : {}), maxMinutes: loopOpt.maxMinutes, judge: "", finalJudge: judgeOf(loopOpt, models, model), quiet: loopOpt.quiet });
         if ("cant" in r) setCant(r.cant);
         else {
           id.current = r.chatId; viaRun.current = true; stick.current = true;
@@ -359,6 +374,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       : [...all, { role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]));
     const ctrl = (stop.current = new AbortController());
     viaRun.current = false;
+    following.current = { since: 0, round: roundNow.current, ctrl };
     let whole = true;
     const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}), ...(retryAt != null ? { retry: true } : {}) };
     try {
@@ -410,20 +426,24 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       : p.type === "code" && (p.status === "running" || p.status === "asking") ? { ...p, status: "error", note: "Stopped" } : p)) }));
     stop.current = null;
     busyNow.current = false;
+    following.current = null;
     setBusy(false);
     setAnswered((n) => n + 1);
     onChanged();
     // The chat may be at work again already (a queued message became the next turn, "send now", a message from
     // another chat): that turn is joined.
-    setTimeout(() => { const r = runNow.current; if (r && (r.state === "working" || r.state === "waiting") && !busyNow.current) join(r); }, 700);
+    const anew = letGo.current;
+    letGo.current = false;
+    setTimeout(() => { const r = runNow.current; if (r && (r.state === "working" || r.state === "waiting") && !busyNow.current) join(r); else if (anew) void catchUp(); }, anew ? 150 : 700);
   }
   /** A turn runs on the server that this page didn't start (it was loaded again meanwhile, or another chat sent this
    *  one a message): the chat is read again for what was asked, and the turn is followed from its start. */
-  async function join(r: ChatRun) {
+  async function join(r: ChatRun, tries = 0) {
     const chat = id.current;
     if (!chat || busyNow.current) return;
     busyNow.current = true;
     const ctrl = new AbortController();
+    following.current = { since: r.since, round: roundNow.current, ctrl };
     let started = false;
     try {
       const c = await api<Chat>(`/api/chats/${chat}`).catch(() => null);
@@ -439,9 +459,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           });
         }
         onEvent(ev);
-      }, ctrl.signal);
-    } catch { /* the watching broke: the turn goes on, and is joined again when the server says so */ }
-    if (!started) { busyNow.current = false; return; }
+      }, ctrl.signal, r.since);
+    } catch { /* the watching broke: the turn goes on, and is joined again below */ }
+    if (!started) {
+      busyNow.current = false; following.current = null;
+      // Nothing came, though the server said a turn runs (it wasn't there yet, or the asking failed): asked again a
+      // few times, as long as it still says so. (Before, a join that found nothing was never tried again for that turn.)
+      if (tries < 6) setTimeout(() => { const now = runNow.current; if (now && (now.state === "working" || now.state === "waiting") && !busyNow.current && id.current === chat) join(now, tries + 1); }, 1200 * (tries + 1));
+      return;
+    }
     ended();
     if (!ctrl.signal.aborted) api<Chat>(`/api/chats/${chat}`).then((now) => { if (!busyNow.current) setMessages(now.messages); }).catch(() => {});
   }
@@ -456,9 +482,36 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   };
   const queued = id.current && queue.length > 0 && <QueueStack chatId={id.current} queue={queue} onEdit={unqueue} onError={(why) => setFileNote(why)} />;
   useEffect(() => {
-    if (runKey && loaded && run && !busyNow.current) join(run);
+    if (!runKey || !loaded || !run) return;
+    const f = following.current;
+    if (!busyNow.current) join(run);
+    // (The turn this page started itself: now it's known when it began.)
+    else if (f && !f.since) f.since = run.since;
+    // The chat is on another turn than the one still followed here (its stream died without ending, as when the
+    // server started again in the middle and the loop went on): that one is let go of, and `ended` joins the new one.
+    // Before, the page stayed "busy" on the dead stream for good, and took up no later turn until it was loaded again.
+    else if (f && f.since !== run.since) drop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runKey, loaded]);
+  /** Looks at the chat anew when this page follows no turn: joins the turn that runs, else shows what was saved. */
+  async function catchUp() {
+    const chat = id.current;
+    if (!chat || busyNow.current) return;
+    const [now, runs] = await Promise.all([api<Chat>(`/api/chats/${chat}`).catch(() => null), api<ChatRun[]>("/api/runs").catch(() => null)]);
+    if (busyNow.current || id.current !== chat) return;
+    const r = Array.isArray(runs) ? runs.find((x) => x.chatId === chat) : undefined;
+    if (r && (r.state === "working" || r.state === "waiting")) return void join(r);
+    if (now?.messages?.length) setMessages(now.messages);
+  }
+  // "Show it" in the loop's strip found no step that waits here (loop/LoopPanel.tsx): the turn followed, if any, is
+  // let go of and joined afresh from its start; else the chat is looked at anew.
+  const caught = useRef(() => {});
+  caught.current = () => { if (busyNow.current && following.current) drop(); else void catchUp(); };
+  useEffect(() => {
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === id.current) caught.current(); };
+    window.addEventListener(CATCH_UP, on);
+    return () => window.removeEventListener(CATCH_UP, on);
+  }, []);
 
   /** Summarizes the older messages now, instead of when the context is full. */
   async function squeeze() {

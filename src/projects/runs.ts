@@ -17,7 +17,9 @@ export const runsLive = () => (live ||= fetch("/api/runs").then((r) => r.ok, () 
  *  stops the watching: the turn itself goes on). When nothing runs, there is just a "done". True: it ended with its
  *  "done" (or an error said why); false: the stream broke off, or went silent while the server says the chat is idle
  *  (the server started again in the middle of the turn), so what's shown may not be all of it. */
-export async function followRun(chatId: string, onEvent: (ev: ChatEvent) => void, signal: AbortSignal): Promise<boolean> {
+/** `since`: when the turn that's followed started, when that's known: once the server says the chat is on another
+ *  turn (it started again in the middle, and the chat went on), this one is over, whatever its stream says or doesn't. */
+export async function followRun(chatId: string, onEvent: (ev: ChatEvent) => void, signal: AbortSignal, since?: number): Promise<boolean> {
   const own = new AbortController(), stopped = () => own.abort();
   signal.addEventListener("abort", stopped);
   let last = Date.now(), ended = false;
@@ -25,8 +27,8 @@ export async function followRun(chatId: string, onEvent: (ev: ChatEvent) => void
     if (Date.now() - last < 20_000) return;
     last = Date.now();
     const runs = await api<ChatRun[]>("/api/runs").catch(() => null);
-    const state = runs?.find((r) => r.chatId === chatId)?.state;
-    if (runs && state !== "working" && state !== "waiting") own.abort();
+    const now = runs?.find((r) => r.chatId === chatId), state = now?.state;
+    if (runs && ((state !== "working" && state !== "waiting") || (since && now!.since !== since))) own.abort();
   }, 5000);
   try {
     const res = await fetch(`/api/runs/${encodeURIComponent(chatId)}/events`, { signal: own.signal });

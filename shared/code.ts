@@ -6,6 +6,9 @@
 /** "plan" (Claude Code's plan mode): it only reads and works out a plan, which the person approves (a step of kind
  *  "plan") before anything is changed. */
 /** "loop" (Keep going, shared/loop.ts): unattended in its own copy; the usual work isn't asked, anything dangerous is. */
+/** "edits" is shown as Auto: Claude Code's auto mode, whose safety check asks only what's risky. With a Claude model
+ *  that's Claude Code's own (Anthropic's servers judge); with another, the model judges by the same rules
+ *  (server/code/autocheck.ts). */
 export type CodeAllow = "ask" | "edits" | "all" | "plan" | "loop";
 
 /** What a chat in code mode keeps: the folder it works in, the harness's session (so the next message goes on where

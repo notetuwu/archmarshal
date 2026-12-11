@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Chat, ChatEvent, Part, Provider } from "../../shared/types";
 import type { CodeAllow, CodeApproval, CodeQuestion, CodeStep } from "../../shared/code";
+import { autoCheck } from "./autocheck";
 import { findClaude } from "../claude";
 import { DATA, readSettings } from "../store";
 import os from "node:os";
@@ -407,6 +408,10 @@ function plainError(msg: string, found: CodeRun["found"]): string {
 function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q: Queued) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const { env, args: modelArgs } = pointAt(r.found), how = howOf(r.found.provider)!, first = how === "plan" || how === "anthropic", local = how === "strata" || how === "ollama";
+    // Auto ("edits"): with a Claude model, Claude Code's own auto mode, whose safety check runs on Anthropic's servers.
+    // Another model can't have that: there the harness's "accept edits" asks about the rest, and that is judged here,
+    // by the same rules (code/autocheck.ts).
+    const ownAuto = r.allow === "edits" && first;
     // Archmarshal's own tools (code/mcp.ts), by an address made for this run: a browser for every chat, the project's
     // other chats for a chat in a project, the loop's for a chat in Keep going.
     // (Only Anthropic's own servers are known to pass a picture on that stands in a tool's answer: Strata drops it
@@ -423,7 +428,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--replay-user-messages",
       // (Keep going: the harness asks about everything but reading, and what's usual work is decided here, code/policy.ts.
       // Its own "accept edits" would also let through edits in the project's other folders, which aren't the chat's copy.)
-      "--permission-prompt-tool", "stdio", "--permission-mode", r.allow === "all" ? "bypassPermissions" : r.allow === "edits" ? "acceptEdits" : r.allow === "plan" ? "plan" : "default",
+      "--permission-prompt-tool", "stdio", "--permission-mode", r.allow === "all" ? "bypassPermissions" : ownAuto ? "auto" : r.allow === "edits" ? "acceptEdits" : r.allow === "plan" ? "plan" : "default",
       // (Searching the web is done by Anthropic's servers: only they have it.)
       // (And in plan mode the harness only starts helpers after a safety check that its own service does: without it
       // every helper is refused, so there are none.)
@@ -567,15 +572,27 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       const names = !question && !plan && isShell(tool) && commandNamesHidden(scope, q.input?.command);
       if (!question && !plan && !names && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       // Keep going: the usual work in its own copy goes ahead; what reaches further is asked, with why (code/policy.ts).
-      // Edit automatically: the same judgement, looser, as the person is there: only what's risky is asked (the harness's
-      // own "accept edits" would ask for nearly every command).
-      const verdict = (r.allow === "loop" || r.allow === "edits") && !question && !plan && !names
+      // Auto with a Claude model: Claude Code's own auto mode judged it already, and what it asks reaches the person.
+      // Auto with another model: the same reading, looser, as the person is there (the harness's own "accept edits"
+      // would ask for nearly every command); what it would ask is then judged by the model, by auto mode's rules.
+      const verdict = (r.allow === "loop" || (r.allow === "edits" && !first)) && !question && !plan && !names
         ? judge(tool, q.input, { cwd: r.folder, roots: scope.roots, hidden: (f) => hidden(scope, f), temp: os.tmpdir(), trusted: (allowed.get(r.chat.id) || []).flatMap((a) => (a.program ? [a.program] : [])),
           ...(r.allow === "edits" ? { attended: true, writable: [r.folder, ...scope.extras.map((e) => e.path)] } : {}) }) : null;
       if (verdict && "allow" in verdict) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
+      let blocked = "";
+      if (verdict && r.allow === "edits") {
+        step.note = "Auto mode's safety check is looking at it";
+        show(step);
+        const check = await autoCheck({ provider: r.found.provider, model: r.found.model, signal: r.signal, request: r.text, folder: r.folder, why: verdict.ask, tool, input: q.input });
+        if (settled) return;
+        delete step.note;
+        if (check?.allow) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
+        if (check) blocked = check.reason;
+      }
       step.status = "asking";
       describe(step, r.folder, q.input, 0);
       if (names) step.note = "It names a file that's kept from the model (the project's settings)";
+      else if (blocked) step.note = short(`Auto mode's check: ${blocked}`, 240);
       else if (verdict) step.note = short(verdict.ask, 240);
       else if (!question && !plan && typeof q.decision_reason === "string" && q.decision_reason) step.note = short(q.decision_reason, 200); else delete step.note;
       show(step); r.save();
@@ -600,7 +617,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
           // "allow and switch to…" does), and the chat keeps that mode.
           const next: CodeAllow = said.then === "edits" ? "edits" : "ask";
           step.status = "done";
-          reply({ behavior: "allow", updatedInput: q.input || {}, updatedPermissions: [{ type: "setMode", mode: next === "edits" ? "acceptEdits" : "default", destination: "session" }] });
+          reply({ behavior: "allow", updatedInput: q.input || {}, updatedPermissions: [{ type: "setMode", mode: next === "edits" ? (first ? "auto" : "acceptEdits") : "default", destination: "session" }] });
           r.allow = next;
           if (r.chat.code) r.chat.code.allow = next;
         } else {

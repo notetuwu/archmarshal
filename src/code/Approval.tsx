@@ -88,7 +88,7 @@ export function ApprovalPlan({ step }: { step: CodeStep }) {
         {waiting && <span className="muted dots">Telling it</span>}
         <button type="button" className="steps-btn quiet" disabled={waiting} title="Not yet: it goes on planning (Esc). Write what should be different in the message box first, and it's told that." onClick={back}>Keep planning <kbd>Esc</kbd></button>
         <button type="button" className="steps-btn" disabled={waiting} title="Carry out the plan, asking before every change to a file and every command" onClick={() => yes("ask")}>Yes, ask before edits</button>
-        <button type="button" ref={first} className="steps-btn primary" disabled={waiting} title="Carry out the plan, changing files without asking (commands still wait for your OK)" onClick={() => yes("edits")}>Yes, and edit automatically</button>
+        <button type="button" ref={first} className="steps-btn primary" disabled={waiting} title="Carry out the plan in auto mode: only what's risky waits for your OK" onClick={() => yes("edits")}>Yes, in auto mode</button>
       </div>
     </div>
   );

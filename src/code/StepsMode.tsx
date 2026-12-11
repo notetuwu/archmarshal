@@ -2,7 +2,7 @@
 // the text that names the working folder, the line above the box that says what it's doing while an answer is written
 // (with its to-do list), and the place the chat sits in while Code is on (CodeSpace: the folder and its files beside it).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, FilePen, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, Repeat, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, Repeat, ShieldCheck, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
 import { post } from "../api";
 import type { CodeAllow, CodeInfo, CodeState, CodeStep } from "../../shared/code";
 import type { ChatMessage, ModelInfo, Part } from "../../shared/types";
@@ -19,7 +19,7 @@ const ALLOW = "portal-code-allow", ON = "portal-code";
  *  names, in a menu like the trip planner's. */
 const MODES: Record<CodeAllow, { label: string; icon: typeof Hand; tip: string }> = {
   ask: { label: "Ask before edits", icon: Hand, tip: "Claude asks before changing files or running commands." },
-  edits: { label: "Edit automatically", icon: FilePen, tip: "Files are edited and the usual commands run without asking. Only what's risky waits for your OK: sending or publishing, throwing away work, reaching outside the project." },
+  edits: { label: "Auto", icon: ShieldCheck, tip: "Claude Code's auto mode: it edits and runs things without asking, and a safety check stops only what's risky for your OK. With a Claude model that's Anthropic's own check; with a local one, the model checks by the same rules." },
   plan: { label: "Plan mode", icon: MapIcon, tip: "Reads and explores, then proposes a plan for you to approve before anything changes." },
   all: { label: "Bypass permissions", icon: ShieldOff, tip: "Nothing is asked. Use it in a folder under git." },
   loop: { label: "Keep going", icon: Repeat, tip: "Works on its own until it's done: builds, looks at the result, has it checked, and goes round again. In a separate copy; asks only before something dangerous." },

@@ -134,7 +134,7 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | The picture before / the next one | `ChevronLeft` / `ChevronRight` |
 | Not allowed, denied | `Ban` |
 | The working folder | `Folder` / `FolderOpen` |
-| Code mode's modes: ask before edits, edit automatically, plan, bypass permissions | `Hand`, `FilePen`, `Map`, `ShieldOff` |
+| Code mode's modes: ask before edits, auto, plan, bypass permissions | `Hand`, `ShieldCheck`, `Map`, `ShieldOff` |
 | A project (a folder with several chats working in it); make a chat a project | `FolderKanban` |
 | A chat that works in a copy of its own (a branch); merge it into the folder | `GitBranch`; `GitMerge` |
 | What changed (a chat's changes in its copy) | `FileDiff` |
@@ -331,9 +331,9 @@ The **Code** switch in the message box (`SquareTerminal`, beside Deep research a
 - **The folder picker** ([`FolderPicker.tsx`](../src/code/FolderPicker.tsx)) is the trip planner's, measure for measure (its pixel sizes are kept on purpose): places at the left, one field with the path as crumbs (a click on its empty part makes it a field to type a path into), Paste and New folder beside it, Name / Modified / Size.
 - **The editor** is CodeMirror, loaded when first needed ([`cm.ts`](../src/code/cm.ts)). Its panes tile as a tree of splits, as deep as the person likes ([`space.ts`](../src/code/space.ts), [`EditorGroups.tsx`](../src/code/EditorGroups.tsx)): a tab dragged to a pane's edge, or to the edge of the whole area, splits there. A file is open in one pane at a time. Lines that differ from the last commit have a bar in the gutter and a tick by the scrollbar; a click on the bar shows that change under the line.
 - **Follow** (`LocateFixed`, on by default): a file the harness reads or edits opens by itself and scrolls there; going elsewhere pauses it for that run.
-- **The mode** is a button in the tool row with a menu above it, Claude Code's own four: Ask before edits, Edit automatically, Plan mode, Bypass permissions (Shift+Tab goes through them). The row above the text holds the working folder.
+- **The mode** is a button in the tool row with a menu above it, Claude Code's own four: Ask before edits, Auto, Plan mode, Bypass permissions (Shift+Tab goes through them). Auto is Claude Code's auto mode: with a Claude model Anthropic's safety check judges; with another model, Archmarshal's quick reading ([`policy.ts`](../server/code/policy.ts)) clears the usual work and the model itself judges the rest by auto mode's rules ([`autocheck.ts`](../server/code/autocheck.ts)). The row above the text holds the working folder.
 - **Steps** ([`StepsCode.tsx`](../src/code/StepsCode.tsx)) are lines of the trail (class `steps-trail`): quiet one-line rows that open to a card: a command with its output, a diff with the file's name and line numbers, a to-do list. A finished run folds to one line ("Read 3 files, edited 1 file +2 −2, ran 1 command").
-- **Asking**: a step that waits for the person opens by itself as a card with what it wants to do and Deny / Always allow / Allow at the right ([`Approval.tsx`](../src/code/Approval.tsx)). A plan is a card with the plan and Keep planning / Yes, ask before edits / Yes, and edit automatically; what's written in the message box goes along as what should be different. A question sits in the message box, which grows upwards to hold it, with answers to pick ([`StepsAsk.tsx`](../src/code/StepsAsk.tsx), the trip planner's `cp-ask`).
+- **Asking**: a step that waits for the person opens by itself as a card with what it wants to do and Deny / Always allow / Allow at the right ([`Approval.tsx`](../src/code/Approval.tsx)). A plan is a card with the plan and Keep planning / Yes, ask before edits / Yes, in auto mode; what's written in the message box goes along as what should be different. A question sits in the message box, which grows upwards to hold it, with answers to pick ([`StepsAsk.tsx`](../src/code/StepsAsk.tsx), the trip planner's `cp-ask`).
 - While it works, a line above the message box says what it's doing, for how long, and that Esc stops it.
 
 ### The notice above the message box

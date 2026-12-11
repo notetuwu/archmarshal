@@ -2,5 +2,7 @@ node_modules/
 dist/
 # Chats, settings and API keys stay on this computer.
 data/
+# npm run dev's own data (scripts/dev.mjs), apart from the copy that's used (scripts/live.mjs).
+data-dev/
 # The example app's own data.
 examples/hello-app/notes.json

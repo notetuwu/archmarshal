@@ -40,7 +40,19 @@ for (const name of fs.existsSync(locks) ? fs.readdirSync(locks) : []) {
 const api = await free(Number(process.env.API_PORT) || 8787);
 const app = await free(api + 1);
 const page = await free(Number(process.env.PORT) || 5180, [api, app]);
-const env = { ...process.env, PORT: String(api), APP_PORT: String(app), API_PORT: String(api) };
+// Data of its own (data-dev/), so what's tried here never touches the chats, projects and loops of the copy that's used
+// day to day (scripts/live.mjs, on the usual address with data/). It starts with that copy's settings and Google sign-in,
+// but never starts or stops the model servers by itself, so the two don't fight over them. PORTAL_DATA=… overrides.
+const dataDev = process.env.PORTAL_DATA || path.join(root, "data-dev");
+if (!fs.existsSync(path.join(dataDev, "settings.json")) && fs.existsSync(path.join(root, "data", "settings.json"))) {
+  fs.mkdirSync(dataDev, { recursive: true });
+  const settings = JSON.parse(fs.readFileSync(path.join(root, "data", "settings.json"), "utf8"));
+  settings.ai = { ...settings.ai, autoStart: { ollama: false, strata: false }, strataIdle: 0 };
+  fs.writeFileSync(path.join(dataDev, "settings.json"), JSON.stringify(settings, null, 2));
+  for (const file of ["google.json"]) if (fs.existsSync(path.join(root, "data", file))) fs.copyFileSync(path.join(root, "data", file), path.join(dataDev, file));
+  console.log(`Data for this dev copy: ${dataDev} (started from data/'s settings)`);
+}
+const env = { ...process.env, PORT: String(api), APP_PORT: String(app), API_PORT: String(api), PORTAL_DATA: dataDev };
 const run = (script, args) => spawn(process.execPath, [path.join(root, "node_modules", script), ...args], { cwd: root, env, stdio: "inherit" });
 
 const children = [

@@ -8,6 +8,7 @@
 //   node scripts/live.mjs start    starts it (hidden, in the background), if it isn't running
 //   node scripts/live.mjs stop     stops it
 //   node scripts/live.mjs status   says whether it runs, and which version of main it is
+//   node scripts/live.mjs open     starts it if needed and opens it in a window of its own
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -75,6 +76,20 @@ async function update() {
   await start();
 }
 
+// Its own window, as the trip planner has without WebView2: a Chromium browser in app mode (no tabs, no address bar),
+// with a profile of its own in data/window. Chrome, Brave or Chromium before Edge (Edge adds its own prompts).
+const BROWSERS = ["Google\\Chrome\\Application\\chrome.exe", "BraveSoftware\\Brave-Browser\\Application\\brave.exe", "Chromium\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe"]
+  .flatMap((exe) => [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter(Boolean).map((base) => path.join(base, exe)));
+
+async function open() {
+  if (!(await answers())) await start();
+  const browser = BROWSERS.find((p) => fs.existsSync(p));
+  if (!browser) throw new Error(`No Chromium browser found for a window of its own; open http://127.0.0.1:${PORT} in a browser.`);
+  spawn(browser, [`--app=http://127.0.0.1:${PORT}/`, `--user-data-dir=${path.join(data, "window")}`, "--no-first-run", "--no-default-browser-check", "--window-size=1500,950"],
+    { stdio: "ignore", detached: true }).unref();
+  console.log(`Opened its window (${path.basename(browser)}).`);
+}
+
 async function status() {
   const s = read();
   console.log(alive(s.pid) ? `Running (pid ${s.pid}) on http://127.0.0.1:${PORT}` : "Not running.");
@@ -83,6 +98,6 @@ async function status() {
 }
 
 const what = process.argv[2] || "status";
-const todo = { update, start, stop, status }[what];
-if (!todo) { console.log("node scripts/live.mjs update | start | stop | status"); process.exit(1); }
+const todo = { update, start, stop, status, open }[what];
+if (!todo) { console.log("node scripts/live.mjs update | start | stop | status | open"); process.exit(1); }
 todo().catch((e) => { console.error(e.message); process.exit(1); });

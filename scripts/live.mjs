@@ -88,7 +88,13 @@ async function update() {
   // Packages only when the lock file changed since the last install there.
   const lock = crypto.createHash("sha1").update(fs.readFileSync(path.join(live, "package-lock.json"))).digest("hex");
   const s = read();
-  if (s.lock !== lock || !fs.existsSync(path.join(live, "node_modules"))) { console.log("Installing packages…"); run("npm", ["ci", "--no-audit", "--no-fund"], live); }
+  if (s.lock !== lock || !fs.existsSync(path.join(live, "node_modules"))) {
+    // (The copy in use runs from these packages, and Windows won't replace a program that runs (tsx's esbuild.exe, the
+    // terminal's and onnxruntime's .node files): it's stopped first. Until then it goes on as it was.)
+    if (alive(read().pid)) { console.log("Stopping the copy in use, so its packages can be replaced…"); await stop(); }
+    console.log("Installing packages…");
+    run("npm", ["ci", "--no-audit", "--no-fund"], live);
+  }
   console.log("Building the page…");
   run("npx", ["vite", "build", "--logLevel", "warn"], live);
   write({ ...read(), lock, commit, builtAt: Date.now() });
@@ -145,8 +151,10 @@ async function rebuild() {
       try {
         await stop();
         run("git", ["checkout", "--detach", "--force", before], live);
+        // (Its packages too: a failed install may have left them half there.)
+        run("npm", ["ci", "--no-audit", "--no-fund"], live);
         run("npx", ["vite", "build", "--logLevel", "warn"], live);
-        write({ ...read(), commit: before });
+        write({ ...read(), commit: before, lock: crypto.createHash("sha1").update(fs.readFileSync(path.join(live, "package-lock.json"))).digest("hex") });
         await start();
         error += "\n\nThe version before is running again.";
       } catch (e2) { error += `\n\nPutting the version before back didn't work either: ${e2.message}`; }

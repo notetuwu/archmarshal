@@ -17,7 +17,7 @@ import { limits, usageNotice } from "./limits";
 import { ensureOllama, handleOllama } from "./ollama";
 import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
-import { handleProjects } from "./projects";
+import { deleteChatFully, handleProjects } from "./projects";
 import { handleLoop } from "./loop";
 import { handleLive } from "./live";
 import { handleDesktop, onShutdown, started } from "./desktop";
@@ -34,7 +34,7 @@ import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
 import { appOf, ports, sharedAi } from "./share";
 import { activityEvents, report } from "./activity";
-import { DATA, deleteChat, listChats, readChat, readSettings, settingsView, writeChat, writeSettings } from "./store";
+import { DATA, listChats, readChat, readSettings, settingsView, writeChat, writeSettings } from "./store";
 
 const PROD = process.argv.includes("--prod");
 const ROOT = process.cwd();
@@ -381,7 +381,8 @@ async function api(req: Req, res: Res, url: URL) {
     const c = readChat(one[1]), found = findModel(url.searchParams.get("model") || "");
     return c ? json(res, 200, { ...c, history: undefined, ...(found ? { context: contextUse(c, found.provider) } : {}) }) : json(res, 404, { error: "No such chat" });
   }
-  if (one && method === "DELETE") { deleteChat(one[1]); return json(res, 200, { ok: true }); }
+  // (Everything of it: its copy, its project's list, Keep going's pictures, its browser. Refused while it works.)
+  if (one && method === "DELETE") { try { await deleteChatFully(one[1]); } catch (e) { return json(res, (e as { status?: number }).status || 500, { error: (e as Error).message }); } return json(res, 200, { ok: true }); }
   if (one && method === "PATCH") {
     const c = readChat(one[1]), title = String((await body(req)).title || "").trim().slice(0, 80);
     if (!c || !title) return json(res, 400, { error: "A chat and a title are needed" });

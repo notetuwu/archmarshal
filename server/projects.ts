@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
-import { DATA, newChat, readChat, readSettings, writeChat } from "./store";
+import { DATA, deleteChat, newChat, readChat, readSettings, writeChat } from "./store";
 import { runStates, startRun } from "./runs";
 import { usedFolder } from "./code/workspace";
 import type { ChatPlace, ChatRun, Project, ProjectSummary } from "../shared/projects";
@@ -247,6 +247,26 @@ async function discard(p: Project, chatId: string) {
   busy(chatId);
   await endTree(p, t, "discarded");
   return { ok: true };
+}
+
+/** A chat deleted for good, with everything it left: its copy (worktree and branch, its work thrown away), its place in
+ *  its project, Keep going's pictures and notes, and its browser's profile. Refused while it works. */
+export async function deleteChatFully(chatId: string) {
+  busy(chatId);
+  const chat = readChat(chatId);
+  const p = chat?.project ? readProject(chat.project) : null;
+  if (p) {
+    if (chat?.place?.kind === "worktree" && !chat.place.ended) { try { await endTree(p, treeChat(p, chatId), "discarded"); } catch { /* its copy is gone already */ } }
+  }
+  // (The chat goes before its project lets go of it: else, for a moment, it would be listed among the chats of no project.)
+  deleteChat(chatId);
+  const now = p && readProject(p.id);
+  if (now) { now.chats = now.chats.filter((id) => id !== chatId); writeProject(now); }
+  const safe = chatId.replace(/[^\w-]/g, "_");
+  for (const dir of [path.join(DATA, "loops", safe), path.join(DATA, "code", "browser", safe)]) {
+    // (A browser that still runs holds its profile: what's left goes when the server next starts, see browser.ts.)
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* held */ }
+  }
 }
 
 // ---- Chats of a project ------------------------------------------------------------------------------------------------

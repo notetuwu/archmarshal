@@ -39,6 +39,8 @@ interface Props {
   /** A chat to open (a click on a message from it, a step that names it); a new `n` each time. */
   show?: { chat: string; n: number } | null;
   onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: () => void; onAppChanged: (id: string) => void;
+  /** A chat was deleted: the sidebar's list of chats is fetched again. */
+  onChatsChanged?: () => void;
 }
 
 const kept = <T,>(key: string): T | null => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
@@ -56,7 +58,7 @@ function useAway(open: boolean, close: () => void) {
   return el;
 }
 
-export function ProjectView({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged }: Props) {
+export function ProjectView({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged, onChatsChanged }: Props) {
   const { runs: said, refresh } = useContext(Projects);
   // (What a chat is doing, its loop counted in: one that keeps going is at work between its turns too.)
   const loops = useLoops();
@@ -94,7 +96,25 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   useEffect(() => { if (show && show.n !== shown.current) { shown.current = show.n; openChat(show.chat); } }, [show, openChat]);
   const goHome = () => setSpace((s) => activate(s, HOME));
   const add = (group?: string) => setSpace((s) => addTab(s, { path: `new-${++drafts.current}` }, { group }));
-  const close = (key: string) => setSpace((s) => removeTab(s, key));
+  /** The chat whose tab was just closed: the toast offers to delete it, with its data, for a few seconds. */
+  const [closed, setClosed] = useState<{ id: string; title: string; copy: boolean; error?: string; deleting?: boolean } | null>(null);
+  const closedTimer = useRef(0);
+  const close = (key: string) => {
+    setSpace((s) => removeTab(s, key));
+    const c = byId.get(chatOf(key));
+    // (Not one that's still at work: stopping it comes first.)
+    if (!c || working(c.id)) return;
+    window.clearTimeout(closedTimer.current);
+    setClosed({ id: c.id, title: c.title || "New chat", copy: c.place.kind === "worktree" && !c.place.ended });
+    closedTimer.current = window.setTimeout(() => setClosed(null), 10_000);
+  };
+  const deleteClosed = async () => {
+    if (!closed) return;
+    window.clearTimeout(closedTimer.current);
+    setClosed({ ...closed, deleting: true });
+    try { await api(`/api/chats/${closed.id}`, { method: "DELETE" }); setClosed(null); refresh(); onChatsChanged?.(); }
+    catch (e) { setClosed({ ...closed, error: (e as Error).message }); closedTimer.current = window.setTimeout(() => setClosed(null), 9000); }
+  };
 
   // What a new chat of the project starts with (its model and mode), when the project says.
   // (And its other folders, and which files are kept from the model.)
@@ -239,6 +259,12 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
         </>;
         return createPortal(col, host(key), key);
       })}
+      {closed && <div className="toasts"><div className={`toast${closed.error ? " warn" : ""}`}>
+        {closed.error ? <><TriangleAlert /><span>It wasn't deleted: {closed.error}</span></>
+          : <span>Closed “{closed.title}”. Delete it{closed.copy ? ", with its copy and the work in it," : " and its data"} too?</span>}
+        {!closed.error && <button type="button" className="btn small" disabled={closed.deleting} title={`Delete the chat for good: its conversation${closed.copy ? ", its copy (work not brought into the project is lost)" : ""}, Keep going's pictures and its browser's data`} onClick={deleteClosed}>{closed.deleting ? <LoaderCircle className="spin" /> : <Trash2 />} Delete</button>}
+        <button type="button" className="icon-btn" title="Keep it (it stays in the project's overview)" onClick={() => { window.clearTimeout(closedTimer.current); setClosed(null); }}><X /></button>
+      </div></div>}
       {picking && <FolderPicker recent={picking} onPick={(path) => { setPicking(null); change({ folders: [...folders, { path }] }); }} onClose={() => setPicking(null)} />}
       {keeping && <Kept hide={detail?.hide} onSave={async (list) => { if (await change({ hide: list })) setKeeping(false); }} error={note} onClose={() => setKeeping(false)} />}
     </div>

@@ -327,7 +327,7 @@ export function App() {
           onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
           onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(id, was || undefined); }}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
-        {shownProject && <ProjectView key={shownProject.id} hidden={view.kind !== "project"} project={shownProject} theme={settings.theme} models={models} model={activeModel} apps={apps}
+        {shownProject && <ProjectView key={shownProject.id} onChatsChanged={refreshChats} hidden={view.kind !== "project"} project={shownProject} theme={settings.theme} models={models} model={activeModel} apps={apps}
           show={projectShow} onOpenApp={openApp} onOpenSettings={() => openSettings()}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}
         {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div>}

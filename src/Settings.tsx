@@ -2,7 +2,7 @@
 // usage, how the chat answers, web search, apps, accounts, the look). Shared by every app: one opened inside uses these
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, KeyRound, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -14,9 +14,10 @@ import { SkillsTab } from "./SkillsTab";
 import { StrataPanel, kTokens } from "./StrataPanel";
 import { ThemePage } from "./ThemePage";
 import { UpdatesPage } from "./UpdatesPage";
+import { VoiceSettings } from "./VoiceSettings";
 import { put } from "./api";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "search" | "apps" | "skills" | "accounts" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "search" | "apps" | "skills" | "accounts" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -26,6 +27,7 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
   { group: "Models", id: "cloud", name: "Online models", icon: Cloud, about: "Models over the internet: your Claude plan, API keys, other servers." },
   { group: "Models", id: "usage", name: "Usage and limits", icon: Gauge, about: "How much of each connected AI is left." },
   { group: "Models", id: "chat", name: "How it answers", icon: SlidersHorizontal, about: "The model a chat starts with, and what it should always know." },
+  { group: "Models", id: "voice", name: "Voice input", icon: Mic, about: "What turns your speech into text: Whisper, or Parakeet as a download." },
   { group: "Connections", id: "search", name: "Web search", icon: Globe, about: "A search engine on this computer, for the chat and the apps." },
   { group: "Connections", id: "apps", name: "Apps", icon: LayoutGrid, about: "The apps the chat can use, and what each may have." },
   { group: "Connections", id: "skills", name: "Skills", icon: BookOpen, about: "Instructions for particular kinds of task, which the chat reads when a request fits." },
@@ -47,6 +49,7 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "chat" }, title: "Model a new chat starts with", words: "default model" },
   { at: { place: "chat" }, title: "Context for Ollama models", words: "tokens num_ctx memory" },
   { at: { place: "chat" }, title: "Anything it should always know or do", words: "instructions system prompt language" },
+  { at: { place: "voice" }, title: "Voice input", words: "speech dictation microphone whisper parakeet transcription download" },
   { at: { place: "search" }, title: "SearXNG", words: "web search docker deep research" },
   { at: { place: "apps" }, title: "Apps the chat can use", words: "trip planner finance grants tools start restart remove" },
   { at: { place: "apps" }, title: "Add or install an app", words: "address catalog github look for running" },
@@ -319,6 +322,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                 </details>
               </div>
             </>}
+
+            {place === "voice" && <VoiceSettings brand={brand} />}
 
             {place === "apps" && <AppsTab brand={brand} apps={apps} entries={settings.apps} onSaved={onSaved} onRestarted={onRestarted} />}
             {place === "skills" && <SkillsTab brand={brand} onChanged={() => saved.current(settings)} />}

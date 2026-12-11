@@ -98,14 +98,149 @@ parentPort.on("message", (m) => {
 });
 `;
 
-let thread: Worker | null = null, ready = false, loading: number | null = null, runs = 0, idleTimer: NodeJS.Timeout | undefined;
+/** Parakeet's thread: NVIDIA's Parakeet TDT 0.6B v3 (English, German and 23 more languages, with punctuation), in the
+ *  ONNX export of onnx-asr (istupakov/parakeet-tdt-0.6b-v3-onnx, int8), run with onnxruntime-node, which comes with
+ *  transformers.js anyway. Its files are an optional download (Settings → Voice input, see PARAKEET below). The sound
+ *  goes through three models: nemo128 turns it into 128 mel bands, the encoder into one vector per 80 ms, and the
+ *  decoder-joint, step by step, into the next token and how many of those steps it covers (that's TDT: it skips ahead
+ *  instead of looking at every step). Same messages as Whisper's thread; it says no language (it needs none). */
+const PARAKEET_THREAD = `
+const { parentPort, workerData } = require("node:worker_threads");
+const fs = require("node:fs"), path = require("node:path");
+let ort, pre, enc, dec, loading = null, vocab = [], blank = 0, states = null, int = null;
+const MAX_PER_STEP = 10;
+function load() {
+  return (loading ||= (async () => {
+    const m = await import(workerData.ort);
+    ort = m.default || m;
+    const opt = { executionProviders: ["cpu"], intraOpNumThreads: workerData.threads, extra: { session: { intra_op: { allow_spinning: "0" } } } };
+    const at = (f) => path.join(workerData.dir, f);
+    pre = await ort.InferenceSession.create(at("nemo128.onnx"), opt);
+    enc = await ort.InferenceSession.create(at("encoder-model.int8.onnx"), opt);
+    dec = await ort.InferenceSession.create(at("decoder_joint-model.int8.onnx"), opt);
+    for (const line of fs.readFileSync(at("vocab.txt"), "utf8").split(/\\r?\\n/)) {
+      const i = line.lastIndexOf(" ");
+      if (i <= 0) continue;
+      const tok = line.slice(0, i).replace(/\\u2581/g, " "), id = Number(line.slice(i + 1));
+      vocab[id] = tok;
+      if (tok === "<blk>") blank = id;
+    }
+    // The decoder's memory (two LSTM states) and the integer type of its token input, from what it says it takes.
+    const meta = Object.fromEntries((dec.inputMetadata || []).map((x) => [x.name, x]));
+    const dims = (name, fallback) => (meta[name] && meta[name].shape || fallback).map((d, k) => (k === 1 ? 1 : typeof d === "number" ? d : fallback[k]));
+    states = [dims("input_states_1", [2, 1, 640]), dims("input_states_2", [2, 1, 640])];
+    int = meta.targets && /int64/.test(String(meta.targets.type)) ? "int64" : "int32";
+    await run(new Float32Array(16000)).catch(() => {});
+    parentPort.postMessage({ type: "ready" });
+  })().catch((e) => { loading = null; throw e; }));
+}
+async function run(audio) {
+  const n = audio.length;
+  const p = await pre.run({ waveforms: new ort.Tensor("float32", audio, [1, n]), waveforms_lens: new ort.Tensor("int64", BigInt64Array.from([BigInt(n)]), [1]) });
+  const e = await enc.run({ audio_signal: p.features, length: p.features_lens });
+  const out = e.outputs, D = out.dims[1], T = out.dims[2], data = out.data;
+  const len = Math.min(T, Number(e.encoded_lengths.data[0]));
+  let s1 = new ort.Tensor("float32", new Float32Array(states[0].reduce((a, b) => a * b, 1)), states[0]);
+  let s2 = new ort.Tensor("float32", new Float32Array(states[1].reduce((a, b) => a * b, 1)), states[1]);
+  const tokens = [], V = vocab.length;
+  const target = (id) => (int === "int64" ? new ort.Tensor("int64", BigInt64Array.from([BigInt(id)]), [1, 1]) : new ort.Tensor("int32", Int32Array.from([id]), [1, 1]));
+  const one = int === "int64" ? new ort.Tensor("int64", BigInt64Array.from([1n]), [1]) : new ort.Tensor("int32", Int32Array.from([1]), [1]);
+  let t = 0, emitted = 0;
+  while (t < len) {
+    const frame = new Float32Array(D);
+    for (let d = 0; d < D; d++) frame[d] = data[d * T + t];
+    const r = await dec.run({ encoder_outputs: new ort.Tensor("float32", frame, [1, D, 1]), targets: target(tokens.length ? tokens[tokens.length - 1] : blank), target_length: one, input_states_1: s1, input_states_2: s2 });
+    const o = r.outputs.data;
+    let token = 0, best = -Infinity;
+    for (let i = 0; i < V; i++) if (o[i] > best) { best = o[i]; token = i; }
+    let step = 0; best = -Infinity;
+    for (let i = V; i < o.length; i++) if (o[i] > best) { best = o[i]; step = i - V; }
+    if (token !== blank) { s1 = r.output_states_1; s2 = r.output_states_2; tokens.push(token); emitted++; }
+    if (step > 0) { t += step; emitted = 0; }
+    else if (token === blank || emitted >= MAX_PER_STEP) { t++; emitted = 0; }
+  }
+  return tokens.map((i) => vocab[i] || "").join("").replace(/<[^>]*>/g, "").trim();
+}
+let line = Promise.resolve();
+parentPort.on("message", (m) => {
+  if (m.type === "load") { load().catch((e) => parentPort.postMessage({ type: "error", error: String(e && e.message || e) })); return; }
+  line = line.then(async () => {
+    try {
+      await load();
+      const at = Date.now(), text = await run(m.audio);
+      parentPort.postMessage({ type: "text", id: m.id, text, language: "", ms: Date.now() - at });
+    } catch (e) { parentPort.postMessage({ type: "error", id: m.id, error: String(e && e.message || e) }); }
+  });
+});
+`;
+
+// ---- Which engine, and Parakeet's download ------------------------------------------------------------------------------
+
+export type VoiceEngine = "whisper" | "parakeet";
+const PARAKEET_DIR = path.join(DATA, "voice", "parakeet");
+const PARAKEET_URL = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/";
+/** Its files, and their sizes (to show the download's size before it starts, and to know a file is whole). */
+const PARAKEET: [string, number][] = [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["decoder_joint-model.int8.onnx", 18202004], ["encoder-model.int8.onnx", 652183999]];
+export const PARAKEET_SIZE = PARAKEET.reduce((a, [, n]) => a + n, 0);
+const ENGINE_FILE = path.join(DATA, "voice", "engine.json");
+const parakeetHere = () => PARAKEET.every(([f, n]) => { try { return fs.statSync(path.join(PARAKEET_DIR, f)).size === n; } catch { return false; } });
+const chosen = (): VoiceEngine => { try { return JSON.parse(fs.readFileSync(ENGINE_FILE, "utf8")).engine === "parakeet" ? "parakeet" : "whisper"; } catch { return "whisper"; } };
+/** The engine used: Parakeet when it's chosen and its files are here, else Whisper. */
+const engine = (): VoiceEngine => (chosen() === "parakeet" && parakeetHere() ? "parakeet" : "whisper");
+
+let download: { received: number; total: number; error?: string; stop?: AbortController } | null = null;
+async function fetchParakeet() {
+  const stop = new AbortController();
+  download = { received: 0, total: PARAKEET_SIZE, stop };
+  try {
+    fs.mkdirSync(PARAKEET_DIR, { recursive: true });
+    for (const [f, size] of PARAKEET) {
+      const file = path.join(PARAKEET_DIR, f);
+      if (fs.existsSync(file) && fs.statSync(file).size === size) { download.received += size; continue; }
+      const res = await fetch(PARAKEET_URL + f, { redirect: "follow", signal: stop.signal });
+      if (!res.ok || !res.body) throw new Error(`huggingface.co answered HTTP ${res.status} for ${f}.`);
+      const part = `${file}.part`, out = fs.createWriteStream(part);
+      try {
+        for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+          if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
+          download.received += chunk.length;
+        }
+      } finally { await new Promise((r) => out.end(r)); }
+      if (fs.statSync(part).size !== size) throw new Error(`${f} came incomplete. Try again.`);
+      fs.renameSync(part, file);
+    }
+    download = null;
+    // (Chosen by downloading it: used from the next recording on.)
+    fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: "parakeet" }));
+    letGo();
+  } catch (e) {
+    const why = stop.signal.aborted ? "" : (e as Error).name === "TypeError" ? "huggingface.co couldn't be reached. Are you online?" : (e as Error).message;
+    download = why ? { received: download?.received || 0, total: PARAKEET_SIZE, error: why } : null;
+  }
+}
+
+/** What Settings → Voice input shows. */
+const engines = () => ({
+  engine: engine(), chosen: chosen(),
+  parakeet: { installed: parakeetHere(), size: PARAKEET_SIZE, ...(download ? { download: { received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}) },
+});
+
+/** The model's thread is let go (another engine was chosen): the next recording starts the right one. */
+function letGo() { if (thread && !sessions.size) { const w = thread; thread = null; ready = false; void w.terminate(); } }
+
+let thread: Worker | null = null, threadEngine: VoiceEngine = "whisper", ready = false, loading: number | null = null, runs = 0, idleTimer: NodeJS.Timeout | undefined;
 const asked = new Map<number, { done: (r: { text: string; language: string; ms: number }) => void; fail: (e: Error) => void }>();
 
 function model(): Worker {
-  if (thread) return thread;
+  if (thread && threadEngine === engine()) return thread;
+  // (Another engine was chosen since: the old thread makes way.)
+  if (thread) { const old = thread; thread = null; ready = false; void old.terminate(); }
   const cache = path.join(DATA, "voice", "models");
   fs.mkdirSync(cache, { recursive: true });
-  const w = new Worker(THREAD, { eval: true, workerData: { lib: import.meta.resolve("@huggingface/transformers"), cache, model: VOICE_MODEL, threads: THREADS } });
+  threadEngine = engine();
+  const w = threadEngine === "parakeet"
+    ? new Worker(PARAKEET_THREAD, { eval: true, workerData: { ort: import.meta.resolve("onnxruntime-node"), dir: PARAKEET_DIR, threads: THREADS } })
+    : new Worker(THREAD, { eval: true, workerData: { lib: import.meta.resolve("@huggingface/transformers"), cache, model: VOICE_MODEL, threads: THREADS } });
   const lost = (why: string) => {
     if (thread !== w) return;
     thread = null; ready = false; loading = null;
@@ -155,7 +290,8 @@ const FRAME = RATE / 50;
 /** A pause: this long without speech. A stretch is cut at one once that much more sound has come after it (so it's
  *  a pause and not the gap in "eight…y"), and never shorter than MIN_STRETCH. */
 const PAUSE_FRAMES = 18, MIN_STRETCH = RATE * 1.2;
-const EVERY_MS = 450;
+/** How often the tail is heard again: Parakeet is quick enough for four times a second, Whisper for two. */
+const everyMs = () => (threadEngine === "parakeet" ? 250 : 450);
 /** Someone who doesn't pause: past this long the tail is cut anyway, at its quietest place in the later part. */
 const LONG_TAIL = RATE * 14;
 
@@ -222,7 +358,7 @@ async function pass(s: Session): Promise<void> {
   if (!cut && end - s.upTo < RATE * 0.3 && !s.stopping) return;
   if (!cut && end - s.from < RATE * 0.6 && !s.stopping) return;
   // (The tail is heard again twice a second at most: more would only keep the processor busy.)
-  const wait = cut || s.stopping ? 0 : s.began + EVERY_MS - Date.now();
+  const wait = cut || s.stopping ? 0 : s.began + everyMs() - Date.now();
   if (wait > 0) { clearTimeout(s.again); s.again = setTimeout(() => void pass(s), wait); return; }
   s.busy = true; s.began = Date.now();
   const to = cut || end;
@@ -233,6 +369,8 @@ async function pass(s: Session): Promise<void> {
       const sure = s.language && (s.languageAt >= RATE * 4 || to - s.from < RATE * 4);
       const r = await transcribe(s.audio.subarray(Math.max(0, s.from - RATE * 0.1), to), sure ? s.language : undefined);
       if (!sure) { s.language = r.language; s.languageAt = to - s.from; }
+      // (PORTAL_VOICE_LOG=1: how long each pass took, to compare the engines.)
+      if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard ${((to - s.from) / RATE).toFixed(1)} s in ${r.ms} ms${cut ? " (settled)" : ""}`);
       text = lost(r.text) ? (cut ? "" : s.tail) : r.text;
     }
     if (s.ended) return;
@@ -271,7 +409,32 @@ function readRaw(req: http.IncomingMessage, most: number): Promise<Buffer> {
 export async function handleVoice(method: string, p: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
   const json = (status: number, b: unknown) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(b)); };
   const rest = p.slice("/api/voice".length).split("/").filter(Boolean);
-  if (method === "GET" && !rest.length) { json(200, { model: VOICE_MODEL, ready, ...(loading !== null ? { loading } : {}) }); return true; }
+  if (method === "GET" && !rest.length) { json(200, { model: VOICE_MODEL, ready, ...(loading !== null ? { loading } : {}), ...engines() }); return true; }
+  // Settings → Voice input: which engine, and Parakeet's download (started, followed, stopped, removed).
+  if (rest[0] === "engine" && rest.length === 1 && method === "PUT") {
+    const b = JSON.parse((await readRaw(req, 1000)).toString("utf8") || "{}");
+    if (b.engine === "parakeet" && !parakeetHere()) { json(400, { error: "Download Parakeet first." }); return true; }
+    fs.mkdirSync(path.dirname(ENGINE_FILE), { recursive: true });
+    fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: b.engine === "parakeet" ? "parakeet" : "whisper" }));
+    letGo();
+    json(200, engines());
+    return true;
+  }
+  if (rest[0] === "parakeet" && rest.length === 1) {
+    req.resume();
+    if (method === "POST") { if (!download || download.error) void fetchParakeet(); json(200, engines()); return true; }
+    if (method === "DELETE") {
+      // (A download under way is stopped; a finished one is removed, and Whisper is used again.)
+      if (download?.stop) { download.stop.abort(); download = null; }
+      else {
+        download = null;
+        if (engine() === "parakeet") { fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: "whisper" })); letGo(); }
+        if (!sessions.size || threadEngine !== "parakeet") fs.rmSync(PARAKEET_DIR, { recursive: true, force: true });
+      }
+      json(200, engines());
+      return true;
+    }
+  }
   // (The pointer is on the microphone: the model is got ready, so the first words don't wait for it.)
   if (method === "GET" && rest.length === 1 && rest[0] === "warm") { clearTimeout(idleTimer); model(); idleSoon(); json(200, { ready }); return true; }
   if (method === "POST" && rest.length === 1 && rest[0] === "start") {

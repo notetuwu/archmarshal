@@ -78,6 +78,9 @@ const CONFIG = path.join(DATA, "code", "claude-config");
 /** The environment and the arguments that point the harness at this model. */
 function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args: string[] } {
   const how = howOf(found.provider)!, ai = readSettings().ai, env: NodeJS.ProcessEnv = { ...process.env };
+  // (Dev servers the model starts must not open a window on the person's screen: Vite, webpack and the like read
+  // BROWSER, and "none" means open nothing — the page is looked at with the browser tools instead.)
+  env.BROWSER = "none";
   if (how === "plan") {
     // The plan's login, never a key or another server from the environment.
     for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"]) delete env[k];
@@ -326,7 +329,7 @@ export function approve(a: CodeApproval): boolean {
 }
 
 /** "Don't ask again for the like of it", per chat, until the server restarts: a tool; for a command the way it starts
- *  ("npm test"), or that very command. In Keep going also a program it didn't know (code/policy.ts): from then on
+ *  ("npm test"), or that very command. In Keep going and Edit automatically also a program it didn't know (code/policy.ts): from then on
  *  that program is one of the usual ones there (what it's given is still looked at). */
 interface Rule { tool: string; prefix?: string; exact?: string; program?: string }
 const allowed = new Map<string, Rule[]>();
@@ -557,8 +560,11 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       const names = !question && !plan && isShell(tool) && commandNamesHidden(scope, q.input?.command);
       if (!question && !plan && !names && (r.allow === "all" || covered(r.chat.id, q))) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       // Keep going: the usual work in its own copy goes ahead; what reaches further is asked, with why (code/policy.ts).
-      const verdict = r.allow === "loop" && !question && !plan && !names
-        ? judge(tool, q.input, { cwd: r.folder, roots: scope.roots, hidden: (f) => hidden(scope, f), temp: os.tmpdir(), trusted: (allowed.get(r.chat.id) || []).flatMap((a) => (a.program ? [a.program] : [])) }) : null;
+      // Edit automatically: the same judgement, looser, as the person is there: only what's risky is asked (the harness's
+      // own "accept edits" would ask for nearly every command).
+      const verdict = (r.allow === "loop" || r.allow === "edits") && !question && !plan && !names
+        ? judge(tool, q.input, { cwd: r.folder, roots: scope.roots, hidden: (f) => hidden(scope, f), temp: os.tmpdir(), trusted: (allowed.get(r.chat.id) || []).flatMap((a) => (a.program ? [a.program] : [])),
+          ...(r.allow === "edits" ? { attended: true, writable: [r.folder, ...scope.extras.map((e) => e.path)] } : {}) }) : null;
       if (verdict && "allow" in verdict) { show(step); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       step.status = "asking";
       describe(step, r.folder, q.input, 0);

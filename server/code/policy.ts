@@ -10,6 +10,15 @@
 // cmd /c, powershell -c, find -exec, xargs), every path and address given to them, every redirect. What it can't read
 // with certainty ($(…), backticks, a variable in a path, a program it doesn't know) is asked.
 //
+// "Edit automatically" (CodeAllow "edits") is judged here too, more loosely (`attended`): the person is at the chat and
+// it works in the project's own folder, so it is asked only what is risky, as Claude Code's own auto mode does. There
+// reading goes anywhere but where keys and sign-ins are kept; the web may be read (searching, fetching, git fetch and
+// pull, gh's looks); a command inside a command ($(…)) is read as the command it is; and a value only known when it
+// runs ($NAME) is fine for a program that reads or is the project's own tool. Still asked there: sending or publishing
+// (git push, a POST to another computer, deploys), throwing away work that isn't committed (git reset --hard, git
+// clean, git checkout .), changing anything outside the chat's folders or the computer itself, administrator rights,
+// ending programs by name, opening windows, and a program it doesn't know.
+//
 // All of it is pure (nothing is run or read from disk): tests/policy.test.ts.
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +36,10 @@ export interface PolicyCtx {
   home?: string;
   /** The computer's folder for temporary files (the harness keeps the output of its background commands there). */
   temp?: string;
+  /** "Edit automatically": the person is at the chat, so only what's risky is asked (see above). */
+  attended?: boolean;
+  /** The folders it may change (left out: only `cwd`). */
+  writable?: string[];
 }
 /** `ask`: why, in plain words (shown where the person is asked). `program`: it was asked only because this program
  *  isn't known here, so an "always" can let the program through from then on. */
@@ -52,7 +65,7 @@ const isUrl = (t: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
 const DEVICES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty", "nul", "con", "$null", "-"]);
 
 type Shell = "bash" | "ps" | "cmd";
-interface St { ctx: PolicyCtx; cwd: string; shell: Shell; depth: number; loose?: boolean; /** Variables that only ever hold a number (a loop's counter). */ nums?: Set<string> }
+interface St { ctx: PolicyCtx; cwd: string; shell: Shell; depth: number; loose?: boolean; /** A look (judgeLook): only what reads goes; changing, running or reaching out is asked. */ ro?: boolean; /** Variables that only ever hold a number (a loop's counter). */ nums?: Set<string> }
 
 /** A word of a command as a full path (null: not a file, an address or a device). */
 function toPath(t: string, st: St): string | null {
@@ -93,10 +106,20 @@ function checkPath(t: string, mode: "read" | "write", st: St): Verdict | null {
   if (/[{},;]/.test(t) && t.includes("..")) return ask(`It names a path that can't be read with certainty: ${short(t)}`);
   const at = region(full, st.ctx);
   if (at === "outside" && mode === "read" && taskOutput(full, st.ctx)) return null;
+  if (st.ctx.attended) {
+    if (mode === "read") return at === "outside" && isPrivate(full) ? ask(`It reads a place where keys and sign-ins are kept: ${short(full)}`) : null;
+    if ((st.ctx.writable || [st.ctx.cwd]).some((r) => inside(r, full)) || inside(st.ctx.temp || os.tmpdir(), full)) return null;
+    return ask(`It would change something outside this chat's folders: ${short(full)}`);
+  }
   if (at === "outside") return ask(`It names a path outside this chat's folders: ${short(full)}`);
-  if (at === "roots" && mode === "write") return ask(`It would change something outside its own copy: ${short(full)}`);
+  if (at === "roots" && mode === "write" && !st.ctx.writable?.some((r) => inside(r, full))) return ask(`It would change something outside its own copy: ${short(full)}`);
   return null;
 }
+/** Where keys and sign-ins are kept on a computer (by the path's own words). */
+const PRIVATE = /(^|\/)(\.ssh|\.aws|\.azure|\.gnupg|\.kube|\.docker|\.config\/(gh|gcloud|op)|\.npmrc|\.netrc|\.pypirc|\.git-credentials|\.env(\.[\w.-]+)?|id_(rsa|ed25519|ecdsa|dsa)[^/]*|[^/]*\.(pem|key|pfx|p12|kdbx|ppk)|\.?credentials(\.\w+)?|secrets?(\.\w+)?|login data|cookies|microsoft\/(credentials|protect|vault)|etc\/(shadow|sudoers)|keychains?)(\/|$)/i;
+const isPrivate = (p: string) => PRIVATE.test(p.replace(/\\/g, "/"));
+/** A setting's name that tells it holds a key. */
+const SECRET_NAME = /key|token|secret|passw|credential|auth|cookie|session/i;
 
 // ---- Reading a command -----------------------------------------------------------------------------------------------
 
@@ -106,6 +129,8 @@ interface Word {
   quoted: boolean;
   /** The variables in it ($NAME, %NAME%), which the shell fills in: their values aren't known here. */
   vars: string[];
+  /** (Attended.) The commands that stand inside it ($(…), backticks): each is judged as the command it is. */
+  subs?: string[];
   /** PowerShell: a script block { … } (its inside), or a table @{ … } (`data`). */
   block?: boolean; data?: boolean;
 }
@@ -139,9 +164,21 @@ function liftHeredocs(src: string, found: { quoted: boolean; body: string }[]): 
   return out.join("\n");
 }
 
+/** Where the bracket that opens at `open` closes (quotes and brackets inside it are stepped over). -1: nowhere. */
+function closing(src: string, open: number): number {
+  let depth = 0, q = "";
+  for (let j = open; j < src.length; j++) {
+    const d = src[j];
+    if (q) { if (d === "\\" && q === '"') j++; else if (d === q) q = ""; continue; }
+    if (d === "\\") { j++; continue; }
+    if (d === "'" || d === '"') q = d; else if (d === "(") depth++; else if (d === ")" && --depth === 0) return j;
+  }
+  return -1;
+}
+
 /** A command as its parts: what's joined by && || ; | & and new lines, each part as words (quotes taken off) and
  *  redirects. A string instead: why it can't be read. */
-function parse(src: string, shell: Shell): Seg[] | string {
+function parse(src: string, shell: Shell, loose = false): Seg[] | string {
   const heredocs: { quoted: boolean; body: string }[] = [];
   if (shell === "bash" && src.includes("<<")) {
     const lifted = liftHeredocs(src, heredocs);
@@ -163,6 +200,20 @@ function parse(src: string, shell: Shell): Seg[] | string {
     const empty = !seg.words.length && !seg.redirects.length && !seg.heredoc;
     if (!empty) segs.push(seg);
     seg = { words: [], redirects: [], before: empty && strong(seg.before) && !strong(next) ? seg.before : next };
+  };
+  /** (Attended.) A command inside the command, opening at `i` ("$(" or a backtick): kept with its word, to be judged
+   *  as the command it is; what comes out of it isn't known, like a variable's value. Returns where it ends (0: it
+   *  can't be read). "$((1 + 2))" is a sum: a number. */
+  const inner = (i: number, quoted: boolean): number => {
+    if (!loose) return 0;
+    const tick = src[i] === "`", open = tick ? i : i + 1, end = tick ? src.indexOf("`", i + 1) : closing(src, open);
+    if (end < 0) return 0;
+    const body = src.slice(open + 1, end);
+    if (body.includes("\u0001")) return 0;
+    if (!tick && /^\([\w\s+\-*\/%$<>=!&|^~?:,()]*\)$/.test(body)) { put("1", quoted, i); return end + 1; }
+    put("$(…)", quoted, i);
+    w!.vars.push("(…)"); (w!.subs ||= []).push(body);
+    return end + 1;
   };
   /** A variable at `i` ("$NAME", "${NAME}", "$env:NAME", "$?"): its length, 0 when there is none. */
   const variable = (i: number): number => {
@@ -190,10 +241,10 @@ function parse(src: string, shell: Shell): Seg[] | string {
         const d = src[i];
         if (d === '"') { if (shell !== "bash" && src[i + 1] === '"') { put('"'); i += 2; continue; } i++; break; }
         if (shell === "bash" && d === "\\" && /["\\$`\n]/.test(src[i + 1] || "")) { if (src[i + 1] !== "\n") put(src[i + 1]); i += 2; continue; }
-        if (shell === "bash" && d === "`") return "It runs a command inside the command (backticks), which can't be checked.";
+        if (shell === "bash" && d === "`") { const e = inner(i, true); if (!e) return "It runs a command inside the command (backticks), which can't be checked."; i = e; continue; }
         if (shell === "ps" && d === "`") { put(src[i + 1] || ""); i += 2; continue; }
         if (shell !== "cmd" && d === "$") {
-          if (src[i + 1] === "(") return "It runs a command inside the command ($(…)), which can't be checked.";
+          if (src[i + 1] === "(") { const e = inner(i, true); if (!e) return "It runs a command inside the command ($(…)), which can't be checked."; i = e; continue; }
           const n = variable(i);
           if (n) { i += n; continue; }
         }
@@ -210,12 +261,12 @@ function parse(src: string, shell: Shell): Seg[] | string {
       put(c, false, i); i++; continue;
     }
     if (c === "`") {
-      if (shell === "bash") return "It runs a command inside the command (backticks), which can't be checked.";
+      if (shell === "bash") { const e = inner(i, false); if (!e) return "It runs a command inside the command (backticks), which can't be checked."; i = e; continue; }
       if (shell === "ps") { if (next === "\n") i += 2; else if (next === "\r" && src[i + 2] === "\n") i += 3; else { put(next || "", true, i); i += 2; } continue; }
     }
     if (c === "^" && shell === "cmd") { if (next === "\n") i += 2; else { put(next || "", true, i); i += 2; } continue; }
     if (c === "$" && shell !== "cmd") {
-      if (next === "(") return "It runs a command inside the command ($(…)), which can't be checked.";
+      if (next === "(") { const e = inner(i, false); if (!e) return "It runs a command inside the command ($(…)), which can't be checked."; i = e; continue; }
       const n = variable(i);
       if (n) { i += n; continue; }
       put(c, false, i); i++; continue;
@@ -379,9 +430,12 @@ function checkDeletes(args: Word[], st: St): Verdict | null {
     const full = toPath(a.text, st);
     if (!full) continue;
     const top = path.resolve(st.ctx.cwd);
-    if (path.relative(top, full) === "") return ask("It would delete its whole copy of the project.");
-    if (path.relative(top, path.dirname(full)) === "" && /^[.*?]*[*?][.*?]*$/.test(path.basename(full))) return ask("It would delete everything at the top of its copy of the project.");
-    if (path.relative(top, full).toLowerCase() === ".git") return ask("It would delete the copy's own history (.git).");
+    const where = st.ctx.attended ? "the project's folder" : "its copy of the project";
+    if (path.relative(top, full) === "") return ask(st.ctx.attended ? "It would delete the whole folder of the project." : "It would delete its whole copy of the project.");
+    if (path.relative(top, path.dirname(full)) === "" && /^[.*?]*[*?][.*?]*$/.test(path.basename(full))) return ask(`It would delete everything at the top of ${where}.`);
+    if (path.relative(top, full).toLowerCase() === ".git") return ask(st.ctx.attended ? "It would delete the project's history (.git)." : "It would delete the copy's own history (.git).");
+    // (Attended: the folder is the person's own, and a folder above one of the chat's folders takes that one with it.)
+    if (st.ctx.attended && st.ctx.roots.some((r) => path.relative(full, path.resolve(r)) !== "" && inside(full, path.resolve(r)))) return ask(`It would delete a folder that holds the project: ${short(full)}`);
   }
   return null;
 }
@@ -436,22 +490,37 @@ function git(args: Word[], st: St): Verdict {
   }
   const sub = lower(args[i]), rest = args.slice(i + 1), words = positionals(rest), first = lower(words[0]);
   if (!sub) return OK;
-  if (GIT_NET.has(sub)) return ask(`It reaches a server (git ${sub}): nothing leaves this computer without your OK.`);
-  const read = GIT_READ.has(sub);
+  const loose = !!st.ctx.attended, has = (re: RegExp) => rest.some((a) => !a.quoted && re.test(a.text));
+  // (Attended: fetching is reading; sending is asked.)
+  const fetches = loose && set("fetch pull clone ls-remote").has(sub);
+  if (GIT_NET.has(sub) && !fetches) return ask(sub === "push" ? `It sends the work to a server (git push${has(/^(-f|--force|--force-with-lease|--mirror|--delete|-d)/) ? ", and overwrites or deletes what's there" : ""}).` : `It reaches a server (git ${sub}): nothing leaves this computer without your OK.`);
+  if (loose) {
+    // What throws away work that isn't committed, in a folder the person works in too.
+    const all = words.some((w) => /^(\.|\*|:\/|\.\/)$/.test(w.text));
+    if (sub === "reset" && has(/^--(hard|merge|keep)$/)) return ask("It throws away the changes that aren't committed (git reset --hard).");
+    if (sub === "clean" && !has(/^(-n|--dry-run)$/) && !has(/^-[a-zA-Z]*n/)) return ask("It deletes the files git doesn't know yet (git clean).");
+    if ((sub === "checkout" || sub === "restore") && (all || has(/^(-f|--force)$/)) && !(sub === "restore" && has(/^(--staged|-S)$/) && !has(/^(--worktree|-W)$/))) return ask(`It throws away the changes that aren't committed (git ${sub} ${all ? "." : "--force"}).`);
+    if (sub === "switch" && has(/^(-f|--force|--discard-changes)$/)) return ask("It throws away the changes that aren't committed (git switch --force).");
+    if (sub === "stash" && first === "clear") return ask("It throws away all stashed work.");
+    if (sub === "branch" && has(/^(-D|-[a-zA-Z]*f|--force)$/)) return ask("It deletes or moves a branch by force, with what's only on it.");
+    if (sub === "worktree" && set("remove prune move").has(first)) return ask("It removes or moves a copy of the project (git worktree).");
+    if (sub === "filter-branch" || sub === "gc" || sub === "prune" || (sub === "reflog" && (first === "expire" || first === "delete")) || (sub === "update-ref" && has(/^-d$/))) return ask("It rewrites or throws away history.");
+  }
+  const read = GIT_READ.has(sub) || (fetches && sub === "ls-remote");
+  if (fetches) return checkArgs(pre, "read", st) || checkArgs(rest, "write", st) || OK;
   if (!read && !GIT_WRITE.has(sub)) return ask(`"git ${sub}" isn't a git command this mode knows, so it asks first.`);
-  const has = (re: RegExp) => rest.some((a) => !a.quoted && re.test(a.text));
-  if (sub === "remote" && words.length && first !== "get-url") return ask("It changes or asks the servers this project is tied to (git remote).");
-  if (sub === "submodule" && first !== "status" && first !== "") return ask("It fetches or changes other repositories (git submodule).");
+  if (sub === "remote" && words.length && first !== "get-url" && !(loose && (first === "show" || first === "-v"))) return ask("It changes or asks the servers this project is tied to (git remote).");
+  if (sub === "submodule" && first !== "status" && first !== "" && !(loose && set("update init sync summary").has(first))) return ask("It fetches or changes other repositories (git submodule).");
   if (sub === "config") {
     if (has(/^--(global|system|file|edit)$|^-e$|^-f$/)) return ask("It changes git's settings for the whole computer.");
     if (words.some((w) => GIT_KEYS.test(w.text))) return ask(`It sets a git option that can run a program or reach a server (${short(words.find((w) => GIT_KEYS.test(w.text))!.text, 40)}).`);
     return OK;
   }
   // (The copy shares its history with the project itself: what's there besides its own work is the person's.)
-  if (sub === "branch" && has(/^(-[dDmMfc]+|--delete|--move|--force|--copy)$/)) return ask("It deletes, moves or renames a branch, and the project's own branches are shared with this copy.");
+  if (!loose && sub === "branch" && has(/^(-[dDmMfc]+|--delete|--move|--force|--copy)$/)) return ask("It deletes, moves or renames a branch, and the project's own branches are shared with this copy.");
   if (sub === "tag" && has(/^(-d|--delete|-f|--force)$/)) return ask("It deletes or moves a tag of the project.");
-  if (sub === "stash" && (first === "clear" || first === "drop")) return ask("It throws away stashed work, and the stash is shared with the project itself.");
-  if (sub === "worktree" && first !== "list") return ask("It adds or removes copies of the project (git worktree).");
+  if (!loose && sub === "stash" && (first === "clear" || first === "drop")) return ask("It throws away stashed work, and the stash is shared with the project itself.");
+  if (!loose && sub === "worktree" && first !== "list") return ask("It adds or removes copies of the project (git worktree).");
   if (sub === "reflog" && (first === "expire" || first === "delete")) return ask("It throws away history the project shares with this copy.");
   if (sub === "symbolic-ref" && words.length > 1) return ask("It moves what a branch name points at.");
   if (sub === "bisect" && first === "run") return judgeWords(words.slice(1), st);
@@ -460,6 +529,17 @@ function git(args: Word[], st: St): Verdict {
   rest.forEach((a, n) => { if (!a.quoted && GIT_TEXT.has(a.text)) skip.add(n + 1); });
   if (sub === "grep" || sub === "log" || sub === "commit" || sub === "tag" || sub === "stash") rest.forEach((a, n) => { if (a.quoted && /\s/.test(a.text)) skip.add(n); });
   return checkArgs(pre, read ? "read" : "write", st) || checkArgs(rest, read ? "read" : "write", st, { skip }) || OK;
+}
+
+/** (Attended.) GitHub's own tool: looking is fine, anything that changes what's there is asked. */
+function github(args: Word[]): Verdict {
+  const words = positionals(args, set("-R --repo -L --limit --json -q --jq -t --template -s --state -B --base -H --head -b --branch -w --workflow -S --search --hostname")), sub = lower(words[0]), second = lower(words[1]);
+  // (gh api: a look unless it's given something to send, or told another way than GET.)
+  const sends = args.some((a, n) => !a.quoted && (/^(-f|-F|--field|--raw-field|--input)(=|$)/.test(a.text) || (/^(-X|--method)(=|$)/.test(a.text) && !/^get$/i.test(a.text.includes("=") ? a.text.split("=")[1] : args[n + 1]?.text || ""))));
+  const looks = !sub || sub === "status" || sub === "search" || sub === "help" || sub === "version"
+    || (set("pr issue run repo release workflow cache label gist project ruleset variable codespace org").has(sub) && set("view list status diff checks watch ls").has(second))
+    || (sub === "auth" && second === "status") || (sub === "api" && !sends);
+  return looks ? OK : ask(`It changes something on GitHub, or signs in there (gh ${sub}${second ? ` ${short(second, 20)}` : ""}).`);
 }
 
 /** curl, wget, Invoke-WebRequest: only to this computer. */
@@ -492,6 +572,17 @@ function fetcher(name: string, args: Word[], st: St): Verdict {
     urls.push(a);
   }
   const far = urls.find((u) => !isLocalUrl(u.text));
+  // (Attended: reading a page is fine; sending something to another computer is asked.)
+  if (far && st.ctx.attended) {
+    const sends = args.some((a, n) => {
+      if (a.quoted || !a.text.startsWith("-")) return false;
+      const t = a.text, f = t.toLowerCase(), value = (args[n + 1]?.text || t.split("=")[1] || "").toLowerCase();
+      if (/^(-d|--data|--data-raw|--data-binary|--data-urlencode|--json|-F|--form|--form-string|-T|--upload-file|--post-data|--post-file|--body-data|--body-file)(=|$)/.test(t) || /^-d./.test(t)) return true;
+      if (/^(-X|--request|--method)(=|$)/.test(t) || f === "-method") return !/^(get|head|options)$/.test(value);
+      return f === "-body" || f === "-infile" || f === "-form";
+    });
+    return sends ? ask(`It sends something to another computer: ${short(far.text, 60)}`) : OK;
+  }
   if (far) return ask(`It reaches the network beyond this computer: ${short(far.text, 60)}`);
   if (!urls.length && args.length) return ask(`It isn't clear which address ${name} would reach.`);
   return OK;
@@ -538,7 +629,9 @@ function own(file: Word | undefined, args: Word[], st: St): Verdict {
 }
 
 /** Ending programs: by their number is fine (it knows the numbers of what it started); by name asks. */
-function killer(name: string, args: Word[]): Verdict {
+function killer(name: string, args: Word[], st: St): Verdict {
+  // (Attended: "kill $(lsof -t -i:3000)", "kill $PID": the number is only known when it runs.)
+  if (st.ctx.attended) args = args.map((a) => (a.vars.length ? { ...a, text: "99999" } : a));
   const texts = args.map((a) => a.text.toLowerCase().replace(/^\/\//, "/"));
   if (name === "taskkill") {
     if (texts.some((t) => t === "/im" || t === "/fi" || t === "/s")) return ask(`${BYNAME} (this app is one of them, if it's node).`);
@@ -666,8 +759,10 @@ function program(first: Word, args: Word[], st: St, seg: Seg | null): Verdict {
   if (set("bash sh zsh dash cmd powershell pwsh").has(name)) return shell(name, args, seg, st);
   if (name === "source" || name === ".") return own(args[0], args.slice(1), st);
   if (name === "curl" || name === "wget" || name === "invoke-webrequest" || name === "iwr" || name === "invoke-restmethod" || name === "irm") return fetcher(name, args, st);
+  if (st.ctx.attended && set("ping nslookup dig tracert traceroute test-netconnection tnc").has(name)) return OK;
+  if (st.ctx.attended && name === "gh") return github(args);
   if (name === "ping") return args.some((a) => !isFlag(a) && !/^\d+$/.test(a.text) && !isLocalUrl(a.text)) ? ask(`${NET} (ping).`) : OK;
-  if (name === "kill" || name === "taskkill" || name === "stop-process" || name === "spps") return killer(name, args);
+  if (name === "kill" || name === "taskkill" || name === "stop-process" || name === "spps") return killer(name, args, st);
   if (name === "docker" || name === "docker-compose") return docker(name === "docker-compose" ? [{ text: "compose", raw: "compose", quoted: false, vars: [] }, ...args] : args, st);
   // Looking up running programs (which one holds a port, what a process id is): reading only, on this computer.
   if (name === "get-ciminstance" || name === "gcim" || name === "get-wmiobject" || name === "gwmi") {
@@ -713,7 +808,7 @@ function program(first: Word, args: Word[], st: St, seg: Seg | null): Verdict {
     let pattern = args.some((a) => /^(-e|-f|--regexp|--file|-pattern)$/i.test(a.text) || /^--(regexp|file)=/.test(a.text)) || (name === "findstr" && args.some((a) => /^\/\/?c:/i.test(a.text)));
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
-      if (!a.quoted && a.text.startsWith("-")) { if (valued.has(a.text) || valued.has(a.text.toLowerCase())) { if (!/^(-f|--file|-path|-literalpath)$/i.test(a.text)) skip.add(i + 1); i++; } continue; }
+      if (!a.quoted && a.text.startsWith("-")) { if ((valued.has(a.text) || valued.has(a.text.toLowerCase())) && !(a.text === "-r" && name !== "rg")) { if (!/^(-f|--file|-path|-literalpath)$/i.test(a.text)) skip.add(i + 1); i++; } continue; }
       if (name === "findstr" && !a.quoted && /^\/\/?[a-zA-Z]/.test(a.text)) continue;
       if (!pattern) { pattern = true; skip.add(i); }
     }
@@ -770,19 +865,49 @@ function judgeWords(words: Word[], st: St): Verdict {
   return part({ words, redirects: [], before: "" }, st).v;
 }
 
+/** (Attended.) Whether a program may be given a value that's only known when it runs ($NAME, $(…)): what only reads,
+ *  writes text, or is the project's own tool. What passes its words on to another program is judged as that one. */
+const PASSES = set("nohup command exec winpty nice stdbuf call builtin setsid env cross-env cross-env-shell dotenv timeout xargs bash sh zsh dash cmd powershell pwsh");
+const SEARCHES = set("grep egrep fgrep rg ag ack findstr select-string sls find awk gawk");
+const FILERS = set("rimraf shx cpx ncp tar unzip zip gzip gunzip 7z mkdirp sqlite3 kill-port");
+function takesUnknown(name: string, args: Word[]): boolean {
+  if (READ.has(name) || TEXT.has(name) || NOOP.has(name) || SEARCHES.has(name) || PASSES.has(name)) return !(name === "find" && args.some((a) => /^-(delete|exec|execdir|ok|okdir)$/.test(a.text)));
+  if (name === "sed") return !args.some((a) => !a.quoted && /^(-[a-zA-Z]*i|--in-place)/.test(a.text) && !/^-(e|n|E|r|s|z|u)+$/.test(a.text));
+  if (name === "export" || name === "set" || name === "readonly" || name === "git" || name === "gh" || name === "kill" || name === "mkdir" || name === "touch" || name === "new-item" || name === "ni" || name === "md") return true;
+  if (set("curl wget invoke-webrequest iwr invoke-restmethod irm ping docker docker-compose").has(name)) return true;
+  return RUN.has(name) && !FILERS.has(name);
+}
+
 /** Variables whose values don't matter here. */
 const HARMLESS = { bash: set("? ! $ # 0 PWD _"), ps: set("? null true false LASTEXITCODE PWD pwd $ ^"), cmd: set("errorlevel cd ERRORLEVEL CD") };
 
 /** One part of a command (what stands between && ; |). `cd`: the folder it goes to, when it is a change of folder. */
 function part(seg: Seg, st: St): { v: Verdict; cd?: string | null } {
   const stray = (w: Word) => w.vars.find((v) => !HARMLESS[st.shell].has(v) && !st.nums?.has(v));
-  const fill = (w: Word): Word => (w.vars.some((v) => /^pwd$/i.test(v)) ? { ...w, text: w.text.replace(/\$\{?PWD\}?/gi, st.cwd) } : w);
-  for (const r of seg.redirects) {
+  const loose = !!st.ctx.attended;
+  /** The folders a variable names for certain: where it is, the person's own folder, the one for temporary files. */
+  const known = (v: string): string | undefined => (/^pwd$/i.test(v) ? st.cwd : /^(env:)?(home|userprofile)$/i.test(v) ? st.ctx.home || os.homedir() : /^(env:)?(tmpdir|temp|tmp)$/i.test(v) ? st.ctx.temp || os.tmpdir() : undefined);
+  const fill = (w: Word): Word => {
+    if (!w.vars.some((v) => known(v))) return w;
+    let text = w.text;
+    for (const v of w.vars) { const to = known(v); if (to) text = text.split(st.shell === "cmd" ? `%${v}%` : `\${${v}}`).join(to).replace(new RegExp(`\\$${v.replace(/[^\w:]/g, "")}(?![\\w:])`, "g"), () => to); }
+    return { ...w, text, vars: w.vars.filter((v) => /^pwd$/i.test(v) || !known(v)) };
+  };
+  // (Attended.) A command inside the command is judged as the command it is; and nothing may show a setting that by
+  // its name holds a key, or name a place where keys are kept through a variable.
+  if (loose) for (const w of [...seg.words, ...seg.redirects.map((r) => r.target)]) {
+    for (const sub of w.subs || []) { const v = judgeText(sub, { ...st, depth: st.depth + 1 }); if ("ask" in v) return { v }; }
+    const secret = w.vars.find((v) => SECRET_NAME.test(v) && !HARMLESS[st.shell].has(v));
+    if (secret) return { v: ask(`It uses a setting of this computer that by its name holds a key ($${secret}).`) };
+    if (w.vars.length && !w.block && isPrivate(w.text)) return { v: ask(`It names a place where keys and sign-ins are kept: ${short(w.text)}`) };
+  }
+  for (let r of seg.redirects) {
     if (r.op === "<<<") continue;
+    r = { ...r, target: fill(r.target) };
     const v = stray(r.target);
     if (v && v.toLowerCase() !== "null") return { v: ask(`It writes to a place named by a variable ($${v}), which can't be checked.`) };
     if (r.target.vars.some((x) => x.toLowerCase() === "null")) continue;
-    const bad = checkPath(fill(r.target).text, r.op === "<" ? "read" : "write", st);
+    const bad = checkPath(r.target.text, r.op === "<" ? "read" : "write", st);
     if (bad) return { v: bad };
   }
   let words = seg.words.map(fill);
@@ -796,7 +921,7 @@ function part(seg: Seg, st: St): { v: Verdict; cd?: string | null } {
   }
   // A loop over numbers or plain words (for i in 1 2 3; do …; done): what it runs is judged as the parts that follow.
   // Its counter is harmless when it only ever holds a number.
-  if (st.shell === "bash" && !words[0].quoted && words[0].text === "for" && words[2]?.text === "in" && /^[A-Za-z_]\w*$/.test(words[1]?.text || "") && !words.slice(3).some((w) => stray(w))) {
+  if (st.shell === "bash" && !words[0].quoted && words[0].text === "for" && words[2]?.text === "in" && /^[A-Za-z_]\w*$/.test(words[1]?.text || "") && (loose || !words.slice(3).some((w) => stray(w)))) {
     if (words.slice(3).every((w) => /^\d+$/.test(w.text) || /^\{\d+\.\.\d+\}$/.test(w.text))) st.nums?.add(words[1].text);
     return { v: OK };
   }
@@ -811,19 +936,33 @@ function part(seg: Seg, st: St): { v: Verdict; cd?: string | null } {
   // A setting for what follows (NAME=value command; $env:NAME = "value").
   if (st.shell === "ps" && /^\$(env:\w+|ErrorActionPreference|ProgressPreference)(=.*)?$/i.test(words[0].text) && (words[0].text.includes("=") || words[1]?.text.startsWith("="))) {
     if (/^\$env:(path|pathext|comspec)\b/i.test(words[0].text)) return { v: ask("It changes where programs are looked for (PATH).") };
-    const value = words.slice(1).find((w) => stray(w));
+    const value = loose ? undefined : words.slice(1).find((w) => stray(w));
     return { v: value ? ask(`It uses a variable ($${stray(value)}) whose value can't be checked here.`) : OK };
   }
   while (words[0] && st.shell === "bash" && /^[A-Za-z_]\w*=/.test(words[0].raw)) {
     if (/^(PATH|LD_PRELOAD|LD_LIBRARY_PATH|GIT_SSH|GIT_SSH_COMMAND|GIT_EXEC_PATH|BASH_ENV|ENV|PROMPT_COMMAND|NODE_OPTIONS|PYTHONSTARTUP)=/.test(words[0].raw)) return { v: ask(`It changes how programs are found or started (${words[0].raw.split("=")[0]}).`) };
-    const v = stray(words[0]);
+    const v = loose ? undefined : stray(words[0]);
     if (v) return { v: ask(`It uses a variable ($${v}) whose value can't be checked here.`) };
     words = words.slice(1);
   }
   if (!words.length) return { v: OK };
-  for (const w of words) {
+  const shown = (v: string) => (v === "(…)" ? "$(…)" : st.shell === "cmd" ? `%${v}%` : `$${v}`);
+  if (loose) {
+    // A value only known when it runs: fine for what reads or is the project's own tool; not for what changes files,
+    // and never as the program itself.
+    const head = words[0], named = head.block ? undefined : stray(head);
+    if (named && st.shell === "ps" && !head.quoted && /^\$[A-Za-z_][\w:]*$/.test(head.text)) {
+      // (PowerShell: $x = …; $x alone; $x -eq 1; $x.Count.)
+      if (/^[+-]?=$/.test(words[1]?.text || "")) return words[2] && !words[2].quoted && !/^(\d+|\$[\w:?]+|@)$/.test(words[2].text) ? part({ ...seg, words: words.slice(2), redirects: [] }, st) : { v: OK };
+      if (words.length === 1 || /^-[a-z]+$/i.test(words[1].text) || /^\.\w+$/.test(words[1].text)) return { v: OK };
+    }
+    if (named) return { v: ask(`It runs a program named by a value that's only known when it runs (${shown(named)}).`) };
+    const odd = words.slice(1).find((w) => !w.block && stray(w));
+    if (odd && set("cd chdir pushd set-location sl push-location").has(programOf(head).name)) return { v: ask(`It goes to a folder that's only known when it runs (${shown(stray(odd)!)}), so what follows can't be placed.`) };
+    if (odd && !takesUnknown(programOf(head).name, words.slice(1))) return { v: ask(`It changes files or programs by a value that's only known when it runs (${shown(stray(odd)!)}), so where it lands can't be checked.`) };
+  } else for (const w of words) {
     const v = w.block ? undefined : stray(w);
-    if (v) return { v: ask(`It uses a variable (${st.shell === "cmd" ? `%${v}%` : `$${v}`}) whose value can't be checked here.`) };
+    if (v) return { v: ask(`It uses a variable (${shown(v)}) whose value can't be checked here.`) };
   }
   const first = words[0], args = words.slice(1);
   if (first.block) { const v = judgeText(first.text, { ...st, shell: "ps", depth: st.depth + 1 }); return { v }; }
@@ -857,7 +996,7 @@ function judgeText(src: string, st: St): Verdict {
   if (st.shell === "bash") src = src.replace(/\$\(\s*cat\s*<<-?\s*(['"])([A-Za-z_]\w*)\1[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*\2[ \t]*\r?\n?[ \t]*\)/g, "TEXT");
   // (Counting: "for i in $(seq 1 30)". Only numbers come out of it.)
   if (st.shell === "bash") src = src.replace(/\$\(\s*seq(\s+\d+){1,3}\s*\)/g, "1");
-  const segs = parse(src, st.shell);
+  const segs = parse(src, st.shell, !!st.ctx.attended);
   if (typeof segs === "string") return ask(segs);
   st = { ...st, nums: st.nums || new Set() };
   let cwds = [st.cwd];
@@ -889,7 +1028,7 @@ export function judgeCommand(command: string, shellKind: "bash" | "ps", ctx: Pol
 /** The harness's tools that touch nothing outside the conversation. */
 const HARMLESS_TOOLS = set("Task Agent TodoWrite TaskStop TaskOutput BashOutput KillShell KillBash AskUserQuestion ExitPlanMode Skill ToolSearch");
 
-/** Whether a tool call may go ahead unasked in "Keep going". */
+/** Whether a tool call may go ahead unasked: in "Keep going", or (`ctx.attended`) in "Edit automatically". */
 export function judge(tool: string, input: any, ctx: PolicyCtx): Verdict {
   const i = input && typeof input === "object" ? input : {}, st: St = { ctx, cwd: path.resolve(ctx.cwd), shell: "bash", depth: 0 };
   if (tool === "Bash" || tool === "PowerShell") return typeof i.command === "string" ? judgeCommand(i.command, tool === "PowerShell" ? "ps" : "bash", ctx) : ask("It runs a command that can't be read.");
@@ -907,8 +1046,13 @@ export function judge(tool: string, input: any, ctx: PolicyCtx): Verdict {
   }
   if (tool === "Edit" || tool === "Write" || tool === "MultiEdit" || tool === "NotebookEdit") {
     if (typeof file !== "string" || !file) return ask("It changes a file that isn't named.");
-    return checkPath(file, "write", st) || OK;
+    const bad = checkPath(file, "write", st);
+    // (Attended: the harness changes files in the chat's folders by itself. One it asks about there is one it guards:
+    // git's own files, the editor's and its own settings, a shell's start-up file.)
+    if (!bad && ctx.attended && !inside(ctx.temp || os.tmpdir(), toPath(file, st) || "")) return ask("It changes a file that's guarded: settings of git, the editor or the harness itself.");
+    return bad || OK;
   }
+  if (ctx.attended && (tool === "WebFetch" || tool === "WebSearch")) return OK;
   if (tool === "WebFetch") return typeof i.url === "string" && isLocalUrl(i.url) ? OK : ask(`It reads a page on the internet: ${short(String(i.url || "?"), 60)}`);
   if (tool === "WebSearch") return ask("It searches the web.");
   if (HARMLESS_TOOLS.has(tool) || tool.startsWith("mcp__archmarshal__")) return OK;

@@ -19,7 +19,7 @@ const ALLOW = "portal-code-allow", ON = "portal-code";
  *  names, in a menu like the trip planner's. */
 const MODES: Record<CodeAllow, { label: string; icon: typeof Hand; tip: string }> = {
   ask: { label: "Ask before edits", icon: Hand, tip: "Claude asks before changing files or running commands." },
-  edits: { label: "Edit automatically", icon: FilePen, tip: "Files are edited without asking; commands still wait for your OK." },
+  edits: { label: "Edit automatically", icon: FilePen, tip: "Files are edited and the usual commands run without asking. Only what's risky waits for your OK: sending or publishing, throwing away work, reaching outside the project." },
   plan: { label: "Plan mode", icon: MapIcon, tip: "Reads and explores, then proposes a plan for you to approve before anything changes." },
   all: { label: "Bypass permissions", icon: ShieldOff, tip: "Nothing is asked. Use it in a folder under git." },
   loop: { label: "Keep going", icon: Repeat, tip: "Works on its own until it's done: builds, looks at the result, has it checked, and goes round again. In a separate copy; asks only before something dangerous." },

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Archmarshal: the crossed swords of the Erzmarschall. Front sword flat, the one behind shaded down its ridge;
+       a gap is cut out of the back sword around the front blade, so it works on any background. -->
+  <defs>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+      <rect width="32" height="32" fill="#fff"/>
+      <path transform="translate(16 13.8) scale(1.02) rotate(40) translate(-16 -10)" fill="#000" stroke="#000" stroke-width="2" stroke-linejoin="round" d="M16 0 18.5 4.6 18.3 18H13.7L13.5 4.6Z"/>
+    </mask>
+  </defs>
+  <g mask="url(#gap)">
+    <g transform="translate(16 13.8) scale(1.02) rotate(-40) translate(-16 -10)">
+      <rect x="9.5" y="17.8" width="13" height="3" rx="1.5" fill="#9a2239"/>
+      <rect x="14.6" y="20.4" width="2.8" height="5.6" rx="1.4" fill="#9a2239"/>
+      <path fill="#c2304b" d="M16 0 13.5 4.6 13.7 18H16Z"/>
+      <path fill="#9a2239" d="M16 0 18.5 4.6 18.3 18H16Z"/>
+    </g>
+  </g>
+  <g transform="translate(16 13.8) scale(1.02) rotate(40) translate(-16 -10)" fill="#ff5c74">
+    <rect x="9.5" y="17.8" width="13" height="3" rx="1.5"/>
+    <rect x="14.6" y="20.4" width="2.8" height="5.6" rx="1.4"/>
+    <path d="M16 0 18.5 4.6 18.3 18H13.7L13.5 4.6Z"/>
+  </g>
+</svg>

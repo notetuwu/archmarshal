@@ -10,6 +10,7 @@ import type { View } from "./App";
 import { AppIcon } from "./icons";
 import { ActivityRing } from "./Activity";
 import { Rebuild } from "./Rebuild";
+import { Mark } from "./Mark";
 import type { Activity } from "../shared/activity";
 import type { ChatRun, ProjectSummary } from "../shared/projects";
 import { RunMark, shortAgo } from "./projects/parts";
@@ -100,7 +101,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
     <nav className="side">
       <div className="side-top">
         <button className="icon-btn" onClick={onNarrow} title={narrow ? "Show the sidebar" : "Fold the sidebar"}><Menu /></button>
-        <span className="brand">{theme.brand}</span>
+        <span className="brand"><Mark /> {theme.brand}</span>
       </div>
       <button className={`nav${view.kind === "chat" && !view.id ? " on" : ""}`} onClick={onNewChat} title="New chat"><Plus /><span className="grow">New chat</span></button>
       <button className={`nav${view.kind === "search" ? " on" : ""}`} onClick={() => onView({ kind: "search" })} title="Search"><Search /><span className="grow">Search</span></button>

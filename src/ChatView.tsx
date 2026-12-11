@@ -1,6 +1,6 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, RotateCcw, Shrink, Square, Swords, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, RotateCcw, Shrink, Square, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
@@ -28,6 +28,7 @@ import { askAlerts, CATCH_UP, judgeOf, loopOpen, loopOpts, loopSay, loopStart, r
 import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
 import { sharpenUsed, useSharpen } from "./loop/Sharpen";
+import { Mark } from "./Mark";
 
 interface Props {
   hidden: boolean; chatId: string | null; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
@@ -650,7 +651,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   if (!messages.length) return code.wrap(
     <div className={`chat${code.on ? " coding" : ""}`} hidden={hidden}>
       <div className={`welcome${inProject?.below ? " pj-home" : ""}`}>
-        <div className={`mark${inProject ? " pj-mark" : ""}`}>{inProject ? <><FolderOpen /> {inProject.name}</> : <><Swords /> {theme.brand}</>}</div>
+        <div className={`mark${inProject ? " pj-mark" : ""}`}>{inProject ? <><FolderOpen /> {inProject.name}</> : <><Mark /> {theme.brand}</>}</div>
         {inProject?.under}
         <p className="tagline">{inProject?.below ? "Say what should be done: it starts a new chat. The chats of this project are below." : inProject ? "A new chat in this project. Say what should be done; other chats of the project can work at the same time." : code.on ? "Works in a folder on this computer: it reads, changes and runs things there, and you see every step." : theme.tagline}</p>
         {composer}

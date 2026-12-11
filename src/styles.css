@@ -9,6 +9,8 @@
 .side { background: var(--sidebar); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; padding: calc(8px * var(--pad)) 8px; gap: 2px; }
 .side-top { display: flex; align-items: center; gap: 8px; padding: 4px 4px 10px; }
 .side-top .brand { margin-left: auto; font-weight: 700; color: var(--accent); letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; }
+.side-top .brand .am-mark { font-size: 1.15em; vertical-align: -3px; margin-right: 2px; }
+.welcome .mark .lucide.am-mark { font-size: 1.15em; }
 .nav { display: flex; align-items: center; gap: 10px; width: 100%; min-height: calc(32px * var(--pad)); padding: calc(5px * var(--pad)) 9px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); cursor: pointer; text-align: left; font-size: .95em; }
 .nav > .lucide { color: var(--accent); font-size: 15px; }
 .nav:hover { background: var(--hover); }

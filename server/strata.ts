@@ -90,7 +90,7 @@ async function strataVersion(): Promise<string> {
   return version || "";
 }
 
-interface Installed { id: string; problem: string }
+interface Installed { id: string; problem: string; /** The folder its run config is in (Strata's list says where each model was set up). */ dir: string }
 let installedCache: { at: number; models: Installed[] } | null = null;
 /** The models set up on this computer (Strata is asked at most every 20 seconds: its command takes a moment to start). */
 async function installedModels(): Promise<Installed[]> {
@@ -98,7 +98,7 @@ async function installedModels(): Promise<Installed[]> {
   if (installedCache && Date.now() - installedCache.at < 20_000) return installedCache.models;
   const d = jsonOf((await strata(["models", "list", "--installed", "--output", "json"])).out);
   const list: any[] = Array.isArray(d?.models) ? d.models : Array.isArray(d?.result?.models) ? d.result.models : [];
-  const models = list.filter((m) => m?.id && m.component_status !== "retired").map((m) => ({ id: String(m.id), problem: m.component_status === "invalid" ? String(m.error || "its settings can't be read").slice(0, 200) : "" }));
+  const models = list.filter((m) => m?.id && m.component_status !== "retired").map((m) => ({ id: String(m.id), problem: m.component_status === "invalid" ? String(m.error || "its settings can't be read").slice(0, 200) : "", dir: String(m.install_dir || d?.install_dir || "") }));
   installedCache = { at: Date.now(), models };
   return models;
 }
@@ -166,15 +166,17 @@ async function specOf(id: string): Promise<{ family: string; model: string }> {
 
 // ---- How far a download really is ---------------------------------------------------------------------------------------
 
-let modelsDir: string | null = null;
-/** Where Strata keeps its model files (it says so itself; asked once). */
-async function strataModelsDir(): Promise<string> {
-  if (modelsDir === null) {
+let dataDir: string | null = null;
+/** Strata's own data folder (Strata-data: the models and the packs), as it says itself; asked once. */
+async function strataDataDir(): Promise<string> {
+  if (dataDir === null) {
     const d = jsonOf((await strata(["models", "explain", "Compact", "--family", "qwen4-35b-a3b", "--output", "json"])).out);
-    modelsDir = typeof d?.data_dir === "string" && d.data_dir ? path.join(d.data_dir, "models") : "";
+    dataDir = typeof d?.data_dir === "string" && d.data_dir ? d.data_dir : "";
   }
-  return modelsDir;
+  return dataDir || "";
 }
+/** Where Strata keeps its model files. */
+async function strataModelsDir(): Promise<string> { const d = await strataDataDir(); return d ? path.join(d, "models") : ""; }
 /** The file being downloaded now, and how much of it is here. Strata prints its progress only every tenth, and a
  *  download in pieces reserves the file's room ahead, so neither its lines nor the file's size say this: the list
  *  of finished pieces beside the file does (<name>.part.chunks: { total, chunk, done: [[from, to), …] }). */
@@ -226,7 +228,9 @@ const WORD = /^[\w.\-]{1,60}$/;
 // The conversation memory at half the size (--kv q4_0): it grows on the card with the conversation, and a long one
 // (48k tokens) pushed the model off the card again; reading it went from about 2,000 tokens a second to 150.)
 const launchArgs = (family: string, model: string) => ["launch", ...(family ? ["--family", family] : []), "--model", model,
-  "--context", String(strataContext()), "--parallel", "1", "--vision", "cpu", "--kv", "q4_0", ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
+  "--context", String(strataContext()), "--parallel", "1", "--vision", "cpu", "--kv", "q4_0",
+  // (How hard it thinks: Qwen4-35B-A3B's own levels. Other families take the word and leave it be; checked with --plan.)
+  "--effort", readSettings().ai.strataEffort, ...(localPort() && localPort() !== 8080 ? ["--port", String(localPort())] : [])];
 
 // ---- Getting and running a model ----------------------------------------------------------------------------------------
 
@@ -465,11 +469,45 @@ function installStrata() {
   child.on("error", (e) => { install.phase = "error"; install.error = errMsg(e); });
   child.on("close", (code) => {
     if (install.phase !== "running") return;
-    version = null; installedCache = null; catalogCache = null; modelsDir = null;
+    version = null; installedCache = null; catalogCache = null; dataDir = null;
     if (strataBin()) { install.phase = "done"; return; }
     install.phase = "error";
     install.error = code === 0 ? "The installer finished, but Strata wasn't found. Try the installer from its releases page." : install.log.slice(-1)[0] || `The installer stopped (exit code ${code}).`;
   });
+}
+
+// ---- Taking a model away ---------------------------------------------------------------------------------------------------
+
+/** Every path a run config names inside Strata's data folder — the model's files and its pack. A config can point at a
+ *  file another model's config points at too (and at files nowhere near the model: the engine under components, the
+ *  terminal), so only paths inside the data folder are the model's own to take. */
+function configPaths(cfg: any, data: string): string[] {
+  const under = (v: string) => v.toLowerCase().startsWith(data.toLowerCase() + path.sep);
+  const found = new Set<string>();
+  const walk = (v: any) => {
+    if (typeof v === "string") { if (v && under(v)) found.add(path.normalize(v)); return; }
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(cfg);
+  return [...found];
+}
+
+/** How much room a file or folder takes. */
+function roomOf(p: string): number {
+  let sum = 0;
+  const look = (q: string) => {
+    let names: fs.Dirent[] = [];
+    try { names = fs.readdirSync(q, { withFileTypes: true }); } catch { return; }
+    for (const n of names) {
+      const full = path.join(q, n.name);
+      if (n.isDirectory()) look(full);
+      else { try { sum += fs.statSync(full).size; } catch { /* gone */ } }
+    }
+  };
+  try { const st = fs.statSync(p); if (!st.isDirectory()) return st.size; } catch { return 0; }
+  look(p);
+  return sum;
 }
 
 // ---- The routes -------------------------------------------------------------------------------------------------------
@@ -528,6 +566,60 @@ export async function handleStrata(method: string, p: string, body: any, send: S
     if (live.child) { killTree(live.child); live.child = null; }
     const r = await strata(["launch", "--stop"], 200_000);
     return r.code === 0 ? send(200, { ok: true }) : send(500, { error: (r.err || r.out).trim().slice(-300) || "Strata couldn't stop it." });
+  }
+  // Taking a model away entirely: its run config and the settings beside it, and the files only it names (its config
+  // says which; a file another installed model's config also names stays). Strata's own `models remove` only un-lists
+  // a custom build and never touches files, so the rest is done here.
+  if (p === "/api/strata/remove") {
+    const id = String(body?.id || "");
+    const known = (await installedModels()).find((m) => sameName(m.id, id));
+    if (!known) return send(404, { error: "That model isn't installed in Strata." });
+    if (live.job?.phase === "running" || live.job?.phase === "paused") return send(409, { error: "Strata is getting or starting a model. Wait for it, or cancel it, then take this one away." });
+    const data = await strataDataDir();
+    if (!data || !known.dir) return send(409, { error: "Strata's folders couldn't be worked out, so its files can't be told apart from other models'. Nothing was removed." });
+    // What it serves now is stopped first: its files are open while it runs.
+    if ((await serving()).some((n: string) => sameName(n, known.id))) {
+      if (chatsAtWork()) return send(409, { error: `${known.id} is the model answering one of your chats right now. Wait for the chat, or stop it, then take the model away.` });
+      const r = await strata(["launch", "--stop"], 200_000);
+      if (r.code !== 0) return send(500, { error: (r.err || r.out).trim().slice(-300) || "Strata couldn't stop the model, so it wasn't taken away." });
+    }
+    const cfgFile = path.join(known.dir, `strata-${known.id}.json`);
+    let cfg: any = null;
+    try { cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8")); } catch { /* unreadable: its files are found by its size's name alone */ }
+    // The files other installed models name stay: a config can point at a file another model uses too. (Windows file
+    // names are told apart not by their letters: compared without them.)
+    const key = (f: string) => path.normalize(f).toLowerCase(), kept = new Set<string>();
+    for (const m of await installedModels()) {
+      if (sameName(m.id, known.id)) continue;
+      try { for (const f of configPaths(JSON.parse(fs.readFileSync(path.join(m.dir, `strata-${m.id}.json`), "utf8")), data)) kept.add(key(f)); } catch { /* can't be read: nothing of it is kept */ }
+    }
+    const spec = await specOf(known.id), size = spec.model.toLowerCase();
+    const doomed = (cfg ? configPaths(cfg, data) : []).filter((f) => !kept.has(key(f)));
+    // Files of its size no config names (a download Strata laid out anew, say) go too: they are its own.
+    try {
+      const familyDir = path.join(data, "models", spec.family);
+      for (const n of fs.readdirSync(familyDir)) {
+        const f = path.join(familyDir, n);
+        if (n.toLowerCase().includes(size) && !kept.has(key(f)) && !doomed.some((d) => key(d) === key(f))) doomed.push(f);
+      }
+    } catch { /* no such folder: nothing more to take */ }
+    let bytes = 0, gone = 0;
+    // A file's marks beside it (that its download finished, that it was prepared) go with it.
+    const take = (f: string) => {
+      for (const target of [f, `${f}.done`, `${f}.prepared.json`, `${f}.part.chunks`]) {
+        try { if (!fs.existsSync(target)) continue; bytes += roomOf(target); fs.rmSync(target, { recursive: true, force: true }); gone++; } catch { /* already gone */ }
+      }
+    };
+    for (const f of doomed) take(f);
+    // Its own settings beside it, the run config last: a removal that stopped short leaves it listed, and can be done again.
+    for (const name of [`strata-${known.id}.json.bak`, `strata-${known.id}.log`, `strata-${known.id}.bat`, `strata-${known.id}.cmd`, `run-${known.id}.bat`, `strata-${known.id}.json`]) {
+      try { const f = path.join(known.dir, name); if (fs.existsSync(f)) { bytes += roomOf(f); fs.rmSync(f); gone++; } } catch { /* already gone */ }
+    }
+    installedCache = null; catalogCache = null;
+    // The setting that starts it when Archmarshal starts, if it names this model: it can no longer be started.
+    const [lastFamily, lastModel] = readSettings().ai.strataModel.split("/");
+    if (lastFamily && lastModel && sameName(lastFamily, spec.family) && sameName(lastModel, spec.model)) writeSettings({ ai: { strataModel: "" } });
+    return send(200, { ok: true, gone, bytes });
   }
   // A model picked in a chat's menu that isn't the one running: Strata is started with it (in place of the one that
   // runs). 409 with `busy` when the running one is answering somebody; `force` switches all the same.

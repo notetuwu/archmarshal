@@ -11,6 +11,8 @@ export interface StepsHostValue {
   open?: (file: string, line?: number, diff?: boolean, root?: string) => void;
   /** What's written in the message box right now, taken out of it (it goes along with a Deny or "Keep planning"). */
   take?: () => string;
+  /** The pictures this chat's browser took, in the order they were taken: a click on one of them opens them all. */
+  shots?: { name: string; of?: string }[];
   /** A plan was approved to be carried out in this mode: the mode button follows. */
   onMode?: (mode: CodeAllow) => void;
 }

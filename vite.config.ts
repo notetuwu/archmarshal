@@ -13,6 +13,8 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${apiPort}`,
+        // A terminal's output streams over a WebSocket (/api/term/ws).
+        ws: true,
         // Keep the browser's Host header. The API blocks writes whose Origin does not match the Host
         // (its cross-site request check), so it has to see the address the page was loaded from.
         configure: (proxy) => {

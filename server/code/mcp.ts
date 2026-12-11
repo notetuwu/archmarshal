@@ -89,6 +89,8 @@ const BROWSER_TOOLS = [
   { name: "browser_console", description: "The errors in the open page's console and the requests that failed, since the page opened. Use it after clicking through the page to see whether anything broke. Example: {}.", inputSchema: { type: "object", properties: {} } },
   { name: "browser_viewport", description: "Changes the size of the browser's window, to see the page as a phone or a small screen shows it (it starts at 1280×800). Example: {\"width\": 390, \"height\": 844} for a phone; then take a picture.",
     inputSchema: { type: "object", properties: { width: { type: "number", description: "Pixels wide." }, height: { type: "number", description: "Pixels high." } }, required: ["width", "height"] } },
+  { name: "browser_inspect", description: "Answers exactly how something on the open page looks, without a picture: the styles the browser worked out (colours, opacity, blur, filters, overflow, z-index, sizes) and the box of what a CSS selector names, or, given a spot, the colour the window shows there and what lies at it, topmost first. Use it to check a colour, a blur or what covers what, instead of reading a picture's pixels yourself. Example: {\"selector\": \"dialog.settings\"}, {\"selector\": \"dialog::backdrop\"}, {\"x\": 640, \"y\": 400}, or {\"selector\": \":root\", \"props\": [\"--bg\"]} for a CSS variable.",
+    inputSchema: { type: "object", properties: { selector: str("A CSS selector; a pseudo-element works too (dialog::backdrop)."), x: { type: "number", description: "Pixels from the window's left (with y: the spot to look at)." }, y: { type: "number", description: "Pixels from the window's top." }, props: { type: "array", items: { type: "string" }, description: "More CSS properties or variables to report (\"--accent\", \"line-height\")." } } } },
 ];
 // Keep going (shared/loop.ts): what the builder says to the loop instead of to the person.
 const LOOP_TOOLS = [
@@ -117,6 +119,7 @@ async function ownCall(t: Token, name: string, a: any): Promise<string | Content
       if (name === "browser_text") return await late(browser.text(t.chatId));
       if (name === "browser_console") return await late(browser.consoleOf(t.chatId));
       if (name === "browser_viewport") return await late(browser.viewport(t.chatId, a?.width, a?.height));
+      if (name === "browser_inspect") return await late(browser.inspect(t.chatId, { selector: a?.selector, x: a?.x, y: a?.y, props: a?.props }));
       if (name === "browser_screenshot") {
         const shot = await late(browser.screenshot(t.chatId, a?.full === true));
         // (Kept for the round, and for the step in the chat to show: served at /api/loop/<chat>/shot/<name>.)
@@ -296,7 +299,7 @@ export async function handleMcp(req: http.IncomingMessage, res: http.ServerRespo
     if (m.method === "initialize") {
       const asked = String(m.params?.protocolVersion || "");
       return result(m, { protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[1], capabilities: { tools: {} }, serverInfo: { name: "archmarshal", title: "Archmarshal: a browser, and this project's chats", version: "1.1.0" },
-        instructions: `A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click and type (browser_click, browser_type), read it (browser_text) and its console (browser_console).${readChat(t.chatId)?.project ? " The other chats of the user's project: see them (chats_list), message one (chat_send), start a new one as a worker (chat_start), read one's answer (chat_read)." : ""}${readChat(t.chatId)?.loop ? " Keep going: note what you assumed (loop_note), say which items are met (loop_item), and when all are (loop_done)." : ""} The user sees every such call live.` });
+        instructions: `A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click and type (browser_click, browser_type), read it (browser_text) and its console (browser_console), ask how something looks exactly (browser_inspect).${readChat(t.chatId)?.project ? " The other chats of the user's project: see them (chats_list), message one (chat_send), start a new one as a worker (chat_start), read one's answer (chat_read)." : ""}${readChat(t.chatId)?.loop ? " Keep going: note what you assumed (loop_note), say which items are met (loop_item), and when all are (loop_done)." : ""} The user sees every such call live.` });
     }
     if (m.method === "ping") return result(m, {});
     if (m.method === "tools/list") return result(m, { tools: toolsOf(readChat(t.chatId)) });

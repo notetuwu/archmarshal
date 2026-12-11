@@ -4,9 +4,9 @@
 // Under it, the same files as a flat list to find one by name (the field above the tree, Ctrl+P).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, ChevronsDownUp, Copy, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Lock, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, Copy, ExternalLink, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Lock, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import type { TreeEntry } from "../../shared/code";
-import { baseName, deleteEntry, dirName, fileKind, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry } from "./files";
+import { baseName, deleteEntry, dirName, fileKind, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry, revealInExplorer } from "./files";
 
 export type GitMark = "M" | "A" | "D";
 export interface TreeDir { entries?: TreeEntry[]; loading?: boolean; error?: string; /** The listing was cut (a folder with thousands of entries). */ more?: boolean }
@@ -192,6 +192,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     setMenu({ x: Math.min(ev.clientX, window.innerWidth - 224), y: Math.min(ev.clientY, window.innerHeight - (e ? 250 : 110)), e });
   };
   const copy = (text: string) => { navigator.clipboard?.writeText(text).catch(() => { /* not allowed */ }); };
+  const reveal = (e: TreeEntry) => { revealInExplorer(root, e.path).catch((err) => onError(`"${e.name}" couldn't be shown in the file manager: ${friendly(err)}`)); };
   const item = (Icon: typeof Copy, label: string, run: () => void, hint = "") => (
     <button type="button" className="menu-item" onClick={() => { setMenu(null); run(); }}><Icon /><span className="grow">{label}</span>{hint && <span className="cap">{hint}</span>}</button>
   );
@@ -258,6 +259,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
           {menu.e && <hr />}
           {menu.e && item(Copy, "Copy its path", () => copy(`${root.replace(/[\\/]+$/, "")}${root.includes("\\") ? "\\" : "/"}${root.includes("\\") ? menu.e!.path.replace(/\//g, "\\") : menu.e!.path}`))}
           {menu.e && item(Copy, "Copy its path in the folder", () => copy(menu.e!.path))}
+          {menu.e && item(ExternalLink, "Open in Explorer", () => reveal(menu.e!))}
           {!menu.e && item(RefreshCw, "Look at the folder again", tree.refresh)}
         </div>,
         document.body,

@@ -3,9 +3,10 @@
 // rest: the list of what "done" means (to tick, reword, drop and add to), the rounds with what each changed, how its
 // checks went and what it looked like, and what it assumed or would have asked.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Hourglass, LoaderCircle, Pause, Pencil, Play, Plus, Repeat, ShieldQuestion, Square, TriangleAlert, Undo2, VolumeX, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, ChevronRight, Hourglass, LoaderCircle, Pause, Pencil, Play, Plus, Repeat, ShieldQuestion, Square, TriangleAlert, Undo2, VolumeX, X } from "lucide-react";
 import type { LoopItem, LoopRound, LoopState } from "../../shared/loop";
 import { count } from "../code/StepsDiff";
+import { openPictures } from "../PictureView";
 import { askLoop, CATCH_UP, loopBusy, loopChange, loopDo, loopLikely, loopOpen, loopSay, loopWords, metOf, ownItem, roundOf, setLoop, shotUrl, useLoop, useLoud, worked } from "./loop";
 
 const OPEN = "portal-loop-open";
@@ -23,7 +24,7 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
   const [byHand, setByHand] = useState<boolean | undefined>(() => keptOpen()[chatId]);
   const [loud, toggleLoud] = useLoud(chatId);
   const [doing, setDoing] = useState(""), [note, setNote] = useState("");
-  const [shot, setShot] = useState<number | null>(null), [looking, setLooking] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [allRounds, setAllRounds] = useState(false);
   if (!l) return null;
   // (Open while it runs, shut once it's over, until the person says otherwise for this chat.)
@@ -63,7 +64,11 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
   const saying = busy && !l.pausing ? (l.doing || "").trim() : "";
   const Mark = l.status === "done" || likely ? CheckCircle2 : l.status === "waiting" ? ShieldQuestion : l.status === "holding" ? Hourglass : l.status === "paused" ? Pause : l.status === "failed" ? TriangleAlert : Repeat;
   const rounds = [...l.rounds].sort((a, b) => b.n - a.n), shownRounds = allRounds ? rounds : rounds.slice(0, 4);
-  const shots = rounds.flatMap((r) => (r.shots || []).map((s) => ({ ...s, round: r.n })));
+  // (All the pictures of every round, the newest first: a round's last picture, then the one before it, and so on back
+  // to the oldest round's first.)
+  const shots = rounds.flatMap((r) => [...(r.shots || [])].reverse().map((s) => ({ ...s, round: r.n })));
+  /** A click on one of them opens them all, to click through (newest first). */
+  const view = (name: string) => openPictures(shots.map((s) => ({ src: shotUrl(chatId, s.name), title: `Round ${s.round}`, caption: s.of })), Math.max(0, shots.findIndex((s) => s.name === name)));
   const hint = l.status === "done" && met.done < met.of ? "but something on the list is open again" : l.status === "done" ? (copy === "merged" ? "it's in the project" : copy === "discarded" ? "" : "review what it built and bring it into the project, above") : l.pausing && busy ? "pausing once this step is through" : l.pausing && l.status === "waiting" ? `${why ? `${why} ` : ""}(it pauses after that)` : why;
 
   return (
@@ -111,7 +116,7 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
             <section className="loop-sec">
               <h4>Rounds <span>{rounds.length} of {l.maxRounds} at the most</span></h4>
               <ol className="loop-rounds">
-                {shownRounds.map((r) => <Round key={r.n} r={r} chatId={chatId} now={busy && r.n === n && !r.endedAt} onShow={() => toRound(r.n)} onShot={(name) => setShot(shots.findIndex((s) => s.round === r.n && s.name === name))} />)}
+                {shownRounds.map((r) => <Round key={r.n} r={r} chatId={chatId} now={busy && r.n === n && !r.endedAt} onShow={() => toRound(r.n)} onShot={view} />)}
               </ol>
               {rounds.length > shownRounds.length && <button type="button" className="link-btn" onClick={() => setAllRounds(true)}>Show all {rounds.length} rounds</button>}
             </section>
@@ -131,7 +136,6 @@ export function LoopPanel({ chatId, copy }: { chatId: string; copy?: "open" | "m
           )}
         </div>
       )}
-      {shot != null && shots[shot] && <Shots chatId={chatId} shots={shots} at={shot} onAt={setShot} onClose={() => setShot(null)} />}
     </div>
   );
 }
@@ -254,26 +258,3 @@ function Reply({ chatId, about, onError }: { chatId: string; about: string; onEr
   );
 }
 
-/** A round's pictures, large: one at a time, with the next and the one before (the arrow keys too). */
-function Shots({ chatId, shots, at, onAt, onClose }: { chatId: string; shots: { name: string; of: string; round: number }[]; at: number; onAt: (i: number) => void; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
-  const s = shots[at], go = (by: number) => onAt((at + by + shots.length) % shots.length);
-  return (
-    <dialog ref={dialog} className="dialog wide loop-shots-view" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      onKeyDown={(e) => { if (shots.length > 1 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); go(e.key === "ArrowLeft" ? -1 : 1); } }}>
-      <div className="dialog-in">
-        <div className="dialog-head">
-          <h3>Round {s.round}<small>{s.of || s.name}</small></h3>
-          {shots.length > 1 && <>
-            <button type="button" className="icon-btn" title="The picture before (left arrow)" onClick={() => go(-1)}><ChevronLeft /></button>
-            <span className="loop-shots-n">{at + 1} of {shots.length}</span>
-            <button type="button" className="icon-btn" title="The next picture (right arrow)" onClick={() => go(1)}><ChevronRight /></button>
-          </>}
-          <button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button>
-        </div>
-        <div className="loop-shots-pic"><img key={s.name} src={shotUrl(chatId, s.name)} alt={s.of || s.name} /></div>
-      </div>
-    </dialog>
-  );
-}

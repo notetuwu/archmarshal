@@ -129,7 +129,13 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const openFile = useCallback((file: string, line?: number, diff?: boolean, root?: string) => setOpen((o) => ({ n: (o?.n || 0) + 1, file, line, diff, ...(root ? { root } : {}) })), []);
   useEffect(() => { told.current?.onActivity(activity); }, [activity]);
   useEffect(() => { if (open) told.current?.onOpen(open); }, [open]);
-  const host = useMemo<StepsHostValue>(() => ({ chatId, folder: on ? folder : null, open: on ? openFile : undefined, take, onMode: (a) => { setAllowState(a); localStorage.setItem(ALLOW, a); } }), [chatId, on, folder, openFile, take]);
+  // The pictures this chat's browser has taken, in the order they were taken (a click on one opens them all).
+  const shots = useMemo(() => {
+    const out: { name: string; of?: string }[] = [];
+    for (const m of messages) for (const p of m.parts || []) if (isCode(p) && p.shot) out.push({ name: p.shot, of: p.label });
+    return out;
+  }, [messages]);
+  const host = useMemo<StepsHostValue>(() => ({ chatId, folder: on ? folder : null, open: on ? openFile : undefined, take, shots, onMode: (a) => { setAllowState(a); localStorage.setItem(ALLOW, a); } }), [chatId, on, folder, openFile, take, shots]);
 
   const name = folder ? folderName(folder) : "";
   const button = available && !embed && (

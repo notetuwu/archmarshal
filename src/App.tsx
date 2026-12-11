@@ -7,7 +7,7 @@ import { FolderPicker } from "./code/FolderPicker";
 import { ProjectView } from "./projects/ProjectView";
 import { Projects, useProjects } from "./projects/runs";
 import { ExternalLink, LoaderCircle, Play, RefreshCw, RotateCw, TriangleAlert } from "lucide-react";
-import { appThemeCss, themeVars, type Theme } from "../shared/theme";
+import { appThemeCss, themeVars, WALL_POS_CSS, type Theme } from "../shared/theme";
 import type { AppInfo, ChatSummary, Focus, ModelList, SettingsView } from "../shared/types";
 import { MailView, type MailTarget } from "./MailView";
 import { ActivityIsland, useActivity } from "./Activity";
@@ -17,6 +17,11 @@ import { Games } from "./Games";
 import { SearchView } from "./SearchView";
 import { Settings, type SettingsAt } from "./Settings";
 import { Sidebar } from "./Sidebar";
+import { TermDrawer } from "./term/Drawer";
+import { SavedDialog } from "./term/Saved";
+import type { Tab } from "./term/Term";
+import type { SavedTerm, TermInfo } from "../shared/term";
+import { PictureViewer } from "./PictureView";
 
 export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "project"; id: string };
 
@@ -24,6 +29,9 @@ function applyTheme(t: Theme) {
   const vars = themeVars(t), root = document.documentElement;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.scheme = t.scheme;
+  // The page wears the solid background: with a picture behind the portal the surfaces are translucent, and something
+  // has to be behind them (the picture layer is under everything, above this).
+  root.style.background = vars["--bg-solid"];
   document.title = t.brand;
   try { localStorage.setItem("portal-theme-vars", JSON.stringify(vars)); } catch { /* storage blocked */ }
 }
@@ -96,6 +104,58 @@ export function App() {
     pj.refresh(); refreshChats();
   };
   const shownProject = pj.projects.find((p) => p.id === projectId);
+
+  // The terminal drawer at the bottom of the page (server/term.ts keeps the sessions): whether it's open (remembered),
+  // what the sidebar asked to bring to the front, the terminals kept in the sidebar, the sessions running (their dots),
+  // and the dialog for keeping one.
+  const [termOpen, setTermOpen] = useState(() => localStorage.getItem("term-open") === "1");
+  const [termFocus, setTermFocus] = useState<{ id: string; n: number } | null>(null);
+  const [termSaved, setTermSaved] = useState<SavedTerm[]>([]);
+  const [termSessions, setTermSessions] = useState<TermInfo[]>([]);
+  /** Which saved terminals keep a password (their ids — never the passwords). */
+  const [termSecrets, setTermSecrets] = useState<string[]>([]);
+  const [savedDlg, setSavedDlg] = useState<{ entry?: SavedTerm; tab?: Tab } | null>(null);
+  const toggleTerm = useCallback(() => setTermOpen((o) => { localStorage.setItem("term-open", o ? "0" : "1"); return !o; }), []);
+  const foldTerm = () => { setTermOpen(false); localStorage.setItem("term-open", "0"); };
+  /** A saved terminal from the sidebar: its session brought to the front, or started, in the drawer. */
+  const openSavedTerm = (t: SavedTerm) => {
+    setTermFocus((was) => ({ id: t.id, n: (was?.n || 0) + 1 }));
+    if (!termOpen) { setTermOpen(true); localStorage.setItem("term-open", "1"); }
+  };
+  const removeSavedTerm = async (t: SavedTerm) => {
+    if (!confirm(`Remove "${t.name}" from the sidebar? A session it started keeps running.`)) return;
+    await api(`/api/term/saved/${t.id}`, { method: "DELETE" }).catch(() => {});
+    setTermSaved((list) => list.filter((e) => e.id !== t.id));
+    setTermSecrets((ids) => ids.filter((x) => x !== t.id));
+  };
+  // The kept terminals, their passwords' ids, and the running sessions, looked at now and then (the sidebar's dots,
+  // and what a reload finds).
+  useEffect(() => {
+    const poll = () => {
+      api<{ saved: SavedTerm[] }>("/api/term/saved").then((r) => setTermSaved(r.saved)).catch(() => {});
+      api<{ sessions: TermInfo[] }>("/api/term").then((r) => setTermSessions(r.sessions)).catch(() => {});
+      api<{ ids: string[] }>("/api/term/secrets").then((r) => setTermSecrets(r.ids)).catch(() => {});
+    };
+    poll();
+    const t = setInterval(poll, 5000);
+    return () => clearInterval(t);
+  }, []);
+  // Ctrl+` opens or folds the terminal, from anywhere.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "Backquote") { e.preventDefault(); toggleTerm(); } };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [toggleTerm]);
+  // The folder a new terminal starts in: the project's when one is shown, the open chat's when it works in a folder.
+  const [chatFolder, setChatFolder] = useState("");
+  useEffect(() => {
+    if (view.kind !== "chat" || !chatId) { setChatFolder(""); return; }
+    let on = true;
+    api<{ code?: { folder: string } }>(`/api/chats/${chatId}`).then((c) => { if (on) setChatFolder(c.code?.folder || ""); }).catch(() => {});
+    return () => { on = false; };
+  }, [view.kind, chatId]);
+  const termFolder = view.kind === "project" ? shownProject?.folder || "" : chatFolder;
+  const liveTerms = useMemo(() => Object.fromEntries(termSessions.filter((s) => s.savedId && s.alive).map((s) => [s.savedId!, true])), [termSessions]);
 
   const refreshChats = useCallback(() => api<ChatSummary[]>("/api/chats").then(setChats).catch(() => {}), []);
   const noModels = useRef(true);
@@ -229,9 +289,18 @@ export function App() {
   startable.current = settings.apps.filter((e) => e.enabled && e.start?.command).map((e) => e.url);
   const shownApp = view.kind === "app" ? apps.find((a) => a.id === view.id) : undefined;
   const old = shownApp && shownApp.running && frames[shownApp.id] && silent[shownApp.id] === frames[shownApp.id].key && ready[shownApp.id] !== frames[shownApp.id].key;
+  // The picture behind the portal (Settings → Theme), the one for the scheme in use.
+  const wp = settings.theme.wallpaper, wallUrl = (settings.theme.scheme === "dark" ? wp.dark : wp.light) || "";
 
   return (
     <Projects.Provider value={pj}>
+    {wallUrl && <div className="wall" aria-hidden="true" style={{
+      backgroundImage: `url("${wallUrl}")`,
+      backgroundSize: wp.fit === "tile" ? "auto" : wp.fit,
+      backgroundRepeat: wp.fit === "tile" ? "repeat" : "no-repeat",
+      backgroundPosition: WALL_POS_CSS[wp.pos],
+      ...(wp.blur ? { filter: `blur(${wp.blur}px)`, inset: "-40px" } : {}),
+    }} />}
     <div className={`shell${narrow ? " narrow" : ""}`}>
       <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
         onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
@@ -242,6 +311,8 @@ export function App() {
         onRenameProject={async (id, name) => { await api(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }).catch(() => {}); pj.refresh(); }}
         onView={go} onOpenApp={openApp} badges={{ mail: mailUnread }} activity={activity.byApp} games={games} onGames={() => setGames((g) => !g)}
         onNewChat={() => go({ kind: "chat", id: null })}
+        termOpen={termOpen} onTerm={toggleTerm} savedTerms={termSaved} liveTerms={liveTerms}
+        onOpenSavedTerm={openSavedTerm} onNewSavedTerm={() => setSavedDlg({})} onEditSavedTerm={(t) => setSavedDlg({ entry: t })} onDeleteSavedTerm={removeSavedTerm}
         onRenameChat={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); pj.refresh(); }}
         onDeleteChat={async (id) => {
           await api(`/api/chats/${id}`, { method: "DELETE" });
@@ -292,6 +363,11 @@ export function App() {
           );
         })}
       </div>
+      <TermDrawer open={termOpen} onClose={foldTerm} folder={termFolder} focus={termFocus} secrets={termSecrets}
+        onSave={(tab) => setSavedDlg({ entry: termSaved.find((e) => e.id === tab.savedId), tab })} />
+      {savedDlg && <SavedDialog entry={savedDlg.entry} tab={savedDlg.tab} hasSecret={!!savedDlg.entry && termSecrets.includes(savedDlg.entry.id)}
+        onSaved={setTermSaved} onSecrets={setTermSecrets} onClose={() => setSavedDlg(null)} />}
+      <PictureViewer />
     </div>
     </Projects.Provider>
   );

@@ -1,7 +1,7 @@
 // Code mode: one thing the Claude Code harness did in an answer, as a step of the trail (Trail.tsx) that opens to show
 // what it did: the command and what came back, the change to a file line by line, the to-do list, the question asked.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Bot, Map as MapIcon, MessageSquare, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
+import { Ban, Bot, Map as MapIcon, MessageSquare, Check, ChevronRight, CircleHelp, Copy, FilePlus, FileText, Globe, Image as ImageIcon, ListChecks, LoaderCircle, Pencil, Search, ShieldQuestion, Terminal, TriangleAlert, Wrench } from "lucide-react";
 import type { CodeStep } from "../../shared/code";
 import type { Part } from "../../shared/types";
 import { useCopy, type Node } from "../CodeBlock";
@@ -12,6 +12,8 @@ import { StepsHost } from "./StepsHost";
 import { canThumb, FileThumb } from "./FileThumb";
 import { Projects } from "../projects/runs";
 import { StepShot } from "../loop/LoopParts";
+import { openShotGallery } from "../PictureView";
+import { shotUrl } from "../loop/loop";
 
 /** The picture a browser step took of the page (its name; see loop/LoopParts.tsx), when it took one. */
 const shotOf = (s: CodeStep) => (s as { shot?: string }).shot || "";
@@ -67,16 +69,37 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
     return () => cancelAnimationFrame(t);
   }, [open]);
   const toggle = () => { byHand.current = true; setOpen((o) => !o); };
+  // A step that waits for the person's OK is brought to them: scrolled to when it starts waiting, and again once its
+  // card has grown open — the chat's own scroll to the end happens while the card is still folded shut, so the Deny
+  // and Allow would otherwise sit below what is shown (and a question, docked at the chat's end, is scrolled to twice
+  // the same way). Where it already shows in full, the view is left alone.
+  const self = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!approving) return;
+    const el = self.current, log = el?.closest<HTMLElement>(".chat-log");
+    if (!el || !log || !el.offsetHeight) return;
+    const go = () => {
+      const seen = el.getBoundingClientRect(), view = log.getBoundingClientRect();
+      if (seen.top >= view.top && seen.bottom <= view.bottom) return;
+      el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    };
+    go();
+    // The card grows open over a short transition: right after it starts the step is still a head row, which can read
+    // as "in sight" while the card grows below it unseen. Look once more after the growing has settled.
+    const t = setTimeout(go, 350);
+    return () => clearTimeout(t);
+  }, [approving, wide]);
 
   // The file's name is a chip of its own, so the words lose it: "Edited src/app.ts" is "Edited" and the chip.
   const short = s.file ? nameOf(s.file) : "";
   let words = s.label;
   if (s.file) for (const f of [s.file, s.file.replace(/\//g, "\\"), short]) if (words.includes(f)) { words = words.replace(f, "").replace(/\s+/g, " ").trim(); break; }
   if (other && words.includes(other.title)) words = words.replace(other.title, "").replace(/[:\s]+$/, "").trim();
-  const Icon = ICONS[s.kind] || Wrench;
+  // A step that took a picture of the page is known by the picture, not by the tool that took it.
+  const Icon = shotOf(s) ? ImageIcon : ICONS[s.kind] || Wrench;
   const said = running ? <span className="dots">{words}</span> : words;
   return (
-    <div className={`trail-step steps-step k-${s.kind} ${s.status}${now ? " now" : ""}${failed ? " error" : ""}${fresh ? " fresh" : ""}`}>
+    <div ref={self} className={`trail-step steps-step k-${s.kind} ${s.status}${now ? " now" : ""}${failed ? " error" : ""}${fresh ? " fresh" : ""}`}>
       <span className="trail-dot">{running ? <LoaderCircle className="spin" /> : failed && s.kind !== "run" ? <TriangleAlert /> : denied ? <Ban /> : asking && !question ? <ShieldQuestion /> : <Icon />}</span>
       <div className="trail-body steps-body">
         <div className={`steps-line${has ? " can" : ""}${wide ? " open" : ""}`} onClick={has ? toggle : undefined}>
@@ -87,6 +110,7 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
                 onClick={(e) => { e.stopPropagation(); host.open!(s.file!, s.line, changed(s), (s as { root?: string }).root); }}>{short}</button>
             : <span className="steps-file" title={s.file}>{short}</span>)}
           {(s.added || s.removed) ? <span className="steps-delta">{!!s.added && <b className="add">+{s.added}</b>}{!!s.removed && <b className="del">−{s.removed}</b>}</span> : null}
+          {shotOf(s) && host.chatId && <ShotThumb chatId={host.chatId} name={shotOf(s)} all={host.shots} />}
           {other && <button type="button" className="steps-file steps-chat" title={`${other.title}: show this chat`} onClick={(e) => { e.stopPropagation(); projects.openChat(other.id); }}><MessageSquare />{other.title}</button>}
           {asking && <span className="steps-chip wait">Waiting for you</span>}
           {denied && s.kind !== "plan" && <span className="steps-chip">{question ? "Skipped" : "Not allowed"}</span>}
@@ -99,6 +123,17 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
       </div>
     </div>
   );
+}
+
+/** The picture a step took, small beside its words; a click shows it large, with the chat's other pictures to click
+ *  through. (It doesn't fold the step: it has its own business.) */
+function ShotThumb({ chatId, name, all }: { chatId: string; name: string; all?: { name: string; of?: string }[] }) {
+  const [bad, setBad] = useState(false);
+  if (bad) return null;
+  return <button type="button" className="steps-shot-btn" title="The picture it took of the page. Click to see it large."
+    onClick={(e) => { e.stopPropagation(); openShotGallery(chatId, all, name); }}>
+    <img src={shotUrl(chatId, name)} alt="What the page looked like" loading="lazy" draggable={false} onError={() => setBad(true)} />
+  </button>;
 }
 
 /** What a step shows when opened. One that waits to be allowed shows it inside the card that asks. */
@@ -115,7 +150,7 @@ function More({ s, approving }: { s: CodeStep; approving: boolean }) {
   return <>
     {((s.status === "error" && (s.note || "").length > 48) || s.status === "denied") && s.note && <div className="steps-note"><TriangleAlert /> <span>{s.note}</span></div>}
     {what}
-    {shotOf(s) && host.chatId && <div className="steps-card steps-shot"><StepShot chatId={host.chatId} name={shotOf(s)} /></div>}
+    {shotOf(s) && host.chatId && <div className="steps-card steps-shot"><StepShot chatId={host.chatId} name={shotOf(s)} all={host.shots} /></div>}
   </>;
 }
 

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { cleanTheme, DEFAULT_THEME } from "../shared/theme";
-import { CLOUD_IDS, type AppEntry, type Chat, type ChatSummary, type CloudId, type KeyView, type Server, type Settings, type SettingsView } from "../shared/types";
+import { CLOUD_IDS, STRATA_EFFORTS, type AppEntry, type Chat, type ChatSummary, type CloudId, type KeyView, type Server, type Settings, type SettingsView } from "../shared/types";
 
 export const DATA = path.resolve(process.env.PORTAL_DATA || path.join(process.cwd(), "data"));
 const SETTINGS_FILE = path.join(DATA, "settings.json");
@@ -14,7 +14,7 @@ const CHATS = path.join(DATA, "chats");
  *  trained on. */
 export const STRATA_CTX = [32768, 65536, 131072, 262144];
 const DEFAULTS: Settings = {
-  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, instructions: "", geminiProject: "" },
+  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, instructions: "", geminiProject: "" },
   // The trip planner at its usual address, with what it had before apps were a list. Others are added in Settings.
   apps: [{ url: "http://127.0.0.1:5173", enabled: true, grants: { models: true, gmail: true, drive: true, cloud: true } }],
   mail: { cloud: false, signatures: {} },
@@ -60,6 +60,7 @@ function clean(s: any): Settings {
       strataUrl: url(ai.strataUrl, DEFAULTS.ai.strataUrl),
       strataModel: /^[\w.\-]{0,60}\/[\w.\-]{1,60}$/.test(str(ai.strataModel)) ? str(ai.strataModel) : "",
       strataCtx: STRATA_CTX.includes(Number(ai.strataCtx)) ? Number(ai.strataCtx) : DEFAULTS.ai.strataCtx,
+      strataEffort: STRATA_EFFORTS.includes(ai.strataEffort) ? ai.strataEffort : DEFAULTS.ai.strataEffort,
       // (Whole minutes, a day at most. Settings offers a few; any number is kept, which is how it's tried out with 1.)
       strataIdle: Math.max(0, Math.min(1440, Math.round(Number(ai.strataIdle)) || 0)),
       // (Ollama was always started when it wasn't running, so that stays on until it's switched off.)

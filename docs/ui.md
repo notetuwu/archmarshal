@@ -117,7 +117,8 @@ Icons are [Lucide](https://lucide.dev) (`lucide-react`), sized by the text aroun
 | Download; upload or import | `Download`; `Upload` |
 | Download all files of a chat (a zip) | `FolderDown` |
 | Code mode (the switch in the message box) | `SquareTerminal` |
-| A command that was run | `Terminal` |
+| A terminal: a command that was run, the person's shell (the drawer at the bottom of the page and its tabs) | `Terminal` |
+| SSH to another computer, a remote machine | `Server` |
 | A new file | `FilePlus` |
 | A question the model asks | `CircleHelp` |
 | Waiting for the person's OK | `ShieldQuestion` |
@@ -192,6 +193,14 @@ The trip planner draws its own icons from the same set under its own names (`cpu
 - **Narrower windows**: under 1250px the left bar becomes icons (58px) and the chat lies over the right edge as a drawer; under 900px a list and its detail show one at a time, with a back button.
 
 Mail ([`src/MailView.tsx`](../src/MailView.tsx)) is the fullest example of this layout: a search bar across the top, the left bar, the list, the conversation, the chat. The finance app and Quartermaster are the two examples built on the kit's classes.
+
+### The terminal drawer
+
+Archmarshal has a shell of its own at the bottom of the page, under whatever is shown (a project, a chat, an app, anything): ``Ctrl+` `` opens or folds it, and the left bar's **Terminal** entry does the same. Its sessions run on the server ([`server/term.ts`](../server/term.ts)), so they keep going while it's folded, the page changes or the window reloads — what was in them is replayed when they come back, and one that's gone for good offers to start again. The drawer is Archmarshal's own (its styles are in `src/styles.css`); apps don't carry it.
+
+- **Tabs are sessions**, each its own terminal; the × closes one. The **+** opens a menu of the shells found on the computer (PowerShell, Git Bash, cmd…); the one picked for a folder is remembered and used when the drawer opens with none open. A new terminal starts in the folder in use: the project's, or the open chat's when it works in one.
+- **Terminals can be kept to the sidebar** (the save button on a tab, or the **+** in its **Terminals** group): a shell in a folder, or **SSH to a computer** (address, user, port; its password is asked for in the terminal itself). A kept one opens with a click from any page — its session brought to the front, or started — and wears a `Server` icon when it's an SSH one and a `Terminal` when it's a shell; a dot says when a session of it is running.
+- The height is dragged from the drawer's top edge and remembered; folding it (its chevron, ``Ctrl+` ``) leaves the sessions running.
 
 ### A page of figures, forms or reading
 

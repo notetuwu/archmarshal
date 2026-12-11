@@ -8,6 +8,9 @@ import type { LoopState } from "./loop";
 /** The services reached with an API key (the same four the trip planner knows). */
 export type CloudId = "gemini" | "anthropic" | "openai" | "openrouter";
 export const CLOUD_IDS: CloudId[] = ["gemini", "anthropic", "openai", "openrouter"];
+/** How hard Strata's model thinks (strata launch --effort). */
+export type StrataEffort = "off" | "low" | "high" | "xhigh";
+export const STRATA_EFFORTS: StrataEffort[] = ["off", "low", "high", "xhigh"];
 
 /** One more server that speaks the OpenAI chat API, added by hand (another computer, an unusual port, a gateway). */
 export interface Server { id: string; name: string; baseUrl: string; /** Kept on the server; the page only learns whether one is set. */ apiKey?: string }
@@ -43,6 +46,9 @@ export interface Settings {
     strataModel: string;
     /** The context a Strata model is started with, in tokens (Settings → Local models → Strata). */
     strataCtx: number;
+    /** How hard Strata's model thinks before it answers (strata launch --effort; Qwen4-35B-A3B's own levels). Less
+     *  thinking makes a code chat go round fewer times on each step. Used when a model is next started. */
+    strataEffort: StrataEffort;
     /** Strata's model is stopped after this many minutes in which nobody asked it anything (0: never; it stays
      *  loaded until it's stopped by hand). Settings offers 15, 60 and 240. */
     strataIdle: number;

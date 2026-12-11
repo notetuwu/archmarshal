@@ -8,6 +8,7 @@
 //   GET  /api/code/tree?root=&dir=         one folder's entries, with what git says of them
 //   GET  /api/code/file?root=&path=        a file's text            PUT /api/code/file {root, path, text, mtime?}
 //   POST /api/code/new {root, path, dir?}  POST /api/code/rename {root, from, to}  POST /api/code/delete {root, path}
+//   POST /api/code/explorer {root, path}  show a file or folder in the operating system's file manager
 //   GET  /api/code/git?root=               the branch and what changed
 //   GET  /api/code/watch?root=             what changes in the folder, as it happens (server-sent events)
 //   POST /api/code/mkdir {path, name}      a new folder anywhere (the picker's "New folder")
@@ -447,6 +448,36 @@ function rename(root: string, b: any) {
   return { ok: true, path: to.rel };
 }
 
+/** Shows a file or folder in the operating system's file manager (Windows Explorer, macOS Finder, Linux's file
+ *  manager): the file is selected, or a folder itself is opened. Only what's inside the folder is asked for. */
+async function reveal(root: string, b: any) {
+  const f = at(root, b?.path);
+  let st: fs.Stats;
+  try { st = fs.statSync(f.full); } catch { throw new Bad(404, "That isn't there (anymore)."); }
+  if (WIN) {
+    // (Started through PowerShell so the window shows even when the server has no console of its own: explorer
+    // "select,<path>" selects a file and shows its folder; a folder is opened whole. The path goes through an
+    // environment variable, so nothing in it can end the script.)
+    const script = `$p = $env:AM_REVEAL
+Start-Process explorer.exe -ArgumentList $(if (Test-Path -LiteralPath $p -PathType Container) { $p } else { "/select,$p" })`;
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-NoLogo", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+      { windowsHide: true, stdio: "ignore", env: { ...process.env, AM_REVEAL: f.full } });
+    child.on("error", () => { /* explorer isn't there: nothing more to do */ });
+    child.unref();
+  } else if (process.platform === "darwin") {
+    // (Finder has no select flag: `open -R` shows the folder the item is in and selects it; a folder opens itself.)
+    const child = spawn("open", st.isDirectory() ? [f.full] : ["-R", f.full], { stdio: "ignore" });
+    child.on("error", () => { /* no Finder: nothing more to do */ });
+    child.unref();
+  } else {
+    // (Linux and the rest: xdg-open opens the file's folder and selects the file where the file manager can.)
+    const child = spawn("xdg-open", [st.isDirectory() ? f.full : path.dirname(f.full)], { stdio: "ignore" });
+    child.on("error", () => { /* no file manager: nothing more to do */ });
+    child.unref();
+  }
+  return { ok: true, path: f.rel };
+}
+
 /** Moves a file or folder to the Recycle Bin (Windows), without a window or a question; false when that didn't work. */
 function recycle(full: string): Promise<boolean> {
   const script = `$ErrorActionPreference = 'Stop'
@@ -711,6 +742,7 @@ export async function handleWorkspace(method: string, p: string, query: URLSearc
       case "POST new": reply(200, create(rootOf(body?.root), body)); break;
       case "POST rename": reply(200, rename(rootOf(body?.root), body)); break;
       case "POST delete": reply(200, await remove(rootOf(body?.root), body)); break;
+      case "POST explorer": reply(200, await reveal(rootOf(body?.root), body)); break;
       case "GET git": reply(200, (await gitSnap(rootOf(query.get("root")))).state); break;
       case "GET watch": watchEvents(rootOf(query.get("root")), req, res); break;
       case "GET raw": case "HEAD raw": { const root = rootOf(query.get("root")); sendFile(req, res, at(root, query.get("path") ?? "").full, TYPES, "sandbox"); break; }

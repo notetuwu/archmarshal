@@ -48,12 +48,19 @@ const short = (s: string, n = 80) => { const one = s.replace(/\s+/g, " ").trim()
 /** The harness's tools that make sense here (names this version doesn't have are skipped by it). Left out: the ones
  *  for its own terminal (plan mode, worktrees, schedules), which also keeps what a small local model has to read short. */
 const TOOLS = ["Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Task", "TodoWrite", "TaskStop", "BashOutput", "KillShell", "WebFetch", "AskUserQuestion", "ExitPlanMode"];
+/** Left out for a model on this computer, so it has fewer to choose between: it has no notebooks to edit, and a helper
+ *  (Task) would be the same model going round the same circles, with less of the matter in hand. (PowerShell stays:
+ *  on Windows it's what a Claude in its place would use too.) */
+const NOT_LOCAL = ["NotebookEdit", "Task"];
+
+/** For a model on this computer: it thinks fast but shallow, so it's asked to aim before it works and to check once. */
+const LOCAL = " Before you change anything, say in one sentence what is wrong and what will show that it's fixed; when the user sent a picture, say first what in the picture is wrong. Then take the fewest steps that get there and check once, with the tools you have (browser_inspect for an exact colour, style or blur) rather than writing your own scripts to measure. If two tries at the same thing fail, stop and say what you found instead of trying a third way.";
 
 const SYSTEM = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left.";
 /** (Not in Keep going: nobody is there to answer.) */
 const ASKS = " When what they want can be understood in ways that lead to different work, ask them with the AskUserQuestion tool before starting rather than guessing.";
 /** Every code chat has a browser of its own (code/browser.ts, given to it by code/mcp.ts). */
-const LOOKS = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console): to see a page you built or changed, open it there and look, rather than assuming it works.";
+const LOOKS = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console, browser_inspect): to see a page you built or changed, open it there and look, rather than assuming it works.";
 /** Keep going (shared/loop.ts): how to work in a loop. General and the same every round; what this round is about is
  *  in the round's own message (server/loop.ts). */
 const LOOP = `
@@ -399,7 +406,7 @@ function plainError(msg: string, found: CodeRun["found"]): string {
 /** One start of the harness: resolves when it's through with the turn. */
 function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q: Queued) => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const { env, args: modelArgs } = pointAt(r.found), how = howOf(r.found.provider)!, first = how === "plan" || how === "anthropic";
+    const { env, args: modelArgs } = pointAt(r.found), how = howOf(r.found.provider)!, first = how === "plan" || how === "anthropic", local = how === "strata" || how === "ollama";
     // Archmarshal's own tools (code/mcp.ts), by an address made for this run: a browser for every chat, the project's
     // other chats for a chat in a project, the loop's for a chat in Keep going.
     // (Only Anthropic's own servers are known to pass a picture on that stands in a tool's answer: Strata drops it
@@ -420,8 +427,8 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       // (Searching the web is done by Anthropic's servers: only they have it.)
       // (And in plan mode the harness only starts helpers after a safety check that its own service does: without it
       // every helper is refused, so there are none.)
-      "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").filter((t) => r.allow !== "loop" || (t !== "AskUserQuestion" && t !== "ExitPlanMode")).join(","),
-      "--append-system-prompt", SYSTEM + (r.allow === "loop" ? "" : ASKS) + (mcp ? LOOKS : "") + inProject(r.chat) + scopeWords(scope, r.chat.place?.kind === "worktree") + (r.allow === "loop" || r.chat.loop ? LOOP : "") + (r.chat.quiet ? QUIET : ""), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
+      "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").filter((t) => !local || !NOT_LOCAL.includes(t)).filter((t) => r.allow !== "loop" || (t !== "AskUserQuestion" && t !== "ExitPlanMode")).join(","),
+      "--append-system-prompt", SYSTEM + (r.allow === "loop" ? "" : ASKS) + (mcp ? LOOKS : "") + (local ? LOCAL : "") + inProject(r.chat) + scopeWords(scope, r.chat.place?.kind === "worktree") + (r.allow === "loop" || r.chat.loop ? LOOP : "") + (r.chat.quiet ? QUIET : ""), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
       ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(settingsFile ? ["--settings", settingsFile] : []), ...(resume ? ["--resume", resume] : [])];
     let child: ChildProcessWithoutNullStreams;
     const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); if (settingsFile) fs.rm(settingsFile, () => {}); };

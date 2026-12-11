@@ -6,8 +6,10 @@
   <title>Archmarshal</title>
   <link rel="icon" type="image/svg+xml" href="/archmarshal-mark.svg">
   <script>
-    // The last theme, before the first paint (the page then takes the saved one from the server).
-    try { const v = JSON.parse(localStorage.getItem("portal-theme-vars") || "null"); if (v) for (const k in v) document.documentElement.style.setProperty(k, v[k]); } catch {}
+    // The last theme, before the first paint (the page then takes the saved one from the server). The page itself
+    // wears the solid background: with a picture behind the portal the surfaces are translucent, and something has
+    // to be behind them until the picture layer is up.
+    try { const v = JSON.parse(localStorage.getItem("portal-theme-vars") || "null"); if (v) { for (const k in v) document.documentElement.style.setProperty(k, v[k]); if (v["--bg-solid"]) document.documentElement.style.background = v["--bg-solid"]; } } catch {}
   </script>
 </head>
 <body>

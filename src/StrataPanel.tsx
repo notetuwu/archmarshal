@@ -2,7 +2,7 @@
 // it, where that can be done from here), the model it serves, the models it has, getting one and running it. Strata
 // serves one model at a time, so running one stops the one before.
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { Download, ExternalLink, Pause, Play, RotateCw, Search, Square, X } from "lucide-react";
+import { Download, ExternalLink, Pause, Play, RotateCw, Search, Square, Trash2, X } from "lucide-react";
 import { api, post } from "./api";
 
 /** file, done, total, rate: the file downloading now, its bytes here and in all, and bytes a second. */
@@ -97,8 +97,19 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
   const restart = () => act(() => post("/api/strata/restart", {}));
   const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
+  /** Take a model away entirely: its files go from the disk and its settings with them. The files another model uses
+   *  stay (its run config says which those are); the model running now is stopped first. */
+  const away = (m: { id: string }) => (
+    <button className="icon-btn" title={`Take ${m.id} away: its files go from the disk and its settings with them. The model running now is stopped first; the files other models use stay.`}
+      disabled={!info.managed || working || paused}
+      onClick={() => {
+        if (!confirm(`Take ${m.id} away? Its files go from the disk and its settings with them, and the model running now is stopped first. The files other models use stay.`)) return;
+        act(() => post<{ gone: number; bytes: number }>("/api/strata/remove", { id: m.id }).then((r) => setNote(`Taken away: ${r.gone} ${r.gone === 1 ? "thing" : "things"}, ${gbs(r.bytes)} GB.`)));
+      }}><Trash2 /></button>
+  );
+
   /** Run (or get and run), or how far that is, for one model. */
-  const Get = ({ family, model, have }: { family: string; model: string; have: boolean }) => {
+  const Get = ({ family, model, have, extra }: { family: string; model: string; have: boolean; extra?: ReactNode }) => {
     if ((working || paused) && isJob(family, model)) return (
       <span className="pull"><i><em style={{ width: `${progress(job).pct ?? 3}%`, ...(paused ? { background: "var(--muted)" } : {}) }} /></i>
         <small title={job.line}>{paused ? "Paused · " : ""}{((p) => (p != null ? `${p < 10 ? p.toFixed(1) : Math.round(p)}%` : paused ? "" : "Working…"))(progress(job).pct)}</small>
@@ -109,6 +120,7 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
     );
     return <span className="row" style={{ flexWrap: "nowrap" }}>
       <button className="btn small" disabled={working || !info.managed} title={have ? "Start this model. Strata serves one at a time: the one running now stops." : "Download this model, then start it"} onClick={() => run(family, model)}>{have ? <><Play /> Run</> : <><Download /> Get and run</>}</button>
+      {extra}
     </span>;
   };
 
@@ -172,8 +184,9 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
               <b>{m.id}</b>
               {on && !again ? <span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">running</span>
                 <button className="icon-btn" title="Restart it: stops the model and starts it again, laid out anew on the memory that's free now (about 20 seconds). What it's answering is cut off." disabled={!info.managed || working} onClick={restart}><RotateCw /></button>
-                <button className="icon-btn" title="Stop it (frees the graphics memory)" disabled={!info.managed} onClick={stop}><Square /></button></span>
-                : <Get family={m.family} model={m.model} have />}
+                <button className="icon-btn" title="Stop it (frees the graphics memory)" disabled={!info.managed} onClick={stop}><Square /></button>
+                {away(m)}</span>
+                : <Get family={m.family} model={m.model} have extra={away(m)} />}
               <small className={m.problem ? "warn" : ""}>{m.problem || (again ? "Starting…" : on ? "In the model menu under Strata" : "Not running · in the model menu, where picking it starts it")}</small>
             </div>
           );

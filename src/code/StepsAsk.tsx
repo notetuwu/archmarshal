@@ -1,7 +1,7 @@
-// Code mode: a question the harness asks, with answers to pick from. It sits in the message box, which grows upwards
-// to hold it (the trip planner's way, chat-ask.ts there). An answer picked is sent at once, several with Send; writing
-// in the box instead picks "Other", and Enter sends their own words as the answer. Several questions come one after
-// another, and the answers go to the server together.
+// Code mode: a question the harness asks, with answers to pick from. It's appended to the conversation, at the end of
+// the chat, and the chat scrolls to it when the question arrives. An answer picked is sent at once, several with Send;
+// writing in the message box instead picks "Other", and Enter sends their own words as the answer. Several questions
+// come one after another, and the answers go to the server together.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check } from "lucide-react";
 import type { CodeApproval, CodeQuestion, CodeStep } from "../../shared/code";
@@ -26,7 +26,15 @@ interface View {
   pick: (i: number) => void; send: () => void; skip: () => void;
 }
 
-/** The question's rows, in the message box. It stays for a moment after the question went, to shrink away. */
+/** Brings the end of the conversation — where the question is appended — into view, however far up it was read. */
+function toEnd(el: HTMLElement) {
+  const log = el.closest<HTMLElement>(".chat-log");
+  if (!log) return;
+  log.scrollTo({ top: log.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+/** The question's rows, appended to the end of the conversation. It stays for a moment after the question went, to
+ *  shrink away. */
 function AskDock({ view }: { view: View | null }) {
   const dock = useRef<HTMLDivElement>(null);
   const kept = useRef<View | null>(view), was = useRef(false);
@@ -40,7 +48,9 @@ function AskDock({ view }: { view: View | null }) {
     for (const a of el.getAnimations()) a.cancel();
     el.classList.remove("moving", "closing");
     if (open) {
-      if (!still(el)) resize(el, true).onfinish = () => el.classList.remove("moving");
+      // The question is appended to the conversation: bring it into view, whatever the chat was scrolled to.
+      toEnd(el);
+      if (!still(el)) resize(el, true).onfinish = () => { el.classList.remove("moving"); toEnd(el); };
       // Ready for the keyboard, unless they're busy somewhere else.
       if (window.innerWidth > 900 && document.activeElement === document.body) el.querySelector<HTMLElement>(".cp-opt")?.focus({ preventScroll: true });
       return;
@@ -50,13 +60,14 @@ function AskDock({ view }: { view: View | null }) {
     el.classList.add("closing");
     resize(el, false).onfinish = gone;
   }, [open]);
-  // The answers come up into the box one after another: when it opens, and with each next question.
+  // The answers come up one after another: when it opens, and with each next question (which may make it taller).
   const key = open ? shown?.key : "";
   useLayoutEffect(() => {
     const el = dock.current;
     if (!el || !key || still(el)) return;
     [...el.querySelectorAll<HTMLElement>(".cp-ask-head, .cp-opt")].forEach((row, i) =>
       row.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: 50 + i * 45, easing: EASE, fill: "backwards" }));
+    toEnd(el);
   }, [key]);
   if (!shown) return null;
   const { q, chosen, other, pick } = shown, n = q.options.length + 1;
@@ -90,8 +101,9 @@ function AskDock({ view }: { view: View | null }) {
 }
 
 /** The step that asks a question right now (`step`, or none): what's picked, and where the answers go.
- *  `dock` goes into the message box above everything else; `submit()` is what Send and Enter do while a question is
- *  open (true: it was taken as the answer, so no new message is sent); `open`: a question is waiting. */
+ *  `dock` is appended to the end of the conversation (the chat scrolls to it); `submit()` is what Send and Enter do
+ *  while a question is open (true: it was taken as the answer, so no new message is sent); `open`: a question is
+ *  waiting. */
 export function useStepsAsk({ step, chatId, text, setText, box }: { step: CodeStep | null; chatId: string | null; text: string; setText: (t: string) => void; box: RefObject<HTMLTextAreaElement | null> }) {
   const [at, setAt] = useState(0);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -153,7 +165,7 @@ export function StepsAnswers({ step }: { step: CodeStep }) {
           <div key={i} className="cp-ask-done">
             <span className="cp-ask-q">{q.q}</span>
             {a ? <span className="cp-ask-answer"><Check /> {a}</span>
-              : <span className="cp-ask-answer none">{step.status === "asking" ? "Waiting for your answer, in the message box below" : step.status === "running" ? "Being asked…" : "Not answered"}</span>}
+              : <span className="cp-ask-answer none">{step.status === "asking" ? "Waiting for your answer below" : step.status === "running" ? "Being asked…" : "Not answered"}</span>}
           </div>
         );
       })}

@@ -25,6 +25,7 @@ import { handleRuns, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
 import { handleVoice } from "./voice";
 import { handleWorkspace, recentFolders } from "./code/workspace";
+import { handleTerm, termUpgrade } from "./term";
 import { approve } from "./code/harness";
 import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
@@ -280,6 +281,9 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
   if (p === "/api/code/approve" && method === "POST") return json(res, 200, { ok: approve(await body(req)) });
   if (p.startsWith("/api/code/")) { if (await handleWorkspace(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b), req, res)) return; }
+  // Terminals (server/term.ts): the shells and the saved ones, the sessions, and starting and closing one. (The output
+  // itself streams over the WebSocket below; this is the rest of it.)
+  if (p === "/api/term" || p.startsWith("/api/term/")) { if (await handleTerm(method || "GET", p, url, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
   if (p === "/api/skills" || p.startsWith("/api/skills/")) return handleSkills(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b));
   if (p === "/api/settings" && method === "GET") return json(res, 200, settingsView());
   if (p === "/api/settings" && method === "PUT") {
@@ -287,6 +291,34 @@ async function api(req: Req, res: Res, url: URL) {
     // An app taken out no longer has a port of its own.
     for (const gone of before.filter((u) => !s.apps.some((a) => a.url === u))) dropProxy(gone);
     return json(res, 200, settingsView(s));
+  }
+  // The picture behind the portal (Settings → Theme): kept in data/, served back to the page. One per kind (dark and
+  // light); setting a new one replaces the old file, whatever its format was.
+  if (p === "/api/wallpaper" && method === "POST") {
+    const b = await body(req);
+    const which = b.which === "light" ? "light" : b.which === "dark" ? "dark" : null;
+    const m = typeof b.data === "string" ? b.data.match(/^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/) : null;
+    if (!which || !m) return json(res, 400, { error: "Send `which` (dark or light) and a `data` URL of a JPEG, PNG, WebP or GIF picture." });
+    const buf = Buffer.from(m[2], "base64");
+    if (!buf.length || buf.length > 18e6) return json(res, 413, { error: "That picture is empty or over 18 MB; pick a smaller one." });
+    // The format is what the bytes say, not what they were sent as.
+    const kind = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? "jpg"
+      : buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? "png"
+      : buf.subarray(0, 4).toString("latin1") === "RIFF" && buf.subarray(8, 12).toString("latin1") === "WEBP" ? "webp"
+      : buf.subarray(0, 6).toString("latin1").match(/^GIF8[79]a/) ? "gif" : null;
+    if (!kind) return json(res, 400, { error: "That isn't a JPEG, PNG, WebP or GIF picture." });
+    for (const ext of ["jpg", "png", "webp", "gif"]) fs.rmSync(path.join(DATA, `wallpaper-${which}.${ext}`), { force: true });
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(path.join(DATA, `wallpaper-${which}.${kind}`), buf, { mode: 0o600 });
+    return json(res, 200, { url: `/api/wallpaper/${which}.${kind}` });
+  }
+  if (method === "GET" && /^\/api\/wallpaper\/(dark|light)\.(jpe?g|png|webp|gif)$/.test(p)) {
+    const [, which, ext] = p.match(/^\/api\/wallpaper\/(dark|light)\.(jpe?g|png|webp|gif)$/)!;
+    const f = path.join(DATA, `wallpaper-${which}.${ext}`);
+    if (!fs.existsSync(f)) return json(res, 404, { error: "No picture of that one is kept." });
+    const type = ext.startsWith("jpg") || ext === "jpeg" ? "image/jpeg" : `image/${ext}`;
+    res.writeHead(200, { "Content-Type": type, "Content-Length": fs.statSync(f).size, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300" });
+    return fs.createReadStream(f).pipe(res);
   }
   // How much of each connected AI is left (the Claude plan, a Gemini key's limits, OpenRouter's credit).
   if (p === "/api/limits" && method === "GET") return json(res, 200, await limits(url.searchParams.has("fresh")));
@@ -408,6 +440,12 @@ async function main() {
     // While developing, Vite serves the page (and passes /api on to this server); once built, it's served from here.
     if (PROD) return serveBuilt(url.pathname, res);
     res.writeHead(404, { "Content-Type": "text/plain" }).end("This is the API. The page is served by Vite while developing (npm run dev).");
+  });
+  // A terminal's output streams over a WebSocket (server/term.ts): this computer only, as the API is.
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url || "/", "http://localhost");
+    if (url.pathname.startsWith("/api/term/ws") && !refused(req)) termUpgrade(req, socket, head, url);
+    else socket.destroy();
   });
   try { ports.api = await listenFree(server, Number(process.env.PORT) || 8787); }
   catch (e) { console.error(`Could not start: ${(e as Error).message}`); process.exit(1); }

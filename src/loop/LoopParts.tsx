@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { ChatMessage } from "../../shared/types";
+import { openShotGallery } from "../PictureView";
 import { roundTitle, shotUrl } from "./loop";
 
 /** "Round 3", centred between two hairlines; a click opens what the builder was told for that round. */
@@ -18,11 +19,11 @@ export function RoundMark({ m }: { m: ChatMessage }) {
   );
 }
 
-/** A screenshot a step took, small; a click shows it large in a tab of its own. (The loop's route has the pictures of
- *  every chat that looked at a page, with a loop or without.) */
-export function StepShot({ chatId, name }: { chatId: string; name: string }) {
+/** A screenshot a step took, small; a click shows it large, with the chat's other pictures to click through. (The
+ *  loop's route has the pictures of every chat that looked at a page, with a loop or without.) */
+export function StepShot({ chatId, name, all }: { chatId: string; name: string; all?: { name: string; of?: string }[] }) {
   const [bad, setBad] = useState(false);
   if (bad) return null;
   const src = shotUrl(chatId, name);
-  return <a className="cs-thumb loop-stepshot" href={src} target="_blank" rel="noreferrer" title="The picture it took of the page. Click to see it large."><img src={src} alt="What the page looked like" loading="lazy" draggable={false} onError={() => setBad(true)} /></a>;
+  return <button type="button" className="cs-thumb loop-stepshot" title="The picture it took of the page. Click to see it large." onClick={() => openShotGallery(chatId, all, name)}><img src={src} alt="What the page looked like" loading="lazy" draggable={false} onError={() => setBad(true)} /></button>;
 }

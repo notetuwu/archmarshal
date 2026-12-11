@@ -92,6 +92,8 @@ export interface FileText { path: string; text?: string; size: number; mtime: nu
 /** PUT /api/code/file {root, path, text, mtime?}: saves; 409 with {error, mtime} when the file changed on disk since
  *  `mtime` (send without mtime to overwrite). Answers {mtime}. */
 /** POST /api/code/new {root, path, dir?}, /api/code/rename {root, from, to}, /api/code/delete {root, path}. */
+/** POST /api/code/explorer {root, path}: the file or folder is shown in the operating system's file manager (its
+ *  folder is opened, the file selected; a folder is opened itself). */
 
 /** GET /api/code/git?root=: the repository's state. */
 export interface GitState { repo: boolean; branch: string; changes: { path: string; git: "M" | "A" | "D" }[] }

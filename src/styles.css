@@ -3,10 +3,16 @@
    whole; a rule belongs there as soon as an app would need it too. docs/ui.md says when to use what. */
 @import "../kit/kit.css";
 
-/* The frame: sidebar and the page next to it. */
-.shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); height: 100%; }
+/* The picture behind the portal (Settings → Theme): a fixed layer under everything, seen through the surfaces, which
+   themeVars mixes with transparency when a picture is set for the scheme in use. The body's own background (--bg,
+   translucent with a picture set) is the veil over the whole page; the html keeps a solid one (set with the theme)
+   behind the layer, for the moment before the page is up. Portal only: an app's page keeps its whole surfaces. */
+.wall { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+
+/* The frame: sidebar and the page next to it; under the page, the terminal drawer (its own section below). */
+.shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
 .shell.narrow { grid-template-columns: 54px minmax(0, 1fr); }
-.side { background: var(--sidebar); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; padding: calc(8px * var(--pad)) 8px; gap: 2px; }
+.side { grid-row: 1 / -1; background: var(--sidebar); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; padding: calc(8px * var(--pad)) 8px; gap: 2px; }
 .side-top { display: flex; align-items: center; gap: 8px; padding: 4px 4px 10px; }
 .side-top .brand { margin-left: auto; font-weight: 700; color: var(--accent); letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; }
 .side-top .brand .am-mark { font-size: 1.15em; vertical-align: -3px; margin-right: 2px; }
@@ -576,6 +582,15 @@ pre.log { margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid
 .lim-table span:not(:nth-child(3n + 1)) { text-align: right; }
 
 
+/* With a picture set behind the portal, a window's surface is see-through: what's behind it is blurred (--glass from
+   the theme; none without a picture), so the page's text doesn't read through the window's own. The same glass on
+   everything that floats over the page with a surface of its own: the menus of every kind (the model menu, the
+   tree's and the tabs' right-click menus, the projects', the terminal's), the toasts, Mail's dropdowns and its
+   compose window, the games island, the activity island and the floating toolbars. Apps never get --glass (no
+   picture behind their pages), so this is the portal's alone. */
+dialog.dialog, .menu, .toast, .games, .compose, .island, .mail-suggest, .mail-menu, .mail-toast, .addr-menu,
+.pic-bar, .cs-canvas-tools, .cp-mode-menu { backdrop-filter: var(--glass, none); }
+
 /* Settings: a window over the page (Settings.tsx). Its places are down the left, as in an app; the place shown
    scrolls by itself under its title. */
 dialog.dialog.settings { width: min(1060px, calc(100vw - 40px)); height: min(790px, calc(100vh - 40px)); max-height: none; background: var(--bg); }
@@ -670,6 +685,14 @@ html[data-scheme="light"] { --code-kw: #8a3cc4; --code-str: #2c7a34; --code-num:
 .cp-file small { color: var(--muted); font-size: 1em; }
 button.chip.sent-file { cursor: pointer; max-width: 100%; }
 button.chip.sent-file:hover { color: var(--ink); border-color: var(--line-strong); }
+/* A picture attached to the message box (ChatView.tsx), and the pictures in a message that was sent: a click shows
+   them large, in the viewer (PictureView.tsx), with the pictures around them. */
+.cp-file.pic { cursor: pointer; }
+.cp-file.pic:hover { border-color: var(--accent); }
+.cp-file.pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sent-files button.sent-pic { display: block; padding: 0; border: 0; border-radius: 8px; background: none; line-height: 0; cursor: pointer; }
+.sent-files button.sent-pic:hover img { outline: 2px solid var(--line-strong); outline-offset: 1px; }
+.sent-files button.sent-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 dialog.dialog.reader { width: min(820px, calc(100vw - 32px)); }
 .reader .dialog-in { overflow: hidden; }
 .reader .dialog-head h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1297,6 +1320,11 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
 .trail-body button.steps-file, .steps-files button.steps-file { cursor: pointer; transition: background-color .12s, color .12s; }
 .trail-body button.steps-file:hover, .steps-files button.steps-file:hover { background: var(--accent-soft); color: var(--ink); }
 .steps-delta { display: inline-flex; gap: 5px; flex: none; font-size: .92em; font-variant-numeric: tabular-nums; }
+/* The picture a step took, small beside its words in the trail (StepsCode.tsx); a click shows it large. It stays within
+   the line's own height (--dot), so the icon and the words keep one centre. */
+.steps-shot-btn { flex: none; display: block; width: 42px; height: var(--dot); padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--field); overflow: hidden; cursor: pointer; }
+.steps-shot-btn:hover { border-color: var(--accent); }
+.steps-shot-btn img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .steps-delta b { font-weight: 600; }
 .steps-delta .add { color: var(--diff-add); }
 .steps-delta .del { color: var(--diff-del); }
@@ -1425,11 +1453,11 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
 .steps-files .steps-file { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; line-height: 1.9; }
 .steps-files .steps-file > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- A question in the message box (the trip planner's): the box grows upwards to hold it ---- */
-.cp-ask { box-sizing: border-box; display: grid; gap: 8px; margin: -8px -8px 4px -12px; padding: 12px 8px 8px; max-height: min(46vh, 380px); overflow-y: auto; border-bottom: 1px solid var(--line); cursor: default; }
+/* ---- A question that waits for an answer: appended to the end of the conversation, a card like the trail's ---- */
+.cp-ask { box-sizing: border-box; display: grid; gap: 8px; padding: 12px 14px; max-height: min(46vh, 380px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); cursor: default; }
 .cp-ask.moving { box-sizing: border-box; overflow: hidden; align-content: start; }
 .cp-ask.closing { pointer-events: none; }
-.cp-ask-head { display: flex; align-items: baseline; gap: 10px; padding: 0 6px; }
+.cp-ask-head { display: flex; align-items: baseline; gap: 10px; padding: 0; }
 .cp-ask-head .cp-ask-q { flex: 1; min-width: 0; font-weight: 600; font-size: .96em; line-height: 1.45; }
 .cp-ask .hint { flex: none; margin: 0; color: var(--muted); font-size: .8em; font-weight: 400; }
 .cp-ask-at { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .76em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1448,7 +1476,7 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
 .cp-opt.on > .lucide { visibility: visible; }
 .cp-opt.other { border-style: dashed; background: none; }
 .cp-opt.other.on { border-style: solid; background: var(--accent-soft); }
-.cp-ask .steps-note { padding: 0 6px; font-size: .88em; }
+.cp-ask .steps-note { padding: 0; font-size: .88em; }
 /* In the trail, a question that was asked and what was answered. */
 .steps-asked { display: grid; gap: 6px; }
 .cp-ask-done { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); }
@@ -1871,14 +1899,36 @@ dialog.dialog.pj-kept { width: min(560px, calc(100vw - 32px)); }
   .loop-bar { width: 40px; }
 }
 @container loop (max-width: 400px) { .loop-bar { display: none; } }
-/* A round's pictures, large. */
-dialog.dialog.loop-shots-view { width: min(1180px, calc(100vw - 32px)); }
-.loop-shots-view .dialog-in { overflow: hidden; }
-.loop-shots-view h3 { overflow: hidden; }
-.loop-shots-view h3 small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .62em; font-weight: 500; }
-.loop-shots-n { color: var(--muted); font-size: .86em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.loop-shots-pic { flex: 1; min-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); }
-.loop-shots-pic img { display: block; max-width: 100%; margin: 0 auto; }
+/* ---- The picture viewer (src/PictureView.tsx): a picture big, over everything. Any picture shown small — a step's
+   screenshot, one attached to the message box, one in a message sent — clicks to open it here, with the pictures
+   around it to click through (arrow keys, the strip along the bottom, a swipe); scroll to zoom towards the pointer,
+   drag to move when zoomed, double-click to zoom in or back out; Escape or a click beside it closes. ---- */
+dialog.pv { inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; }
+dialog.pv::backdrop { background: rgba(12, 12, 14, .84); backdrop-filter: blur(5px); }
+.pv-stage { position: absolute; inset: 0; display: grid; place-items: center; padding: 28px 64px 150px; }
+.pv-stage img { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: 0 14px 48px rgba(0, 0, 0, .55); cursor: zoom-in; user-select: none; -webkit-user-drag: none; will-change: transform; }
+.pv-stage img.zoomed { cursor: grab; }
+.pv-stage img.zoomed:active { cursor: grabbing; }
+.pv-bad { display: flex; align-items: center; gap: 8px; color: rgba(255, 255, 255, .75); font-size: .95em; }
+.pv-bad .lucide { width: 18px; height: 18px; }
+.pv-x { position: absolute; top: 14px; right: 14px; z-index: 2; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: #f2f2f4; cursor: pointer; }
+.pv-x:hover { background: rgba(255, 255, 255, .18); }
+.pv-x .lucide { width: 18px; height: 18px; }
+.pv-nav { position: absolute; top: 50%; z-index: 2; transform: translateY(-50%); display: grid; place-items: center; width: 42px; height: 64px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .06); color: #f2f2f4; cursor: pointer; }
+.pv-nav:hover { background: rgba(255, 255, 255, .16); }
+.pv-nav.prev { left: 12px; }
+.pv-nav.next { right: 12px; }
+.pv-nav .lucide { width: 22px; height: 22px; }
+.pv-bar { position: absolute; left: 0; right: 0; bottom: 92px; display: flex; align-items: baseline; gap: 10px; padding: 6px 18px; color: rgba(255, 255, 255, .75); font-size: .88em; }
+.pv-count { flex: none; color: #fff; font-variant-numeric: tabular-nums; }
+.pv-caption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-caption b { color: #fff; font-weight: 600; }
+.pv-hint { flex: none; color: rgba(255, 255, 255, .55); font-size: .92em; }
+.pv-strip { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; overflow-y: hidden; background: linear-gradient(transparent, rgba(0, 0, 0, .4)); }
+.pv-strip button { flex: none; width: 84px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: rgba(255, 255, 255, .08); overflow: hidden; cursor: pointer; opacity: .6; }
+.pv-strip button:hover { opacity: 1; }
+.pv-strip button.on { border-color: #fff; opacity: 1; }
+.pv-strip img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 /* ---- In the conversation: where a round starts, and the picture a browser step took ---- */
 .loop-roundmark { align-self: stretch; min-width: 0; }
 .loop-roundmark > summary { display: flex; align-items: center; gap: 12px; list-style: none; color: var(--muted); font-size: .74em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; cursor: pointer; }
@@ -1890,9 +1940,9 @@ dialog.dialog.loop-shots-view { width: min(1180px, calc(100vw - 32px)); }
 .loop-roundmark[open] > summary .lucide { transform: rotate(90deg); }
 .loop-roundmark-text { max-width: 92%; max-height: 260px; margin: 8px auto 0; padding: 8px 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--muted); font-size: .92em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .steps-card.steps-shot { display: flex; padding: 10px 12px; }
-a.cs-thumb.loop-stepshot { width: auto; height: auto; max-width: min(320px, 100%); padding: 0; }
-a.cs-thumb.loop-stepshot:hover { border-color: var(--accent); }
-a.cs-thumb.loop-stepshot img { max-height: 200px; }
+button.cs-thumb.loop-stepshot { width: auto; height: auto; max-width: min(320px, 100%); padding: 0; }
+button.cs-thumb.loop-stepshot:hover { border-color: var(--accent); }
+button.cs-thumb.loop-stepshot img { max-height: 200px; }
 /* ---- The project's overview: a chat that keeps going says how far it is ---- */
 .pj-over-doing.done { color: var(--ok); }
 /* ---- Keep going: what it's doing right now as the strip's words; a stop that looks finished reads as a good end ---- */
@@ -1901,3 +1951,53 @@ a.cs-thumb.loop-stepshot img { max-height: 200px; }
 .loop.likely .loop-bar i { background: var(--ok); }
 .loop-strip .loop-show .lucide { width: 12px; height: 12px; margin-right: 5px; }
 .loop-checks i.seen { padding: 0 8px; border: 1px solid var(--line); color: var(--muted); }
+
+/* ---- The terminal drawer: the bottom of the page, under whatever is shown (a project, a chat, an app, anything),
+   so a shell is always a keystroke away (Ctrl+`). The sessions run on the server (server/term.ts) and keep going
+   while the drawer is folded or the page changes; what was in them is replayed when they come back. ---- */
+.term-drawer { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-top: 1px solid var(--line); }
+.term-drawer.closed { display: none; }
+.term-grip { flex: none; height: 5px; cursor: ns-resize; }
+.term-grip:hover { background: var(--hover); }
+.term-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 6px; min-width: 0; border-bottom: 1px solid var(--line); }
+.term-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.term-tab { display: flex; align-items: center; gap: 7px; max-width: 220px; height: 34px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: .88em; cursor: pointer; }
+.term-tab > .lucide { flex: none; font-size: 14px; }
+.term-tab.on { color: var(--ink); border-bottom-color: var(--accent); }
+.term-tab .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-x { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 4px; color: var(--muted); opacity: 0; }
+.term-tab:hover .term-x, .term-tab.on .term-x { opacity: 1; }
+.term-x:hover { background: var(--hover); color: var(--ink); }
+.term-acts { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.term-note { display: inline-flex; align-items: center; gap: 6px; max-width: 40ch; margin-right: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--warn); font-size: .82em; }
+.term-menu { left: auto; right: 0; width: 210px; }
+.menu-item.quiet { color: var(--muted); cursor: default; }
+/* overflow clip: xterm keeps an invisible input textarea at the cursor, which reaches below the drawer when the
+   cursor is on the last line — and that would stretch the page, give it a scrollbar, and shift the whole layout
+   when it scrolls into view. Clip, not hidden: a hidden box can still be scrolled (by that same focus), a clipped
+   one cannot. */
+.term-body { position: relative; flex: 1; min-height: 0; overflow: clip; }
+.term-slide { position: absolute; inset: 0; }
+.term-slide[hidden] { display: none; }
+.term-pane { position: relative; width: 100%; height: 100%; }
+.term-holder { position: absolute; inset: 0; }
+.term-holder .xterm { height: 100%; }
+/* What the connection is doing, said over the terminal instead of leaving a blank pane. */
+.term-net { position: absolute; top: 8px; right: 12px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg); color: var(--muted); font-size: .8em; box-shadow: var(--shadow); }
+.term-net .lucide { font-size: 12px; }
+.term-gone { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); font-size: .92em; text-align: center; }
+.term-gone > .lucide { color: var(--warn); font-size: 20px; }
+.term-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 12px; color: var(--muted); font-size: .9em; text-align: center; }
+.term-empty > .lucide { color: var(--accent); }
+/* The sidebar's kept terminals: the same rows as the chats', an SSH one wearing a server (Saved.tsx). */
+.side-list.terms { flex: 0 1 auto; max-height: 30vh; }
+/* Keeping or changing a terminal: the dialog from the sidebar's + or a tab's save button. */
+dialog.dialog.term-dlg { width: min(520px, calc(100vw - 32px)); }
+.term-dlg-say { margin: 0; font-size: .88em; line-height: 1.5; }
+.term-dlg-kind .seg { width: 100%; }
+.term-dlg-kind .seg button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.term-dlg-kind .seg button .lucide { font-size: 14px; }
+.term-dlg-row { display: flex; gap: 6px; }
+.term-dlg-row input { flex: 1; min-width: 0; }
+.term-dlg-ssh { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 70px; gap: 10px; }
+@media (max-width: 560px) { .term-dlg-ssh { grid-template-columns: 1fr; } }

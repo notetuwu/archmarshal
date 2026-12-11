@@ -89,7 +89,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
-  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
+  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
   const send = useCallback(async (patch: Record<string, unknown>) => {
@@ -184,6 +184,13 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                 <span title="How much the model can read and write at once: the conversation, files, tool results and its answer together. Bigger takes more memory and makes a long conversation slower to read. 256k is the most Qwen4 was trained on.">Context</span>
                 <div className="seg">
                   {[32768, 65536, 131072, 262144].map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => change({ strataCtx: n })}>{kTokens(n)}</button>)}
+                </div>
+                <span className="muted small">Used when a model is next started.</span>
+              </div>
+              <div className="row">
+                <span title="How long Qwen4 thinks before each answer and each step. Less thinking goes quicker and keeps a code chat from going round in circles; more can help a hard question. Off answers at once. For every chat that uses Strata.">Thinking</span>
+                <div className="seg">
+                  {([["off", "Off"], ["low", "Low"], ["high", "High"], ["xhigh", "Most"]] as const).map(([v, label]) => <button key={v} className={ai.strataEffort === v ? "on" : ""} onClick={() => change({ strataEffort: v })}>{label}</button>)}
                 </div>
                 <span className="muted small">Used when a model is next started.</span>
               </div>

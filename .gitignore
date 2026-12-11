@@ -6,3 +6,7 @@ data/
 data-dev/
 # The example app's own data.
 examples/hello-app/notes.json
+
+# Build caches.
+*.tsbuildinfo
+release/

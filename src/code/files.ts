@@ -18,6 +18,8 @@ export const getGit = (root: string) => api<GitState>(`/api/code/git?${qs({ root
 export const newEntry = (root: string, path: string, dir: boolean) => post<unknown>("/api/code/new", { root, path, dir });
 export const renameEntry = (root: string, from: string, to: string) => post<unknown>("/api/code/rename", { root, from, to });
 export const deleteEntry = (root: string, path: string) => post<unknown>("/api/code/delete", { root, path });
+/** Shows a file or folder in the operating system's file manager (the folder it's in, the file selected). */
+export const revealInExplorer = (root: string, path: string) => post<unknown>("/api/code/explorer", { root, path });
 /** A file's bytes as they are (a picture for an <img>). `v`: a number that changes when the file does, so it's fetched again. */
 export const rawUrl = (root: string, path: string, v?: number) => `/api/code/raw?${qs({ root, path, ...(v ? { v: String(Math.round(v)) } : {}) })}`;
 /** Where the folder's files are served as a website (for previewing its pages): an address that ends in "/". It's the

@@ -3,9 +3,11 @@
 // the apps, and settings and theme at the bottom. A chat is one line: what it's doing at the left (nothing when
 // it's idle), its name, and when it was last used at the right, which gives way to its actions under the pointer.
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Ellipsis, Folder, FolderKanban, FolderOpen, Gamepad2, LayoutGrid, Menu, MessageSquare, Palette, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Ellipsis, Folder, FolderKanban, FolderOpen, Gamepad2, LayoutGrid, Menu, MessageSquare, Palette, Pencil, Plus, Search, Settings, Terminal, Trash2 } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import type { AppInfo, ChatSummary } from "../shared/types";
+import type { SavedTerm } from "../shared/term";
+import { SavedList } from "./term/Saved";
 import type { View } from "./App";
 import { AppIcon } from "./icons";
 import { ActivityRing } from "./Activity";
@@ -38,18 +40,25 @@ interface Props {
   onRenameProject: (id: string, name: string) => void; onDeleteProject: (p: ProjectSummary) => void;
   /** The chat that's open works in a folder and isn't in a project: it can become one. */
   canBeProject?: string; onMakeProject?: (chatId: string) => void;
+  /** The terminal drawer at the bottom: whether it's open and the toggle; the terminals kept here (opened with a
+   *  click from any page), which of them have a session running, and keeping, changing or removing one. */
+  termOpen: boolean; onTerm: () => void;
+  savedTerms: SavedTerm[]; liveTerms: Record<string, boolean>;
+  onOpenSavedTerm: (t: SavedTerm) => void; onNewSavedTerm: () => void; onEditSavedTerm: (t: SavedTerm) => void; onDeleteSavedTerm: (t: SavedTerm) => void;
 }
 
 const stored = <T,>(key: string, or: T): T => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? or; } catch { return or; } };
 
 export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, onNewChat, onOpenApp, onDeleteChat, onRenameChat, games, onGames, badges, activity, settingsOpen, onSettings,
-  onProjectChat, onNewProject, onRenameProject, onDeleteProject, canBeProject, onMakeProject }: Props) {
+  onProjectChat, onNewProject, onRenameProject, onDeleteProject, canBeProject, onMakeProject,
+  termOpen, onTerm, savedTerms, liveTerms, onOpenSavedTerm, onNewSavedTerm, onEditSavedTerm, onDeleteSavedTerm }: Props) {
   const { projects, runs, byChat } = useContext(Projects);
   // (A chat that keeps going counts as at work between its turns, and as waiting when it wants an OK.)
   const loops = useLoops(), stateOf = (id: string) => loopRun(id, runs[id], loops[id])?.state;
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [chatsOpen, setChatsOpen] = useState(true);
   const [appsOpen, setAppsOpen] = useState(true);
+  const [termsOpen, setTermsOpen] = useState(true);
   /** The chat or project whose name is being typed. */
   const [naming, setNaming] = useState("");
   /** A project's menu ("…"): which project, and where on the page. */
@@ -150,6 +159,12 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
             acts: canBeProject === c.id && onMakeProject && <button className="icon-btn" title="Make this chat a project: its folder, with several chats that can work at the same time" onClick={(e) => { e.stopPropagation(); onMakeProject(c.id); }}><FolderKanban /></button> }))}
         </div>
       )}
+      <button className="nav group" onClick={() => setTermsOpen((o) => !o)} title="Terminals kept here — a shell, or SSH to a computer — opened with a click from any page">
+        <Terminal /><span className="grow">Terminals</span>
+        <button className="icon-btn" title="Keep a terminal here: a shell in a folder, or SSH to a computer" onClick={(e) => { e.stopPropagation(); onNewSavedTerm(); }}><Plus /></button>
+        <Chev open={termsOpen} />
+      </button>
+      {termsOpen && <SavedList saved={savedTerms} live={liveTerms} onOpen={onOpenSavedTerm} onEdit={onEditSavedTerm} onDelete={onDeleteSavedTerm} />}
       </div>
       <button className="nav group" onClick={() => setAppsOpen((o) => !o)} title="Apps"><LayoutGrid /><span className="grow">Apps</span><Chev open={appsOpen} /></button>
       {(appsOpen || narrow) && (
@@ -166,6 +181,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
       )}
       <span className="side-fill" />
       <Rebuild />
+      <button className={`nav${termOpen ? " on" : ""}`} onClick={onTerm} title="Terminal (Ctrl+`): a shell beside whatever is open"><Terminal /><span className="grow">Terminal</span></button>
       <button className={`nav${games ? " on" : ""}`} onClick={onGames} title="Games, to pass the time while an answer is made"><Gamepad2 /><span className="grow">Games</span></button>
       <button className={`nav${settingsOpen && settingsOpen !== "theme" ? " on" : ""}`} onClick={() => onSettings()} title="Settings"><Settings /><span className="grow">Settings</span></button>
       <button className={`nav${settingsOpen === "theme" ? " on" : ""}`} onClick={() => onSettings({ place: "theme" })} title="Theme (in the settings)"><Palette /><span className="grow">Theme</span></button>

@@ -29,6 +29,7 @@ import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
 import { sharpenUsed, useSharpen } from "./loop/Sharpen";
 import { Mark } from "./Mark";
+import { openPictures } from "./PictureView";
 
 interface Props {
   hidden: boolean; chatId: string | null; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
@@ -68,6 +69,8 @@ type Shown = ChatMessage & { error?: string; live?: boolean };
 /** Something attached to the message being written: a picture (made small enough to send), or a text file's contents
  *  (`pasted`: a long text that was pasted into the box, kept out of it as a file). */
 type Attached = { name: string } & ({ picture: Picture } | { text: string; pasted?: boolean });
+/** A picture as the data URL an `<img>` takes. */
+const picSrc = (p: Picture) => `data:${p.type};base64,${p.data}`;
 
 /** An answer that got nothing of it: no text and no steps, ended with an error, cut off by the server stopping, or
  *  stopped part way. The message it belongs to gets a Retry button (see `retry`). */
@@ -538,20 +541,25 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       onAction={(a) => { settle(suggested.id); act(a, { appId: suggested.app, title: suggested.card.title, host: { onOpenApp, onFocus: pick, onSay: (t) => send(t, []) } }); }} />
   );
 
+  /** The attached pictures, in order; a click on one opens them all in the viewer, at the one clicked. */
+  const pics = attached.filter((f): f is Extract<Attached, { picture: Picture }> => "picture" in f);
+  const viewPic = (f: Extract<Attached, { picture: Picture }>) => openPictures(pics.map((a) => ({ src: picSrc(a.picture), title: a.name })), pics.indexOf(f));
+
   const composer = (
     <form className={`cp-box${over ? " over" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus(); }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); attach(e.dataTransfer.files); }}>
-      {code.ask.dock}
       {cant !== null && code.loop && <LoopCant why={cant} onClose={() => setCant(null)} />}
       <UsageBanner model={model} after={answered} />
       <StrataStart model={model} />
       {(attached.length > 0 || fileNote || sharp.note) && (
         <div className="cp-attach">
           {attached.map((f, i) => ("picture" in f ? (
-            <span key={i} className="cp-file pic" title={f.name}>
-              <img src={`data:${f.picture.type};base64,${f.picture.data}`} alt={f.name} />
-              <button type="button" title="Remove" onClick={() => setAttached((now) => now.filter((_, n) => n !== i))}><X /></button>
+            <span key={i} className="cp-file pic" role="button" tabIndex={0} title={`${f.name}: click to see it large`}
+              onClick={() => viewPic(f)}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); viewPic(f); } }}>
+              <img src={picSrc(f.picture)} alt={f.name} />
+              <button type="button" title="Remove" onClick={(e) => { e.stopPropagation(); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
             </span>
           ) : (
             <span key={i} className="cp-file text" role="button" tabIndex={0} title={`${f.name} (${sizeOf(f.text)}): click to read it`}
@@ -672,6 +680,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
           <div className="chat-col">
             {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} retry={canRetry(i) ? () => retry(i) : undefined} />) : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
+            {/* A question that waits for an answer is part of the conversation, at its end: the chat scrolls to it. */}
+            {code.ask.dock}
           </div>
         </div>
         <div className="chat-foot">{code.status}{queued}{notice}{composer}</div>
@@ -697,7 +707,12 @@ function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
         {from && <button type="button" className="from-chat" title="Another chat of this project sent this. Click to show that chat." onClick={() => projects.openChat(from.chatId)}><i /> From <b>{sender?.title || from.title}</b></button>}
         {(m.images?.length || files.length) ? (
           <div className="sent-files">
-            {(m.images || []).map((p, i) => <img key={i} src={`data:${p.type};base64,${p.data}`} alt="" />)}
+            {(m.images || []).map((p, i) => (
+              <button key={i} type="button" className="sent-pic" title="A picture you sent. Click to see it large."
+                onClick={() => openPictures(m.images!.map((x) => ({ src: picSrc(x) })), i)}>
+                <img src={picSrc(p)} alt="" />
+              </button>
+            ))}
             {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={`${f.name} (${sizeOf(f.text)}): click to read it`} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
           </div>
         ) : null}
@@ -726,7 +741,7 @@ function Answer({ m, at, apps, arts, host, quiet }: { m: Shown; at: number; apps
     const last = !!m.live && i === parts.length - 1;
     // (Quiet: what it said between its steps is left out, so the steps around it read as one run.)
     if (quiet && p.type === "text" && i !== lastText) return;
-    if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title="You sent this while it was working; it was picked up here">{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <img key={n} src={`data:${x.type};base64,${x.data}`} alt="" />)}</div>}{split(p.text).said}</div>); return; }
+    if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title="You sent this while it was working; it was picked up here">{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <button key={n} type="button" className="sent-pic" title="A picture you sent. Click to see it large." onClick={() => openPictures(p.images!.map((y) => ({ src: picSrc(y) })), n)}><img src={picSrc(x)} alt="" /></button>)}</div>}{split(p.text).said}</div>); return; }
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
     run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" || p.status === "asking" });
     if (p.type === "tool" && p.card && !isSkillNotice(p)) { trail(); if (host) shown.push(<CardView key={`c${i}`} card={p.card} host={{ ...host, partId: p.id, app: apps.find((a) => a.id === p.app) }} />); }

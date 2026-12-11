@@ -1893,3 +1893,9 @@ a.cs-thumb.loop-stepshot:hover { border-color: var(--accent); }
 a.cs-thumb.loop-stepshot img { max-height: 200px; }
 /* ---- The project's overview: a chat that keeps going says how far it is ---- */
 .pj-over-doing.done { color: var(--ok); }
+/* ---- Keep going: what it's doing right now as the strip's words; a stop that looks finished reads as a good end ---- */
+.loop-status.doing b { font-weight: 500; }
+.loop.likely .loop-mark, .loop.likely .loop-status b { color: var(--ok); }
+.loop.likely .loop-bar i { background: var(--ok); }
+.loop-strip .loop-show .lucide { width: 12px; height: 12px; margin-right: 5px; }
+.loop-checks i.seen { padding: 0 8px; border: 1px solid var(--line); color: var(--muted); }

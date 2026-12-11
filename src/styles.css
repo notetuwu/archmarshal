@@ -2002,11 +2002,60 @@ dialog.dialog.term-dlg { width: min(520px, calc(100vw - 32px)); }
 .term-dlg-ssh { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 70px; gap: 10px; }
 @media (max-width: 560px) { .term-dlg-ssh { grid-template-columns: 1fr; } }
 
-/* Settings → Updates (src/UpdatesPage.tsx): each version's changes, the newest open. */
-.upd-release { margin-bottom: 10px; }
-.upd-release > summary { cursor: pointer; list-style: none; }
-.upd-release > summary::-webkit-details-marker { display: none; }
-.upd-change { display: grid; gap: 3px; padding-top: 8px; }
-.upd-change + .upd-change { border-top: 1px solid var(--line); margin-top: 6px; }
-.upd-change ul { margin: 2px 0 0; padding-left: 18px; font-size: .92em; }
-.upd-change .sub { display: block; margin-top: 4px; }
+/* The bar at the top when a new version is out (src/UpdateBar.tsx), the trip planner's. */
+.update-bar { flex: none; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; padding: 7px 16px; background: var(--accent-soft); color: var(--ink); border-bottom: 1px solid var(--line); font-size: .9em; position: relative; z-index: 31; }
+.update-bar.warn { background: color-mix(in srgb, var(--warn) 16%, var(--panel)); }
+.update-bar > .lucide { color: var(--accent); }
+.update-bar.warn > .lucide { color: var(--warn); }
+.update-bar .link-btn { font-weight: 600; }
+.update-track { width: 160px; height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; }
+.update-track em { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.update-bar-err { color: var(--warn); display: inline-flex; align-items: center; gap: 6px; }
+
+/* Settings → Updates (src/UpdatesPage.tsx): the version and its state, and the update log as a timeline, the trip planner's. */
+.upd-box { padding: 4px 16px; }
+.upd-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.upd-row + .upd-row { border-top: 1px solid var(--line); }
+.upd-row > div:first-child { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.upd-status { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.upd-acts { display: flex; gap: 8px; flex: none; }
+.upd-box .msg-error { margin: 0 0 12px; }
+.log-hero { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(110deg, var(--accent-soft), var(--field) 75%); }
+.log-hero b { font-size: 1.07em; }
+.log-hero-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-size: 19px; }
+.log-card { padding-bottom: 8px; }
+.log-bar { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.log-bar .link-btn { margin-left: auto; }
+.log { list-style: none; margin: 0; padding: 0; }
+.log-item { position: relative; padding: 0 0 4px 24px; }
+.log-item::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.log-item:first-child::before { top: 18px; }
+.log-item:last-child::before { bottom: auto; height: 18px; }
+.log-item:only-child::before { display: none; }
+.log-item::after { content: ""; position: absolute; left: 0; top: 14px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--field); }
+.log-item.current::after { border-color: var(--accent); }
+.log-item.new::after { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.log-item summary, .log-plain { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; }
+.log-item summary { cursor: pointer; list-style: none; }
+.log-item summary::-webkit-details-marker { display: none; }
+.log-item summary:hover { background: var(--hover); }
+.log-chev { flex: none; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.log-item details[open] > summary > .log-chev { transform: rotate(180deg); }
+.log-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.log-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.log-version { font-weight: 700; font-variant-numeric: tabular-nums; }
+.log-date { font-size: .86em; color: var(--muted); }
+.log-badge { font-size: .78em; font-weight: 700; border-radius: 999px; padding: 0 8px; color: var(--muted); border: 1px solid var(--line-strong); }
+.log-badge.new { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.log-title { font-size: .93em; line-height: 1.45; }
+.log-body { margin: 2px 0 8px; padding: 2px 12px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: .93em; line-height: 1.55; }
+.log-body h4 { margin: 12px 0 4px; font-size: 1em; }
+.log-body h5 { margin: 12px 0 2px; font-size: .8em; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.log-body p { margin: 8px 0; }
+.log-body ul { margin: 6px 0 8px; padding-left: 18px; }
+.log-body li + li { margin-top: 3px; }
+.log-body li::marker { color: var(--muted); }
+
+/* Settings → Voice input (src/VoiceSettings.tsx): each model with its download. */
+.voice-model { display: grid; gap: 8px; }
+.voice-model + .voice-model { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }

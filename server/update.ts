@@ -18,7 +18,18 @@ const SETTINGS = path.join(DATA, "update.json");
 const FAILED = path.join(DATA, "logs", "update-failed.txt");
 const NAME = process.platform === "win32" ? "Archmarshal.exe" : "archmarshal";
 
-const auto = (): boolean => { try { return JSON.parse(fs.readFileSync(SETTINGS, "utf8")).auto !== false; } catch { return true; } };
+/** update.json: whether to check by itself, and the version that ran last (to know when it was updated). */
+interface Kept { auto?: boolean; seenVersion?: string }
+const kept = (): Kept => { try { return JSON.parse(fs.readFileSync(SETTINGS, "utf8")) || {}; } catch { return {}; } };
+const keep = (change: Kept) => { try { fs.writeFileSync(SETTINGS, JSON.stringify({ ...kept(), ...change })); } catch { /* said again next time */ } };
+const auto = (): boolean => kept().auto !== false;
+// (The first start of a newer version: what's new is shown once, in Settings → Updates. A first start ever shows nothing.)
+let updatedFrom: string | undefined;
+if (PACKAGED) {
+  const seen = kept().seenVersion;
+  if (seen && compareVersions(VERSION, seen) > 0) updatedFrom = seen;
+  if (seen !== VERSION) keep({ seenVersion: VERSION });
+}
 const writable = (dir: string) => { try { fs.accessSync(dir, fs.constants.W_OK); return true; } catch { return false; } };
 /** The .app the running macOS app is in, or null. */
 const macBundle = () => HOME.match(/^(.*\.app)\/Contents\/MacOS\/?$/)?.[1] || null;
@@ -50,7 +61,7 @@ try {
   Object.assign(status, { phase: "error", error: `it couldn't be put in place (${why.slice(0, 300)}), so this version was started again. See logs/update.log.` });
 } catch { /* none */ }
 
-export const updateState = (): UpdateState => ({ version: VERSION, packaged: PACKAGED, mode: updateMode(), info, error, auto: auto(), status });
+export const updateState = (): UpdateState => ({ version: VERSION, packaged: PACKAGED, mode: updateMode(), info, error, auto: auto(), status, waitUntil, ...(updatedFrom ? { updatedFrom } : {}) });
 
 /** The latest release; `force` (Check now) asks unless it did a minute ago, otherwise the answer of the last hour is kept. */
 export function checkForUpdate(force = false): Promise<UpdateInfo | null> {
@@ -223,10 +234,12 @@ export async function handleUpdate(method: string, p: string, body: () => Promis
   if (p === "/api/update" && method === "GET") { await checkForUpdate(); reply(200, updateState()); return true; }
   if (p === "/api/update/check" && method === "POST") { await checkForUpdate(true); reply(200, updateState()); return true; }
   if (p === "/api/update/auto" && method === "PUT") {
-    fs.writeFileSync(SETTINGS, JSON.stringify({ auto: !!(await body()).auto }));
+    keep({ auto: !!(await body()).auto });
     reply(200, updateState());
     return true;
   }
+  // What's new after an update was shown: not again.
+  if (p === "/api/update/seen" && method === "POST") { updatedFrom = undefined; reply(200, updateState()); return true; }
   if (p === "/api/update/install" && method === "POST") {
     try { await startUpdate(); reply(200, updateState()); } catch (e) { reply(400, { error: (e as Error).message }); }
     return true;

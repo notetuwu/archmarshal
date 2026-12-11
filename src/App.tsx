@@ -22,6 +22,8 @@ import { SavedDialog } from "./term/Saved";
 import type { Tab } from "./term/Term";
 import type { SavedTerm, TermInfo } from "../shared/term";
 import { PictureViewer } from "./PictureView";
+import { UpdateBar } from "./UpdateBar";
+import { useUpdates } from "./updates";
 
 export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "project"; id: string };
 
@@ -45,6 +47,9 @@ export function App() {
   // Settings are a window over whatever is shown: where it is open (null: closed).
   const [settingsAt, setSettingsAt] = useState<SettingsAt | null>(null);
   const openSettings = useCallback((at: SettingsAt = { place: "local" }) => setSettingsAt(at), []);
+  // The first start after an update: Settings opens at Updates once, with what's new marked (the trip planner's way).
+  const updatedFrom = useUpdates().state?.updatedFrom;
+  useEffect(() => { if (updatedFrom !== undefined) openSettings({ place: "updates" }); }, [updatedFrom, openSettings]);
   const [narrow, setNarrow] = useState(() => localStorage.getItem("portal-side") === "narrow");
   const [model, setModelState] = useState(() => localStorage.getItem("portal-model") || "");
   // Apps opened so far stay loaded behind the other views; `go` is what an app's page starts with (a trip to open, a
@@ -321,6 +326,7 @@ export function App() {
         }} />
       {games && <Games onClose={() => setGames(false)} />}
       <div className={`page${activity.list.some((x) => x.app !== (view.kind === "app" ? view.id : "")) ? " island-on" : ""}`}>
+        <UpdateBar brand={settings.theme.brand} />
         <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
         <ChatView key={chatKey} hidden={view.kind !== "chat"} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}

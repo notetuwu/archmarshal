@@ -1,97 +1,93 @@
-// Settings → Updates: the version that runs, a newer one on GitHub and installing it (only the installed app updates
-// itself, server/update.ts), and what changed in each version (read from the git history when the page was built).
+// Settings → Updates, the trip planner's: the version that runs, whether a newer one is out (Update now, Check now),
+// the automatic check, and the update log: every version up to this one on a timeline, newest first, each folding out.
+// After an update it opens here once, says from which version, and marks what's new. Installing itself is followed by
+// src/updates.ts, so it goes on (and the page reloads into the new version) when Settings is closed meanwhile.
 import { useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, LoaderCircle, RefreshCw, RotateCw, TriangleAlert } from "lucide-react";
+import { ChevronDown, Download, ExternalLink, LoaderCircle, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import changelog from "virtual:changelog";
-import type { UpdateState } from "../shared/update";
-import { api, post, put } from "./api";
+import { compareVersions, type Change, type Release } from "../shared/update";
+import { checkNow, installUpdate, seenNews, setAuto, useUpdates } from "./updates";
 
 const RELEASES = "https://github.com/notetuwu/archmarshal/releases";
-const mb = (n: number) => `${(n / 1e6).toFixed(n < 10e6 ? 1 : 0)} MB`;
+const time = (ms: number) => new Date(ms).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+const date = (iso: string) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 
 export function UpdatesPage({ brand }: { brand: string }) {
-  const [s, setS] = useState<UpdateState | null>(null);
-  const [error, setError] = useState("");
-  const [asking, setAsking] = useState(false);
-  const busy = s?.status.phase === "downloading" || s?.status.phase === "installing";
+  const { state: s, follow, checking, error } = useUpdates();
+  // (What an update brought is shown while this page is open, and only this once: the server is told at once.)
+  const [from] = useState(() => s?.updatedFrom ?? null);
+  useEffect(() => { if (from !== null) seenNews(); }, [from]);
+  const info = s?.info, st = s?.status, version = s?.version || "";
+  const waiting = !!s && s.waitUntil > Date.now(), busy = follow !== "idle";
+  const auto = !!info?.newer && info.mode !== "manual";
 
-  useEffect(() => { api<UpdateState>("/api/update").then(setS, (e) => setError((e as Error).message)); }, []);
-  // While it installs, it follows along; once the server is back as another version, the page is the new one. Gone
-  // for two minutes and not back: the new version didn't start here, and the page says so instead of waiting on.
-  useEffect(() => {
-    if (!busy || !s) return;
-    const was = s.version;
-    let gone = 0;
-    const t = setInterval(async () => {
-      try {
-        const now = await api<UpdateState>("/api/update");
-        gone = 0;
-        if (now.version !== was) { location.reload(); return; }
-        setS(now);
-      } catch {
-        if (!gone) gone = Date.now();
-        else if (Date.now() - gone > 120_000) {
-          clearInterval(t);
-          setS((o) => (o ? { ...o, status: { ...o.status, phase: "error", error: "the new version didn't come back in this window. Start Archmarshal again; if it's still the old version, logs/update.log in its data folder says why." } } : o));
-        }
-      }
-    }, 1000);
-    return () => clearInterval(t);
-  }, [busy, s?.version]);
-
-  const act = async (fn: () => Promise<UpdateState>) => {
-    setAsking(true); setError("");
-    try { setS(await fn()); } catch (e) { setError((e as Error).message); } finally { setAsking(false); }
-  };
-  const info = s?.info, st = s?.status;
+  const status = !s ? <><span className="state" /> Loading…</>
+    : !s.packaged ? <><span className="state down" /> Only the installed app looks for updates (this copy runs from its folder: it's updated with git, the built copy with its Rebuild button).</>
+    : checking ? <><span className="state" /> Asking GitHub…</>
+    : s.error ? <><span className="state down" /> Couldn't check: {s.error}</>
+    : info?.newer ? <><span className="state up" /> <span>{brand} {info.latest} is available</span></>
+    : info ? <><span className="state up" /> Up to date</>
+    : <><span className="state" /> Not checked yet</>;
 
   return <>
     <p className="lead">The version that runs, and what changed in each.</p>
-    <div className="box">
-      <div className="box-head">
-        <b>{brand} {s?.version || ""}</b>
-        {info?.newer ? <span className="chip warn">{info.latest} is out</span> : info ? <span className="chip ok">up to date</span> : null}
-        <span className="fill" />
-        {s?.packaged && <button className="icon-btn" title="Ask GitHub now whether there's a newer version" disabled={asking || busy} onClick={() => act(() => post<UpdateState>("/api/update/check", {}))}>
-          {asking ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>}
-      </div>
-      {!s && !error && <span className="muted dots">Looking</span>}
-      {s && !s.packaged && <span className="muted">This copy runs from its folder, so it's updated with git (and the built copy with its Rebuild button). The installed app updates itself here.</span>}
-      {s?.packaged && !info && !s.error && <span className="muted">Not asked yet.</span>}
-      {s?.packaged && s.error && <span className="muted"><TriangleAlert /> {s.error}</span>}
-      {info && !info.newer && <span className="muted"><CheckCircle2 /> This is the newest version.</span>}
-      {info?.newer && !busy && st?.phase !== "error" && (info.mode !== "manual"
-        ? <div className="row">
-            <button className="btn primary small" onClick={() => act(() => post<UpdateState>("/api/update/install", {}))}><RotateCw /> Update to {info.latest}</button>
-            <span className="muted small">It downloads{info.asset?.size ? ` ${mb(info.asset.size)}` : ""}, closes, and opens again as {info.latest}. Chats that are working are stopped.</span>
-          </div>
-        : <div className="row"><a className="btn small" href={info.notesUrl} target="_blank" rel="noreferrer"><ExternalLink /> Download {info.latest}</a>
-            <span className="muted small">This copy can't replace itself where it is: download and install the new one.</span></div>)}
-      {busy && st && <div className="bar">
-        <span>{st.phase === "installing" ? "Installing…" : "Downloading…"}</span>
-        <i><em style={{ width: `${st.total ? Math.min(100, (st.received / st.total) * 100) : st.phase === "installing" ? 100 : 0}%` }} /></i>
-        <b>{st.phase === "installing" ? "" : st.total ? `${Math.round((st.received / st.total) * 100)}%` : mb(st.received)}</b>
-      </div>}
-      {st?.phase === "error" && <span className="msg-error"><TriangleAlert /> The update didn't go through: {st.error}</span>}
-      {error && <span className="msg-error"><TriangleAlert /> {error}</span>}
-      {s?.packaged && <label className="check" title="Once an hour, while it runs. Nothing is installed without you pressing Update.">
-        <input type="checkbox" checked={s.auto} onChange={(e) => act(() => put<UpdateState>("/api/update/auto", { auto: e.target.checked }))} /> Look for a new version by itself</label>}
-      {info?.notesUrl && <a className="link-btn" href={RELEASES} target="_blank" rel="noreferrer">All versions on GitHub <ExternalLink /></a>}
+    {from !== null && <div className="log-hero"><span className="log-hero-icon"><Sparkles /></span><div><b>Updated to {version}</b>
+      <div className="muted small">{from ? `You had ${from}. ` : ""}What's new is marked below.</div></div></div>}
+    <div className="box upd-box">
+      <div className="upd-row"><div><b>Version</b><div className="muted small">You have {brand} {version}.</div></div>
+        <a className="btn small" href={RELEASES} target="_blank" rel="noreferrer">All releases <ExternalLink /></a></div>
+      <div className="upd-row"><div><b className="upd-status">{status}</b>
+          <div className="muted small">{info?.checkedAt ? `Last checked ${time(info.checkedAt)}.` : ""}{waiting ? ` The next check can be after ${time(s!.waitUntil)}.` : ""}</div></div>
+        <div className="upd-acts">
+          {info?.newer && (auto
+            ? <button type="button" className="btn primary small" disabled={busy} onClick={() => void installUpdate()}>{busy ? <LoaderCircle className="spin" /> : <Download />} {busy ? "Updating…" : "Update now"}</button>
+            : <a className="btn primary small" href={info.notesUrl} target="_blank" rel="noreferrer"><Download /> Download</a>)}
+          {s?.packaged && <button type="button" className="btn small" disabled={checking || waiting || busy} onClick={() => void checkNow()}><RefreshCw className={checking ? "spin" : ""} /> Check now</button>}
+        </div></div>
+      {st?.phase === "error" && <div className="msg-error"><TriangleAlert /> The update didn't go through: {st.error}</div>}
+      {error && <div className="msg-error"><TriangleAlert /> {error}</div>}
+      {s?.packaged && <div className="upd-row"><div><label className="check"><input type="checkbox" checked={s.auto} onChange={(e) => void setAuto(e.target.checked)} /> <b>Check automatically</b></label>
+        <div className="muted small">Every hour while the app runs (and when it starts), a bar at the top offers a new version. It backs off when GitHub says to wait.</div></div></div>}
     </div>
-
-    <h2>What's new</h2>
-    {!changelog.length && <div className="box"><span className="muted">No versions yet: the changes of each release show here.</span></div>}
-    {changelog.map((r, i) => (
-      <details className="box upd-release" key={r.version} open={i === 0}>
-        <summary className="box-head"><b>{r.version}</b>{r.version === s?.version && <span className="chip">this one</span>}<span className="fill" /><span className="muted small">{r.date}</span></summary>
-        {r.changes.length ? r.changes.map((c, j) => (
-          <div className="upd-change" key={j}>
-            <b>{c.subject}</b>
-            {c.intro && <span className="muted">{c.intro}</span>}
-            {c.groups.map((g, k) => <div key={k}>{g.head && <small className="sub">{g.head}</small>}<ul>{g.points.map((p, n) => <li key={n}>{p}</li>)}</ul></div>)}
-          </div>
-        )) : <span className="muted">Small fixes.</span>}
-      </details>
-    ))}
+    <p className="muted small">Update now downloads the new version (checked against GitHub's checksum), installs it and restarts; your data stays where it is. Where the app can't change itself, it opens the download page instead.</p>
+    <UpdateLog version={version} from={from} />
   </>;
+}
+
+/** One change: its introduction and its points, under their small headings. */
+const Points = ({ c }: { c: Change }) => <>
+  {c.intro && <p>{c.intro}</p>}
+  {c.groups.map((g, k) => <div key={k}>{g.head && <h5>{g.head}</h5>}<ul>{g.points.map((p, n) => <li key={n}>{p}</li>)}</ul></div>)}
+</>;
+
+/** The update log: newest first; those new since the update (else the newest) start unfolded. */
+function UpdateLog({ version, from }: { version: string; from: string | null }) {
+  const all = changelog as Release[];
+  const isNew = (v: string) => from !== null && (from ? compareVersions(v, from) > 0 && compareVersions(v, version) <= 0 : v === version);
+  const fresh = all.filter((r) => isNew(r.version));
+  const [open, setOpen] = useState<Set<string>>(() => new Set((fresh.length ? fresh : all.slice(0, 1)).map((r) => r.version)));
+  const allOpen = all.length > 0 && all.every((r) => open.has(r.version));
+  const toggle = (v: string, on: boolean) => setOpen((o) => { const n = new Set(o); if (on) n.add(v); else n.delete(v); return n; });
+  return (
+    <div className="box log-card">
+      <div className="log-bar"><b>Update log</b>{all.length > 0 && <><span className="muted small">{all.length} versions</span>
+        <button type="button" className="link-btn" onClick={() => setOpen(allOpen ? new Set() : new Set(all.map((r) => r.version)))}>{allOpen ? "Fold all" : "Unfold all"}</button></>}</div>
+      {!all.length ? <p className="muted">This copy was built without its version history. <a className="link-btn" href={RELEASES} target="_blank" rel="noreferrer">See all releases on GitHub <ExternalLink /></a></p>
+        : <ol className="log">{all.map((r) => {
+          const one = r.changes.length === 1, mark = `${isNew(r.version) ? " new" : ""}${r.version === version ? " current" : ""}`;
+          const head = <span className="log-head">
+            <span className="log-top"><span className="log-version">{r.version}</span>{isNew(r.version) && <span className="log-badge new">New</span>}{r.version === version && <span className="log-badge">Installed</span>}<span className="log-date">{date(r.date)}</span></span>
+            <span className="log-title">{r.changes[0]?.subject || "Small fixes"}{r.changes.length > 1 && <span className="muted"> and {r.changes.length - 1} more</span>}</span>
+          </span>;
+          // (A single change is already named in the head: with nothing more to it, there's nothing to fold out.)
+          const more = !one ? r.changes.length > 0 : !!(r.changes[0].intro || r.changes[0].groups.length);
+          return <li key={r.version} className={`log-item${mark}`}>{more
+            ? <details open={open.has(r.version)} onToggle={(e) => { const on = (e.currentTarget as HTMLDetailsElement).open; if (on !== open.has(r.version)) toggle(r.version, on); }}>
+                <summary>{head}<ChevronDown className="log-chev" /></summary>
+                <div className="log-body">{r.changes.map((c, i) => <div key={i}>{!one && <h4>{c.subject}</h4>}<Points c={c} /></div>)}</div>
+              </details>
+            : <div className="log-plain">{head}</div>}</li>;
+        })}</ol>}
+    </div>
+  );
 }

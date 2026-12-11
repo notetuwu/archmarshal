@@ -35,6 +35,11 @@ export interface UpdateState {
   /** The automatic check (hourly) is on. */
   auto: boolean;
   status: UpdateStatus;
+  /** GitHub asked to wait: no check before this (ms; 0: none). */
+  waitUntil: number;
+  /** The first start after an update: the version it came from, until the page has shown what's new (POST
+   *  /api/update/seen). */
+  updatedFrom?: string;
 }
 
 /** Above 0 when `a` is newer than `b`, below when older, 0 when the same. */

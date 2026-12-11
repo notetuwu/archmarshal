@@ -1,9 +1,12 @@
 name: Release notes
 
-# Rewrites release notes ("What's new" from the commit messages, then how to download). Run it from the Actions tab
-# (Run workflow): leave the tag empty to fill in every release that doesn't have "What's new" yet, or give one tag
-# (e.g. v0.2.0) to rewrite just that one.
+# Rewrites a release's notes ("What's new", then how to download). By itself when a hand-written note for a version
+# (docs/release-notes/<version>.md) is added or changed on main; or from the Actions tab (Run workflow): leave the tag
+# empty to fill in every release that doesn't have "What's new" yet, or give one tag (e.g. v0.2.0) to rewrite just it.
 on:
+  push:
+    branches: [main]
+    paths: ["docs/release-notes/*.md"]
   workflow_dispatch:
     inputs:
       tag:
@@ -21,8 +24,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: bash scripts/backfill-release-notes.sh "$TAG"
+      - name: Rewrite
         env:
           TAG: ${{ inputs.tag }}
+          BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            # The versions whose note changed, for those that have a release.
+            for f in $(git diff --name-only "$BEFORE" HEAD -- docs/release-notes/ 2>/dev/null || ls docs/release-notes/*.md); do
+              tag="v$(basename "$f" .md)"
+              if gh release view "$tag" >/dev/null 2>&1; then bash scripts/backfill-release-notes.sh "$tag"; fi
+            done
+          else
+            bash scripts/backfill-release-notes.sh "$TAG"
+          fi

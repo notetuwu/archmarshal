@@ -1,10 +1,10 @@
 // Writes the release notes for a version tag: "What's new" from the commit messages since the previous version, then
 // how to download and run it. Used by the release workflow:  node scripts/release-notes.mjs v0.2.0 > notes.md
 import { execFileSync } from "node:child_process";
-import { LOG_FORMAT, isNews, parseCommits } from "./changelog.mjs";
+import { LOG_FORMAT, isNews, parseCommits, writtenNotes } from "./changelog.mjs";
 
 const REPO = "notetuwu/archmarshal";
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const tag = process.argv[2] || git("describe", "--tags", "--abbrev=0");
 
 let previous = "";
@@ -12,14 +12,9 @@ try { previous = git("describe", "--tags", "--abbrev=0", `${tag}^`); } catch { /
 
 const commits = parseCommits(git("log", LOG_FORMAT, previous ? `${previous}..${tag}` : tag)).filter(isNews);
 
-// A heading per change, its introduction, then its points (grouped under small headings when the commit groups them).
-const section = (c) => [
-  `### ${c.subject}`,
-  ...(c.intro ? ["", c.intro] : []),
-  ...c.groups.flatMap((g) => ["", ...(g.head ? [`**${g.head}**`, ""] : []), ...g.points.map((p) => `- ${p}`)]),
-].join("\n");
-const whatsNew = commits.map(section).join("\n\n");
 const version = tag.replace(/^v/, "");
+// Written by hand when there is (docs/release-notes/<version>.md), else one line per change.
+const whatsNew = writtenNotes(process.cwd(), version)?.trim() || commits.map((c) => `- ${c.subject}`).join("\n");
 const date = (() => { try { return git("log", "-1", "--format=%cs", tag); } catch { return ""; } })();
 
 process.stdout.write(`## What's new in ${version}${date ? ` <sub>${date}</sub>` : ""}

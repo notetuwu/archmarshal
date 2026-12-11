@@ -1,6 +1,8 @@
 // Reads what changed in each version from the commit messages: for the release pages (release-notes.mjs) and for the
 // update log built into the app (Settings → Updates; see vite.config.ts).
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 
 /** git log's format for parseCommits: date, the tags and branches on the commit, then the whole message. */
 export const LOG_FORMAT = "--format=%x1e%cs%x1f%D%x1f%B";
@@ -35,18 +37,27 @@ export function parseCommits(log) {
   });
 }
 
-/** Commits worth telling about. */
-export const isNews = (c) => !!c.subject && !/^(merge|bump|stash|wip)\b/i.test(c.subject);
+/** Commits worth telling about: not merges and housekeeping, nor what Keep going commits by itself (rounds), nor to-do notes. */
+export const isNews = (c) => !!c.subject && !/^(merge|bump|stash|wip|test|first commit|round \d+:|to do:)/i.test(c.subject);
 
-/** Every version with its changes, newest first. `commits` are oldest first; those after the last version aren't in one
- *  yet and are left out. */
-export function releases(commits) {
+/** A version's notes written by hand (docs/release-notes/<version>.md): the "- " lines, which are told instead of its
+ *  commits. Used where the commits say too much, e.g. the first release, which has the whole history before it. */
+export function writtenNotes(cwd, version) {
+  try { return fs.readFileSync(path.join(cwd, "docs", "release-notes", `${version}.md`), "utf8"); } catch { return null; }
+}
+const points = (md) => md.split(/\r?\n/).filter((l) => l.startsWith("- ")).map((l) => l.slice(2).trim());
+
+/** Every version with its changes (one line each), newest first. `commits` are oldest first; those after the last
+ *  version aren't in one yet and are left out. */
+export function releases(commits, cwd) {
   const out = [];
   let waiting = [];
   for (const c of commits) {
     if (isNews(c)) waiting.push(c);
     if (!c.version) continue;
-    out.push({ version: c.version, date: c.date, changes: waiting.map(({ subject, intro, groups }) => ({ subject, intro, groups })) });
+    const written = cwd ? writtenNotes(cwd, c.version) : null;
+    const subjects = written ? points(written) : waiting.map((w) => w.subject);
+    out.push({ version: c.version, date: c.date, changes: subjects.map((subject) => ({ subject, intro: "", groups: [] })) });
     waiting = [];
   }
   return out.reverse();
@@ -56,6 +67,6 @@ export function releases(commits) {
 export function readChangelog(cwd) {
   try {
     const log = execFileSync("git", ["log", "--reverse", "--decorate=short", LOG_FORMAT], { cwd, encoding: "utf8", maxBuffer: 64e6, stdio: ["ignore", "pipe", "ignore"] });
-    return releases(parseCommits(log));
+    return releases(parseCommits(log), cwd);
   } catch { return []; }
 }

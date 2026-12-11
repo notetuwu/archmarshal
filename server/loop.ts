@@ -23,11 +23,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { LOOP_DEFAULTS, type LoopCheck, type LoopItem, type LoopRound, type LoopStart, type LoopState, type LoopStatus } from "../shared/loop";
 import type { ModelMessage, Picture } from "../shared/types";
-import { askModel, findModel } from "./ai";
+import { askModel, findModel, KNOWN_LOCAL } from "./ai";
 import { closeBrowser, pageCheck, pagesOf as pagesOpened } from "./code/browser";
 import { canCode } from "./code/harness";
 import { hidden, scopeOf } from "./code/scope";
 import { git, newProjectChat, readProject, who } from "./projects";
+import { proxyPorts } from "./proxy";
 import { queueRun, runDone, runStates, startRun, stopRun } from "./runs";
 import { ports } from "./share";
 import { folderFacts } from "./sharpen";
@@ -73,6 +74,14 @@ interface Mine {
   edited?: boolean; looked?: boolean;
   /** When this loop last restarted Strata. */
   strataRestart?: number;
+  /** The person said how many rounds at the most (else a small task gets few). */
+  roundsGiven?: boolean;
+  /** How the project's page was before the first round, when it could be looked at then (`based`: that was tried):
+   *  what its console said, and what was measurably wrong with its looks (each finding with its number, by the finding
+   *  without its numbers). Only what's new or worse since is the work's. */
+  based?: boolean; before?: { errors: string[]; looks: Record<string, number> };
+  /** How many verdicts in a row left items open only for want of proof; `finished`: it looks done (see `arguing`). */
+  proof?: number; finished?: boolean;
 }
 
 /** A loop that this server knows: the chat's state as it is now (what's on disk is a copy of it), and its driver. */
@@ -153,9 +162,18 @@ function set(e: Entry, status: LoopStatus, why?: string) {
   L.status = status;
   if (why) L.why = why; else delete L.why;
   e.workSince = e.driving && WORKING.includes(status) ? Date.now() : 0;
-  if (ACTIVE.includes(status) || status === "paused") delete L.endedAt; else { L.endedAt = Date.now(); delete L.pausing; }
+  if (ACTIVE.includes(status) || status === "paused") delete L.endedAt; else { L.endedAt = Date.now(); delete L.pausing; delete L.doing; }
   save(e);
 }
+
+/** What it is doing right now, in a sentence, for the page. */
+function doing(e: Entry, text: string) {
+  if (e.loop.doing === text) return;
+  e.loop.doing = text;
+  save(e);
+}
+/** The first item that's still open, shortly: what a round is mostly about. */
+const openItem = (e: Entry) => { const i = e.loop.items.find((x) => x.state === "open"); return i ? cutTo(i.text.replace(/[.!]$/, ""), 80) : ""; };
 
 /** Why a round didn't go as usual: added to what it says already. */
 function note(r: LoopRound, text: string) { if (!r.note?.includes(text)) r.note = cutTo(r.note ? `${r.note}; ${text}` : text, 500); }
@@ -321,9 +339,16 @@ async function ask(e: Entry, model: string, messages: ModelMessage[], minutes: n
 
 // ---- Plan ----------------------------------------------------------------------------------------------------------------
 
-const PLAN = `You write down what "done" means for a piece of software work, as a checklist that someone else will build against and a reviewer will check, unattended. Answer with JSON only: {"items": ["…", "…"]}.
+const PLAN = `You write down what "done" means for a piece of software work, as a short checklist that a builder works against and a reviewer checks, unattended. Answer with JSON only: {"items": ["…", "…"]}.
 
-6 to 14 items. Each is one thing that must be true at the end, concrete enough that a test, the browser's console, a screenshot or a look at the code can show whether it holds: say what is seen or what happens, not "works well". Cover what the goal asks it to do (the main paths first), what must not break (bad input, empty states, a reload, errors in the console, the project's tests and build), and, when the goal is about an app or a page, how it looks and is used (layout, readable, usable on a narrow window). Nothing the goal doesn't ask for or imply, and nothing about what the project doesn't have (no item about a build or a linter when it has no such script). Each item one sentence, in the language of the goal.`;
+Size it to the task: 3 to 5 items for a small, precise change (a button, a fix, one function, one setting); up to 12 only for building an app or for a broad goal. Few weighty items are better than many small ones.
+
+Each item is a RESULT the person sees or gets, concrete enough that the code, the browser or a screenshot can show whether it holds. Say what is seen or what happens ("A Retry button shows under a message that got no answer, and pressing it sends that message again"), not "works well". First the main things the goal asks for; then, only where it matters for this goal, what must not break (bad input, an empty state, a reload) and, for something with a page, how it looks and is used.
+
+Never an item: a step of the work or its process (installing, running a command, committing); what the automatic checks decide anyway (the tests, the type check and the build passing, no errors in the console: these are run after every round and count by themselves); a constraint of the ask said again ("the changes stay in src/", "no new dependencies"); anything the goal doesn't ask for or imply. Each item is one sentence, in the language of the goal.`;
+
+/** An item that is a check or a step of the work, not a result (a model writes them all the same): left off the list. */
+const PROCESS = /^[`"“']?(npm|npx|pnpm|yarn|tsc|node|git|cargo|go|pytest|running|run)\b|\b(type ?check|typecheck|tsc|the build|build script|test suite|(unit |existing |all |the )tests?|lint(er|ing)?|npm (run |install|test|ci)\w*)\b[^.]{0,60}\b(pass(es|ing)?|succeeds?|completes?|exits?|clean(ly)?|without errors?|no errors?|green)\b/i;
 
 /** What the checklist is when the model can't be got to write one: the goal's own sentences. */
 function planFromGoal(goal: string): string[] {
@@ -341,11 +366,13 @@ async function plan(e: Entry) {
   let texts: string[] = await attempts(e, "The model", async () => {
     await strataGate(e, e.mine.model);
     set(e, "planning");
+    doing(e, "Writing the checklist of what “done” means");
     // (An answer that can't be read is asked for once more; after that the goal's own sentences are the list.)
     for (let n = 0; n < 2; n++) {
       const said = jsonIn(await ask(e, e.mine.model, messages, 10)), raw = Array.isArray(said) ? said : said?.items;
       const list = (Array.isArray(raw) ? raw : []).map((x: any) => cutTo(String(typeof x === "string" ? x : x?.text || ""), 300)).filter((s: string) => s.length > 3);
-      if (list.length >= 2) return list.slice(0, 14);
+      const results = list.filter((t: string) => !PROCESS.test(t));
+      if (list.length >= 2) return (results.length >= 2 ? results : list).slice(0, 12);
     }
     return [];
   });
@@ -354,6 +381,8 @@ async function plan(e: Entry) {
   const own = L.items.filter((i) => i.own), taken = new Set(own.map((i) => i.id));
   let k = 0;
   L.items = [...texts.map((text): LoopItem => { do k++; while (taken.has(`i${k}`)); return { id: `i${k}`, text, state: "open" }; }), ...own];
+  // (A small task doesn't need many rounds: a few, unless the person said how many.)
+  if (!e.mine.roundsGiven && L.items.length <= 5) L.maxRounds = Math.min(L.maxRounds, 4);
   save(e);
 }
 
@@ -430,6 +459,8 @@ async function build(e: Entry, r: LoopRound) {
     await runDone(e.chatId, signal);
     if (signal.aborted) throw new Stopped();
     set(e, "building");
+    const wants = L.rounds.findLast((x) => x.verdict)?.verdict?.missing[0], open = openItem(e);
+    doing(e, r.n > 1 && wants ? `Round ${r.n}: building. The judge wants: ${cutTo(wants, 140)}` : `Round ${r.n}: building${open ? ` (open: ${open})` : ""}`);
     const from = Date.now(), says = m.says.length;
     await startRun({ chatId: e.chatId, text: roundMessage(e, r, again), images: r.n === 1 && m.images?.length ? m.images : [], model: m.model, tools: true, code: { folder, allow: "loop" }, from: { chatId: "", title: `Keep going · round ${r.n}` } });
     m.says.splice(0, says);
@@ -493,12 +524,20 @@ async function listening(): Promise<Set<string> | null> {
   return res.ok && found.length ? new Set(found) : null;
 }
 
+/** The ports of this computer that are never the project's: the model servers' (Strata, Ollama, the others on their
+ *  usual ports, the ones added by hand) and Archmarshal's own (its API, the apps it shows). */
+function notTheProjects(): Set<string> {
+  const ai = readSettings().ai, list = new Set<string>([String(ports.api), ...[...proxyPorts()].map(String), ...(process.env.API_PORT ? [process.env.API_PORT] : [])]);
+  for (const u of [ai.strataUrl, ai.ollamaUrl, ...ai.servers.map((x) => x.baseUrl), ...KNOWN_LOCAL.map(([, , base]) => base)]) { try { const at = new URL(u); list.add(at.port || (at.protocol === "https:" ? "443" : "80")); } catch { /* not an address */ } }
+  return list;
+}
+
 /** The pages the builder opened in its browser lately, and those on this computer that a command it ran in this round
  *  named, as far as they still answer: a few, the ones it opened itself first. Of the pages served on this computer
  *  only what was started during the round counts (a port something listened on before is another program's, the
- *  person's other projects among them: never looked at). */
+ *  person's other projects among them), and never a model server's page or one of Archmarshal's own. */
 async function pagesOf(e: Entry, r: LoopRound): Promise<string[]> {
-  const named: string[] = [];
+  const named: string[] = [], others = notTheProjects();
   for (const msg of readChat(e.chatId)?.messages || []) {
     if (msg.role !== "assistant" || msg.at < r.startedAt - 1000) continue;
     for (const p of msg.parts || []) {
@@ -513,55 +552,92 @@ async function pagesOf(e: Entry, r: LoopRound): Promise<string[]> {
     try { at = new URL(u); } catch { continue; }
     // (A file of the copy: the browser itself refuses any other.)
     if (at.protocol === "file:") { up.push(u); continue; }
-    if (!e.portsBefore || !at.port || e.portsBefore.has(at.port) || at.port === String(ports.api)) continue;
+    if (!e.portsBefore || !at.port || e.portsBefore.has(at.port) || others.has(at.port)) continue;
     if (await answers(u)) up.push(u);
   }
   return up;
 }
 
-/** Looks at the round's pages with the builder's browser (server/code/browser.ts): does each load, what does its
- *  console say, is anything measurably wrong with how it looks; a picture of each is kept. When none answers any more
- *  (the app ended with the builder's turn), the project's own start script is run for the look, or its index.html is
- *  opened as a file. */
-async function lookAtPages(e: Entry, r: LoopRound, folder: string, pkg: any, outputs: Record<string, string>): Promise<LoopCheck[]> {
-  const signal = e.ctrl!.signal, checks: LoopCheck[] = [];
-  const look = async (url: string, name: string) => {
-    const res = await Promise.race([pageCheck(e.chatId, url), new Promise<never>((_, fail) => setTimeout(() => fail(new Error("It didn't load in 90 seconds")), 90_000).unref())]).catch((err: Error) => ({ ok: false, title: "", status: 0, errors: [String(err?.message || err)], png: undefined, look: "" }));
-    const errors = res.errors.map(String);
-    if (res.png?.length) loopShot(e.chatId, res.png, `${name} after round ${r.n}${res.title ? ` (“${cutTo(res.title, 60)}”)` : ""}`);
-    checks.push({ name: `page ${name}`, ok: res.ok && !errors.length, detail: cutTo(!res.ok ? `It didn't load${res.status ? ` (${res.status})` : ""}${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : "."}` : errors.length ? `${errors.length} error${errors.length === 1 ? "" : "s"} in its console: ${errors.slice(0, 4).join(" | ")}` : `Loaded${res.title ? `: “${res.title}”` : ""}, nothing in its console.`, 500) });
-    // What can be measured of how it looks (nothing wider than the window, no text cut off or too faint): the judge
-    // reads all of it; what's measurably wrong is a check of its own.
-    if (res.ok && res.look) {
-      const wrong = /Measurably wrong:\n([\s\S]*)$/.exec(res.look)?.[1] || "";
-      outputs[`look ${name}`] = res.look;
-      checks.push({ name: `look ${name}`, ok: !wrong, detail: wrong ? cutTo(wrong.replace(/\n- /g, " | ").replace(/^- /, ""), 500) : "Nothing is measurably wrong with how it looks." });
+/** The project's own page, up for as long as `use` looks at it: served by its own start script (started here, on a
+ *  port of its own where it takes one, and ended after), or its index.html opened as a file. `seen`: there was one;
+ *  `script`: the script that was tried. */
+async function withPage(folder: string, pkg: any, signal: AbortSignal, use: (url: string, name: string) => Promise<void>): Promise<{ seen: boolean; script?: string }> {
+  const script = ["start", "dev", "serve", "preview"].find((s) => typeof pkg?.scripts?.[s] === "string");
+  const page = ["index.html", "public/index.html", "dist/index.html"].find((f) => fs.existsSync(path.join(folder, f)));
+  if (script) {
+    const port = await freePort(), ender = new AbortController();
+    let said = "", ended = false, seen = "";
+    const stop = () => ender.abort();
+    signal.addEventListener("abort", stop, { once: true });
+    void command(`npm run ${script}`, folder, 150_000, { env: { PORT: String(port), BROWSER: "none" }, signal: ender.signal, said: (out) => { said = out.match(LOCAL_URL)?.at(-1)?.replace(/[.,;:!]+$/, "") || said; } }).then(() => { ended = true; });
+    for (let i = 0; i < 40 && !seen && !ended && !signal.aborted; i++) {
+      await new Promise((d) => setTimeout(d, 750));
+      for (const u of [said, `http://127.0.0.1:${port}`]) if (u && !seen && await answers(u)) seen = u;
     }
+    try { if (seen && !signal.aborted) await use(seen, `“npm run ${script}”`); }
+    finally { ender.abort(); signal.removeEventListener("abort", stop); }
+    if (seen) return { seen: true, script };
+  }
+  if (page && !signal.aborted) { await use(pathToFileURL(path.join(folder, page)).href, page); return { seen: true, script }; }
+  return { seen: false, script };
+}
+
+const opens = (chatId: string, url: string) => Promise.race([pageCheck(chatId, url), new Promise<never>((_, fail) => setTimeout(() => fail(new Error("It didn't load in 90 seconds")), 90_000).unref())]).catch((err: Error) => ({ ok: false, title: "", status: 0, errors: [String(err?.message || err)], png: undefined, look: "" }));
+/** What's measurably wrong with a page's looks, one finding a line; a finding without its numbers (what it is, however
+ *  many), and its first number (how many, how much). */
+const wrongIn = (look: string | undefined) => (/Measurably wrong:\n([\s\S]*)$/.exec(look || "")?.[1] || "").split("\n").map((l) => l.replace(/^- /, "").trim()).filter(Boolean);
+const kindOf = (finding: string) => finding.replace(/\d+(\.\d+)?/g, "#").replace(/“[^”]*”|"[^"]*"/g, "“…”").slice(0, 200);
+const amountOf = (finding: string) => Number(/\d+(\.\d+)?/.exec(finding)?.[0]) || 0;
+
+/** Before the first round: how the project's page is as it stands (its console, what's measurably wrong with its
+ *  looks), so that afterwards only what's new or worse counts as the work's. Nothing when it has no page yet. */
+async function lookBefore(e: Entry) {
+  const m = e.mine;
+  if (m.based) return;
+  m.based = true;
+  let folder = "", pkg: any = null;
+  try { folder = placeOf(e); pkg = JSON.parse(fs.readFileSync(path.join(folder, "package.json"), "utf8")); } catch { /* no copy (said later), or not a node project */ }
+  if (!folder) return;
+  doing(e, "Looking at the project as it is, before the first round");
+  try {
+    await withPage(folder, pkg, e.ctrl!.signal, async (url) => {
+      const res = await opens(e.chatId, url);
+      if (!res.ok) return;
+      m.before = { errors: res.errors.map((x) => kindOf(String(x))), looks: {} };
+      for (const w of wrongIn(res.look)) m.before.looks[kindOf(w)] = Math.max(m.before.looks[kindOf(w)] || 0, amountOf(w));
+    });
+  } catch { /* it couldn't be looked at: no baseline */ }
+  finally { try { closeBrowser(e.chatId); } catch { /* closed already */ } }
+  if (e.ctrl!.signal.aborted) throw new Stopped();
+  save(e);
+}
+
+/** Looks at the project's page after a round with the builder's browser (server/code/browser.ts): does it load, what
+ *  does its console say, is anything measurably wrong with how it looks; a picture is kept. The page is the one the
+ *  project's own start script serves (or its index.html); only when it has neither, the pages the builder opened. What
+ *  was already so before the first round (lookBefore) isn't the work's and isn't reported. */
+async function lookAtPages(e: Entry, r: LoopRound, folder: string, pkg: any, outputs: Record<string, string>): Promise<LoopCheck[]> {
+  const signal = e.ctrl!.signal, checks: LoopCheck[] = [], before = e.mine.before;
+  const look = async (url: string, name: string) => {
+    const res = await opens(e.chatId, url);
+    const errors = res.errors.map(String).filter((x) => !before?.errors.includes(kindOf(x)));
+    if (res.png?.length) loopShot(e.chatId, res.png, `${name} after round ${r.n}${res.title ? ` (“${cutTo(res.title, 60)}”)` : ""}`);
+    checks.push({ name: `page ${name}`, ok: res.ok && !errors.length, detail: cutTo(!res.ok ? `It didn't load${res.status ? ` (${res.status})` : ""}${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : "."}` : errors.length ? `${errors.length} ${before ? "new " : ""}error${errors.length === 1 ? "" : "s"} in its console: ${errors.slice(0, 4).join(" | ")}` : `Loaded${res.title ? `: “${res.title}”` : ""}, nothing ${before ? "new " : ""}in its console.`, 500) });
+    if (!res.ok || !res.look) return;
+    // What can be measured of how it looks (nothing wider than the window, no text cut off or too faint). With a look
+    // from before the first round: only what's new or worse since, as a check. Without one: observations for the
+    // judge, which may have been there before, and never a failure.
+    const wrong = wrongIn(res.look), fresh = before ? wrong.filter((w) => { const was = before.looks[kindOf(w)]; return was === undefined || amountOf(w) > was; }) : [];
+    const seen = res.look.split(/Measurably wrong:|Measured and fine:/)[0].trim();
+    outputs[`look ${name}`] = [seen, before ? (fresh.length ? `Measurably wrong, and new since the work started:\n${fresh.map((w) => `- ${w}`).join("\n")}` : "Nothing new is measurably wrong with how it looks.") : wrong.length ? `Observations (they may have been there before the work: only count them when the goal is about the look):\n${wrong.map((w) => `- ${w}`).join("\n")}` : "Nothing is measurably wrong with how it looks."].filter(Boolean).join("\n");
+    checks.push({ name: `look ${name}`, ok: !fresh.length, detail: fresh.length ? cutTo(`New since the work started: ${fresh.join(" | ")}`, 500) : before || !wrong.length ? `Nothing ${before ? "new " : ""}is measurably wrong with how it looks.` : cutTo(`Observations, which may have been there before: ${wrong.join(" | ")}`, 500) });
   };
   try {
+    const own = await withPage(folder, pkg, signal, look);
+    if (own.seen || signal.aborted) return checks;
     const up = await pagesOf(e, r);
     for (const u of up) await look(u, u.startsWith("file:") ? decodeURIComponent(u.split("/").at(-1) || u) : u);
-    if (up.length || signal.aborted) return checks;
-    const script = ["start", "dev", "serve", "preview"].find((s) => typeof pkg?.scripts?.[s] === "string");
-    const page = ["index.html", "public/index.html", "dist/index.html"].find((f) => fs.existsSync(path.join(folder, f)));
-    if (script) {
-      // (Started for the look only, on a port of its own where it takes one, and ended after.)
-      const port = await freePort(), ender = new AbortController();
-      let said = "", ended = false, seen = "";
-      const stop = () => ender.abort();
-      signal.addEventListener("abort", stop, { once: true });
-      void command(`npm run ${script}`, folder, 75_000, { env: { PORT: String(port), BROWSER: "none" }, signal: ender.signal, said: (out) => { said = out.match(LOCAL_URL)?.at(-1)?.replace(/[.,;:!]+$/, "") || said; } }).then(() => { ended = true; });
-      for (let i = 0; i < 40 && !seen && !ended; i++) {
-        await new Promise((d) => setTimeout(d, 750));
-        for (const u of [said, `http://127.0.0.1:${port}`]) if (u && !seen && await answers(u)) seen = u;
-      }
-      if (seen && !signal.aborted) await look(seen, `“npm run ${script}”`);
-      else if (!page) checks.push({ name: `page “npm run ${script}”`, ok: false, detail: `“npm run ${script}” served no page within 30 seconds.` });
-      ender.abort();
-      signal.removeEventListener("abort", stop);
-      if (seen || !page) return checks;
-    }
-    if (page && !signal.aborted) await look(pathToFileURL(path.join(folder, page)).href, page);
+    if (!up.length && own.script) checks.push({ name: `page “npm run ${own.script}”`, ok: false, detail: `“npm run ${own.script}” served no page within 30 seconds.` });
   } finally { try { closeBrowser(e.chatId); } catch { /* it was closed already */ } }
   return checks;
 }
@@ -622,6 +698,7 @@ function browserTrail(e: Entry, r: LoopRound, folder: string): string[] {
 async function check(e: Entry, r: LoopRound) {
   const folder = placeOf(e), signal = e.ctrl!.signal;
   set(e, "checking");
+  doing(e, `Round ${r.n}: committing its work and running the project's checks`);
   await commit(e, r, folder);
   save(e);
   const checks: LoopCheck[] = [], outputs: Record<string, string> = {};
@@ -651,7 +728,7 @@ async function check(e: Entry, r: LoopRound) {
   else if (fs.existsSync(path.join(folder, "pyproject.toml")) && (fs.existsSync(path.join(folder, "tests")) || fs.existsSync(path.join(folder, "test")))) await run("tests", "python -m pytest -q", 8);
   if (signal.aborted) throw new Stopped();
   r.checks = checks;
-  save(e);
+  doing(e, `Round ${r.n}: looking at the page it built`);
   checks.push(...(await lookAtPages(e, r, folder, pkg, outputs).catch((): LoopCheck[] => [])));
   if (signal.aborted) throw new Stopped();
   e.outputs = outputs;
@@ -662,15 +739,22 @@ async function check(e: Entry, r: LoopRound) {
 
 // ---- Judge ---------------------------------------------------------------------------------------------------------------
 
-const JUDGE = `You are a strict, independent reviewer of a piece of software work. You are given the goal, the checklist of what "done" means, the results of automatic checks, what was changed (a diff against where the work started), what the browser's tools answered when the result was used in a browser, and screenshots of it. You did not build it and you are not told what its builder thinks.
+const JUDGE = `You are an independent reviewer of a piece of software work. You are given the goal, the checklist of what "done" means, the results of automatic checks, everything that was changed (the diff against where the work started), what the browser's tools answered when the result was used in a browser, and screenshots of it. You did not build it and you are not told what its builder thinks.
 
-Look for what is missing or broken. Trust the checks over your own impression: a failing test, a page that doesn't load or an error in the console outweighs how the code reads. Accept nothing as done without something concrete that shows it: a check that passed, lines of the diff (name the file), what the browser's tools answered, or what a screenshot shows. What you can't see for yourself is not done; say what would show it.
+Look for what is missing or broken, and be fair about it. Trust the checks over your own impression: a failing test, a page that doesn't load or an error in the console outweighs how the code reads. An item is done when something concrete shows it, and the code itself is such a thing: when the diff plainly does what the item says and no check, answer of the browser or screenshot contradicts it, the item is done (name the file). Ask for a screenshot only for what can only be seen, like layout and looks. Don't ask for proof of the same thing twice, and don't ask for more proof of what the code already shows.
+
+An item marked [accepted in an earlier round] stays done. Un-tick it only when this round's changes broke it: then give "done": false and add "broken": "what exactly broke, and what shows it". That it isn't shown again is never a reason.
+
+Observations about how a page looks may have been there before the work began: count them only when the goal is about the look, or when they are said to be new.
 
 Answer with JSON only:
 {"items": [{"id": "i1", "done": true, "evidence": "one sentence: what shows it, or what is wrong or missing"}], "missing": ["what is still missing or broken, the most important first, each concrete enough to act on"]}
 One entry in "items" for every item of the checklist, no others. "missing" lists only what keeps an item from being met, or a check from passing; it is empty when everything is met.
 
-The diff shows only what changed. When you can't decide an item without reading a file as it is now, add "look": ["path", …] with up to 4 paths from the list of files: you are then asked once more, with those files. Only when it would change your verdict.`;
+When you can't decide an item without reading a file as it is now (one the diff doesn't show, or shows cut), add "look": ["path", …] with up to 4 paths from the list of files: you are then asked once more, with those files. Only when it would change your verdict.`;
+
+/** A judge's reason that is about proof, not about the work: nothing is said to be wrong, only not shown. */
+const PROOF = /\b(no|without|lacks?|missing|needs?|requires?|provide|insufficient) (direct |visual |concrete |further |more |any )*(evidence|proof|screenshot|picture|demonstration|verification|confirmation)|\bnot (been |yet |be )*(shown|demonstrated|verified|confirmed|captured|proven|visible|evidenced|seen)|\b(can'?t|cannot|could not|couldn'?t|unable to) (be )?(see|seen|confirm|confirmed|verify|verified|tell|determine|determined)|\bunverified|\bunconfirmed|\b(isn'?t|wasn'?t|aren'?t|weren'?t|is not|was not) (shown|demonstrated|captured|verified|visible|confirmed)|\bwould (show|confirm|prove)|\bno (screenshot|picture|test|run) (shows|showing|confirms|demonstrates|of)|\btruncated|\bcut off in the diff/i;
 
 /** Whether the judge looks after this round. */
 function judgeDue(e: Entry, r: LoopRound): boolean {
@@ -683,6 +767,11 @@ function judgeDue(e: Entry, r: LoopRound): boolean {
   return r.n % Math.max(1, L.judgeEvery) === 0 || !!m.saidDone || open.every((i) => m.claims[i.id]) || r.n >= L.maxRounds || m.nudge?.round === r.n;
 }
 
+/** What's left out of the diff the judge reads: lock files and what's generated. */
+const GENERATED = ["**/package-lock.json", "**/*.lock", "**/pnpm-lock.yaml", "**/*.min.*", "**/*.svg", "**/*.map", "**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**", "**/*.snap"];
+/** How much of the diff the judge is given, in characters. */
+const DIFF_CAP = 60_000;
+
 /** What the judge is given, as one message (and the round's pictures). */
 async function judgeInput(e: Entry, r: LoopRound, folder: string): Promise<{ text: string; images: Picture[]; files: (paths: unknown) => string }> {
   const L = e.loop, chat = readChat(e.chatId), base = chat?.place?.base || "";
@@ -691,27 +780,38 @@ async function judgeInput(e: Entry, r: LoopRound, folder: string): Promise<{ tex
   const items = L.items.filter((i) => i.state !== "dropped" && !(i.by === "person" && i.state === "done"));
   const [stat, diff, files] = await Promise.all([
     base ? git(folder, ["diff", "--stat=120", base, "HEAD"]) : null,
-    base ? git(folder, ["diff", "--no-color", base, "HEAD", "--", ".", ":(exclude,glob)**/package-lock.json", ":(exclude,glob)**/*.lock", ":(exclude,glob)**/*.min.*", ":(exclude,glob)**/*.svg", ":(exclude,glob)**/*.map"]) : null,
+    base ? git(folder, ["diff", "--no-color", base, "HEAD", "--", ".", ...GENERATED.map((g) => `:(exclude,glob)${g}`)]) : null,
     git(folder, ["ls-files"]),
   ]);
-  // The diff is cut to what a model can read: each file's part to its start, the whole to a length.
-  const parts = (diff?.out || "").split(/^(?=diff --git )/m).filter(Boolean).map((p) => (kept(/^diff --git a\/(.+?) b\//.exec(p)?.[1] || "") ? `${p.split("\n")[0]}\n(Not shown: this file is kept from the models by the project's settings.)\n` : p))
-    .map((p) => (p.length > 7000 ? `${p.slice(0, 7000)}\n… (${(p.length - 7000).toLocaleString()} more characters of this file's changes)\n` : p));
-  let patch = "", left = 0;
-  for (const p of parts) { if (patch.length + p.length > 30_000) left++; else patch += p; }
+  // The whole diff of the loop so far, up to a generous length (a judge reads fast): the files that carry the work
+  // first (source before tests, notes and settings; of those the most changed first), each whole unless it alone is
+  // huge. What doesn't fit is named, so the judge can ask to read it.
+  const fileOf = (p: string) => /^diff --git a\/(.+?) b\//.exec(p)?.[1] || "";
+  const weight = (f: string) => (/\.(md|txt|json|ya?ml|toml|lock|snap)$/i.test(f) ? 2 : /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[a-z]+$/i.test(f) ? 1 : 0);
+  const parts = (diff?.out || "").split(/^(?=diff --git )/m).filter(Boolean)
+    .map((p) => (kept(fileOf(p)) ? `${p.split("\n")[0]}\n(Not shown: this file is kept from the models by the project's settings.)\n` : p))
+    .sort((x, y) => weight(fileOf(x)) - weight(fileOf(y)) || y.length - x.length);
+  let patch = "";
+  const out: string[] = [];
+  for (const p of parts) {
+    const room = DIFF_CAP - patch.length;
+    if (p.length <= room) patch += p;
+    else if (room > 6000 && !out.length) { patch += `${p.slice(0, p.lastIndexOf("\n", room - 200) + 1)}… (cut here: ${(p.length - room).toLocaleString()} more characters of this file's changes)\n`; out.push(`${fileOf(p)} (its end)`); }
+    else out.push(fileOf(p));
+  }
   const names = files.out.split("\n").filter(Boolean);
   const shots = (r.shots || []).slice(-3), images: Picture[] = [];
   for (const s of shots) { try { const b = fs.readFileSync(path.join(dirOf(e.chatId), "shots", s.name)); if (b.length < 3e6) images.push({ type: "image/png", data: b.toString("base64") }); } catch { /* it's gone */ } }
   const trail = browserTrail(e, r, folder);
-  const checks = (r.checks || []).map((c) => `- ${c.name}: ${c.ok ? "passed" : "FAILED"}\n${(e.outputs?.[c.name] ? tail(e.outputs[c.name], c.ok ? 500 : 2500) : c.detail || "").split("\n").map((l) => `    ${l}`).join("\n")}`);
+  const checks = (r.checks || []).map((c) => `- ${c.name}: ${c.name.startsWith("look ") ? (c.ok ? "what was measured" : "NEW FINDINGS") : c.ok ? "passed" : "FAILED"}\n${(e.outputs?.[c.name] ? tail(e.outputs[c.name], c.ok ? 500 : 2500) : c.detail || "").split("\n").map((l) => `    ${l}`).join("\n")}`);
   const text = [
     `The goal:\n\n${L.goal.trim()}`,
-    `The checklist:\n${items.map((i) => `${i.id}: ${i.text}`).join("\n")}`,
+    `The checklist:\n${items.map((i) => `${i.id}: ${i.text}${i.state === "done" && i.by === "judge" ? "  [accepted in an earlier round]" : ""}`).join("\n")}`,
     `Automatic checks after round ${r.n}:\n${checks.length ? checks.join("\n") : "(None could be run: the project has no test or build script, and no page was looked at.)"}`,
     `The project:\n${folderFacts(folder, projectName(e))}`,
     `Its files (${names.length}):\n${names.slice(0, 120).join("\n")}${names.length > 120 ? "\n…" : ""}`,
     `What changed since the work started:\n${stat?.out.trim() || "(nothing)"}`,
-    `The diff${left ? ` (cut: ${left} more file${left === 1 ? "" : "s"} not shown)` : ""}:\n${patch || "(nothing)"}`,
+    `The diff, all of it${out.length ? ` but for what didn't fit: ${out.join(", ")} (ask to "look" at a file you need)` : ""}:\n${patch || "(nothing)"}`,
     ...(trail.length ? [`What was done in the builder's browser this round, and what the browser's tools answered (their own words, in order):\n${trail.map((l) => `- ${l}`).join("\n")}`] : []),
     images.length ? `${images.length} screenshot${images.length === 1 ? " is" : "s are"} attached: ${shots.slice(0, images.length).map((s, i) => `${i + 1}. ${s.of}`).join("; ")}.` : "No screenshots were taken: what can only be seen (layout, looks) isn't shown by anything here.",
   ].join("\n\n");
@@ -730,12 +830,16 @@ async function judge(e: Entry, r: LoopRound): Promise<boolean> {
   const input = await judgeInput(e, r, folder);
   // (What's measured of a page's looks is for the judge to weigh: alone it doesn't keep the work from being done.)
   const failing = (r.checks || []).filter((c) => !c.ok && !c.name.startsWith("look "));
+  const first = L.judge || m.model;
+  // (Whether this round changed the work at all: without that, nothing that was met can have broken.)
+  const touched = !!r.commit && (r.changed?.added || 0) + (r.changed?.removed || 0) > 0;
   /** One model's verdict, put on the list. Null: its answer couldn't be read. */
   const verdictOf = async (model: string): Promise<boolean | null> => {
     let pictures = input.images;
     const said = await attempts(e, "The judge's model", async (n) => {
       await strataGate(e, model);
       set(e, "judging");
+      doing(e, `Round ${r.n}: ${model === first ? "the judge" : "the judge of the final verdict"} is looking at ${input.images.length ? `${input.images.length} screenshot${input.images.length === 1 ? "" : "s"}, ` : ""}the checks and the changes`);
       // (A model that can't read pictures refuses the request: asked again without them.)
       if (n === 2) pictures = [];
       let more = "", out: any = null;
@@ -756,7 +860,14 @@ async function judge(e: Entry, r: LoopRound): Promise<boolean> {
       if (item.state === "dropped" || (item.by === "person" && item.state === "done") || (item.by === "check" && item.state === "done")) continue;
       const v = by.get(item.id);
       if (!v) continue;
-      const evidence = cutTo(String(v.evidence || ""), 400);
+      let evidence = cutTo(String(v.evidence || ""), 400);
+      // What the judge once found met stays met, unless a check fails now, or this round changed the work and the
+      // judge names what broke. "It isn't shown again" un-ticks nothing.
+      if (item.state === "done" && item.by === "judge" && !(v.done === true && evidence)) {
+        const broken = cutTo(typeof v.broken === "string" ? v.broken : "", 400);
+        if (!failing.length && !(touched && broken && !PROOF.test(broken))) continue;
+        evidence = broken || evidence;
+      }
       item.state = v.done === true && evidence ? "done" : "open";
       item.evidence = evidence || "The judge gave nothing that shows it.";
       item.by = "judge";
@@ -765,7 +876,9 @@ async function judge(e: Entry, r: LoopRound): Promise<boolean> {
     const open = L.items.filter((i) => i.state === "open"), done = !open.length && !failing.length;
     const missing = done ? [] : [
       ...failing.map((c) => `The check “${c.name}” fails: ${cutTo(c.detail || "", 200)}`),
-      ...(Array.isArray(said.missing) ? said.missing : []).map((x: unknown) => cutTo(String(x || ""), 400)).filter(Boolean),
+      // (Without what it says of items that are met and stay so.)
+      ...(Array.isArray(said.missing) ? said.missing : []).map((x: unknown) => cutTo(String(x || ""), 400)).filter(Boolean)
+        .filter((x: string) => { const ids = (x.match(/\b[ip]\d+\b/g) || []).filter((id) => L.items.some((i) => i.id === id)); return !ids.length || ids.some((id) => L.items.find((i) => i.id === id)?.state === "open"); }),
     ].slice(0, 10);
     // (It named nothing, though items are open: they are what's missing.)
     if (!done && missing.length === failing.length) missing.push(...open.slice(0, 8).map((i) => `${i.text}${i.evidence ? ` (${i.evidence})` : ""}`));
@@ -773,13 +886,15 @@ async function judge(e: Entry, r: LoopRound): Promise<boolean> {
     save(e);
     return done;
   };
-  const first = L.judge || m.model;
   let done = await verdictOf(first);
   // Everything met, says the round's judge: the model for the final verdict looks at the same before it's "done".
   if (done && L.finalJudge && L.finalJudge !== first) { const last = await verdictOf(L.finalJudge); if (last === null) note(r, "the final judge's answer couldn't be read: the round's judge stands"); else done = last; }
   if (done === null) { note(r, "the judge's answer couldn't be read"); return false; }
   m.opens.push(L.items.filter((i) => i.state === "open").map((i) => i.id).sort().join(" "));
   m.opens.splice(0, Math.max(0, m.opens.length - 6));
+  // (Open only for want of proof, nothing said to be wrong: counted, see `arguing`.)
+  const open = L.items.filter((i) => i.state === "open");
+  m.proof = open.length && !failing.length && open.every((i) => PROOF.test(i.evidence || "")) ? (m.proof || 0) + 1 : 0;
   delete m.edited; delete m.looked;
   return done;
 }
@@ -795,10 +910,18 @@ function stalled(e: Entry): string {
   return "";
 }
 
+/** It is only arguing about proof: the round changed next to nothing, every check that counts passes, and for two
+ *  verdicts in a row the items still open were open for want of proof, not because something is wrong. */
+function arguing(e: Entry, r: LoopRound): boolean {
+  const tiny = !r.commit || (r.changed?.added || 0) + (r.changed?.removed || 0) < 10;
+  return tiny && (e.mine.proof || 0) >= 2 && !(r.checks || []).some((c) => !c.ok && !c.name.startsWith("look "));
+}
+
 /** Why no further round starts, when none does. */
 function over(e: Entry): string {
   const L = e.loop, open = L.items.filter((i) => i.state === "open").length, rest = open ? ` ${open} item${open === 1 ? " is" : "s are"} still open.` : "";
   tally(e);
+  if (e.mine.finished) { L.likelyDone = true; return "It looks finished: the last rounds changed almost nothing and only gathered proof. Review it; resume if something's really missing."; }
   if (e.mine.stuck) return e.mine.stuck;
   if (L.rounds.length >= L.maxRounds) return `It used its ${L.maxRounds} round${L.maxRounds === 1 ? "" : "s"}.${rest}`;
   if (L.workedMinutes >= L.maxMinutes) return `It used its ${L.maxMinutes} minute${L.maxMinutes === 1 ? "" : "s"} of work.${rest}`;
@@ -817,6 +940,7 @@ async function drive(e: Entry) {
   const L = e.loop, m = e.mine;
   try {
     if (!L.items.some((i) => !i.own)) { pauseHere(e); set(e, "planning"); await plan(e); }
+    if (!L.rounds.length) await lookBefore(e);
     for (;;) {
       let r = L.rounds.at(-1);
       if (!r || r.endedAt) {
@@ -838,6 +962,10 @@ async function drive(e: Entry) {
       }
       r.endedAt = Date.now();
       delete m.phase;
+      // It only argues about proof any more: it looks finished, and the person is to look.
+      // (A round that wasn't judged because it brought nothing new counts as one more that only argued.)
+      if (!r.verdict && m.proof && !r.commit) m.proof++;
+      if (arguing(e, r)) m.finished = true;
       // It gets nowhere: the next round is told to change its approach; when that one gets nowhere either, it stops.
       const why = stalled(e);
       if (!why) delete m.nudge;
@@ -925,7 +1053,7 @@ async function begin(b: LoopStart): Promise<{ status: number; body: object }> {
   // round's message, so it isn't in what the model is sent of the conversation.)
   chat.messages.push({ role: "user", text: goal, ...(images.length ? { images } : {}), at: Date.now() });
   writeChat(chat);
-  const e: Entry = { chatId, loop: L, mine: { model, says: [], claims: {}, opens: [], ...(images.length ? { images } : {}) }, driving: false, workSince: 0 };
+  const e: Entry = { chatId, loop: L, mine: { model, says: [], claims: {}, opens: [], ...(images.length ? { images } : {}), ...(b.maxRounds !== undefined && b.maxRounds !== null ? { roundsGiven: true } : {}) }, driving: false, workSince: 0 };
   entries.set(chatId, e);
   save(e);
   start(e);
@@ -993,7 +1121,7 @@ function resume(e: Entry, b: any): string {
   tally(e);
   if (L.rounds.filter((r) => r.endedAt).length >= L.maxRounds) L.maxRounds = L.rounds.length + 3;
   if (L.workedMinutes >= L.maxMinutes) L.maxMinutes = Math.ceil(L.workedMinutes) + 30;
-  delete m.stuck; delete m.nudge; m.opens = []; delete e.timeUp; delete e.crawl;
+  delete m.stuck; delete m.nudge; m.opens = []; delete m.finished; delete m.proof; delete L.likelyDone; delete e.timeUp; delete e.crawl;
   // (It says the step it goes on with; the driver, started after, says what it's really at a moment later.)
   const r = L.rounds.at(-1), open = r && !r.endedAt, was = { status: L.status, why: L.why };
   set(e, !L.items.some((i) => !i.own) ? "planning" : open && m.phase === "check" ? "checking" : open && m.phase === "judge" ? "judging" : "building");

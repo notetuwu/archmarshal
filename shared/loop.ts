@@ -75,6 +75,12 @@ export interface LoopState {
   workedMinutes: number;
   /** (Added by the loop.) Pause was asked while a step runs: it becomes "paused" when that step is through. */
   pausing?: boolean;
+  /** (Added by the loop.) What it is doing right now, in one plain sentence that changes as it goes ("Round 2: building
+   *  (open: the narrow-window layout)", "The judge is looking at 3 screenshots and the changes"). Gone when it has ended. */
+  doing?: string;
+  /** (Added by the loop.) With "stopped": it looks finished (the last rounds changed almost nothing and only gathered
+   *  proof), so it's to be told as a good end, to be reviewed. */
+  likelyDone?: boolean;
 }
 
 /** POST /api/loop/start: a new chat of the project, in a separate copy, started on the ask. */

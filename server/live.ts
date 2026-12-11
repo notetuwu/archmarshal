@@ -23,7 +23,10 @@ export function handleLive(method: string, p: string, reply: (status: number, bo
     const v = view();
     if (!v.live) { reply(400, { error: "Only the built copy rebuilds itself (npm run live)." }); return true; }
     if (v.rebuild?.state === "building" && Date.now() - v.rebuild.at < 10 * 60_000) { reply(409, { error: "It's rebuilding already." }); return true; }
-    spawn(process.execPath, [SCRIPT, "rebuild"], { cwd: path.dirname(path.dirname(SCRIPT)), detached: true, windowsHide: true, stdio: "ignore" }).unref();
+    fs.mkdirSync(path.join(DATA, "logs"), { recursive: true });
+    const log = fs.openSync(path.join(DATA, "logs", "live.log"), "a");
+    spawn(process.execPath, [SCRIPT, "rebuild"], { cwd: path.dirname(path.dirname(SCRIPT)), detached: true, windowsHide: true, stdio: ["ignore", log, log] }).unref();
+    fs.closeSync(log);
     reply(200, { ok: true });
     return true;
   }

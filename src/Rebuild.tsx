@@ -22,7 +22,7 @@ export function Rebuild() {
       try { now = await api<LiveView>("/api/live"); } catch { /* stopped for the switch: wait */ }
       if (now?.rebuild && now.rebuild.at >= busy.at - 5000 && now.rebuild.state === "failed") {
         setBusy(null); setV(now);
-        setNote(`The rebuild didn't work: ${now.rebuild.error || "no reason given"} (more in data/logs/live.log)`);
+        setNote(`The rebuild didn't work: ${now.rebuild.error || "no reason given"} (more in data/logs/live-rebuild.log)`);
         return;
       }
       // A new server answers: the new version (or, if it didn't start, the one before, which says why above).

@@ -114,10 +114,23 @@ async function open() {
 // is the one that started it: stopping takes the server's whole tree, so this starts itself again with no parent left
 // and leaves at once), and how it went is kept in live.json (`rebuild`), which the page reads while it waits.
 async function rebuild() {
-  if (!process.env.LIVE_REBUILD_APART) {
+  if (!process.argv.includes("--apart") && !process.env.LIVE_REBUILD_APART) {
     fs.mkdirSync(path.join(data, "logs"), { recursive: true });
-    const log = fs.openSync(path.join(data, "logs", "live.log"), "a");
-    spawn(process.execPath, [import.meta.filename, "rebuild"], { cwd: root, env: { ...process.env, LIVE_REBUILD_APART: "1" }, detached: true, windowsHide: true, stdio: ["ignore", log, log] }).unref();
+    // (A file of its own: cmd can't add to live.log while the running server holds it open, and then runs nothing.)
+    const logFile = path.join(data, "logs", "live-rebuild.log");
+    if (win) {
+      // On Windows a process started as a child, detached or not, is found again by stop()'s taskkill /T through its
+      // parents (seen: the rebuild was ended with the server, after building). Started by WMI, its parent is WMI's.
+      const cmd = `cmd.exe /d /c ""${process.execPath}" "${import.meta.filename}" rebuild --apart > "${logFile}" 2>&1"`;
+      const ps = "$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; " +
+        "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:LIVE_CMD; CurrentDirectory = $env:LIVE_DIR; ProcessStartupInformation = $s }; " +
+        "if ($r.ReturnValue -ne 0) { throw \"Win32_Process.Create: $($r.ReturnValue)\" }; $r.ProcessId";
+      const pid = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { env: { ...process.env, LIVE_CMD: cmd, LIVE_DIR: root }, windowsHide: true, encoding: "utf8" }).trim();
+      console.log(`Rebuilding apart from it (pid ${pid}); how it goes: ${logFile}`);
+    } else {
+      const log = fs.openSync(logFile, "w");
+      spawn(process.execPath, [import.meta.filename, "rebuild", "--apart"], { cwd: root, detached: true, stdio: ["ignore", log, log] }).unref();
+    }
     return;
   }
   const at = Date.now(), before = read().commit;

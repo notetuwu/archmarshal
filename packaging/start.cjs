@@ -48,7 +48,9 @@ async function main() {
   process.env.PORTAL_DATA = data;
   process.env.ARCHMARSHAL_PACKAGED = "1";
   process.env.ARCHMARSHAL_HOME = HOME;
-  if (!process.env.PORT) process.env.PORT = "5190";
+  // Its own port, not a PORT it inherited: started from a development copy's commands (or by an update's swap script
+  // started from one) it came up on that copy's port, where its open window didn't look for it after an update.
+  process.env.PORT = process.env.ARCHMARSHAL_PORT || "5190";
   process.chdir(APP); // the server serves the page from ./dist
   if (!process.argv.includes("--prod")) process.argv.push("--prod");
   await import(pathToFileURL(path.join(APP, "server.mjs")).href);

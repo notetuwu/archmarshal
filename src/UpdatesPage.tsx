@@ -16,16 +16,25 @@ export function UpdatesPage({ brand }: { brand: string }) {
   const busy = s?.status.phase === "downloading" || s?.status.phase === "installing";
 
   useEffect(() => { api<UpdateState>("/api/update").then(setS, (e) => setError((e as Error).message)); }, []);
-  // While it installs, it follows along; once the server is back as another version, the page is the new one.
+  // While it installs, it follows along; once the server is back as another version, the page is the new one. Gone
+  // for two minutes and not back: the new version didn't start here, and the page says so instead of waiting on.
   useEffect(() => {
     if (!busy || !s) return;
     const was = s.version;
+    let gone = 0;
     const t = setInterval(async () => {
       try {
         const now = await api<UpdateState>("/api/update");
+        gone = 0;
         if (now.version !== was) { location.reload(); return; }
         setS(now);
-      } catch { /* restarting */ }
+      } catch {
+        if (!gone) gone = Date.now();
+        else if (Date.now() - gone > 120_000) {
+          clearInterval(t);
+          setS((o) => (o ? { ...o, status: { ...o.status, phase: "error", error: "the new version didn't come back in this window. Start Archmarshal again; if it's still the old version, logs/update.log in its data folder says why." } } : o));
+        }
+      }
     }, 1000);
     return () => clearInterval(t);
   }, [busy, s?.version]);

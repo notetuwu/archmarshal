@@ -14,6 +14,8 @@ import { DATA } from "./store";
 export const REPO = "notetuwu/archmarshal";
 const UA = `Archmarshal/${VERSION}`;
 const SETTINGS = path.join(DATA, "update.json");
+/** Written by the swap script when an update couldn't be put in place (the version before was started again). */
+const FAILED = path.join(DATA, "logs", "update-failed.txt");
 const NAME = process.platform === "win32" ? "Archmarshal.exe" : "archmarshal";
 
 const auto = (): boolean => { try { return JSON.parse(fs.readFileSync(SETTINGS, "utf8")).auto !== false; } catch { return true; } };
@@ -41,6 +43,12 @@ const EVERY = 3600e3, MANUAL_GAP = 60e3;
 let info: UpdateInfo | null = null, error = "", asked = 0, etag = "", lastBody: any = null, waitUntil = 0;
 let inFlight: Promise<UpdateInfo | null> | null = null;
 export const status: UpdateStatus = { phase: "idle", received: 0, total: 0 };
+// (The last update didn't go in: this is the version before, started again. Said once, in Settings → Updates.)
+try {
+  const why = fs.readFileSync(FAILED, "utf8").replace(/^\uFEFF/, "").trim();
+  fs.rmSync(FAILED, { force: true });
+  Object.assign(status, { phase: "error", error: `it couldn't be put in place (${why.slice(0, 300)}), so this version was started again. See logs/update.log.` });
+} catch { /* none */ }
 
 export const updateState = (): UpdateState => ({ version: VERSION, packaged: PACKAGED, mode: updateMode(), info, error, auto: auto(), status });
 
@@ -56,7 +64,8 @@ async function ask(): Promise<UpdateInfo | null> {
   asked = Date.now();
   try {
     // ("Nothing changed" answers to the ETag aren't counted against GitHub's limit for this connection.)
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    // (ARCHMARSHAL_UPDATE_URL: somewhere else to ask, for trying an update against a release made up on this computer.)
+    const res = await fetch(process.env.ARCHMARSHAL_UPDATE_URL || `https://api.github.com/repos/${REPO}/releases/latest`, {
       headers: { "User-Agent": UA, Accept: "application/vnd.github+json", ...(etag && lastBody ? { "If-None-Match": etag } : {}) },
       signal: AbortSignal.timeout(10000),
     });
@@ -101,7 +110,12 @@ async function download(asset: NonNullable<UpdateInfo["asset"]>): Promise<Buffer
 
 /** Starts a program on its own, so it keeps running when this one exits. */
 const launch = (file: string, args: string[]) => new Promise<void>((resolve, reject) => {
-  const child = spawn(file, args, { detached: true, stdio: "ignore", windowsHide: true });
+  // On Windows a program started straight from here, detached or not, ended with this one before it got going (seen:
+  // the swap script never ran, and the update hung at "Installing"); started by cmd's \`start\` it keeps going. The
+  // command line is written out whole (/s: cmd takes off only the outer quotes), so paths with spaces stay whole.
+  const child = process.platform === "win32"
+    ? spawn("cmd.exe", ["/d", "/s", "/c", `"start "" /b ${[file, ...args].map((a) => `"${a}"`).join(" ")}"`], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true, cwd: os.tmpdir() })
+    : spawn(file, args, { detached: true, stdio: "ignore", cwd: os.tmpdir() });
   child.once("error", reject);
   child.once("spawn", () => { child.unref(); resolve(); });
 });
@@ -147,19 +161,30 @@ async function install(i: UpdateInfo) {
   const start = i.mode === "mac" ? path.join(target, "Contents", "MacOS", NAME) : path.join(HOME, NAME);
   if (process.platform === "win32") {
     const script = path.join(stage, "swap.ps1");
+    const list = (k: 0 | 1) => `@(${items.map((x) => q(x[k])).join(", ")})`;
     fs.writeFileSync(script, [
       `Start-Transcript -Append -Path ${q(log)} | Out-Null`,
+      // (Not in a folder that's about to be moved: a folder something works in can't be.)
+      `Set-Location -LiteralPath ${q(path.dirname(target))}`,
       `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }`,
       // (A virus scanner often holds fresh files for a moment: each move is tried for a while.)
       "function Move-Retrying($from, $to) { for ($i = 0; $i -lt 60; $i++) { try { Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 500 } }; throw \"Couldn't move $from\" }",
-      ...items.flatMap(([from, to]) => [
-        `Remove-Item -LiteralPath ${q(to + ".old")} -Recurse -Force -ErrorAction SilentlyContinue`,
-        `Move-Retrying ${q(to)} ${q(to + ".old")}`,
-        `Move-Retrying ${q(from)} ${q(to)}`,
-      ]),
+      `$from = ${list(0)}; $to = ${list(1)}; $done = 0`,
+      "try {",
+      "  for ($k = 0; $k -lt $to.Count; $k++) {",
+      "    Remove-Item -LiteralPath ($to[$k] + '.old') -Recurse -Force -ErrorAction SilentlyContinue",
+      "    Move-Retrying $to[$k] ($to[$k] + '.old'); $done = $k + 1",
+      "    Move-Retrying $from[$k] $to[$k]",
+      "  }",
+      "} catch {",
+      // What was moved goes back, so the version before is whole and starts again; the page is told why.
+      "  \"Update failed: $_\"",
+      `  \"$_\" | Out-File -Encoding utf8 ${q(FAILED)}`,
+      "  for ($k = $done - 1; $k -ge 0; $k--) { if (Test-Path -LiteralPath ($to[$k] + '.old')) { Remove-Item -LiteralPath $to[$k] -Recurse -Force -ErrorAction SilentlyContinue; Move-Item -LiteralPath ($to[$k] + '.old') -Destination $to[$k] -Force } }",
+      "}",
       `Start-Process -FilePath ${q(start)} -ArgumentList '--no-window'`,
       "Start-Sleep -Seconds 5",
-      ...items.map(([, to]) => `Remove-Item -LiteralPath ${q(to + ".old")} -Recurse -Force -ErrorAction SilentlyContinue`),
+      "foreach ($t in $to) { Remove-Item -LiteralPath ($t + '.old') -Recurse -Force -ErrorAction SilentlyContinue }",
       `Remove-Item -LiteralPath ${q(stage)} -Recurse -Force -ErrorAction SilentlyContinue`,
     ].join("\r\n"));
     await launch("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]);
@@ -167,8 +192,12 @@ async function install(i: UpdateInfo) {
     const script = path.join(stage, "swap.sh");
     fs.writeFileSync(script, [
       `exec >> ${q(log)} 2>&1`,
+      `cd ${q(path.dirname(target))}`,
       `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`,
-      ...items.flatMap(([from, to]) => [`rm -rf ${q(to + ".old")}`, `mv ${q(to)} ${q(to + ".old")}`, `mv ${q(from)} ${q(to)} || mv ${q(to + ".old")} ${q(to)}`]),
+      // (Each one swapped, or else what was moved goes back, and the version before starts again; the page is told.)
+      "ok=1",
+      ...items.flatMap(([from, to]) => [`if [ $ok = 1 ]; then rm -rf ${q(to + ".old")}; if mv ${q(to)} ${q(to + ".old")}; then mv ${q(from)} ${q(to)} || { mv ${q(to + ".old")} ${q(to)}; ok=0; }; else ok=0; fi; fi`]),
+      `if [ $ok = 0 ]; then echo "A file couldn't be moved." > ${q(FAILED)}; ${items.map(([, to]) => `[ -e ${q(to + ".old")} ] && rm -rf ${q(to)} && mv ${q(to + ".old")} ${q(to)}`).join("; ")}; fi`,
       ...(i.mode === "mac" ? [`xattr -dr com.apple.quarantine ${q(target)} 2>/dev/null`] : []),
       `${q(start)} --no-window &`,
       "sleep 5",

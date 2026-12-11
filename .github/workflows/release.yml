@@ -1,0 +1,87 @@
+name: Release
+
+# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build Archmarshal for Windows, macOS and
+# Linux and attach it to a GitHub release, with "What's new" from the commit messages. Can also be started by hand from
+# the Actions tab (builds without releasing; the files are under the run's artifacts).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest   # Apple Silicon
+          - os: macos-15-intel # Intel
+          - os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      # The whole history, for the update log built into the page (Settings → Updates).
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Use the tag as the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+      - run: npm run typecheck
+      - run: npm run package
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup --no-progress -y | Out-Null }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$version" packaging\archmarshal.iss
+      # GitHub's file storage sometimes times out, so a failed upload is tried once more.
+      - id: upload
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: archmarshal-${{ matrix.os }}
+          path: &built |
+            release/*.zip
+            release/*.tar.gz
+            release/*-setup.exe
+      - if: steps.upload.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: archmarshal-${{ matrix.os }}
+          path: *built
+          overwrite: true
+
+  release:
+    needs: build
+    # Publish what was built even if one system's build failed (its files are just missing from the release).
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: node scripts/release-notes.mjs "$TAG" > notes.md
+        env:
+          TAG: ${{ github.ref_name }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body_path: notes.md

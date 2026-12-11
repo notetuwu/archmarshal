@@ -20,6 +20,8 @@ import { handleSkills } from "./skills";
 import { handleProjects } from "./projects";
 import { handleLoop } from "./loop";
 import { handleLive } from "./live";
+import { handleDesktop, onShutdown, started } from "./desktop";
+import { handleUpdate } from "./update";
 import { sharpen } from "./sharpen";
 import { handleRuns, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
@@ -276,6 +278,9 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/sharpen" && method === "POST") { try { return json(res, 200, await sharpen(await body(req))); } catch (e) { return json(res, 502, { error: (e as Error).message }); } }
   // The built copy rebuilding itself (live.ts).
   if (p === "/api/live" || p.startsWith("/api/live/")) { if (handleLive(method || "GET", p, (status, b) => json(res, status, b))) return; }
+  // The installed app: its updates (update.ts) and its window (desktop.ts).
+  if (p === "/api/update" || p.startsWith("/api/update/")) { if (await handleUpdate(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return; }
+  if (p.startsWith("/api/desktop/")) { if (handleDesktop(method || "GET", p, (status, b) => json(res, status, b))) return; }
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
@@ -449,6 +454,9 @@ async function main() {
   });
   try { ports.api = await listenFree(server, Number(process.env.PORT) || 8787); }
   catch (e) { console.error(`Could not start: ${(e as Error).message}`); process.exit(1); }
+  // An update stops the server so the new version can take the port; the installed app notes where it runs and opens its window.
+  onShutdown(() => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }));
+  started(ports.api);
   // The apps' pages are shown through ports after the API's (or from APP_PORT), each started when first needed.
   startProxies(Number(process.env.APP_PORT) || ports.api + 1);
   // Apps marked to start with the portal, if they aren't running.

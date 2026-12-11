@@ -2,7 +2,7 @@
 // usage, how the chat answers, web search, apps, accounts, the look). Shared by every app: one opened inside uses these
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, KeyRound, LayoutGrid, Palette, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, KeyRound, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -13,9 +13,10 @@ import { SearxngPanel } from "./SearxngPanel";
 import { SkillsTab } from "./SkillsTab";
 import { StrataPanel, kTokens } from "./StrataPanel";
 import { ThemePage } from "./ThemePage";
+import { UpdatesPage } from "./UpdatesPage";
 import { put } from "./api";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "search" | "apps" | "skills" | "accounts" | "theme";
+export type Place = "local" | "cloud" | "usage" | "chat" | "search" | "apps" | "skills" | "accounts" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -30,6 +31,7 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
   { group: "Connections", id: "skills", name: "Skills", icon: BookOpen, about: "Instructions for particular kinds of task, which the chat reads when a request fits." },
   { group: "Connections", id: "accounts", name: "Accounts", icon: KeyRound, about: "Google, for mail and Drive." },
   { group: "Look", id: "theme", name: "Theme", icon: Palette, about: "Colours, font, corners and spacing, carried into the apps." },
+  { group: "About", id: "updates", name: "Updates", icon: RotateCw, about: "The version that runs, a newer one, and what changed in each." },
 ];
 /** What the search field finds: a setting's name, where it is, and other words for it. */
 const INDEX: { at: SettingsAt; title: string; words: string }[] = [
@@ -53,6 +55,7 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "theme" }, title: "Colours", words: "dark light preset accent" },
   { at: { place: "theme" }, title: "Font, text size, corners, spacing", words: "density compact roomy radius" },
   { at: { place: "theme" }, title: "Name", words: "brand tagline called" },
+  { at: { place: "updates" }, title: "Updates", words: "version new install changelog what's new release github" },
 ];
 
 const CLOUD: Record<CloudId, { name: string; url: string; note: string }> = {
@@ -321,6 +324,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             {place === "skills" && <SkillsTab brand={brand} onChanged={() => saved.current(settings)} />}
             {place === "accounts" && <AccountsTab brand={brand} apps={apps} />}
             {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}
+            {place === "updates" && <UpdatesPage brand={brand} />}
           </div>
         </div>
       </div>

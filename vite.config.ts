@@ -1,11 +1,21 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { readChangelog } from './scripts/changelog.mjs'
 
 // `npm run dev` picks free ports and passes the API one in here.
 const apiPort = process.env.API_PORT ?? '8787'
 
+/** "virtual:changelog": every version's changes, read from the git history when the page is built (Settings → Updates). */
+function changelog(): Plugin {
+  return {
+    name: 'archmarshal-changelog',
+    resolveId: (id) => (id === 'virtual:changelog' ? '\0virtual:changelog' : undefined),
+    load: (id) => (id === '\0virtual:changelog' ? `export default ${JSON.stringify(readChangelog(import.meta.dirname))};` : undefined),
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), changelog()],
   build: { outDir: "dist", emptyOutDir: true },
   server: {
     open: true,

@@ -1,0 +1,206 @@
+// Updates of the installed app: is there a newer release on GitHub (asked hourly when the automatic check is on, and on
+// Check now at most once a minute), and installing it: the Windows installer is run silently; the portable copy, Linux
+// and macOS get the new files swapped in by a small script that waits for this one to exit, then starts the new
+// version without a window (the open window reloads itself once it answers). Only the packaged app does any of this.
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { type UpdateInfo, type UpdateMode, type UpdateState, type UpdateStatus, compareVersions } from "../shared/update";
+import { HOME, PACKAGED, VERSION, stopServer } from "./desktop";
+import { DATA } from "./store";
+
+export const REPO = "notetuwu/archmarshal";
+const UA = `Archmarshal/${VERSION}`;
+const SETTINGS = path.join(DATA, "update.json");
+const NAME = process.platform === "win32" ? "Archmarshal.exe" : "archmarshal";
+
+const auto = (): boolean => { try { return JSON.parse(fs.readFileSync(SETTINGS, "utf8")).auto !== false; } catch { return true; } };
+const writable = (dir: string) => { try { fs.accessSync(dir, fs.constants.W_OK); return true; } catch { return false; } };
+/** The .app the running macOS app is in, or null. */
+const macBundle = () => HOME.match(/^(.*\.app)\/Contents\/MacOS\/?$/)?.[1] || null;
+
+export function updateMode(): UpdateMode {
+  if (!PACKAGED || !HOME) return "manual";
+  if (process.platform === "win32") return fs.existsSync(path.join(HOME, "unins000.exe")) ? "installer" : writable(HOME) ? "portable" : "manual";
+  if (process.platform === "darwin") {
+    // Started from where it was downloaded without moving it, macOS runs a read-only copy (App Translocation).
+    const app = macBundle();
+    return app && !app.includes("/AppTranslocation/") && writable(path.dirname(app)) ? "mac" : "manual";
+  }
+  return writable(HOME) && writable(path.dirname(HOME)) ? "linux" : "manual";
+}
+
+const suffix = (mode: UpdateMode) => {
+  const arch = process.arch === "arm64" ? "arm64" : "x64";
+  return { installer: "-windows-x64-setup.exe", portable: "-windows-x64-portable.zip", mac: `-macos-${arch}.zip`, linux: `-linux-${arch}.tar.gz`, manual: "" }[mode];
+};
+
+const EVERY = 3600e3, MANUAL_GAP = 60e3;
+let info: UpdateInfo | null = null, error = "", asked = 0, etag = "", lastBody: any = null, waitUntil = 0;
+let inFlight: Promise<UpdateInfo | null> | null = null;
+export const status: UpdateStatus = { phase: "idle", received: 0, total: 0 };
+
+export const updateState = (): UpdateState => ({ version: VERSION, packaged: PACKAGED, mode: updateMode(), info, error, auto: auto(), status });
+
+/** The latest release; `force` (Check now) asks unless it did a minute ago, otherwise the answer of the last hour is kept. */
+export function checkForUpdate(force = false): Promise<UpdateInfo | null> {
+  if (!PACKAGED) return Promise.resolve(null);
+  const now = Date.now();
+  if (now < waitUntil || (force ? now - asked < MANUAL_GAP : (info && now - info.checkedAt < EVERY) || !auto())) return Promise.resolve(info);
+  return (inFlight ??= ask().finally(() => { inFlight = null; }));
+}
+
+async function ask(): Promise<UpdateInfo | null> {
+  asked = Date.now();
+  try {
+    // ("Nothing changed" answers to the ETag aren't counted against GitHub's limit for this connection.)
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { "User-Agent": UA, Accept: "application/vnd.github+json", ...(etag && lastBody ? { "If-None-Match": etag } : {}) },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 403 || res.status === 429) {
+      const reset = Number(res.headers.get("x-ratelimit-reset")) * 1000;
+      waitUntil = reset > Date.now() ? reset : Date.now() + 3600e3;
+      throw new Error("GitHub asked to wait (too many requests from this connection). It's asked again later.");
+    }
+    if (res.status === 404) throw new Error("There's no release on GitHub yet.");
+    let rel = lastBody;
+    if (res.status !== 304) {
+      if (!res.ok) throw new Error(`GitHub answered HTTP ${res.status}.`);
+      rel = await res.json();
+      etag = res.headers.get("etag") || ""; lastBody = rel;
+    }
+    const latest = String(rel.tag_name || "").replace(/^v/, ""), mode = updateMode(), end = suffix(mode);
+    const a = end ? (rel.assets || []).find((x: any) => String(x.name).endsWith(end)) : null;
+    info = {
+      current: VERSION, latest, newer: !!latest && compareVersions(latest, VERSION) > 0, notesUrl: rel.html_url, mode: a ? mode : "manual",
+      ...(a ? { asset: { name: a.name, url: a.browser_download_url, size: a.size, sha256: String(a.digest || "").replace(/^sha256:/, "") || undefined } } : {}),
+      checkedAt: Date.now(),
+    };
+    error = "";
+    return info;
+  } catch (e) {
+    error = (e as Error).name === "TimeoutError" ? "GitHub didn't answer. Are you online?" : (e as Error).message;
+    return info;
+  }
+}
+
+async function download(asset: NonNullable<UpdateInfo["asset"]>): Promise<Buffer> {
+  Object.assign(status, { phase: "downloading", received: 0, total: asset.size, error: undefined });
+  const res = await fetch(asset.url, { redirect: "follow", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20 * 60e3) });
+  if (!res.ok || !res.body) throw new Error(`The download failed: HTTP ${res.status}.`);
+  if (!status.total) status.total = Number(res.headers.get("content-length")) || 0;
+  const parts: Buffer[] = [];
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) { parts.push(Buffer.from(chunk)); status.received += chunk.length; }
+  const data = Buffer.concat(parts);
+  if (asset.sha256 && crypto.createHash("sha256").update(data).digest("hex") !== asset.sha256) throw new Error("The download is damaged (its checksum doesn't match). Try again.");
+  return data;
+}
+
+/** Starts a program on its own, so it keeps running when this one exits. */
+const launch = (file: string, args: string[]) => new Promise<void>((resolve, reject) => {
+  const child = spawn(file, args, { detached: true, stdio: "ignore", windowsHide: true });
+  child.once("error", reject);
+  child.once("spawn", () => { child.unref(); resolve(); });
+});
+
+const run = (cmd: string, args: string[]) => new Promise<void>((resolve, reject) => {
+  const child = spawn(cmd, args, { stdio: "ignore", windowsHide: true });
+  child.once("error", reject);
+  child.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} ended with ${code}`))));
+});
+
+const q = (s: string) => `'${s.replace(/'/g, process.platform === "win32" ? "''" : `'\\''`)}'`;
+
+async function install(i: UpdateInfo) {
+  const data = await download(i.asset!);
+  status.phase = "installing";
+  const log = path.join(DATA, "logs", "update.log");
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  if (i.mode === "installer") {
+    const setup = path.join(os.tmpdir(), i.asset!.name);
+    fs.writeFileSync(setup, data);
+    console.log(`Update: starting the installer for ${i.latest} (its log: ${log}).`);
+    // (It waits for this app to exit, installs, and starts the new version without a window: see packaging/archmarshal.iss.)
+    await launch(setup, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", `/LOG=${log}`]);
+    await stopServer();
+    setTimeout(() => process.exit(0), 0);
+    return;
+  }
+  // Unpacked next to what it replaces (the same disk, so it's moved in, not copied).
+  const target = i.mode === "mac" ? macBundle()! : HOME;
+  const stage = path.join(path.dirname(target), ".archmarshal-update");
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  const archive = path.join(stage, i.asset!.name);
+  fs.writeFileSync(archive, data);
+  if (i.mode === "mac") await run("ditto", ["-x", "-k", archive, stage]); // keeps the bundle's links, rights and signature
+  else if (i.mode === "linux") await run("tar", ["-xzf", archive, "-C", stage]);
+  else await run(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-xf", archive, "-C", stage]); // Windows' own tar reads zips
+  fs.rmSync(archive, { force: true });
+  // What's swapped: the whole .app on macOS; the program and its app folder otherwise (the portable copy's data folder stays).
+  const fresh = i.mode === "mac" ? path.join(stage, "Archmarshal.app") : path.join(stage, i.mode === "linux" ? "archmarshal" : "Archmarshal");
+  const items = i.mode === "mac" ? [[fresh, target]] : [[path.join(fresh, NAME), path.join(HOME, NAME)], [path.join(fresh, "app"), path.join(HOME, "app")]];
+  for (const [from] of items) if (!fs.existsSync(from)) throw new Error(`The update doesn't contain ${path.basename(from)}.`);
+  const start = i.mode === "mac" ? path.join(target, "Contents", "MacOS", NAME) : path.join(HOME, NAME);
+  if (process.platform === "win32") {
+    const script = path.join(stage, "swap.ps1");
+    fs.writeFileSync(script, [
+      `Start-Transcript -Append -Path ${q(log)} | Out-Null`,
+      `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }`,
+      // (A virus scanner often holds fresh files for a moment: each move is tried for a while.)
+      "function Move-Retrying($from, $to) { for ($i = 0; $i -lt 60; $i++) { try { Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 500 } }; throw \"Couldn't move $from\" }",
+      ...items.flatMap(([from, to]) => [
+        `Remove-Item -LiteralPath ${q(to + ".old")} -Recurse -Force -ErrorAction SilentlyContinue`,
+        `Move-Retrying ${q(to)} ${q(to + ".old")}`,
+        `Move-Retrying ${q(from)} ${q(to)}`,
+      ]),
+      `Start-Process -FilePath ${q(start)} -ArgumentList '--no-window'`,
+      "Start-Sleep -Seconds 5",
+      ...items.map(([, to]) => `Remove-Item -LiteralPath ${q(to + ".old")} -Recurse -Force -ErrorAction SilentlyContinue`),
+      `Remove-Item -LiteralPath ${q(stage)} -Recurse -Force -ErrorAction SilentlyContinue`,
+    ].join("\r\n"));
+    await launch("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]);
+  } else {
+    const script = path.join(stage, "swap.sh");
+    fs.writeFileSync(script, [
+      `exec >> ${q(log)} 2>&1`,
+      `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`,
+      ...items.flatMap(([from, to]) => [`rm -rf ${q(to + ".old")}`, `mv ${q(to)} ${q(to + ".old")}`, `mv ${q(from)} ${q(to)} || mv ${q(to + ".old")} ${q(to)}`]),
+      ...(i.mode === "mac" ? [`xattr -dr com.apple.quarantine ${q(target)} 2>/dev/null`] : []),
+      `${q(start)} --no-window &`,
+      "sleep 5",
+      ...items.map(([, to]) => `rm -rf ${q(to + ".old")}`),
+      `rm -rf ${q(stage)}`,
+    ].join("\n"), { mode: 0o755 });
+    await launch("/bin/sh", [script]);
+  }
+  console.log(`Update: ${i.latest} is swapped in once this one has closed.`);
+  await stopServer();
+  setTimeout(() => process.exit(0), 300);
+}
+
+/** POST /api/update/install: starts the update in the background; the page follows along through GET /api/update. */
+async function startUpdate() {
+  if (status.phase === "downloading" || status.phase === "installing") return;
+  const i = await checkForUpdate();
+  if (!i?.newer || !i.asset || i.mode === "manual") throw new Error("There's no update this copy can install by itself.");
+  install(i).catch((e) => { status.phase = "error"; status.error = (e as Error).message; console.error("Update failed:", (e as Error).message); });
+}
+
+export async function handleUpdate(method: string, p: string, body: () => Promise<any>, reply: (status: number, body: unknown) => void): Promise<boolean> {
+  if (p === "/api/update" && method === "GET") { await checkForUpdate(); reply(200, updateState()); return true; }
+  if (p === "/api/update/check" && method === "POST") { await checkForUpdate(true); reply(200, updateState()); return true; }
+  if (p === "/api/update/auto" && method === "PUT") {
+    fs.writeFileSync(SETTINGS, JSON.stringify({ auto: !!(await body()).auto }));
+    reply(200, updateState());
+    return true;
+  }
+  if (p === "/api/update/install" && method === "POST") {
+    try { await startUpdate(); reply(200, updateState()); } catch (e) { reply(400, { error: (e as Error).message }); }
+    return true;
+  }
+  return false;
+}

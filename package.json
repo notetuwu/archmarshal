@@ -9,7 +9,8 @@
     "build": "vite build",
     "start": "tsx server/main.ts --prod",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "live": "node scripts/live.mjs"
+    "live": "node scripts/live.mjs",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -42,6 +43,9 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "rcedit": "^5.0.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"

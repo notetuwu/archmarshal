@@ -1,0 +1,53 @@
+# Archmarshal
+
+One chat for your local apps. Archmarshal runs on your computer and puts your AI models, your apps and your work in one window. It shares one set of AI settings with every app, carries one theme into all of them, and lets the chat use the tools each app adds.
+
+![The chat](docs/screenshots/chat.png)
+
+## What it does
+
+- **One chat, any model.** Models on this computer (Ollama, Strata, LM Studio, llama.cpp and others are found by themselves), your Claude plan through Claude Code, or API keys for Gemini, Anthropic, OpenAI and OpenRouter.
+- **Apps inside it.** Apps such as the trip planner open in Archmarshal and use its models, keys and theme instead of their own. The chat can use their tools (Agent mode). How an app plugs in is in [docs/apps.md](docs/apps.md).
+- **Code mode.** A chat works in a folder on your computer through Claude Code: its files beside the chat, an editor, every step it takes, and an OK before it edits (or not, as you choose).
+- **Projects.** Several chats working in the same folder at the same time, each one in its own copy if you like, merged back when done.
+- **Deep research** on the web through a SearXNG search engine running on your computer.
+- **Mail.** Gmail with the chat beside it, to sum up, sort and write.
+- **A terminal** at the bottom of every page: your shells, and SSH to other computers.
+- **Voice input**, turned into text on this computer.
+- **Your theme**: presets, colours picked from a picture, font, corners and spacing, carried into every app.
+
+| | |
+|---|---|
+| ![Code mode](docs/screenshots/code.png) | ![The terminal](docs/screenshots/terminal.png) |
+| ![Local models](docs/screenshots/local-models.png) | ![The theme](docs/screenshots/theme.png) |
+
+## Install
+
+Download the newest version from [Releases](https://github.com/notetuwu/archmarshal/releases/latest):
+
+| | File | Then |
+|---|---|---|
+| **Windows** | `…-windows-x64-setup.exe` (installer) or `…-windows-x64-portable.zip` | Run the installer, or unzip and run `Archmarshal.exe`. |
+| **macOS** | `…-macos-arm64.zip` (Apple Silicon) or `…-macos-x64.zip` (Intel) | Unzip and move Archmarshal to Applications. |
+| **Linux** | `…-linux-x64.tar.gz` | Unpack and run `archmarshal/archmarshal`. |
+
+It opens in a window of its own (Edge, Chrome or Chromium in app mode, otherwise your browser) and quits when that window is closed and no chat is working. Your chats and settings stay on your computer: in `%APPDATA%\Archmarshal`, `~/Library/Application Support/Archmarshal` or `~/.local/share/archmarshal` (the portable Windows copy keeps them in the `data` folder next to it).
+
+**Updates:** Settings → Updates shows when a new version is out, installs it with one click, and lists what changed in each version.
+
+> [!NOTE]
+> Archmarshal isn't code-signed yet. Windows may show "Windows protected your PC": click **More info → Run anyway**. On macOS, right-click the app → **Open** the first time.
+
+## From the source
+
+Needs Node.js 22 or newer.
+
+```sh
+npm install
+npm run dev      # the page with live reload, with data of its own (data-dev/)
+npm run build && npm start   # the built page, served at http://localhost:8787
+```
+
+`npm run package` builds the installable app for the system it runs on (into `release/`). Releases are built by GitHub: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) and [the release workflow](.github/workflows/release.yml) builds Windows, macOS and Linux, and publishes them with the changes since the last version, taken from the commit messages.
+
+How the interface is built, for Archmarshal and its apps: [docs/ui.md](docs/ui.md).

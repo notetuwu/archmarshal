@@ -2001,3 +2001,12 @@ dialog.dialog.term-dlg { width: min(520px, calc(100vw - 32px)); }
 .term-dlg-row input { flex: 1; min-width: 0; }
 .term-dlg-ssh { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 70px; gap: 10px; }
 @media (max-width: 560px) { .term-dlg-ssh { grid-template-columns: 1fr; } }
+
+/* Settings → Updates (src/UpdatesPage.tsx): each version's changes, the newest open. */
+.upd-release { margin-bottom: 10px; }
+.upd-release > summary { cursor: pointer; list-style: none; }
+.upd-release > summary::-webkit-details-marker { display: none; }
+.upd-change { display: grid; gap: 3px; padding-top: 8px; }
+.upd-change + .upd-change { border-top: 1px solid var(--line); margin-top: 6px; }
+.upd-change ul { margin: 2px 0 0; padding-left: 18px; font-size: .92em; }
+.upd-change .sub { display: block; margin-top: 4px; }

@@ -1,16 +1,20 @@
 // Voice input: what the person says into the microphone, turned into text on this computer, while they speak.
 //
 // The page sends the sound as it records it (16 kHz, one channel), and gets back the text so far, again and again. The
-// text is Whisper's (the "base" model, which knows English and German among others), run here in Node by
-// transformers.js on the processor's cores, in a thread of its own so the server goes on answering. Its files come
-// from Hugging Face the first time (about 290 MB, kept in data/voice/); the sound itself never leaves the computer.
+// text is Whisper's (the "base" model, which knows English and German among others, run by transformers.js) or
+// Parakeet's, on the processor's cores, in a thread of its own so the server goes on answering. Both are downloads
+// (Settings → Voice input, kept in data/voice/), and so is the engine they run on: nothing of it comes with the app.
+// The sound itself never leaves the computer.
 //
 // So that a long dictation stays quick and what's shown doesn't change under the reader, the text *settles* as it
 // goes: the recording is cut at the speaker's pauses (found by loudness), a stretch that ended with a pause is
 // transcribed once as a whole and then left alone, and only the stretch still being spoken (the "tail", a few seconds)
 // is worked out again on every pass. When the person stops, only that tail is gone over once more.
 //
-//   GET    /api/voice                 → {model, ready, loading?: 0..1}
+//   GET    /api/voice                 → {model, ready, loading?: 0..1, available, …what's downloaded}
+//   PUT    /api/voice/engine          {engine}                 which model is used (one that's downloaded)
+//   POST   /api/voice/whisper|parakeet                         downloads it (and the engine, when it isn't here)
+//   DELETE /api/voice/whisper|parakeet                         stops its download, or removes it (the last one: the engine too)
 //   GET    /api/voice/warm            → {ready}                the model is loaded now (the pointer is on the microphone)
 //   POST   /api/voice/start           → {id, ready}            a recording begins (and the model is loaded)
 //   POST   /api/voice/:id/audio       raw 16-bit samples, 16 kHz, one channel, little-endian; every quarter second or so
@@ -18,16 +22,20 @@
 //                                     the part that won't change), {loading: 0..1} while the model is fetched, {error}
 //   POST   /api/voice/:id/stop        → {text, language}       the last words are gone over, and that's the text
 //   DELETE /api/voice/:id             → {ok}                   thrown away
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { PACKAGED, VERSION } from "./desktop";
 import { DATA } from "./store";
+import { REPO } from "./update";
 
 /** Whisper "base": the best of its sizes that keeps up with someone speaking on a processor alone (measured here: ten
- *  seconds of sound in 0.4 s; "small" writes better German but takes 1 s). PORTAL_VOICE_MODEL names another. */
-export const VOICE_MODEL = process.env.PORTAL_VOICE_MODEL || "onnx-community/whisper-base";
+ *  seconds of sound in 0.4 s; "small" writes better German but takes 1 s). */
+export const VOICE_MODEL = "onnx-community/whisper-base";
 const RATE = 16000;
 /** How many of the processor's cores it may use: four are nearly as quick as eight here (0.45 s against 0.41 s for ten
  *  seconds of sound) at half the work, and sixteen are slower. */
@@ -52,8 +60,10 @@ function load() {
   return (loading ||= (async () => {
     const lib = await import(workerData.lib);
     Tensor = lib.Tensor;
-    lib.env.cacheDir = workerData.cache;
-    lib.env.allowLocalModels = false;
+    // (Only the files Settings → Voice input downloaded: it never goes online by itself.)
+    lib.env.allowRemoteModels = false;
+    lib.env.allowLocalModels = true;
+    lib.env.localModelPath = workerData.models;
     asr = await lib.pipeline("automatic-speech-recognition", workerData.model, {
       device: "cpu", dtype: "fp32", // (Its threads sleep between two pieces of work instead of spinning: else they keep cores busy doing nothing.)
       session_options: { intraOpNumThreads: workerData.threads, extra: { session: { intra_op: { allow_spinning: "0" } } } },
@@ -174,73 +184,174 @@ parentPort.on("message", (m) => {
 });
 `;
 
-// ---- Which engine, and Parakeet's download ------------------------------------------------------------------------------
+// ---- What's downloaded: the engine, and each model ------------------------------------------------------------------
+//
+// Nothing of voice input comes with the app. Settings → Voice input downloads a model (Whisper or Parakeet, from
+// huggingface.co), and with the first one the engine both run on: onnxruntime-node, and transformers.js for Whisper,
+// built for each system with every release (scripts/package.mjs, an asset "…-voice.zip" or ".tar.gz" of the release of
+// this very version). An update keeps the engine unless it was built from other versions of those. A copy run from its
+// folder has the engine in its node_modules.
 
+declare const __VOICE_ENGINE__: string | undefined, __VOICE_ENGINE_SIZE__: number | undefined;
 export type VoiceEngine = "whisper" | "parakeet";
-const PARAKEET_DIR = path.join(DATA, "voice", "parakeet");
-const PARAKEET_URL = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/";
-/** Its files, and their sizes (to show the download's size before it starts, and to know a file is whole). */
-const PARAKEET: [string, number][] = [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["decoder_joint-model.int8.onnx", 18202004], ["encoder-model.int8.onnx", 652183999]];
-export const PARAKEET_SIZE = PARAKEET.reduce((a, [, n]) => a + n, 0);
-const ENGINE_FILE = path.join(DATA, "voice", "engine.json");
-const parakeetHere = () => PARAKEET.every(([f, n]) => { try { return fs.statSync(path.join(PARAKEET_DIR, f)).size === n; } catch { return false; } });
-const chosen = (): VoiceEngine => { try { return JSON.parse(fs.readFileSync(ENGINE_FILE, "utf8")).engine === "parakeet" ? "parakeet" : "whisper"; } catch { return "whisper"; } };
-/** The engine used: Parakeet when it's chosen and its files are here, else Whisper. */
-const engine = (): VoiceEngine => (chosen() === "parakeet" && parakeetHere() ? "parakeet" : "whisper");
+const VOICE = path.join(DATA, "voice");
+const ENGINE_DIR = path.join(VOICE, "engine");
+/** Which engine this version was built with ("transformers-…-ort-…"), and how big its download is. */
+const ENGINE_ID = typeof __VOICE_ENGINE__ === "string" ? __VOICE_ENGINE__ : "";
+const ENGINE_SIZE = typeof __VOICE_ENGINE_SIZE__ === "number" ? __VOICE_ENGINE_SIZE__ : 0;
+const WIN = process.platform === "win32";
+/** The engine's asset in this version's release (ARCHMARSHAL_VOICE_URL: from elsewhere, to try it). */
+const engineUrl = () => {
+  const plat = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform as string] || process.platform, arch = process.arch === "arm64" ? "arm64" : "x64";
+  return process.env.ARCHMARSHAL_VOICE_URL || `https://github.com/${REPO}/releases/download/v${VERSION}/Archmarshal-${VERSION}-${plat}-${arch}-voice.${WIN ? "zip" : "tar.gz"}`;
+};
+const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+const engineHere = () => !PACKAGED || (!!ENGINE_ID && readJson(path.join(ENGINE_DIR, "engine.json"))?.id === ENGINE_ID);
 
-let download: { received: number; total: number; error?: string; stop?: AbortController } | null = null;
-async function fetchParakeet() {
-  const stop = new AbortController();
-  download = { received: 0, total: PARAKEET_SIZE, stop };
+/** A model's files and their sizes (the size shows before the download, and says a file is whole). */
+interface Model { dir: string; url: string; files: [string, number][] }
+const MODELS_DIR = path.join(VOICE, "models");
+const MODELS: Record<VoiceEngine, Model> = {
+  whisper: {
+    dir: path.join(MODELS_DIR, ...VOICE_MODEL.split("/")), url: `https://huggingface.co/${VOICE_MODEL}/resolve/main/`,
+    files: [["config.json", 2243], ["generation_config.json", 3832], ["preprocessor_config.json", 339], ["tokenizer.json", 2480466], ["tokenizer_config.json", 282682], ["onnx/encoder_model.onnx", 82468078], ["onnx/decoder_model_merged.onnx", 208521528]],
+  },
+  parakeet: {
+    dir: path.join(VOICE, "parakeet"), url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/",
+    files: [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["decoder_joint-model.int8.onnx", 18202004], ["encoder-model.int8.onnx", 652183999]],
+  },
+};
+const sizeOf = (m: VoiceEngine) => MODELS[m].files.reduce((a, [, n]) => a + n, 0);
+const here = (m: VoiceEngine) => MODELS[m].files.every(([f, n]) => { try { return fs.statSync(path.join(MODELS[m].dir, f)).size === n; } catch { return false; } });
+const ENGINE_FILE = path.join(VOICE, "engine.json");
+const chosen = (): VoiceEngine => (readJson(ENGINE_FILE)?.engine === "parakeet" ? "parakeet" : "whisper");
+const choose = (m: VoiceEngine) => { fs.mkdirSync(VOICE, { recursive: true }); fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: m })); };
+/** The model used: the one chosen when it's here, else the other one that is; null: voice input isn't set up. */
+const engine = (): VoiceEngine | null => {
+  if (!engineHere()) return null;
+  const c = chosen(), other: VoiceEngine = c === "parakeet" ? "whisper" : "parakeet";
+  return here(c) ? c : here(other) ? other : null;
+};
+const NOT_SET_UP = "Voice input needs a download first: pick Whisper or Parakeet under Settings → Voice input.";
+
+/** The download under way (one at a time): for which model, and whether it's at the engine or the model's files. */
+let download: { model: VoiceEngine; stage: "engine" | "model"; received: number; total: number; error?: string; stop?: AbortController } | null = null;
+
+/** Writes a response's body to a file, counting what came. */
+async function save(res: Response, file: string, count: (n: number) => void) {
+  const out = fs.createWriteStream(file);
   try {
-    fs.mkdirSync(PARAKEET_DIR, { recursive: true });
-    for (const [f, size] of PARAKEET) {
-      const file = path.join(PARAKEET_DIR, f);
-      if (fs.existsSync(file) && fs.statSync(file).size === size) { download.received += size; continue; }
-      const res = await fetch(PARAKEET_URL + f, { redirect: "follow", signal: stop.signal });
-      if (!res.ok || !res.body) throw new Error(`huggingface.co answered HTTP ${res.status} for ${f}.`);
-      const part = `${file}.part`, out = fs.createWriteStream(part);
-      try {
-        for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-          if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
-          download.received += chunk.length;
-        }
-      } finally { await new Promise((r) => out.end(r)); }
-      if (fs.statSync(part).size !== size) throw new Error(`${f} came incomplete. Try again.`);
-      fs.renameSync(part, file);
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
+      count(chunk.length);
     }
+  } finally { await new Promise((r) => out.end(r)); }
+}
+
+/** The engine: its archive, unpacked beside where it goes, then put in place of the one there was. */
+async function fetchEngine(d: NonNullable<typeof download>, signal: AbortSignal) {
+  Object.assign(d, { stage: "engine", received: 0, total: ENGINE_SIZE });
+  const res = await fetch(engineUrl(), { redirect: "follow", signal });
+  if (!res.ok || !res.body) throw new Error(res.status === 404 ? `This version's voice engine isn't on GitHub (${VERSION}).` : `GitHub answered HTTP ${res.status} for the voice engine.`);
+  d.total = Number(res.headers.get("content-length")) || ENGINE_SIZE;
+  const archive = path.join(VOICE, `engine-download.${WIN ? "zip" : "tar.gz"}`), fresh = path.join(VOICE, "engine-new");
+  fs.mkdirSync(VOICE, { recursive: true });
+  fs.rmSync(fresh, { recursive: true, force: true });
+  try {
+    await save(res, archive, (n) => { d.received += n; });
+    if (d.total && fs.statSync(archive).size !== d.total) throw new Error("The voice engine came incomplete. Try again.");
+    fs.mkdirSync(fresh);
+    await new Promise<void>((resolve, reject) => {
+      // (Windows' own tar reads zips.)
+      const tar = WIN ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+      execFile(tar, [WIN ? "-xf" : "-xzf", archive, "-C", fresh], { windowsHide: true, timeout: 5 * 60e3 }, (e) => (e ? reject(new Error(`The voice engine couldn't be unpacked: ${e.message}`)) : resolve()));
+    });
+    const unpacked = path.join(fresh, "voice");
+    if (readJson(path.join(unpacked, "engine.json"))?.id !== ENGINE_ID) throw new Error("The voice engine that came isn't the one this version needs.");
+    letGo();
+    fs.rmSync(ENGINE_DIR, { recursive: true, force: true });
+    fs.renameSync(unpacked, ENGINE_DIR);
+  } finally {
+    fs.rmSync(archive, { force: true });
+    fs.rmSync(fresh, { recursive: true, force: true });
+  }
+}
+
+/** A model's files, one after the other (those already whole are kept). */
+async function fetchModel(m: VoiceEngine, d: NonNullable<typeof download>, signal: AbortSignal) {
+  const { dir, url, files } = MODELS[m];
+  Object.assign(d, { stage: "model", received: 0, total: sizeOf(m) });
+  for (const [f, size] of files) {
+    const file = path.join(dir, f);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (fs.existsSync(file) && fs.statSync(file).size === size) { d.received += size; continue; }
+    const res = await fetch(url + f, { redirect: "follow", signal });
+    if (!res.ok || !res.body) throw new Error(`huggingface.co answered HTTP ${res.status} for ${f}.`);
+    const part = `${file}.part`;
+    await save(res, part, (n) => { d.received += n; });
+    if (fs.statSync(part).size !== size) throw new Error(`${f} came incomplete. Try again.`);
+    fs.renameSync(part, file);
+  }
+}
+
+/** Download: the engine when it isn't here (yet, or for this version), then the model; it's used from then on. */
+async function fetchVoice(m: VoiceEngine) {
+  const stop = new AbortController();
+  const d: NonNullable<typeof download> = { model: m, stage: "engine", received: 0, total: 0, stop };
+  download = d;
+  try {
+    if (!engineHere()) await fetchEngine(d, stop.signal);
+    if (!here(m)) await fetchModel(m, d, stop.signal);
     download = null;
     // (Chosen by downloading it: used from the next recording on.)
-    fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: "parakeet" }));
+    choose(m);
     letGo();
   } catch (e) {
-    const why = stop.signal.aborted ? "" : (e as Error).name === "TypeError" ? "huggingface.co couldn't be reached. Are you online?" : (e as Error).message;
-    download = why ? { received: download?.received || 0, total: PARAKEET_SIZE, error: why } : null;
+    const why = stop.signal.aborted ? "" : (e as Error).name === "TypeError" ? `${d.stage === "engine" ? "github.com" : "huggingface.co"} couldn't be reached. Are you online?` : (e as Error).message;
+    if (download === d) download = why ? { ...d, stop: undefined, error: why } : null;
   }
+}
+
+/** Removes a model's files; with none left, the engine goes too (nothing of voice input stays). */
+function remove(m: VoiceEngine) {
+  if (download?.model === m) { download.stop?.abort(); download = null; }
+  if (engine() === m || !engine()) letGo();
+  if (!sessions.size || threadEngine !== m) fs.rmSync(MODELS[m].dir, { recursive: true, force: true });
+  if (PACKAGED && !here("whisper") && !here("parakeet") && !sessions.size) { letGo(); fs.rmSync(ENGINE_DIR, { recursive: true, force: true }); }
 }
 
 /** What Settings → Voice input shows. */
 const engines = () => ({
-  engine: engine(), chosen: chosen(),
-  parakeet: { installed: parakeetHere(), size: PARAKEET_SIZE, ...(download ? { download: { received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}) },
+  engine: engine(), chosen: chosen(), available: !!engine(),
+  voiceEngine: { installed: engineHere(), size: ENGINE_SIZE, bundled: !PACKAGED },
+  whisper: { installed: here("whisper"), size: sizeOf("whisper") },
+  parakeet: { installed: here("parakeet"), size: sizeOf("parakeet") },
+  ...(download ? { download: { model: download.model, stage: download.stage, received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}),
 });
 
-/** The model's thread is let go (another engine was chosen): the next recording starts the right one. */
+/** The model's thread is let go (another engine was chosen, or its files go): the next recording starts the right one. */
 function letGo() { if (thread && !sessions.size) { const w = thread; thread = null; ready = false; void w.terminate(); } }
 
 let thread: Worker | null = null, threadEngine: VoiceEngine = "whisper", ready = false, loading: number | null = null, runs = 0, idleTimer: NodeJS.Timeout | undefined;
 const asked = new Map<number, { done: (r: { text: string; language: string; ms: number }) => void; fail: (e: Error) => void }>();
 
+/** Where the engine's two libraries are: the downloaded engine's (its small modules that hand them on), or this
+ *  folder's node_modules for a copy run from its folder. */
+const lib = (name: "transformers" | "ort") => (PACKAGED
+  ? pathToFileURL(path.join(ENGINE_DIR, `${name}.mjs`)).href
+  : import.meta.resolve(name === "ort" ? "onnxruntime-node" : "@huggingface/transformers"));
+
+/** The model's thread (started when it isn't there). Throws when voice input isn't set up. */
 function model(): Worker {
-  if (thread && threadEngine === engine()) return thread;
+  const use = engine();
+  if (!use) throw new Error(NOT_SET_UP);
+  if (thread && threadEngine === use) return thread;
   // (Another engine was chosen since: the old thread makes way.)
   if (thread) { const old = thread; thread = null; ready = false; void old.terminate(); }
-  const cache = path.join(DATA, "voice", "models");
-  fs.mkdirSync(cache, { recursive: true });
-  threadEngine = engine();
-  const w = threadEngine === "parakeet"
-    ? new Worker(PARAKEET_THREAD, { eval: true, workerData: { ort: import.meta.resolve("onnxruntime-node"), dir: PARAKEET_DIR, threads: THREADS } })
-    : new Worker(THREAD, { eval: true, workerData: { lib: import.meta.resolve("@huggingface/transformers"), cache, model: VOICE_MODEL, threads: THREADS } });
+  threadEngine = use;
+  const w = use === "parakeet"
+    ? new Worker(PARAKEET_THREAD, { eval: true, workerData: { ort: lib("ort"), dir: MODELS.parakeet.dir, threads: THREADS } })
+    : new Worker(THREAD, { eval: true, workerData: { lib: lib("transformers"), models: `${MODELS_DIR}${path.sep}`, model: VOICE_MODEL, threads: THREADS } });
   const lost = (why: string) => {
     if (thread !== w) return;
     thread = null; ready = false; loading = null;
@@ -259,7 +370,7 @@ function model(): Worker {
     else if (m.type === "ready") { const fetched = loading !== null; ready = true; loading = null; for (const s of sessions.values()) { if (fetched) tell(s, { loading: 1 }); void pass(s); } }
     else if (m.type === "text") { asked.get(m.id)?.done(m); asked.delete(m.id); }
     else if (m.type === "error" && m.id !== undefined) { asked.get(m.id)?.fail(new Error(m.error)); asked.delete(m.id); }
-    else if (m.type === "error") lost(/fetch|network|ENOTFOUND|ECONN|getaddrinfo/i.test(m.error) ? "The speech model couldn't be fetched (it comes from huggingface.co the first time: that needs the internet once)." : `The speech model couldn't be loaded: ${m.error}`);
+    else if (m.type === "error") lost(`The speech model couldn't be loaded: ${m.error}. Downloading it again under Settings → Voice input may help.`);
   });
   w.on("error", (e: Error) => lost(`The speech model stopped: ${e.message}`));
   w.on("exit", () => lost("The speech model stopped."));
@@ -410,35 +521,41 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
   const json = (status: number, b: unknown) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(b)); };
   const rest = p.slice("/api/voice".length).split("/").filter(Boolean);
   if (method === "GET" && !rest.length) { json(200, { model: VOICE_MODEL, ready, ...(loading !== null ? { loading } : {}), ...engines() }); return true; }
-  // Settings → Voice input: which engine, and Parakeet's download (started, followed, stopped, removed).
+  // Settings → Voice input: which model, and each one's download (started, stopped, removed).
   if (rest[0] === "engine" && rest.length === 1 && method === "PUT") {
     const b = JSON.parse((await readRaw(req, 1000)).toString("utf8") || "{}");
-    if (b.engine === "parakeet" && !parakeetHere()) { json(400, { error: "Download Parakeet first." }); return true; }
-    fs.mkdirSync(path.dirname(ENGINE_FILE), { recursive: true });
-    fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: b.engine === "parakeet" ? "parakeet" : "whisper" }));
+    const m: VoiceEngine = b.engine === "parakeet" ? "parakeet" : "whisper";
+    if (!here(m)) { json(400, { error: `Download ${m === "parakeet" ? "Parakeet" : "Whisper"} first.` }); return true; }
+    choose(m);
     letGo();
     json(200, engines());
     return true;
   }
-  if (rest[0] === "parakeet" && rest.length === 1) {
+  if ((rest[0] === "whisper" || rest[0] === "parakeet") && rest.length === 1) {
     req.resume();
-    if (method === "POST") { if (!download || download.error) void fetchParakeet(); json(200, engines()); return true; }
+    const m: VoiceEngine = rest[0];
+    if (method === "POST") {
+      if (download && !download.error && download.model !== m) { json(409, { error: "Another download is under way: wait for it, or stop it." }); return true; }
+      if (!download || download.error) void fetchVoice(m);
+      json(200, engines());
+      return true;
+    }
+    // (A download under way is stopped, and what's done of it stays for next time; a finished one is removed.)
     if (method === "DELETE") {
-      // (A download under way is stopped; a finished one is removed, and Whisper is used again.)
-      if (download?.stop) { download.stop.abort(); download = null; }
-      else {
-        download = null;
-        if (engine() === "parakeet") { fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: "whisper" })); letGo(); }
-        if (!sessions.size || threadEngine !== "parakeet") fs.rmSync(PARAKEET_DIR, { recursive: true, force: true });
-      }
+      if (download?.model === m && !download.error) { download.stop?.abort(); download = null; }
+      else { if (download?.model === m) download = null; remove(m); }
       json(200, engines());
       return true;
     }
   }
   // (The pointer is on the microphone: the model is got ready, so the first words don't wait for it.)
-  if (method === "GET" && rest.length === 1 && rest[0] === "warm") { clearTimeout(idleTimer); model(); idleSoon(); json(200, { ready }); return true; }
+  if (method === "GET" && rest.length === 1 && rest[0] === "warm") {
+    if (!engine()) { json(200, { ready: false, available: false }); return true; }
+    clearTimeout(idleTimer); model(); idleSoon(); json(200, { ready, available: true }); return true;
+  }
   if (method === "POST" && rest.length === 1 && rest[0] === "start") {
     req.resume();
+    if (!engine()) { json(409, { error: NOT_SET_UP, setUp: true }); return true; }
     // (One person, one microphone: a recording that was left behind makes way.)
     for (const old of [...sessions.values()]) if (Date.now() - old.at > 5000) drop(old);
     const s: Session = { id: crypto.randomBytes(12).toString("hex"), audio: new Float32Array(RATE * 60), length: 0, loud: [], settled: "", from: 0, tail: "", languageAt: 0, busy: false, began: 0, stopping: false, ended: false, upTo: 0, pages: new Set(), last: "", at: Date.now(), after: [] };
@@ -482,7 +599,9 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     else if (!s.ended && !ready && s.length > RATE * 0.3) {
       // (Stopped before the model was there, the first time: waited for, since there's no text at all yet.)
       await new Promise<void>((done) => { const t = setInterval(() => { if (ready || s.ended || !thread) { clearInterval(t); done(); } }, 100); });
-      if (!s.ended && ready) await pass(s);
+      // (Being ready set a pass going for every recording: that one is waited for, then what's left is heard.)
+      if (s.busy) await new Promise<void>((done) => s.after.push(done));
+      if (!s.ended && ready && s.upTo < s.length) await pass(s);
     }
     const text = join(s.settled, s.tail);
     drop(s);

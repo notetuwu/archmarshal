@@ -2,7 +2,9 @@
 //   npm run package  ->  release/  (Windows: portable zip, and release/win for the installer; macOS: .app zip; Linux: tar.gz)
 // What's made: the program (a copy of Node with packaging/launcher.cjs baked in, a "single executable application")
 // and beside it the app folder: the server as one file (server.mjs), the built page (dist), packaging/start.cjs, and
-// the few packages that can't go into one file because they bring programs of their own (the terminal, voice input).
+// the package that can't go into one file because it brings a program of its own (the terminal). Beside the app, the
+// voice engine (…-voice.zip or .tar.gz): onnxruntime and transformers.js, which voice input downloads when a model is
+// first downloaded (server/voice.ts), so they aren't part of the app.
 // It runs `npm run build` first.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -16,41 +18,66 @@ const win = process.platform === "win32";
 const plat = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform] || process.platform;
 const arch = process.arch === "arm64" ? "arm64" : "x64";
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", cwd: WORK, shell: win && /^(npm|npx)$/.test(cmd), ...opts });
-/** Packages left out of server.mjs: they load programs of their own (.node files, onnxruntime). */
-const EXTERNAL = ["@lydell/node-pty", "@huggingface/transformers"];
+/** Packages left out of server.mjs: they load programs of their own (.node files, onnxruntime). The terminal's comes
+ *  with the app; the voice engine's are a download (step 1). */
+const EXTERNAL = ["@lydell/node-pty", "@huggingface/transformers", "onnxruntime-node"];
+const versionOf = (n) => JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", n, "package.json"), "utf8")).version;
+const base = `Archmarshal-${version}-${plat}-${arch}`;
+/** Installs packages, at the versions this folder has, into `dir` for this system; then leaves out what isn't needed to
+ *  run here: onnxruntime's programs for other systems (and on Linux the graphics card ones, which are huge), the
+ *  browser's onnxruntime (transformers.js in Node uses onnxruntime-node), types and source maps. */
+function install(dir, names) {
+  fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: `archmarshal-${path.basename(dir)}`, version, private: true, type: "module", dependencies: Object.fromEntries(names.map((n) => [n, versionOf(n)])) }, null, 2));
+  run("npm", ["install", "--omit=dev", "--no-audit", "--no-fund", "--no-package-lock"], { cwd: dir });
+  const ort = path.join(dir, "node_modules/onnxruntime-node/bin");
+  if (fs.existsSync(ort)) {
+    for (const napi of fs.readdirSync(ort)) {
+      for (const p of fs.readdirSync(path.join(ort, napi))) {
+        if (p !== process.platform) { fs.rmSync(path.join(ort, napi, p), { recursive: true, force: true }); continue; }
+        for (const a of fs.readdirSync(path.join(ort, napi, p))) if (a !== process.arch) fs.rmSync(path.join(ort, napi, p, a), { recursive: true, force: true });
+      }
+    }
+    for (const f of fs.readdirSync(ort, { recursive: true })) if (/providers_(cuda|tensorrt)/.test(f)) fs.rmSync(path.join(ort, f), { force: true });
+  }
+  for (const p of ["onnxruntime-web", "@types"]) fs.rmSync(path.join(dir, "node_modules", p), { recursive: true, force: true });
+  for (const f of fs.readdirSync(path.join(dir, "node_modules"), { recursive: true })) if (/\.map$/.test(f)) fs.rmSync(path.join(dir, "node_modules", f), { force: true });
+}
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(APP, { recursive: true });
 run("npm", ["run", "build"], { cwd: ROOT });
 
-// 1. The server as one ES module (with `require` for the CommonJS packages bundled into it).
+// 1. The voice engine, an archive of its own: a folder "voice" with the packages, two small modules that hand them on
+// (server/voice.ts loads those, so the packages are found beside them), and which engine it is.
+const VOICE = path.join(WORK, "voice");
+fs.mkdirSync(VOICE);
+install(VOICE, ["@huggingface/transformers"]);
+// transformers.js loads sharp (pictures) as it starts, but voice input never uses it: a stand-in instead of its 30 MB.
+fs.rmSync(path.join(VOICE, "node_modules", "@img"), { recursive: true, force: true });
+fs.rmSync(path.join(VOICE, "node_modules", "sharp"), { recursive: true, force: true });
+fs.mkdirSync(path.join(VOICE, "node_modules", "sharp"));
+fs.writeFileSync(path.join(VOICE, "node_modules", "sharp", "package.json"), JSON.stringify({ name: "sharp", version: "0.0.0-archmarshal", main: "index.js" }));
+fs.writeFileSync(path.join(VOICE, "node_modules", "sharp", "index.js"), 'module.exports = () => { throw new Error("Archmarshal\'s voice engine has no picture support."); };\n');
+fs.writeFileSync(path.join(VOICE, "transformers.mjs"), 'export * from "@huggingface/transformers";\n');
+fs.writeFileSync(path.join(VOICE, "ort.mjs"), 'import ort from "onnxruntime-node";\nexport default ort;\n');
+const engineId = `transformers-${versionOf("@huggingface/transformers")}-ort-${JSON.parse(fs.readFileSync(path.join(VOICE, "node_modules/onnxruntime-node/package.json"), "utf8")).version}`;
+fs.writeFileSync(path.join(VOICE, "engine.json"), JSON.stringify({ id: engineId }));
+const voiceArchive = path.join(OUT, `${base}-voice.${win ? "zip" : "tar.gz"}`);
+// (Windows' own tar writes zips, and unlike Compress-Archive it doesn't stumble over many files.)
+if (win) run(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-a", "-cf", voiceArchive, "-C", WORK, "voice"]);
+else run("tar", ["-czf", voiceArchive, "-C", WORK, "voice"]);
+
+// 2. The server as one ES module (with `require` for the CommonJS packages bundled into it).
 await esbuild.build({
   entryPoints: [path.join(ROOT, "server/main.ts")], outfile: path.join(APP, "server.mjs"),
   bundle: true, platform: "node", format: "esm", target: "node22", minify: true, logLevel: "warning", external: EXTERNAL,
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: { __APP_VERSION__: JSON.stringify(version), __VOICE_ENGINE__: JSON.stringify(engineId), __VOICE_ENGINE_SIZE__: String(fs.statSync(voiceArchive).size) },
   banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
 });
 fs.cpSync(path.join(ROOT, "dist"), path.join(APP, "dist"), { recursive: true });
 fs.copyFileSync(path.join(ROOT, "packaging/start.cjs"), path.join(APP, "start.cjs"));
-
-// 2. The packages left out, at the versions this folder has, installed for this system.
-const deps = Object.fromEntries(EXTERNAL.map((n) => [n, JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", n, "package.json"), "utf8")).version]));
-fs.writeFileSync(path.join(APP, "package.json"), JSON.stringify({ name: "archmarshal-app", version, private: true, type: "module", dependencies: deps }, null, 2));
-run("npm", ["install", "--omit=dev", "--no-audit", "--no-fund", "--no-package-lock"], { cwd: APP });
-// onnxruntime brings its programs for every system (and on Linux the graphics card ones, which are huge): only this one's.
-const ort = path.join(APP, "node_modules/onnxruntime-node/bin");
-if (fs.existsSync(ort)) {
-  for (const napi of fs.readdirSync(ort)) {
-    for (const p of fs.readdirSync(path.join(ort, napi))) {
-      if (p !== process.platform) { fs.rmSync(path.join(ort, napi, p), { recursive: true, force: true }); continue; }
-      for (const a of fs.readdirSync(path.join(ort, napi, p))) if (a !== process.arch) fs.rmSync(path.join(ort, napi, p, a), { recursive: true, force: true });
-    }
-  }
-  for (const f of fs.readdirSync(ort, { recursive: true })) if (/providers_(cuda|tensorrt)/.test(f)) fs.rmSync(path.join(ort, f), { force: true });
-}
-// The browser's onnxruntime (transformers.js in Node uses onnxruntime-node), types and source maps aren't needed to run.
-for (const p of ["onnxruntime-web", "@types"]) fs.rmSync(path.join(APP, "node_modules", p), { recursive: true, force: true });
-for (const f of fs.readdirSync(path.join(APP, "node_modules"), { recursive: true })) if (/\.map$/.test(f)) fs.rmSync(path.join(APP, "node_modules", f), { force: true });
+// The terminal's package, installed for this system.
+install(APP, ["@lydell/node-pty"]);
 
 // 3. The program: a copy of Node with the launcher injected.
 fs.copyFileSync(path.join(ROOT, "packaging/launcher.cjs"), path.join(WORK, "launcher.cjs"));
@@ -74,7 +101,6 @@ await inject(exe, "NODE_SEA_BLOB", fs.readFileSync(path.join(WORK, "sea.blob")),
 });
 
 // 4. Put together for the system.
-const base = `Archmarshal-${version}-${plat}-${arch}`;
 const readme = (where) => `Archmarshal ${version}\n\nStart it by double-clicking it: it opens in a window of its own (Edge, Chrome or Chromium in app mode;\n`
   + `else your browser), and quits when that window is closed and no chat is working.\n\n${where}\n`
   + "More: https://github.com/notetuwu/archmarshal\n";

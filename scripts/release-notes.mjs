@@ -30,6 +30,7 @@ ${whatsNew || "Small fixes."}
 | **Windows** | \`…-windows-x64-setup.exe\` (installer) or \`…-windows-x64-portable.zip\` | Run the installer, or unzip and run \`Archmarshal.exe\`. Already installed? It offers the update itself (Settings → Updates). |
 | **macOS** | \`…-macos-arm64.zip\` (Apple Silicon) or \`…-macos-x64.zip\` (Intel) | Unzip and move Archmarshal to Applications. |
 | **Linux** | \`…-linux-x64.tar.gz\` | Unpack and run \`archmarshal/archmarshal\`. |
+| *Voice input* | \`…-voice.zip\`, \`…-voice.tar.gz\` | Not to download by hand: the app gets the one it needs when you pick a voice model (Settings → Voice input). |
 
 > [!NOTE]
 > Archmarshal isn't code-signed yet. Windows may show "Windows protected your PC": click **More info → Run anyway**. On macOS, right-click the app → **Open** the first time (or allow it under System Settings → Privacy & Security).

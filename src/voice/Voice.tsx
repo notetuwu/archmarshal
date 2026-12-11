@@ -86,6 +86,9 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
     give.current.onNote("");
     if (!navigator.mediaDevices?.getUserMedia) return give.current.onNote("This browser doesn't let a page use the microphone here. (It needs the page to be opened at 127.0.0.1 or localhost.)");
     to("asking");
+    // (Voice input is a download: not set up yet, it says where, before the microphone is asked for.)
+    const set = await api("").then((x) => x.json(), () => null) as { available?: boolean } | null;
+    if (set?.available === false) { to("idle"); return give.current.onNote("Voice input is a download, so it isn't part of the app: pick Whisper or Parakeet under Settings → Voice input."); }
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) {

@@ -249,7 +249,15 @@ Every action that has a key is a command in [`src/commands.ts`](../src/commands.
 
 ### A project's page
 
-A project's page ([`src/projects/ProjectView.tsx`](../src/projects/ProjectView.tsx)) has a head (its name with `House`, which leads back to the Overview, then the chat in front), the code view at the left and the chats at the right, tiled (`ChatTiles.tsx`). The first tab is the **Overview** ([`Overview.tsx`](../src/projects/Overview.tsx)), one left-aligned column of min(820px, 100%) that scrolls by itself:
+A project's page ([`src/projects/ProjectView.tsx`](../src/projects/ProjectView.tsx)) has a head (its name with `House`, which leads back to the Overview, then the chat in front), the code view at the left and the chats at the right, tiled (`ChatTiles.tsx`).
+
+Getting from one chat to another, however narrow the tiles are ([`ChatMenu.tsx`](../src/projects/ChatMenu.tsx), the kit's `.menu` floating under its button, `.menu.pj-switch`):
+
+- **The switcher.** The chat's name in the head is a button with a `ChevronDown` (`.pj-head-switch`); on the Overview it is a quiet "3 open chats". It opens **Open**: every chat open as a tab, in any tile, with its run mark, its title and a quiet word at the right (its state when it isn't idle: "waits for you", "working", "error", "cut off", "not seen yet"; else when it last did something), the one in front ticked; what waits for the person first, then what works, then the last active. Then **Other chats**: the rest of the project's, the last active first (12 listed; the find field searches all). Its foot leads to the Overview ("All chats (the overview)") and renames the chat in front, which a double-click on its name also does. A find field when there are more than 8; the arrows move, Enter takes, Escape or a click elsewhere closes. Picking an open chat brings its tab to the front of its tile and the keyboard into its message box, as a click on the tab does; picking another opens it as the Overview does.
+- **A tile's tabs.** When a tile's strip can't show its tabs in full (they're squeezed until their names are cut, or they scroll out of sight), an `icon-btn` with a `ChevronDown` and how many tabs it has stands before its "+" (`.pj-tabs-more`), and opens the same menu for that tile's tabs alone, in their order (as VS Code's "show opened editors").
+- **The command** "Go to a chat of this project…" (Alt+C) lists the same chats in the palette's box (`pick()`), the open ones first. The switcher's tooltip names its key.
+
+The first tab is the **Overview** ([`Overview.tsx`](../src/projects/Overview.tsx)), one left-aligned column of min(820px, 100%) that scrolls by itself:
 
 - **The head:** the name (double-click or the pencil to rename), then a line of facts (folders, branch, files changed, chats working or waiting, files kept from the model), and a line saying what finished or failed since you were last here.
 - **The message box** that starts a new chat.

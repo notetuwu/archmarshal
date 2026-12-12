@@ -1,16 +1,16 @@
 // A project's page. Its head says where you are: the project's name (a click goes to its Overview), and the chat
-// that's open. Under it, the folder and files at the left (CodeSpace) and the project's chats at the right, tiled like
-// the files (ChatTiles.tsx): one tile or several, each with its own tabs. The first tab is the project's home, the
-// Overview (Overview.tsx): where you left off, what needs you, a message box that starts a new chat, and all the
-// chats. Follow mode and the files follow the chat in the tile that has the focus. A chat that works in a separate
-// copy of the project says so in one line above it, with the way to look at what it changed and to bring that into
-// the project.
+// that's open (a click lists the project's chats, open or not, to go to one: ChatMenu.tsx). Under it, the folder and
+// files at the left (CodeSpace) and the project's chats at the right, tiled like the files (ChatTiles.tsx): one tile
+// or several, each with its own tabs. The first tab is the project's home, the Overview (Overview.tsx): where you left
+// off, what needs you, a message box that starts a new chat, and all the chats. Follow mode and the files follow the
+// chat in the tile that has the focus. A chat that works in a separate copy of the project says so in one line above
+// it, with the way to look at what it changed and to bring that into the project.
 // The page is left as it was found: the tiles, their tabs, the one in front and the tile that had the focus, when each
 // chat was last in sight and the files opened last are kept with the project (keep.ts), so opening it again (after a
 // reload, a restart, from another address) lands exactly there.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Columns2, Ellipsis, Files, Folder, FolderPlus, House, LoaderCircle, Lock, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Columns2, Ellipsis, Files, Folder, FolderPlus, House, LoaderCircle, Lock, Pencil, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
 import type { CodeAllow } from "../../shared/code";
 import { DEFAULT_HIDE, type Project, type ProjectLayout, type ProjectSummary } from "../../shared/projects";
 import type { CodeInfo } from "../../shared/code";
@@ -25,12 +25,14 @@ import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, gro
 import { count } from "../code/StepsDiff";
 import { ChatTiles, type TilesCtx } from "./ChatTiles";
 import { RenameField } from "./Rename";
-import { helpersOf, RunMark } from "./parts";
+import { helpersOf, RunMark, shortAgo } from "./parts";
+import { ChatMenu, type ChatEntry, type ChatGroup } from "./ChatMenu";
+import { keysOf, label, pick as pickOne, useCommands, type PickItem } from "../commands";
 import { Projects } from "./runs";
 import { loopRun, useLoops } from "../loop/loop";
 import { LoopPanel } from "../loop/LoopPanel";
 import { codeOf, flushLayout, knownLayout, loadLayout, restoreCode, saveLayout } from "./keep";
-import { deleteChat, Overview, OverviewHead } from "./Overview";
+import { agoWords, deleteChat, Overview, OverviewHead } from "./Overview";
 import "./project.css";
 
 type PChat = ProjectSummary["chats"][number];
@@ -291,6 +293,66 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   };
   const [naming, setNaming] = useState(false);
 
+  // ---- Going to a chat: the head's switcher, a tile's list of its tabs, and the command (Alt+C) ----
+  const activeAt = (c: PChat) => Math.max(c.updatedAt, runs[c.id]?.state && runs[c.id].state !== "idle" ? runs[c.id].since : 0);
+  /** Where a chat stands, for those lists: `rank` 0 when it wants the person, 1 while it works, else 2; and in a word. */
+  const standOf = (c?: PChat) => {
+    const r = c ? runs[c.id] : undefined, s = r?.state || "idle";
+    if (!c) return { rank: 2, kind: "", word: "" };
+    if (s === "waiting") return { rank: 0, kind: "waiting", word: "waits for you" };
+    if (s === "error") return { rank: 0, kind: "error", word: "error" };
+    if (s === "working") return { rank: 1, kind: "working", word: "working" };
+    if (c.last?.cut) return { rank: 0, kind: "cut", word: "cut off" };
+    const seen = seenAt[c.id] ?? leftAt;
+    if (r && seen && r.since > seen && !sight.includes(c.id)) return { rank: 2, kind: "new", word: "not seen yet" };
+    return { rank: 2, kind: "", word: "" };
+  };
+  const entryOf = (key: string): ChatEntry => {
+    if (key === HOME) return { key, title: "Overview", mark: <House className="pj-switch-home" />, hint: "", front: key === at };
+    const c = byId.get(chatOf(key)), st = standOf(c), run = c ? runs[c.id] : undefined;
+    return {
+      key, title: titleOf(key), mark: <RunMark run={run} unread={st.kind === "new"} />, kind: st.kind, front: key === at,
+      hint: st.word || (c ? shortAgo(activeAt(c)) : "not started"),
+      hintTitle: st.word ? (run?.doing || undefined) : c ? `It last did something ${agoWords(activeAt(c))}` : "A new chat: nothing sent yet",
+    };
+  };
+  /** The chats open as tabs, in any tile (what waits for the person first, then what works, then the last active), and
+   *  the project's other chats, the last active first. */
+  const openKeys = tabsOf(space).map((t) => t.path).filter((k) => k !== HOME);
+  const rankOf = (key: string) => { const c = byId.get(chatOf(key)); return { rank: standOf(c).rank, at: c ? activeAt(c) : 0 }; };
+  const openSorted = openKeys.map((k) => ({ k, ...rankOf(k) })).sort((a, b) => a.rank - b.rank || b.at - a.at).map((x) => x.k);
+  const openIds = new Set(openKeys.map(chatOf).filter(Boolean));
+  const others = chats.filter((c) => !openIds.has(c.id)).sort((a, b) => activeAt(b) - activeAt(a));
+  /** Goes to a chat (open, or opened as the Overview opens one) and puts the keyboard into its message box, as a click on its tab does. */
+  const goTo = (key: string) => {
+    openChat(key);
+    // (A chat opened just now is put into its tile, and drawn once it's read, a moment later: for half a second its box
+    // gets the keyboard whenever nothing else has it.)
+    const k = key === HOME ? homeDraft : keyOf(key);
+    let tries = 0;
+    const put = () => {
+      const box = hosts.get(k)?.querySelector<HTMLTextAreaElement>(".cp-box textarea"), now = document.activeElement;
+      if (box?.isConnected && box.offsetParent && box !== now && (!now || now === document.body || tries === 0)) box.focus();
+      if (++tries < 30) requestAnimationFrame(put);
+    };
+    requestAnimationFrame(put);
+  };
+  const switchGroups = (): ChatGroup[] => [
+    { name: "Open", note: String(openSorted.length), entries: openSorted.map(entryOf) },
+    { name: "Other chats", note: String(others.length), entries: others.map((c) => entryOf(c.id)), cap: 12 },
+  ];
+  const [switching, setSwitching] = useState<HTMLElement | null>(null);
+  const goKey = keysOf("project.goToChat")[0];
+  const pjEl = useRef<HTMLDivElement>(null);
+  useCommands(pjEl, {
+    "project.goToChat": () => {
+      const list = [...openSorted.map((k) => { const e = entryOf(k); return { key: k, label: e.title, description: `open${k === at ? ", in front" : ""} · ${e.hint}` }; }),
+        ...others.map((c) => { const e = entryOf(c.id); return { key: c.id, label: e.title, description: e.hint }; })];
+      const items: PickItem[] = list.map((x) => ({ label: x.label, description: x.description, plain: true }));
+      void pickOne(list.length ? "Go to a chat of this project: type a part of its name" : "This project has no chats yet", items).then((got) => { const i = got ? items.indexOf(got) : -1; if (i >= 0) goTo(list[i].key); });
+    },
+  });
+
   // The Overview: its head (above the message box) and the rest (under it).
   const homeProps = {
     project, runs, loops, models, family, opened: seenAt, left: leftAt, inSight: new Set(sight), files: recentFiles, shown: !hidden && inSight(homeDraft),
@@ -305,6 +367,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const ctx: TilesCtx = {
     space, host, title: titleOf, fixed: (key) => key === HOME, rename: renameOf,
     mark: (key) => (key === HOME ? <House className="cs-ico" /> : <RunMark run={runs[chatOf(key)]} />),
+    entry: entryOf, go: goTo,
     activate: (key) => setSpace((s) => activate(s, key)), close, add,
     focusGroup: (id) => setSpace((s) => (s.focus === id ? s : { ...s, focus: id })),
     move: (key, to) => { if (key !== HOME) setSpace((s) => moveTab(s, key, to)); },
@@ -313,10 +376,25 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const group = focusedOf(space), canTile = !!group && at !== HOME && canSplit(space, at, group.id);
 
   return (
-    <div className="pj" hidden={hidden}>
+    <div className="pj" hidden={hidden} ref={pjEl}>
       <div className="pj-head">
         <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={`${project.name}: back to the project's overview (where you left off, what needs you, all its chats)\n${project.folder}`} onClick={goHome}><House /><b>{project.name}</b></button>
-        {at !== HOME && <><ChevronRight className="pj-head-sep" /><span className="pj-head-chat" title={renameOf(at) ? `${titleOf(at)}\nDouble-click to rename` : titleOf(at)}><RunMark run={runs[chatOf(at)]} />{naming && renameOf(at) ? <RenameField title={titleOf(at)} onDone={(n) => { setNaming(false); if (n) renameOf(at)!(n); }} /> : <span onDoubleClick={() => { if (renameOf(at)) setNaming(true); }}>{titleOf(at)}</span>}</span></>}
+        {at !== HOME && <><ChevronRight className="pj-head-sep" />
+          {naming && renameOf(at) ? <span className="pj-head-chat"><RunMark run={runs[chatOf(at)]} /><RenameField title={titleOf(at)} onDone={(n) => { setNaming(false); if (n) renameOf(at)!(n); }} /></span>
+            : <button type="button" className={`pj-head-chat pj-head-switch${switching ? " open" : ""}`} aria-haspopup="menu" aria-expanded={!!switching}
+                title={`${titleOf(at)}\nClick for the other open chats and the rest of the project's${goKey ? ` (${label(goKey)})` : ""}${renameOf(at) ? "\nDouble-click to rename" : ""}`}
+                onClick={(e) => { const b = e.currentTarget; setSwitching((w) => (w ? null : b)); }} onDoubleClick={() => { if (renameOf(at)) { setSwitching(null); setNaming(true); } }}>
+                <RunMark run={runs[chatOf(at)]} /><span className="pj-head-title">{titleOf(at)}</span><ChevronDown className="pj-head-down" /></button>}</>}
+        {at === HOME && openKeys.length > 0 && (
+          <button type="button" className={`pj-head-switch quiet${switching ? " open" : ""}`} aria-haspopup="menu" aria-expanded={!!switching}
+            title={`The chats open as tabs, and the rest of the project's: go to one${goKey ? ` (${label(goKey)})` : ""}`} onClick={(e) => { const b = e.currentTarget; setSwitching((w) => (w ? null : b)); }}>
+            <span className="pj-head-title">{openKeys.length} open {openKeys.length === 1 ? "chat" : "chats"}</span><ChevronDown className="pj-head-down" /></button>
+        )}
+        {switching && <ChatMenu anchor={switching} label="The project's chats" groups={switchGroups()} onPick={(e) => goTo(e.key)} onClose={() => setSwitching(null)}
+          foot={[
+            { icon: <House />, label: "All chats (the overview)", title: "The project's overview: where you left off, what needs you, all its chats", run: goHome },
+            ...(at !== HOME && renameOf(at) ? [{ icon: <Pencil />, label: "Rename this chat…", title: "Give the chat in front another title (or double-click its name)", run: () => setNaming(true) }] : []),
+          ]} />}
         <span className="fill" />
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat under the others (a tile of its own, below)" : "Open a second chat in this tile first: then one of them can go under the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>

@@ -112,3 +112,32 @@
   .pj-ov-helpers { padding-left: 12px; }
 }
 .pj-ov-line.naming > .pj-over-chat { cursor: default; }
+
+/* Going to a chat (ChatMenu.tsx): the head's switcher (the chat in front's name, with an arrow; on the Overview "3 open
+   chats"), a tile's list of its tabs when its strip can't show them all, and the menu both open: the kit's, floating
+   over the page under the button. */
+.pj-head .pj-head-switch { display: inline-flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; height: 28px; padding: 0 6px 0 8px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: .95em; cursor: pointer; }
+.pj-head-switch:hover, .pj-head-switch.open { background: var(--hover); }
+.pj-head .pj-head-switch.quiet { color: var(--muted); font-size: .88em; }
+.pj-head-switch.quiet:hover, .pj-head-switch.quiet.open { color: var(--ink); }
+.pj-head-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-head-down { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.pj-head-switch.open .pj-head-down { transform: rotate(180deg); }
+.menu.pj-switch { position: fixed; width: 360px; max-width: calc(100vw - 12px); outline: none; }
+.pj-switch .menu-list { max-height: min(440px, calc(var(--menu-room, 60vh) - 90px)); }
+.pj-switch .menu-item.at:not(.on) { background: var(--hover); }
+.pj-switch .menu-item > .row-mark { width: 14px; }
+.pj-switch .menu-item > .lucide:not(.tick) { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.pj-switch .menu-item > .pj-switch-home { color: var(--accent); }
+.pj-switch-hint { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .86em; font-variant-numeric: tabular-nums; }
+.pj-switch-hint.waiting, .pj-switch-hint.error, .pj-switch-hint.cut { color: var(--warn); }
+.pj-switch-hint.working { color: var(--accent); }
+.pj-switch-more { padding: 4px 9px 6px; color: var(--muted); font-size: .82em; }
+.pj-switch .menu-item.foot.pj-switch-foot { border-top: 0; margin-top: 0; padding-top: 5px; }
+/* A tile's list of its tabs: the arrow and how many. */
+.cs-tabtools .icon-btn.pj-tabs-more { width: auto; min-width: 26px; padding: 0 5px 0 3px; display: inline-flex; align-items: center; gap: 2px; }
+.cs-tabtools .icon-btn.pj-tabs-more:hover, .cs-tabtools .icon-btn.pj-tabs-more.on { background: var(--hover); color: var(--ink); }
+.pj-tabs-more .lucide { width: 14px; height: 14px; }
+.pj-tabs-more b { font-size: .8em; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* (A narrow tile keeps both: the list and "+".) */
+@container (max-width: 380px) { .pj-tile .cs-tabtools .icon-btn:nth-child(n) { display: inline-grid; } .pj-tile .cs-tabtools .icon-btn.pj-tabs-more:nth-child(n) { display: inline-flex; } }

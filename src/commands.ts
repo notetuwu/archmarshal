@@ -34,6 +34,8 @@ export const COMMANDS: CommandDef[] = [
   { id: "view.leftBar", title: "Fold or unfold the left bar", category: "View", also: "toggle sidebar navigation narrow", when: "global", keys: ["Ctrl+Alt+B"] },
   { id: "view.terminal", title: "Show or hide the terminal", category: "View", also: "toggle terminal panel console shell", when: "global", keys: ["Ctrl+`"], terminal: true },
   { id: "chat.new", title: "New chat", category: "Chat", when: "global", keys: ["Ctrl+Alt+N"] },
+  // (ProjectView.tsx gives it while a project's page is shown.)
+  { id: "project.goToChat", title: "Go to a chat of this project…", category: "Chat", also: "switch open chats tabs sessions quick open editors", when: "global", keys: ["Alt+C"] },
   { id: "settings.open", title: "Open settings", category: "Preferences", when: "global", keys: ["Ctrl+,"] },
   { id: "settings.usage", title: "Open usage and limits", category: "Preferences", also: "plan limit quota credit left cost", when: "global" },
   { id: "settings.keys", title: "Open keyboard shortcuts", category: "Preferences", also: "keybindings hotkeys keys", when: "global", keys: ["Ctrl+K Ctrl+S"] },
@@ -302,7 +304,7 @@ addEventListener("keydown", (e) => {
 }, true);
 
 // ---- A list to pick one from, in the palette's box (references, several definitions) ----
-export interface PickItem { label: string; /** A quieter part at the right (where it is). */ description?: string }
+export interface PickItem { label: string; /** A quieter part at the right (where it is). */ description?: string; /** Words, not code: not in monospace. */ plain?: boolean }
 type PickReq = { placeholder: string; items: PickItem[]; resolve: (it: PickItem | null) => void };
 let pickShow: ((r: PickReq) => void) | null = null;
 export function onPick(f: (r: PickReq) => void) { pickShow = f; }

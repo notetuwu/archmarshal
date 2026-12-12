@@ -101,7 +101,7 @@ export function CommandPalette() {
                 );
               })}
               {open.kind === "pick" && picks.map((it, i) => (
-                <button type="button" key={i} role="option" aria-selected={i === at} className={`menu-item palette-pick${i === at ? " on" : ""}`} onMouseMove={() => setAt(i)} onClick={() => choose(i)}>
+                <button type="button" key={i} role="option" aria-selected={i === at} className={`menu-item${it.plain ? "" : " palette-pick"}${i === at ? " on" : ""}`} onMouseMove={() => setAt(i)} onClick={() => choose(i)}>
                   <span className="grow">{it.label}</span>
                   {it.description && <span className="palette-note">{it.description}</span>}
                 </button>

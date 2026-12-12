@@ -6,8 +6,9 @@
 // moved to another tile is the same chat, with what was typed in it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Columns2, Plus, Rows2, X } from "lucide-react";
+import { ChevronDown, Columns2, Plus, Rows2, X } from "lucide-react";
 import { RenameField } from "./Rename";
+import { ChatMenu, type ChatEntry } from "./ChatMenu";
 import { canSplit, groupsOf, type Edge, type Group, type Node, type Space, type Target } from "../code/space";
 
 export interface TilesCtx {
@@ -23,6 +24,9 @@ export interface TilesCtx {
   resize: (split: string, i: number, at: number) => void; evenOut: (split: string, i: number) => void;
   /** "+" in a tile's strip: a new chat there. */
   add: (group: string) => void;
+  /** A tab as the list of a tile's tabs shows it (when its strip can't show them all), and going to one: its tab in
+   *  front, its tile focused, the keyboard in its message box. */
+  entry: (key: string) => ChatEntry; go: (key: string) => void;
 }
 const DRAG = "application/x-project-chat";
 
@@ -99,6 +103,30 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
     for (const t of group.tabs) { const h = ctx.host(t.path); if (h.parentElement !== el) el.appendChild(h); h.hidden = t.path !== active; }
   }, [keys, active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { tabsEl.current?.querySelector(".cs-tab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [active, group.tabs.length]);
+  // When the strip can't show all its tabs, a button before "+" lists them (as VS Code's "show opened editors").
+  const [crowded, setCrowded] = useState(false);
+  const [listing, setListing] = useState<HTMLElement | null>(null);
+  const names = group.tabs.map((t) => ctx.title(t.path)).join("\n");
+  useEffect(() => {
+    const el = tabsEl.current;
+    if (!el) return;
+    // (Tabs give up room before they scroll out of sight: the strip is crowded once they're squeezed, a name cut
+    // short in a tab narrower than a tab can be, or once they scroll.)
+    const look = () => setCrowded(el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll<HTMLElement>(".cs-tab")].some((t) => {
+      const name = t.querySelector<HTMLElement>(".cs-tab-name"), most = parseFloat(getComputedStyle(t).maxWidth) || Infinity;
+      return !!name && name.scrollWidth > name.clientWidth + 1 && t.offsetWidth < most - 2;
+    }));
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [keys, names]);
+  const outOfSight = () => {
+    const el = tabsEl.current;
+    if (!el) return 0;
+    const r = el.getBoundingClientRect();
+    return [...el.querySelectorAll(".cs-tab")].filter((t) => { const b = t.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; }).length;
+  };
 
   const isTab = (e: React.DragEvent) => e.dataTransfer.types.includes(DRAG);
   /** Which part of the chat the pointer is over: an edge (when a tile can go there), else the middle. */
@@ -139,6 +167,11 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
           {before === group.tabs.length && <i className="cs-drop-end" />}
         </div>
         <div className="cs-tabtools">
+          {(crowded || listing) && (
+            <button type="button" className={`icon-btn pj-tabs-more${listing ? " on" : ""}`} aria-haspopup="menu" aria-expanded={!!listing}
+              title={`All ${group.tabs.length} tabs of this tile: the strip can't show them in full. Go to one`} onMouseEnter={(e) => { const n = outOfSight(); e.currentTarget.title = `All ${group.tabs.length} tabs of this tile (${n ? `${n} out of sight` : "their names cut short"}): go to one`; }}
+              onClick={(e) => { const b = e.currentTarget; setListing((w) => (w ? null : b)); }}><ChevronDown /><b>{group.tabs.length}</b></button>
+          )}
           <button type="button" className="icon-btn" title="New chat in this project" onClick={() => ctx.add(group.id)}><Plus /></button>
         </div>
       </div>
@@ -150,6 +183,8 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
           </div>
         )}
       </div>
+      {listing && <ChatMenu anchor={listing} right label="The tabs of this tile" groups={[{ name: "Tabs in this tile", note: String(group.tabs.length), entries: group.tabs.map((t) => ({ ...ctx.entry(t.path), front: t.path === active })) }]}
+        onPick={(e) => ctx.go(e.key)} onClose={() => setListing(null)} />}
       {menu && createPortal(
         <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
           {([[Columns2, "Split right", "right"], [Rows2, "Split down", "down"]] as const).map(([Icon, label, edge]) => (

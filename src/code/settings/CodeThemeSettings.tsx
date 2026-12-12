@@ -1,10 +1,13 @@
 // Settings → Code editor → Code colours: the code themes as cards, each with a few lines of code in its own
 // colours, the chosen one marked; a click (or the arrow keys) applies one at once to every editor and to the code in
 // the chat. A switch says whether the theme's background and the editor's other colours come with it. The palette
-// has the same choice ("Pick the code colours…", ../ext/codeTheme.ts).
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import { Check, TriangleAlert } from "lucide-react";
-import { CODE_THEMES, SAMPLE, loadThemes, matcherOf, sampleKind, sampleStack, setCodeTheme, themeName, useCodeTheme } from "../ext/codeTheme-store";
+// has the same choice ("Pick the code colours…", ../ext/codeTheme.ts). After the app's themes come the person's
+// own: "Make your own" starts one as a copy of the chosen theme and opens its editor under the cards
+// (CodeThemeEditor.tsx); the pencil on one of theirs opens it again.
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Check, Pencil, Plus, TriangleAlert } from "lucide-react";
+import { SAMPLE, allThemes, loadThemes, matcherOf, newOwn, sampleKind, sampleStack, setCodeTheme, themeName, useCodeTheme } from "../ext/codeTheme-store";
+import { CodeThemeEditor } from "./CodeThemeEditor";
 import type { Matcher } from "../ext/codeTheme-match";
 import "../css/codetheme.css";
 
@@ -30,11 +33,17 @@ function Sample({ m }: { m: Matcher | null }) {
 }
 
 export function CodeThemeSettings() {
-  const { choice, themes, failed } = useCodeTheme();
+  const { choice, themes, failed, own } = useCodeTheme();
+  /** Which of the person's own themes is open in the editor under the cards. */
+  const [editing, setEditing] = useState("");
+  const edited = own.find((t) => t.id === editing);
+  const editor = useRef<HTMLDivElement>(null);
+  const edit = (id: string) => { setEditing(id); requestAnimationFrame(() => editor.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })); };
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => { loadThemes().catch(() => {}); }, []);
-  const all = [{ id: "", name: "Follow the app's theme", kind: "" as const }, ...CODE_THEMES];
-  const chosen = CODE_THEMES.find((t) => t.id === choice.id);
+  const listed = allThemes();
+  const all: { id: string; name: string; kind: "dark" | "light" | ""; own?: true }[] = [{ id: "", name: "Follow the app's theme", kind: "" }, ...listed];
+  const chosen = listed.find((t) => t.id === choice.id);
   const scheme = document.documentElement.dataset.scheme === "light" ? "light" : "dark";
 
   // The cards are one group of choices: the arrow keys go from one to the next and choose it.
@@ -55,21 +64,30 @@ export function CodeThemeSettings() {
           const on = t.id === choice.id;
           const m = t.id ? matcherOf(t.id) : null;
           return (
-            <button key={t.id || "app"} type="button" role="radio" aria-checked={on} data-id={t.id} tabIndex={on ? 0 : -1} className={`ct-theme${on ? " on" : ""}`}
-              title={t.id ? `Colour the code as ${t.name} does in VS Code` : "Colour the code with the app's own colours, which follow its theme"}
+            <div key={t.id || "app"} className="ct-card">
+            <button type="button" role="radio" aria-checked={on} data-id={t.id} tabIndex={on ? 0 : -1} className={`ct-theme${on ? " on" : ""}`}
+              title={t.own ? `Colour the code with your theme ${t.name}` : t.id ? `Colour the code as ${t.name} does in VS Code` : "Colour the code with the app's own colours, which follow its theme"}
               onClick={() => setCodeTheme({ id: t.id })}>
               {t.id && !m
                 ? <div className="ct-sample wait">{failed ? "Couldn't load the colours." : <span className="dots">Loading the colours</span>}</div>
                 : <Sample m={m} />}
               <span className="ct-name">
                 <b>{t.name}</b>
-                {t.kind && <span className="muted">{t.kind === "dark" ? "Dark" : "Light"}</span>}
+                {t.kind && <span className="muted">{t.own ? "Yours" : t.kind === "dark" ? "Dark" : "Light"}</span>}
                 {on && <Check aria-label="chosen" />}
               </span>
             </button>
+            {t.own && <button type="button" className={`icon-btn ct-edit${editing === t.id ? " on" : ""}`} title={`Change ${t.name}'s colours`} onClick={() => { setCodeTheme({ id: t.id }); edit(t.id); }}><Pencil /></button>}
+            </div>
           );
         })}
+        <button type="button" className="ct-theme ct-new" title={`Make a theme of your own. It starts as a copy of ${chosen ? chosen.name : "Atom One Dark"}, and you change the colour of each kind of code.`}
+          onClick={() => { const t = newOwn(choice.id || "one-dark"); setCodeTheme({ id: t.id }); edit(t.id); }}>
+          <span className="ct-sample ct-plus"><Plus /></span>
+          <span className="ct-name"><b>Make your own</b></span>
+        </button>
       </div>
+      <div ref={editor}>{edited && <CodeThemeEditor key={edited.id} theme={edited} onClose={() => setEditing("")} onEdit={edit} />}</div>
       <div className="ct-opts">
         <label className="check" title={chosen ? "On: the editor takes the theme's background, line numbers, selection and the like, as in VS Code. Off: only the code's colours change" : "Choose a theme first"}>
           <input type="checkbox" checked={!!chosen && choice.surface} disabled={!chosen} onChange={(e) => setCodeTheme({ surface: e.target.checked })} />

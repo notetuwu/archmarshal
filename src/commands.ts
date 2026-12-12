@@ -35,6 +35,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "view.terminal", title: "Show or hide the terminal", category: "View", also: "toggle terminal panel console shell", when: "global", keys: ["Ctrl+`"], terminal: true },
   { id: "chat.new", title: "New chat", category: "Chat", when: "global", keys: ["Ctrl+Alt+N"] },
   { id: "settings.open", title: "Open settings", category: "Preferences", when: "global", keys: ["Ctrl+,"] },
+  { id: "settings.usage", title: "Open usage and limits", category: "Preferences", also: "plan limit quota credit left cost", when: "global" },
   { id: "settings.keys", title: "Open keyboard shortcuts", category: "Preferences", also: "keybindings hotkeys keys", when: "global", keys: ["Ctrl+K Ctrl+S"] },
   { id: "settings.editor", title: "Open the code editor's settings", category: "Preferences", also: "theme colours snippets ai suggestions", when: "global" },
   { id: "settings.lsp", title: "Open language servers", category: "Preferences", also: "lsp install typescript python", when: "global" },

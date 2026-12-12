@@ -16,7 +16,7 @@
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { Chat, ChatEvent, Part, Provider } from "../../shared/types";
+import type { Chat, ChatEvent, ContextPart, ContextUse, Part, Provider } from "../../shared/types";
 import type { CodeAllow, CodeApproval, CodeQuestion, CodeStep } from "../../shared/code";
 import { autoCheck } from "./autocheck";
 import { findClaude } from "../claude";
@@ -49,11 +49,17 @@ const short = (s: string, n = 80) => { const one = s.replace(/\s+/g, " ").trim()
 /** The harness's tools that make sense here (names this version doesn't have are skipped by it). Left out: the ones
  *  for its own terminal (plan mode, worktrees, schedules), which also keeps what a small local model has to read short. */
 const TOOLS = ["Bash", "PowerShell", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Task", "TodoWrite", "TaskStop", "BashOutput", "KillShell", "WebFetch", "AskUserQuestion", "ExitPlanMode"];
-/** Left out for a model on this computer, so it has fewer to choose between: it has no notebooks to edit, and a helper
- *  (Task) would be the same model going round the same circles, with less of the matter in hand. (PowerShell stays:
- *  on Windows it's what a Claude in its place would use too.) */
-const NOT_LOCAL = ["NotebookEdit", "Task"];
+/** Left out for a model on this computer, so it has fewer to choose between: it has no notebooks to edit. (Helpers
+ *  stay, with HELPERS_LOCAL saying how to use them there; PowerShell stays: on Windows it's what a Claude in its
+ *  place would use too.) */
+const NOT_LOCAL = ["NotebookEdit"];
 
+/** A model on this computer can start helpers too (Task), and is told what that's good for there: the helpers are the
+ *  same model on the same computer, which answers one request at a time unless Settings says it can do more
+ *  (ai.localHelpers), so several at once are no faster. A helper
+ *  is worth it for its fresh context: a self-contained piece of work that would otherwise fill this conversation.
+ *  Asked to split work among many ("swarm"), it divides the work and hands the pieces out one after another. */
+const helpersLocal = (n: number) => ` You can start helpers (the Task tool). They are this same model on this computer${n > 1 ? `, which is set up to work on ${n} things at once: have at most ${n} helpers at work at the same time (start them in one message so they run side by side), and wait for their reports before starting more` : ", which works on one thing at a time, so start one helper, wait for what it reports, then start the next: several at once are no faster and only wait for each other"}. A helper is worth it when a piece of the work stands by itself and would otherwise fill your own context (searching a large codebase, reading many files to answer one question, a side task with its own checks): tell it everything it needs, since it knows nothing of this conversation, and what to report back. When the user asks you to split work among several helpers or to swarm it, do exactly that${n > 1 ? "" : " in turn"}: write down the pieces as a to-do list first, hand them to helpers ${n > 1 ? `${n} at a time` : "one after another"}, check what each reports, and put the results together yourself. Small things you simply do yourself.`;
 /** For a model on this computer: it thinks fast but shallow, so it's asked to aim before it works and to check once. */
 const LOCAL = " Before you change anything, say in one sentence what is wrong and what will show that it's fixed; when the user sent a picture, say first what in the picture is wrong. Then take the fewest steps that get there and check once, with the tools you have (browser_inspect for an exact colour, style or blur) rather than writing your own scripts to measure. If two tries at the same thing fail, stop and say what you found instead of trying a third way.";
 
@@ -245,6 +251,9 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
     say(tool === "WebFetch" ? "fetch" : "web", tool === "WebFetch" ? host : `“${short(host, 60)}”`);
   } else if (tool === "Task" || tool === "Agent") {
     step.kind = "agent";
+    if (typeof i.description === "string" && i.description) step.name = short(i.description, 80);
+    if (typeof i.prompt === "string" && i.prompt) step.prompt = cut(i.prompt, 12_000);
+    if (typeof i.subagent_type === "string" && i.subagent_type && i.subagent_type !== "general-purpose") step.agent = short(i.subagent_type, 40);
     say("agent", typeof i.description === "string" && i.description ? `(${short(i.description, 60)})` : "");
   } else if (tool === "AskUserQuestion") {
     step.kind = "question";
@@ -302,6 +311,16 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
     step.kind = "other";
     step.label = `${tool}${typeof i.description === "string" && i.description ? `: ${short(i.description, 60)}` : ""}`;
   }
+}
+
+/** A helper's report as the harness hands it back, without the harness's own words around it: the note of which
+ *  tools it used, the frame that says it's a helper's report (after which every line is indented), and the counts. */
+function reportOf(text: string): string {
+  let t = text.replace(/\n?agentId:[^\n]*(\n<usage>[\s\S]*?<\/usage>)?\s*$/, "").replace(/\n?<usage>[\s\S]*?<\/usage>\s*$/, "");
+  const frame = /\[Subagent hand-back\][^\n]*\n/.exec(t);
+  if (frame) t = t.slice(frame.index + frame[0].length).split("\n").map((l) => l.replace(/^ {2}/, "")).join("\n");
+  else t = t.replace(/^\s*<tools-used-before-summary>[\s\S]*?<\/tools-used-before-summary>\s*/, "");
+  return t.trim() || text.trim();
 }
 
 /** What a tool gave back, as text. */
@@ -404,6 +423,55 @@ function plainError(msg: string, found: CodeRun["found"]): string {
   return msg.slice(0, 600);
 }
 
+/** The harness's tools for a turn, and what it's told besides its own instructions. (Searching the web is done by
+ *  Anthropic's servers: only they have it. And in plan mode the harness only starts helpers after a safety check that
+ *  its own service does: without it every helper is refused, so there are none.) */
+const toolsFor = (allow: CodeAllow, first: boolean, local: boolean) =>
+  [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || allow !== "plan" || t !== "Task").filter((t) => !local || !NOT_LOCAL.includes(t)).filter((t) => allow !== "loop" || (t !== "AskUserQuestion" && t !== "ExitPlanMode")).join(",");
+const systemFor = (chat: Chat, allow: CodeAllow, mcp: boolean, local: boolean, scope: Scope) =>
+  SYSTEM + (allow === "loop" ? "" : ASKS) + (mcp ? LOOKS : "") + (local ? LOCAL + (allow === "plan" ? "" : helpersLocal(readSettings().ai.localHelpers)) : "") + inProject(chat) + scopeWords(scope, chat.place?.kind === "worktree") + (allow === "loop" || chat.loop ? LOOP : "") + (chat.quiet ? QUIET : "");
+
+// ---- How full its context is ---------------------------------------------------------------------------------------
+
+/** The harness's own names for what fills the context, in this app's words. */
+const PART_NAMES: Record<string, string> = {
+  system_prompt: "Instructions", system_tools: "Claude Code's tools", mcp_tools: "The app's own tools", mcp_tools_deferred: "The app's own tools (read when needed)",
+  memory_files: "Memory files", custom_agents: "Helpers' descriptions", skills: "Skills", messages: "The conversation",
+};
+const base = (p: string) => p.split(/[\\/]/).pop() || p;
+
+/** What the harness says of its context (its `get_context_usage`, what its /context shows), as the page shows it: the
+ *  budget is where it summarizes by itself. Null when it didn't say. */
+export function contextOf(u: any): ContextUse | null {
+  const cats: any[] = Array.isArray(u?.categories) ? u.categories : [], window = Number(u?.maxTokens) || 0;
+  if (!window || !cats.length) return null;
+  const n = (x: unknown) => Math.max(0, Math.round(Number(x) || 0));
+  const kept = cats.filter((c) => c?.kind === "buffer").reduce((sum, c) => sum + n(c.tokens), 0);
+  const budget = u.isAutoCompactEnabled !== false && n(u.autoCompactThreshold) > 0 ? n(u.autoCompactThreshold) : Math.max(1, window - kept);
+  const b = u.messageBreakdown || {};
+  const parts: ContextPart[] = [];
+  for (const c of cats) {
+    if (c?.kind !== "used" || !n(c.tokens)) continue;
+    const id = String(c.id || "");
+    const said = n(b.userMessageTokens) + n(b.assistantMessageTokens) + n(b.toolCallTokens) + n(b.toolResultTokens);
+    if (id === "messages" && said > 0 && said <= n(c.tokens)) {
+      // The conversation, by what it's made of; what the tools returned, by tool.
+      const byTool = (Array.isArray(b.toolCallsByType) ? b.toolCallsByType : []).map((t: any) => ({ name: String(t?.name || "").replace(OURS, ""), tokens: n(t?.callTokens) + n(t?.resultTokens) })).filter((t: { name: string; tokens: number }) => t.name && t.tokens).sort((x: { tokens: number }, y: { tokens: number }) => y.tokens - x.tokens).slice(0, 8);
+      // (What the harness itself puts between the messages: reminders, lists of what there is. Its copy of the
+      // instructions is counted with those, not here.)
+      const notes = (Array.isArray(b.attachmentsByType) ? b.attachmentsByType : []).map((t: any) => ({ name: String(t?.name || "").replace(/_/g, " "), tokens: n(t?.tokens) })).filter((t: { name: string; tokens: number }) => t.name && t.tokens && t.name !== "prompt snapshot").slice(0, 8);
+      const added = Math.min(notes.reduce((sum: number, t: { tokens: number }) => sum + t.tokens, 0), n(c.tokens) - said);
+      for (const [name, tokens, of] of [["Your messages", n(b.userMessageTokens)], ["Answers", n(b.assistantMessageTokens)], ["Steps (commands, files read, what came back)", n(b.toolCallTokens) + n(b.toolResultTokens), byTool], ["Claude Code's notes to the model", added, notes], ["The rest of the conversation", n(c.tokens) - said - added]] as [string, number, ContextPart["of"]?][])
+        if (tokens) parts.push({ name, tokens, ...(of?.length ? { of } : {}) });
+      continue;
+    }
+    const of = id === "memory_files" && Array.isArray(u.memoryFiles) ? u.memoryFiles.map((f: any) => ({ name: base(String(f?.path || "")), tokens: n(f?.tokens) })).filter((f: { tokens: number }) => f.tokens)
+      : id.startsWith("mcp_tools") && Array.isArray(u.mcpTools) ? u.mcpTools.map((t: any) => ({ name: String(t?.name || "").replace(OURS, ""), tokens: n(t?.tokens) })).filter((t: { tokens: number }) => t.tokens).slice(0, 12) : [];
+    parts.push({ name: PART_NAMES[id] || (/^mcp.*instructions/i.test(String(c.name)) ? "How to use the app's tools" : String(c.name || id)), tokens: n(c.tokens), ...(of.length ? { of } : {}) });
+  }
+  return { used: n(u.totalTokens) || parts.reduce((sum, p) => sum + p.tokens, 0), budget, window, parts, harness: true };
+}
+
 /** One start of the harness: resolves when it's through with the turn. */
 function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q: Queued) => void): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -432,8 +500,8 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       // (Searching the web is done by Anthropic's servers: only they have it.)
       // (And in plan mode the harness only starts helpers after a safety check that its own service does: without it
       // every helper is refused, so there are none.)
-      "--tools", [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || r.allow !== "plan" || t !== "Task").filter((t) => !local || !NOT_LOCAL.includes(t)).filter((t) => r.allow !== "loop" || (t !== "AskUserQuestion" && t !== "ExitPlanMode")).join(","),
-      "--append-system-prompt", SYSTEM + (r.allow === "loop" ? "" : ASKS) + (mcp ? LOOKS : "") + (local ? LOCAL : "") + inProject(r.chat) + scopeWords(scope, r.chat.place?.kind === "worktree") + (r.allow === "loop" || r.chat.loop ? LOOP : "") + (r.chat.quiet ? QUIET : ""), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
+      "--tools", toolsFor(r.allow, first, local),
+      "--append-system-prompt", systemFor(r.chat, r.allow, !!mcp, local, scope), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
       ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(settingsFile ? ["--settings", settingsFile] : []), ...(resume ? ["--resume", resume] : [])];
     let child: ChildProcessWithoutNullStreams;
     const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); if (settingsFile) fs.rm(settingsFile, () => {}); };
@@ -481,13 +549,13 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // first is the turn's; the others are what the person sends meanwhile. A result ends the run only when nothing
     // waits any more: otherwise the harness goes straight on with what does, and so does the answer.
     const sent = new Map<string, Queued | null>(), untaken = new Set<string>(), asks = new Map<string, (r: any) => void>();
-    let closing = false, idle = false, interrupted = false;
+    let closing = false, idle = false, interrupted = false, lastUsed = 0;
     const say = (content: object[], q: Queued | null) => { const uuid = crypto.randomUUID(); sent.set(uuid, q); untaken.add(uuid); write({ type: "user", message: { role: "user", content }, uuid }); };
     const pictures = (images: { type: string; data: string }[] | undefined) => (images || []).map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } }));
     /** Asks the harness something about itself; its answer, or null when none comes. */
-    const control = (request: object): Promise<any> => new Promise((answer) => {
+    const control = (request: object, wait = 5000): Promise<any> => new Promise((answer) => {
       const id = crypto.randomUUID();
-      const timer = setTimeout(() => { asks.delete(id); answer(null); }, 5000);
+      const timer = setTimeout(() => { asks.delete(id); answer(null); }, wait);
       asks.set(id, (said) => { clearTimeout(timer); asks.delete(id); answer(said); });
       write({ type: "control_request", request_id: id, request });
     });
@@ -541,10 +609,10 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     r.signal.addEventListener("abort", stop);
 
     /** The step of a tool call: the one there is, or a new one at the end of the answer. */
-    const stepOf = (id: string, tool: string, input: any): CodeStep => {
+    const stepOf = (id: string, tool: string, input: any, parent?: unknown): CodeStep => {
       let step = steps.get(id);
       if (!step) {
-        step = { type: "code", id, tool, kind: "other", label: tool, status: "running" };
+        step = { type: "code", id, tool, kind: "other", label: tool, status: "running", ...(typeof parent === "string" && parent ? { parent } : {}) };
         steps.set(id, step); began.set(id, Date.now());
         r.parts.push(step);
       }
@@ -646,6 +714,12 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       if (step.status !== "denied") {
         step.status = block.is_error ? "error" : "done";
         step.output = cut(text);
+        // A helper: its report alone (without the harness's frame around it and its counts after it), and what it used.
+        if (step.tool === "Task" || step.tool === "Agent") {
+          const used = Number(/subagent_tokens:\s*(\d+)/.exec(text)?.[1] ?? extra?.totalTokens) || 0;
+          if (used) step.tokens = used;
+          if (!block.is_error) step.output = cut(reportOf(text));
+        }
         // (Refused by the harness's own rules: a file the project keeps from the model.)
         if (block.is_error && /denied by your permission settings/i.test(text) && scope.hide.length) { step.status = "denied"; step.note = "Kept from the model (the project's settings)"; }
         else if (block.is_error && interrupted) step.note = "Stopped";
@@ -682,12 +756,14 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       let ev: any;
       try { ev = JSON.parse(text); } catch { return; }
       if (ev.type === "system" && ev.subtype === "init") {
-        if (typeof ev.session_id === "string") { r.chat.code = { folder: r.folder, allow: r.allow, session: ev.session_id }; r.save(); }
+        if (typeof ev.session_id === "string") { r.chat.code = { folder: r.folder, allow: r.allow, session: ev.session_id, ...(r.chat.code?.context ? { context: r.chat.code.context } : {}) }; r.save(); }
+        // (Its first turn: how much it reads at once is asked now, so the ring is there while it works.)
+        if (!r.chat.code?.context) void control({ subtype: "get_context_usage" }, 10_000).then((u) => { const c = contextOf(u); if (c && r.chat.code && !r.chat.code.context && !settled) { r.chat.code.context = c; r.send({ type: "context", context: c }); } });
       } else if (ev.type === "stream_event") {
         const e = ev.event || {}, own = !ev.parent_tool_use_id;
         // (A helper's own words aren't the answer: what it found comes back as its step's result.)
         if (e.type === "message_start" && own) { if (e.message?.id) streamed.add(e.message.id); gap = true; }
-        else if (e.type === "content_block_start" && e.content_block?.type === "tool_use") show(stepOf(String(e.content_block.id), String(e.content_block.name), e.content_block.input));
+        else if (e.type === "content_block_start" && e.content_block?.type === "tool_use") show(stepOf(String(e.content_block.id), String(e.content_block.name), e.content_block.input, ev.parent_tool_use_id));
         else if (e.type === "content_block_delta" && own) {
           const d = e.delta || {};
           chars += String(d.thinking || d.text || d.partial_json || "").length;
@@ -700,8 +776,14 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
           }
         }
       } else if (ev.type === "assistant") {
+        // How much it read for this answer: the ring fills while it works (the parts are counted when the turn ends).
+        const use = ev.message?.usage, was = r.chat.code?.context;
+        if (use && was && !ev.parent_tool_use_id && ev.message?.model !== "<synthetic>") {
+          const used = (Number(use.input_tokens) || 0) + (Number(use.cache_read_input_tokens) || 0) + (Number(use.cache_creation_input_tokens) || 0) + (Number(use.output_tokens) || 0);
+          if (used > 0 && Math.abs(used - lastUsed) > was.budget / 200) { lastUsed = used; r.send({ type: "context", context: { ...was, used } }); }
+        }
         for (const b of ev.message?.content || []) {
-          if (b?.type === "tool_use") show(stepOf(String(b.id), String(b.name), b.input));
+          if (b?.type === "tool_use") show(stepOf(String(b.id), String(b.name), b.input, ev.parent_tool_use_id));
           // (Not streamed, as some servers do: the text as a whole.)
           else if (b?.type === "text" && b.text && !ev.parent_tool_use_id && !streamed.has(ev.message?.id) && ev.message?.model !== "<synthetic>") r.grow("text", b.text);
         }
@@ -724,8 +806,13 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         result = ev; result.cut = interrupted;
         idle = true;
         if (interrupted) cutOff();
-        // (With a message of the person's still waiting, the harness goes on with it by itself.)
-        if (!untaken.size) end();
+        // How full its context is now (it says so itself, without asking the model). Then the run ends; with a message
+        // of the person's still waiting, the harness goes on with it by itself.
+        void control({ subtype: "get_context_usage" }, 10_000).then((u) => {
+          const c = contextOf(u);
+          if (c && r.chat.code && !settled) { r.chat.code.context = c; lastUsed = c.used; r.send({ type: "context", context: c }); r.save(); }
+          if (idle && !untaken.size) end();
+        });
       }
     };
 
@@ -757,7 +844,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
 
     // The message: the person's words (after what was said before, for a session that starts fresh), and their pictures.
     const mine = r.chat.history.at(-1), images = mine?.role === "user" ? mine.images || [] : [];
-    say([...pictures(images), { type: "text", text: (resume ? "" : earlier(r.chat)) + r.text }], null);
+    say([...pictures(images), { type: "text", text: (resume || /^\/[\w:.-]+(\s|$)/.test(r.text) ? "" : earlier(r.chat)) + r.text }], null);
   });
 }
 
@@ -794,7 +881,7 @@ export async function runCode(r: CodeRun): Promise<void> {
     try { dir = fs.statSync(r.folder).isDirectory(); } catch { /* not there */ }
     if (!dir) throw new Error(`The folder ${r.folder} isn't there (any more). Pick another one for this chat.`);
     const session = r.chat.code && path.resolve(r.chat.code.folder) === path.resolve(r.folder) ? r.chat.code.session : undefined;
-    r.chat.code = { folder: r.folder, allow: r.allow, ...(session ? { session } : {}) };
+    r.chat.code = { folder: r.folder, allow: r.allow, ...(session ? { session, ...(r.chat.code?.context ? { context: r.chat.code.context } : {}) } : {}) };
     r.save();
     usedFolder(r.folder);
     await reach(r.found, r.signal);
@@ -806,4 +893,103 @@ export async function runCode(r: CodeRun): Promise<void> {
       await once(r, bin, undefined, pickedUp);
     }
   } finally { record(false); }
+}
+
+// ---- Summarizing now, and the harness's own commands -----------------------------------------------------------------
+
+/** Starts the harness to be asked something or told one thing, outside a turn: its lines as they come, and a way to
+ *  write to it. */
+function side(bin: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal | undefined, onLine: (ev: any, write: (o: object) => void, end: () => void) => void, onClose: (stderr: string) => void) {
+  const child = spawn(bin, args, { cwd, windowsHide: true, env, detached: process.platform !== "win32" });
+  let buf = "", stderr = "", over = false;
+  const write = (o: object) => { try { child.stdin.write(`${JSON.stringify(o)}\n`); } catch { /* it's gone */ } };
+  const end = () => { if (over) return; over = true; try { child.stdin.end(); } catch { /* gone */ } setTimeout(() => killTree(child), 5000).unref(); };
+  const stop = () => killTree(child);
+  running.add(child);
+  signal?.addEventListener("abort", stop);
+  child.stdout.on("data", (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) { const text = buf.slice(0, i); buf = buf.slice(i + 1); try { onLine(JSON.parse(text), write, end); } catch { /* not JSON */ } }
+  });
+  child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-4000); });
+  child.stdin.on("error", () => {});
+  child.on("error", (e) => { stderr += e.message; });
+  child.on("close", () => { running.delete(child); signal?.removeEventListener("abort", stop); onClose(stderr); });
+  return { write, end };
+}
+
+/** Summarizes a code chat's session now (the harness's own /compact, which the model writes), rather than when its
+ *  context is full. `keep`: what the summary should hold on to, in the person's words. Says how full it is after. */
+export async function compactCode(chat: Chat, found: CodeRun["found"], signal: AbortSignal, keep = ""): Promise<{ context: ContextUse | null; summary: string; before: number; session: string }> {
+  const bin = findClaude(), code = chat.code, how = howOf(found.provider);
+  if (!bin || !how) throw new Error("This model can't work in a folder, so there is nothing of Claude Code's to summarize.");
+  if (!code?.session) throw new Error("This chat hasn't worked in its folder yet: there is nothing to summarize.");
+  await reach(found, signal);
+  const { env, args: modelArgs } = pointAt(found), first = how === "plan" || how === "anthropic", local = how === "strata" || how === "ollama";
+  // (Started as a turn is, so that what it counts afterwards is what a turn reads.)
+  const mcp = mcpFor(chat.id), scope = scopeOf(chat, code.folder), deny = denySettings(scope), temp: string[] = [];
+  const file = (name: string, o: object) => { const f = path.join(os.tmpdir(), `archmarshal-${name}-${crypto.randomUUID()}.json`); fs.writeFileSync(f, JSON.stringify(o)); temp.push(f); return f; };
+  const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--permission-mode", "default",
+    "--tools", toolsFor(code.allow, first, local), "--append-system-prompt", systemFor(chat, code.allow, !!mcp, local, scope), ...modelArgs,
+    ...(mcp ? ["--mcp-config", file("mcp", { mcpServers: { archmarshal: { type: "http", url: mcp.url } } })] : []),
+    ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(deny ? ["--settings", file("settings", deny)] : []), "--resume", code.session];
+  return new Promise((resolve, reject) => {
+    let summary = "", before = 0, session = code.session!, result: any = null, context: ContextUse | null = null, asked = false;
+    try {
+      side(bin, args, code.folder, env, signal, (ev, write, end) => {
+        if (ev.type === "system" && ev.subtype === "init" && typeof ev.session_id === "string") session = ev.session_id;
+        else if (ev.type === "system" && ev.subtype === "compact_boundary") before = Number(ev.compact_metadata?.pre_tokens ?? ev.compact_metadata?.preTokens) || 0;
+        else if (ev.type === "user" && !summary) {
+          // (What it keeps of the conversation: it hands that to the model as a message of the person's.)
+          const text = typeof ev.message?.content === "string" ? ev.message.content : resultText(ev.message?.content);
+          if (/^This session is being continued/i.test(text.trim())) summary = text.trim();
+        } else if (ev.type === "control_response" && asked) { context = contextOf(ev.response?.subtype === "success" ? ev.response.response : null); end(); }
+        else if (ev.type === "control_request") write({ type: "control_response", response: { subtype: "error", request_id: ev.request_id, error: "Not supported here." } });
+        else if (ev.type === "result") { result = ev; asked = true; write({ type: "control_request", request_id: crypto.randomUUID(), request: { subtype: "get_context_usage" } }); setTimeout(end, 10_000).unref(); }
+      }, (stderr) => {
+        mcp?.done();
+        for (const f of temp) fs.rm(f, () => {});
+        if (signal.aborted) return reject(new Error("Stopped"));
+        const said = stderr.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("[claude-code:")).pop() || "";
+        if (!result) return reject(new Error(plainError(`Claude Code stopped without summarizing${said ? `: ${said}` : "."}`, found)));
+        if (result.is_error) return reject(new Error(plainError(String(result.result || (Array.isArray(result.errors) && result.errors[0]) || "Claude Code couldn't summarize it."), found)));
+        resolve({ context, summary, before, session });
+      }).write({ type: "user", message: { role: "user", content: [{ type: "text", text: `/compact${keep.trim() ? ` ${keep.trim()}` : ""}` }] }, uuid: crypto.randomUUID() });
+    } catch (e) { mcp?.done(); for (const f of temp) fs.rm(f, () => {}); reject(new Error(`Claude Code couldn't be started: ${(e as Error).message}`)); }
+  });
+}
+
+/** A command of the harness's own that a chat can be sent ("/init", "/code-review", a skill or command of the
+ *  person's or the folder's). */
+export interface HarnessCommand { name: string; about: string; hint?: string; own?: true }
+/** Of the harness's built-in commands, the ones that are a task for the model in the folder (the others are for its
+ *  own terminal: its settings, its windows, its account). */
+const TASKS = new Set(["init", "code-review", "security-review", "simplify", "verify", "debug", "run"]);
+const commandsKept = new Map<string, { at: number; list: Promise<HarnessCommand[]> }>();
+
+/** The commands a chat in this folder can send to the harness with this model: asked of the harness itself (it lists
+ *  them without calling a model), every five minutes at most. */
+export function harnessCommands(folder: string, found: CodeRun["found"]): Promise<HarnessCommand[]> {
+  const bin = findClaude(), how = howOf(found.provider);
+  if (!bin || !how) return Promise.resolve([]);
+  // (A model that isn't the plan's has the harness's own config folder: the same commands whichever it is.)
+  const key = `${how === "plan" ? "plan" : "own"}\n${path.resolve(folder).toLowerCase()}`, had = commandsKept.get(key);
+  if (had && Date.now() - had.at < 5 * 60_000) return had.list;
+  const list = new Promise<HarnessCommand[]>((resolve) => {
+    let said: HarnessCommand[] | null = null;
+    const timer = setTimeout(() => resolve(said || []), 20_000);
+    try {
+      const h = side(bin, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--strict-mcp-config", "--tools", ""], folder, pointAt(found).env, undefined, (ev, _write, end) => {
+        if (ev.type !== "control_response") return;
+        const all: any[] = Array.isArray(ev.response?.response?.commands) ? ev.response.response.commands : [];
+        said = all.filter((c) => typeof c?.name === "string" && /^[\w:.-]{1,60}$/.test(c.name) && (!c.builtin || TASKS.has(c.name)))
+          .map((c): HarnessCommand => ({ name: c.name, about: short(String(c.menuDescription || c.description || ""), 150), ...(typeof c.argumentHint === "string" && c.argumentHint ? { hint: short(c.argumentHint, 60) } : {}), ...(c.builtin ? {} : { own: true as const }) }));
+        end();
+      }, () => { clearTimeout(timer); if (!said) commandsKept.delete(key); resolve(said || []); });
+      h.write({ type: "control_request", request_id: "initialize", request: { subtype: "initialize" } });
+    } catch { clearTimeout(timer); commandsKept.delete(key); resolve([]); }
+  });
+  commandsKept.set(key, { at: Date.now(), list });
+  return list;
 }

@@ -44,7 +44,7 @@ function allProjects(): Project[] {
   return list;
 }
 /** Whether a file of a folder is kept from the model by the project the folder belongs to. */
-function keptAway(rootRaw: unknown, relRaw: unknown): boolean {
+export function keptAway(rootRaw: unknown, relRaw: unknown): boolean {
   if (typeof rootRaw !== "string" || typeof relRaw !== "string" || !rootRaw || !relRaw || relRaw.includes("\0")) return false;
   const root = path.resolve(rootRaw), same = (a: string) => fold(path.resolve(a)) === fold(root);
   const inTrees = fold(root).startsWith(fold(path.join(DATA, "worktrees") + path.sep));

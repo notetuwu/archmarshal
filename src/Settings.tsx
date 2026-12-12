@@ -110,7 +110,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
-  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, instructions: settings.ai.instructions });
+  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, localHelpers: settings.ai.localHelpers, instructions: settings.ai.instructions });
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
   const send = useCallback(async (patch: Record<string, unknown>) => {
@@ -313,6 +313,11 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                     <select value={ai.defaultModel} onChange={(e) => change({ defaultModel: e.target.value })}>
                       <option value="">The first that can use tools</option>
                       {models.models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.provider})</option>)}
+                    </select>
+                  </label>
+                  <label className="field" title="In code mode a model can hand pieces of the work to helpers. A model on this computer answers one request at a time unless its server is set up for more (Ollama: OLLAMA_NUM_PARALLEL) and there is the memory for it. With 1 it works through the pieces one after another.">Helpers at once for a model on this computer
+                    <select value={ai.localHelpers} onChange={(e) => change({ localHelpers: Number(e.target.value) })}>
+                      {[1, 2, 3, 4, 6, 8].map((n) => <option key={n} value={n}>{n === 1 ? "1: one after another (default)" : `${n} at the same time`}</option>)}
                     </select>
                   </label>
                   <label className="field">Context for Ollama models (tokens)

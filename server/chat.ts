@@ -41,10 +41,21 @@ const tokens = (m: ModelMessage) => Math.ceil((m.content.length + (m.toolCalls ?
 const RESERVED = 5000;
 
 export function contextUse(chat: Chat, provider: Provider): ContextUse {
-  const used = chat.history.slice(chat.summarized || 0).reduce((n, m) => n + tokens(m), 0) + Math.ceil((chat.summary || "").length / 3);
+  // What fills it: the summary of what came before, then the messages since, by who wrote them.
+  const n = { summary: Math.ceil((chat.summary || "").length / 3), yours: 0, answers: 0, tools: 0, pictures: 0 };
+  const byTool = new Map<string, number>();
+  for (const m of chat.history.slice(chat.summarized || 0)) {
+    const pictures = (m.images?.length || 0) * 1600, text = tokens(m) - pictures;
+    n.pictures += pictures;
+    if (m.role === "tool") { n.tools += text; byTool.set(m.toolName || "a tool", (byTool.get(m.toolName || "a tool") || 0) + text); }
+    else if (m.role === "user") n.yours += text; else n.answers += text;
+  }
+  const of = [...byTool].map(([name, tokens]) => ({ name, tokens })).sort((a, b) => b.tokens - a.tokens).slice(0, 8);
+  const parts = ([["Summary of the earlier messages", n.summary], ["Your messages", n.yours], ["Answers", n.answers], ["What your apps' tools returned", n.tools], ["Pictures", n.pictures]] as [string, number][])
+    .filter(([, t]) => t > 0).map(([name, t]) => ({ name, tokens: t, ...(name.startsWith("What your apps") && of.length > 1 ? { of } : {}) }));
   // Ollama reads as much as Settings gives it; the services read far more, but long prompts cost money and time.
-  const budget = provider.kind === "ollama" ? Math.max(2000, readSettings().ai.numCtx - RESERVED) : 60_000;
-  return { used, budget };
+  const window = provider.kind === "ollama" ? Math.max(2000 + RESERVED, readSettings().ai.numCtx) : 0;
+  return { used: parts.reduce((sum, p) => sum + p.tokens, 0), budget: window ? window - RESERVED : 60_000, parts, ...(window ? { window } : {}) };
 }
 
 /** Summarizes the history up to the `keep`-th last message of theirs (never in the middle of a tool call and its
@@ -299,5 +310,6 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     delete reply.writing;
     save();
   }
-  send({ type: "done", context: contextUse(chat, found.provider) });
+  // (A turn in code mode: the harness's own count of its context, when it said.)
+  send({ type: "done", context: req.code ? chat.code?.context : contextUse(chat, found.provider) });
 }

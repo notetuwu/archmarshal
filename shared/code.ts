@@ -13,7 +13,7 @@ export type CodeAllow = "ask" | "edits" | "all" | "plan" | "loop";
 
 /** What a chat in code mode keeps: the folder it works in, the harness's session (so the next message goes on where
  *  the last ended), and how much is allowed. */
-export interface CodeState { folder: string; session?: string; allow: CodeAllow }
+export interface CodeState { folder: string; session?: string; allow: CodeAllow; /** How full the harness's context was when it last said (shared/types.ts). */ context?: import("./types").ContextUse }
 
 /** One thing the harness did in an answer (a part of it, shown as a step that opens). */
 export interface CodeStep {
@@ -50,6 +50,12 @@ export interface CodeStep {
   /** Plan mode: the plan it wants to carry out (Markdown), shown for approval while the step is "asking". Approving
    *  it (`allow: true`) lets it start, in the mode `CodeApproval.then` names; denying keeps it planning. */
   plan?: string;
+  /** A step a helper took (the harness's Task tool): the helper's own step, by its id. The page shows such steps with
+   *  their helper, not in the answer's own list. */
+  parent?: string;
+  /** A helper (kind "agent", the Task tool): what it's called, what it was told, which kind it is when one was
+   *  named, and once it's through how many tokens it used. Its report is `output`. */
+  name?: string; prompt?: string; agent?: string; tokens?: number;
   /** How long it took, once done. */
   ms?: number;
   /** A picture the chat's browser took in this step (the browser_screenshot tool, kind "web"): its name, served at

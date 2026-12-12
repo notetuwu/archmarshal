@@ -26,6 +26,13 @@ html[data-scheme="light"] { --gl0: #1f63c9; --gl1: #b8650f; --gl2: #1f8a4c; --gl
 
 /* The message and the Commit button, with its menu at its right. */
 .gt-top { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+/* The message box, with the button that has the chat's model write the message (Sparkles) in its top right corner. */
+.gt-msg-wrap { position: relative; }
+.gt-msg-wrap .gt-msg { padding-right: 30px; }
+.gt-write { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; }
+.gt-write .lucide { width: 14px; height: 14px; }
+.gt-write:hover:enabled, .gt-write.on { color: var(--accent); }
+.gt-write:disabled { opacity: .4; cursor: default; }
 .gt-msg { display: block; width: 100%; min-height: 30px; max-height: 150px; padding: 5px 9px; resize: none; font-size: 1em; line-height: 1.4; }
 .gt-split { display: flex; min-width: 0; }
 .gt-commit { flex: 1; min-width: 0; height: 28px; border-radius: var(--radius) 0 0 var(--radius); font-size: .95em; }

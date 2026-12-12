@@ -118,7 +118,7 @@ function keep(events: ChatEvent[], ev: ChatEvent) {
     if (at >= 0) { events[at] = structuredClone(ev); return; }
     events.push(structuredClone(ev)); return;
   }
-  if (ev.type === "rate") { const at = events.findIndex((e) => e.type === "rate"); if (at >= 0) events.splice(at, 1); }
+  if (ev.type === "rate" || ev.type === "context") { const at = events.findIndex((e) => e.type === ev.type); if (at >= 0) events.splice(at, 1); }
   events.push(ev);
 }
 

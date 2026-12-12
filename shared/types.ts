@@ -61,6 +61,9 @@ export interface Settings {
     keys: Partial<Record<CloudId, string>>;
     /** "<provider id>::<model>" */
     defaultModel: string;
+    /** How many helpers a model on this computer may have at work at once in code mode (1: one after another, what a
+     *  server that answers one request at a time can do; more needs the memory, and a server set to answer several). */
+    localHelpers: number;
     /** Context size asked of Ollama (tokens). */
     numCtx: number;
     /** Added to what the assistant is told about itself. */
@@ -132,7 +135,17 @@ export interface Focus { app: string; label: string; value: unknown }
 
 /** How full the model's context is with this chat: tokens it takes now, and how many it may take before the older
  *  messages are summarized. Rough (about three characters a token). */
-export interface ContextUse { used: number; budget: number }
+export interface ContextUse {
+  used: number; budget: number;
+  /** What fills it, in the order to show it (the parts add up to about `used`); `of`: what a part is made of in turn
+   *  (which memory files, which tools' results). */
+  parts?: ContextPart[];
+  /** All the model reads at once, where that's more than the budget (the rest is kept free for the summary). */
+  window?: number;
+  /** Counted by Claude Code itself (a chat in code mode) rather than estimated here. */
+  harness?: true;
+}
+export interface ContextPart { name: string; tokens: number; of?: { name: string; tokens: number }[] }
 
 export type Part =
   | { type: "text"; text: string }
@@ -210,6 +223,8 @@ export type ChatEvent =
      *  the bus): why, in a sentence, for the "may be stuck" hint with its restart button. */ slow?: string }
   | { type: "notice"; text: string }
   | { type: "summary"; text: string }
+  /** How full the context is by now, said while a turn in code mode works (after each of the model's answers). */
+  | { type: "context"; context: ContextUse }
   | { type: "done"; context?: ContextUse }
   | { type: "error"; error: string };
 

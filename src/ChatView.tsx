@@ -24,6 +24,10 @@ import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { StrataStart } from "./StrataStart";
 import { UsageBanner } from "./UsageBanner";
+import { ContextRing } from "./ContextRing";
+import { HelpersPill, helpersOf, ofHelper } from "./code/Helpers";
+import { useSlash, type SlashCommand } from "./slash";
+import { run as runCommand } from "./commands";
 import { askAlerts, CATCH_UP, judgeOf, loopOpen, loopOpts, loopSay, loopStart, roundOf, roundTitle, setLoop, useLoop, useLoud } from "./loop/loop";
 import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
@@ -111,6 +115,9 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   /** How full the model's context is with this chat (the ring in the message box), and whether it's being summarized. */
   const [context, setContext] = useState<ContextUse | null>(null);
   const [squeezing, setSqueezing] = useState(false);
+  /** The same of a chat in code mode, as Claude Code counts it itself; the ring's box is open; why summarizing failed. */
+  const [codeContext, setCodeContext] = useState<ContextUse | null>(null);
+  const [ringOpen, setRingOpen] = useState(false);
   /** What the chat is about for now ("Ask about this trip" on a trip in the list): the trip tools take it as the one meant. */
   const [focus, setFocus] = useState<Focus | null>(side?.focus || null);
   const [agent, setAgent] = useState(() => localStorage.getItem("portal-agent") !== "off");
@@ -189,7 +196,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 
   // Opened on a saved chat: its messages. (A new chat gets its id while its first answer streams; nothing to load.)
   useEffect(() => {
-    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setFocus(c.focus || null); code.adopt(c.code); setOfProject(c.project || ""); setLoop(chatId, c.loop); setQuietChat(!!c.quiet); setLoaded(true); }).catch(() => setLoaded(true));
+    if (chatId) api<Chat & { context?: ContextUse }>(`/api/chats/${chatId}?model=${encodeURIComponent(model)}`).then((c) => { title.current = c.title || ""; setMessages(c.messages); setContext(c.context || null); setCodeContext(c.code?.context || null); setFocus(c.focus || null); code.adopt(c.code); setOfProject(c.project || ""); setLoop(chatId, c.loop); setQuietChat(!!c.quiet); setLoaded(true); }).catch(() => setLoaded(true));
     return () => stop.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -328,12 +335,14 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   async function send(what = text, files = attached, retryAt?: number) {
     // While it asks a question, what's sent is the answer to it, not a new message. (A retry never is.)
     if (retryAt == null && what === text && code.submit()) return;
+    // One of the chat's own commands ("/compact", "/context"): done here, nothing is sent.
+    if (retryAt == null && what === text && slash.done(what)) return;
     // A retry: only when nothing is being written and the answer it replaces is still the one that never came.
     if (retryAt != null && (!id.current || busy || busyNow.current || !noAnswer(messages[retryAt + 1]))) return;
     const images = files.flatMap((f) => ("picture" in f ? [f.picture] : []));
     const plain = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
     // (The references go along only with what's sent from the box, not with a retry or a suggestion that was clicked.)
-    const fromBox = retryAt == null && what === text && files === attached, refText = fromBox ? refs.text(!!code.body) : "";
+    const fromBox = retryAt == null && what === text && files === attached, refText = fromBox && !slash.forHarness(what) ? refs.text(!!code.body) : "";
     if (!plain && !images.length && !(fromBox && refs.pinned)) return;
     const q = plain + (plain ? refText : refText.replace(/^\n+/, ""));
     // While it works, what's sent waits in the chat's queue, and is picked up when the model is ready for it.
@@ -430,7 +439,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // A message of theirs that was waiting is picked up here: it shows at this place in the answer.
     else if (ev.type === "queued") edit((m) => ((m.parts || []).some((p) => p.type === "queued" && p.id === ev.id) ? m : { ...m, parts: [...(m.parts || []), { type: "queued", id: ev.id, text: ev.text, ...(ev.images ? { images: ev.images } : {}) }] }));
     else if (ev.type === "summary") edit((m) => ({ ...m, parts: [...(m.parts || []), { type: "summary", text: ev.text }] }));
-    else if (ev.type === "done") { if (ev.context) setContext(ev.context); }
+    else if (ev.type === "context" || ev.type === "done") { if (ev.context?.harness) setCodeContext(ev.context); else if (ev.context) setContext(ev.context); }
     else if (ev.type === "error") edit((m) => ({ ...m, error: ev.error }));
   }
   /** The turn is through (or was stopped): nothing is being written any more. */
@@ -526,18 +535,63 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     return () => window.removeEventListener(CATCH_UP, on);
   }, []);
 
-  /** Summarizes the older messages now, instead of when the context is full. */
-  async function squeeze() {
-    if (!id.current || busy || squeezing) return;
-    setSqueezing(true);
+  /** Summarizes the older messages now, instead of when the context is full. In code mode the conversation is the
+   *  harness's, which does it itself (`keep`: what the summary should hold on to). Why it couldn't is said in
+   *  the message box. */
+  async function squeeze(keep = "") {
+    const say = setFileNote;
+    if (squeezing) return;
+    if (!id.current) return say("There is nothing to summarize yet.");
+    if (busy || busyNow.current) return say("It's working right now: summarize when it's through.");
+    setSqueezing(true); setFileNote("");
     try {
-      const r = await post<{ done: boolean; summary: string; context: ContextUse }>(`/api/chats/${id.current}/compact`, { model });
-      setContext(r.context);
+      const r = await post<{ done: boolean; summary: string; context: ContextUse | null }>(`/api/chats/${id.current}/compact`, { model, ...(code.on ? { code: true, keep } : {}) });
+      if (r.context?.harness) setCodeContext(r.context); else if (r.context) setContext(r.context);
       if (r.done) setMessages((all) => (all.at(-1)?.role === "assistant" ? [...all.slice(0, -1), { ...all.at(-1)!, parts: [...(all.at(-1)!.parts || []), { type: "summary", text: r.summary }] }] : all));
-    } catch { /* stays as it was */ }
+      else say("There is nothing older to summarize: the last exchange stays as it is.");
+    } catch (e) { say(`It couldn't be summarized: ${(e as Error).message}`); }
     setSqueezing(false);
   }
-  const fill = context ? Math.min(1, context.used / context.budget) : 0;
+  /** The chat's helpers (code mode's Task tool), for the pill in the message box and the map it opens. */
+  const helpers = useMemo(() => helpersOf(messages), [messages]);
+  /** The ring shows Claude Code's own count while Code is on, the estimate otherwise. */
+  const ring = code.on ? codeContext : context;
+
+  // The commands of the message box ("/" lists them, slash.tsx).
+  const lastAnswer = () => [...messages].reverse().find((m) => m.role === "assistant" && (m.parts || []).some((p) => p.type === "text" && p.text.trim()));
+  const answerText = (m: Shown | undefined) => (m?.parts || []).flatMap((p) => (p.type === "text" ? [p.text.trim()] : [])).filter(Boolean).join("\n\n");
+  const commands: SlashCommand[] = [
+    { name: "compact", group: "Chat", about: "Summarize the conversation so far to make room", ...(code.on ? { hint: "[what to keep]" } : {}), run: (arg) => void squeeze(arg) },
+    { name: "context", group: "Chat", about: "What fills the model's context right now", run: () => { if (ring) setRingOpen(true); else setFileNote("Nothing is counted yet: the context shows after the first answer."); } },
+    { name: "clear", also: ["new", "reset"], group: "Chat", about: "Start a new chat (this one stays under Chats)", run: () => runCommand("chat.new") },
+    { name: "model", group: "Chat", hint: "[name]", about: "Pick the model that answers", run: (arg) => {
+      if (!arg) return formEl.current?.querySelector<HTMLButtonElement>(".model-btn")?.click();
+      const words = arg.toLowerCase().split(/\s+/), hit = models.models.filter((m) => words.every((w) => `${m.name} ${m.provider} ${m.id}`.toLowerCase().includes(w)));
+      if (hit.length) { onModel(hit[0].id); setFileNote(`${hit[0].name} answers from now on.`); } else setFileNote(`No model is called “${arg}”. /model alone opens the list.`);
+    } },
+    { name: "usage", also: ["cost", "limits"], group: "Chat", about: "How much of each AI is left (Settings)", run: () => runCommand("settings.usage") },
+    { name: "copy", group: "Chat", about: "Copy the last answer", run: () => { const t = answerText(lastAnswer()); if (!t) return setFileNote("There is no answer to copy yet."); navigator.clipboard.writeText(t).then(() => setFileNote("Copied the last answer."), () => setFileNote("It couldn't be copied.")); } },
+    { name: "export", group: "Chat", about: "Save this conversation as a Markdown file", run: () => {
+      if (!messages.length) return setFileNote("There is nothing to save yet.");
+      const md = `# ${title.current || "Chat"}\n\n` + messages.map((m) => `## ${m.role === "user" ? "You" : theme.brand}\n\n${m.role === "user" ? (m.text || "").trim() : answerText(m)}`).join("\n\n") + "\n";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = `${(title.current || "chat").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "chat"}.md`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    } },
+    { name: "rename", group: "Chat", hint: "<name>", about: "Give this chat another name", run: (arg) => {
+      if (!id.current) return setFileNote("The chat gets its name with its first message.");
+      if (!arg) return setFileNote("Say the name after it: /rename The new name");
+      api(`/api/chats/${id.current}`, { method: "PATCH", body: JSON.stringify({ title: arg }) }).then(() => { title.current = arg.slice(0, 80); onChanged(); setFileNote("Renamed."); }, (e) => setFileNote(`It couldn't be renamed: ${(e as Error).message}`));
+    } },
+    ...(code.on && code.setMode ? [
+      { name: "plan", group: "Chat", about: "Plan mode: it only reads and proposes a plan for you to approve", run: () => code.setMode!("plan") },
+      { name: "auto", group: "Chat", about: "Auto mode: it works without asking, a safety check stops what's risky", run: () => code.setMode!("edits") },
+    ] satisfies SlashCommand[] : []),
+    { name: "settings", also: ["config"], group: "Chat", about: "Open Settings", run: () => runCommand("settings.open") },
+    { name: "keybindings", also: ["keys"], group: "Chat", about: "Open the keyboard shortcuts", run: () => runCommand("settings.keys") },
+    { name: "help", group: "Chat", about: "List every command", run: () => { setText("/"); box.current?.focus(); } },
+  ];
+  const slash = useSlash({ text, setText, own: commands, folder: code.on && code.folder ? code.folder : "", model, onSend: (t) => void send(t, []) });
   /** "Ask about this trip": the chat is about it from the next message on, and the box is ready to type in. */
   const pick = (f: Focus) => { setFocus(f); box.current?.focus(); };
 
@@ -558,6 +612,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     <form ref={formEl} className={`cp-box${over ? " over" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus(); }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files") || refs.canDrop(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); if (!refs.drop(e)) attach(e.dataTransfer.files); }}>
+      {slash.menu}
       {cant !== null && code.loop && <LoopCant why={cant} onClose={() => setCant(null)} />}
       <UsageBanner model={model} after={answered} />
       <StrataStart model={model} />
@@ -602,7 +657,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (code.keys(e) || sharp.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       {code.loop && <LoopStartRow models={models} model={model} opts={loopOpt} onOpts={setLoopOpt} />}
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
@@ -612,15 +667,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         {models.models.length
           ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
           : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> No models found: open Settings</button>}
-        {context && fill >= 0.15 && !code.on && (
-          <button type="button" className={`cp-tool cp-ring${fill >= 0.8 ? " full" : ""}`} onClick={squeeze} disabled={busy || squeezing}
-            title={`This chat fills about ${Math.round(fill * 100)}% of what the model reads at once. When it's full the older messages are summarized by themselves; click to do it now.`}>
-            {squeezing ? <LoaderCircle className="spin" /> : (
-              <svg viewBox="0 0 20 20" className="ring"><circle cx="10" cy="10" r="7.5" className="track" /><circle cx="10" cy="10" r="7.5" className="used" strokeDasharray={`${fill * 47.1} 47.1`} transform="rotate(-90 10 10)" /></svg>
-            )}
-            <span>{Math.round(fill * 100)}%</span>
-          </button>
-        )}
+        {ring && ring.used > 0 && <ContextRing context={ring} busy={busy} squeezing={squeezing} open={ringOpen} onOpen={setRingOpen} onCompact={() => void squeeze()} />}
+        <HelpersPill helpers={helpers} title={title.current} model={model} context={ring} modelName={(id) => models.models.find((x) => x.id === id)?.name || ""} />
         <span className="cp-tools-fill" />
         {/* With Code on there is one mode control (two in an ordinary chat: the Code switch and its mode): a turn in
             a folder uses neither the apps' tools nor deep research, so those two switches come back with Code off. */}
@@ -753,6 +801,8 @@ function Answer({ m, at, apps, arts, host, quiet }: { m: Shown; at: number; apps
     // (Quiet: what it said between its steps is left out, so the steps around it read as one run.)
     if (quiet && p.type === "text" && i !== lastText) return;
     if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title="You sent this while it was working; it was picked up here">{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <button key={n} type="button" className="sent-pic" title="A picture you sent. Click to see it large." onClick={() => openPictures(p.images!.map((y) => ({ src: picSrc(y) })), n)}><img src={picSrc(x)} alt="" /></button>)}</div>}{split(p.text).said}</div>); return; }
+    // (A helper's own steps are shown with the helper, in the map the message box's pill opens: code/Helpers.tsx.)
+    if (p.type === "code" && ofHelper(p)) return;
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
     run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" || p.status === "asking" });
     if (p.type === "tool" && p.card && !isSkillNotice(p)) { trail(); if (host) shown.push(<CardView key={`c${i}`} card={p.card} host={{ ...host, partId: p.id, app: apps.find((a) => a.id === p.app) }} />); }

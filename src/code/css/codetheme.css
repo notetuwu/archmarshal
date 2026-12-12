@@ -60,3 +60,54 @@
 .ct-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; }
 .ct-note { margin-top: 6px; }
 .ct-note.warn { color: var(--warn); }
+
+/* The person's own themes: a pencil on the card opens the editor; "Make your own" is the last card. */
+.ct-card { position: relative; display: flex; min-width: 0; }
+.ct-card > .ct-theme { flex: 1; }
+.ct-edit { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); opacity: 0; }
+.ct-card:hover .ct-edit, .ct-edit:focus-visible, .ct-edit.on { opacity: 1; }
+.ct-edit.on { color: var(--accent); border-color: var(--accent); }
+.ct-edit .lucide { width: 13px; height: 13px; }
+.ct-new { border-style: dashed; }
+.ct-plus { flex: 1; display: grid; place-items: center; min-height: 7.5em; color: var(--muted); background: transparent; }
+.ct-plus .lucide { width: 22px; height: 22px; }
+.ct-new:hover .ct-plus { color: var(--accent); }
+
+/* The editor of one of them (CodeThemeEditor.tsx): the sample at the left, the kinds of code and the editor's colours at the right. */
+.cte { margin-top: 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; }
+.cte-head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 12px; border-bottom: 1px solid var(--line); }
+.cte-head .fill { flex: 1 1 0; min-width: 0; }
+.cte-head > .btn, .cte-head > .icon-btn { flex: none; }
+.cte-name { flex: 0 1 13em; min-width: 7em; height: 30px; font-weight: 600; }
+.cte-from { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cte-head .btn .lucide { width: 14px; height: 14px; }
+.cte-body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; }
+.cte-sample { position: sticky; top: 0; align-self: stretch; margin: 0; padding: 12px 12px 12px 0; border: 0; border-radius: 0; border-right: 1px solid var(--line); font: .8em/1.65 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; }
+.cte-sample > div { padding-right: 4px; }
+.cte-sample i { display: inline-block; width: 3.2em; padding-right: 1.1em; text-align: right; font-style: normal; user-select: none; }
+.cte-sample .pick { cursor: pointer; border-radius: 2px; }
+.cte-sample .pick:hover { outline: 1px solid currentColor; outline-offset: 1px; }
+.cte-sample .pick.at { background: color-mix(in srgb, currentColor 18%, transparent); }
+.cte-sample b { display: inline-block; width: 2px; height: 1.15em; margin-left: 1px; vertical-align: text-bottom; }
+.cte-rows { display: grid; gap: 1px; padding: 4px 6px 8px; max-height: 31.5em; overflow: auto; }
+.cte-rows .menu-head { padding: 10px 6px 4px; }
+.cte-row { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 4px 3px 8px; border-radius: var(--radius); }
+.cte-row.at { background: var(--hover); }
+.cte-what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.cte-what b { font-weight: 600; font-size: .92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cte-row.own .cte-what b::after { content: " •"; color: var(--accent); }
+.cte-what code, .cte-what small { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8em; }
+.cte-what code { padding: 0 5px; border-radius: 4px; font-family: ui-monospace, Consolas, monospace; }
+.cte-colour { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.cte-colour input[type="color"] { width: 28px; height: 26px; padding: 0; border: 1px solid var(--line-strong); border-radius: 6px; background: none; cursor: pointer; }
+.cte-colour input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+.cte-colour input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.cte-colour input[type="color"]::-moz-color-swatch { border: 0; border-radius: 3px; }
+.cte-hex { width: 6.6em; height: 26px; padding: 0 7px; font: .84em ui-monospace, Consolas, monospace; text-transform: uppercase; }
+.cte-style, .cte-back, .cte-gap { flex: none; width: 26px; height: 26px; }
+.cte-gap { width: 58px; }
+.cte-style .lucide, .cte-back .lucide { width: 14px; height: 14px; }
+.cte-style.on { color: var(--accent); background: var(--accent-soft); }
+.cte-back:disabled { opacity: .25; cursor: default; }
+@container (max-width: 720px) { .cte-body { grid-template-columns: minmax(0, 1fr); } .cte-sample { position: static; border-right: 0; border-bottom: 1px solid var(--line); } }
+@media (max-width: 900px) { .cte-body { grid-template-columns: minmax(0, 1fr); } .cte-sample { position: static; border-right: 0; border-bottom: 1px solid var(--line); } .cte-rows { max-height: none; } }

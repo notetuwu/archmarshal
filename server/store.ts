@@ -14,7 +14,7 @@ const CHATS = path.join(DATA, "chats");
  *  trained on. */
 export const STRATA_CTX = [32768, 65536, 131072, 262144];
 const DEFAULTS: Settings = {
-  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, instructions: "", geminiProject: "" },
+  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, localHelpers: 1, instructions: "", geminiProject: "" },
   // The trip planner at its usual address, with what it had before apps were a list. Others are added in Settings.
   apps: [{ url: "http://127.0.0.1:5173", enabled: true, grants: { models: true, gmail: true, drive: true, cloud: true } }],
   mail: { cloud: false, signatures: {} },
@@ -70,6 +70,7 @@ function clean(s: any): Settings {
       keys,
       defaultModel: str(ai.defaultModel),
       numCtx: Number.isFinite(ctx) && ctx >= 2048 && ctx <= 262144 ? Math.round(ctx) : DEFAULTS.ai.numCtx,
+      localHelpers: Number(ai.localHelpers) >= 1 && Number(ai.localHelpers) <= 8 ? Math.round(Number(ai.localHelpers)) : DEFAULTS.ai.localHelpers,
       instructions: str(ai.instructions, 4000),
       geminiProject: /^[\w:.-]{4,60}$/.test(str(ai.geminiProject, 60)) ? str(ai.geminiProject, 60) : "",
     },

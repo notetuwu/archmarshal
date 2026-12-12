@@ -2,8 +2,9 @@
 // or fully used (the Claude plan's limits, a Gemini model's requests for the day, an OpenRouter key's credit; the
 // server knows which, limits.ts). Dismissed with ✕, it comes back when it changes. As in the trip planner's chats.
 import { useEffect, useState } from "react";
-import { ExternalLink, TriangleAlert, X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import { api } from "./api";
+import { run } from "./commands";
 
 interface Notice { level: "warn" | "out"; text: string; resetsAt?: number; url?: string }
 const DISMISSED = "archmarshal-usage-dismissed";
@@ -30,7 +31,7 @@ export function UsageBanner({ model, after }: { model: string; after: number }) 
   return (
     <div className={`cp-usage ${n.level}`} role="status">
       <TriangleAlert />
-      <span>{n.text}{n.resetsAt ? ` · ${resets(n.resetsAt)}` : ""}{n.url && <> · <a href={n.url} target="_blank" rel="noreferrer">View usage <ExternalLink /></a></>}</span>
+      <span>{n.text}{n.resetsAt ? ` · ${resets(n.resetsAt)}` : ""} · <a href="#usage" role="button" title="Settings → Usage and limits: how much of each AI is left" onClick={(e) => { e.preventDefault(); run("settings.usage"); }}>View usage</a></span>
       <button type="button" title="Dismiss" onClick={() => { try { sessionStorage.setItem(DISMISSED, key); } catch { /* private window */ } setGone(key); }}><X /></button>
     </div>
   );

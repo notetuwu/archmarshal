@@ -8,6 +8,7 @@
 //   POST stage, unstage {paths | all} POST discard {paths, untracked} | {all, untracked}
 //   POST commit {message, amend}      what's staged; with nothing staged, every change (smart commit)
 //   POST push, pull, fetch, sync      with the person's own credentials; git never asks (it can't be answered here)
+//   POST message {model}              a message for what would be committed, written by that model → {message}
 //   POST stash, pop                   POST checkout {branch | commit}, branch {name, from}, rename {name},
 //   POST delete {name, force}, merge {name}, abort, revert {id}
 // Git runs hidden, in the folder, with no shell, and every path is checked to stay inside the folder (also through
@@ -16,6 +17,8 @@ import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { askModel, findModel } from "../ai";
+import { keptAway } from "./ask";
 import type { GitBranch, GitBranches, GitFile, GitGraph, GitRef, GitStatus, GraphCommit } from "../../src/code/git-types";
 
 type Reply = (status: number, body: unknown) => void;
@@ -594,6 +597,48 @@ async function pop(root: string) {
   return { ok: true, said: "Popped the latest stash: its changes are back." };
 }
 
+// ---- A message for the commit, written by a model ---------------------------------------------------------------------
+
+/** What's taken of the changes for the model, at most (characters): all of the diff, and of each new file. */
+const MAX_DIFF = 28_000, MAX_NEW = 2500;
+
+/** A message for what Commit would commit now (what's staged; with nothing staged, every change), written by the
+ *  model the page names from the changes themselves and in the way of the repository's last messages. Files the
+ *  project keeps from the model are left out of what it's shown. */
+async function message(root: string, b: any): Promise<{ message: string }> {
+  const found = findModel(String(b?.model || ""));
+  if (!found) throw new Bad(400, "Pick a model first (the one the chat uses writes the message).");
+  await repoOf(root);
+  const st = await status(root), staged = st.staged.length > 0;
+  const all = staged ? st.staged : st.changes, shown = all.filter((f) => !keptAway(root, f.path)).slice(0, 300);
+  if (!all.length) throw new Bad(400, "There are no changes to write a message for.");
+  if (!shown.length) throw new Bad(400, "Every changed file is kept from the model (the project's settings), so it has nothing to go by.");
+  const tracked = shown.filter((f) => staged || f.x !== "U"), fresh = staged ? [] : shown.filter((f) => f.x === "U");
+  const diffArgs = ["diff", ...(staged ? ["--cached"] : st.unborn ? [] : ["HEAD"]), "--no-color", "--no-ext-diff", "-U2"];
+  const paths = tracked.flatMap((f) => (f.from ? [f.from, f.path] : [f.path]));
+  const stat = tracked.length ? (await git(root, [...diffArgs, "--stat=100", "--", ...paths], { read: true, loose: true })).out.trim() : "";
+  let diff = tracked.length ? (await git(root, [...diffArgs, "--", ...paths], { read: true, loose: true })).out : "";
+  if (diff.length > MAX_DIFF) diff = `${diff.slice(0, MAX_DIFF)}\n… (the rest of the diff is left out: ${(diff.length - MAX_DIFF).toLocaleString("en")} more characters)`;
+  // (A file git doesn't know yet has no diff: its start is shown instead.)
+  const added = fresh.slice(0, 12).map((f) => {
+    let text = "";
+    try { const full = path.join(root, f.path), size = fs.statSync(full).size; if (size < 400_000) { const raw = fs.readFileSync(full); if (!raw.subarray(0, 4000).includes(0)) text = raw.toString("utf8").slice(0, MAX_NEW); } } catch { /* a folder, or gone */ }
+    return `New file ${f.path}${text ? `:\n${text}${text.length >= MAX_NEW ? "\n…" : ""}` : ""}`;
+  });
+  const before = (await git(root, ["log", "-8", "--format=%s"], { read: true, loose: true })).out.trim();
+  const left = all.length - shown.length;
+  const answer = await askModel({
+    ...found, signal: AbortSignal.timeout(150_000), tools: [], onText: () => {}, onThinking: () => {},
+    messages: [
+      { role: "system", content: "You write git commit messages. Answer with the message and nothing else: no quotes, no code fence, no preamble. Its first line says what the change does for whoever uses the thing, in at most 72 characters; only when the change needs explaining, a blank line follows and then a few short lines. Write it the way this repository's recent messages are written (their language, tense and form). Describe only what the changes show." },
+      { role: "user", content: `${before ? `The repository's most recent commit messages:\n${before}\n\n` : ""}${stat ? `What changed:\n${stat}\n\n` : ""}${fresh.length ? `New files: ${fresh.map((f) => f.path).join(", ")}\n\n` : ""}${left > 0 ? `(${left} more changed file${left === 1 ? " is" : "s are"} not shown to you.)\n\n` : ""}${diff ? `The changes:\n${diff}\n\n` : ""}${added.join("\n\n")}\n\nWrite the commit message.` },
+    ],
+  });
+  const text = answer.text.trim().replace(/^```[^\n]*\n([\s\S]*?)\n```$/, "$1").replace(/^(commit message|message):\s*/i, "").replace(/^"([\s\S]*)"$/, "$1").trim();
+  if (!text) throw new Bad(502, "The model wrote nothing. Try again, or pick another model.");
+  return { message: text.slice(0, 4000) };
+}
+
 // ---- The routes -------------------------------------------------------------------------------------------------------
 
 const DOES: Record<string, (root: string, b: any) => Promise<unknown>> = {
@@ -614,6 +659,12 @@ export async function handle(method: string, rest: string, query: URLSearchParam
     else if (what === "graph") reply(200, await graph(root, query));
     else if (what === "files") reply(200, await files(root, query));
     else return false;
+    return true;
+  }
+  // (It only reads: it doesn't hold up git's doings in the repository, and those don't hold it up.)
+  if (method === "POST" && what === "message") {
+    try { reply(200, await message(rootOf(body?.root), body)); }
+    catch (e) { reply(e instanceof Bad ? e.status : 502, { error: (e as Error).message }); }
     return true;
   }
   if (method !== "POST" || !DOES[what]) return false;

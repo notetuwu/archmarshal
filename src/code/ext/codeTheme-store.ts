@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { kept } from "../files";
 import { matcher, type Look, type Matcher, type ThemeData } from "./codeTheme-match";
+import { buildOwn, cleanOwn, isDark, type OwnTheme } from "./codeTheme-own";
 
 export interface CodeThemeChoice {
   /** The theme's id in codeTheme-data.ts; "" follows the app's own theme. */
@@ -23,11 +24,20 @@ export const CODE_THEMES: { id: string; name: string; kind: "dark" | "light" }[]
   { id: "tokyo-night", name: "Tokyo Night", kind: "dark" }, { id: "catppuccin-mocha", name: "Catppuccin Mocha", kind: "dark" },
   { id: "dark-plus", name: "VS Code Dark+", kind: "dark" }, { id: "light-plus", name: "VS Code Light+", kind: "light" },
 ];
-export const themeName = (id: string) => CODE_THEMES.find((t) => t.id === id)?.name || "the app's theme";
+
+// ---- Themes of the person's own (codeTheme-own.ts): kept in the browser, each one of the themes above with changes ----
+const OWN_KEY = "code-themes-own";
+let own: OwnTheme[] = (kept.get<unknown[]>(OWN_KEY, []) || []).flatMap((v) => { const t = cleanOwn(v, CODE_THEMES.map((x) => x.id)); return t ? [t] : []; }).slice(0, 40);
+export const ownThemes = () => own;
+/** Whether one of the person's own is a dark theme: by its background, its own or the one it started from. */
+const ownKind = (t: OwnTheme): "dark" | "light" => (t.ui.bg ? (isDark(t.ui.bg) ? "dark" : "light") : CODE_THEMES.find((x) => x.id === t.base)?.kind || "dark");
+/** Every theme there is to choose: the ones that come with the app, then the person's own. */
+export const allThemes = (): { id: string; name: string; kind: "dark" | "light"; own?: true }[] => [...CODE_THEMES, ...own.map((t) => ({ id: t.id, name: t.name.trim() || "A theme without a name", kind: ownKind(t), own: true as const }))];
+export const themeName = (id: string) => allThemes().find((t) => t.id === id)?.name || "the app's theme";
 
 const KEY = "code-theme";
 const clean = (v: Partial<CodeThemeChoice> | null): CodeThemeChoice => ({
-  id: typeof v?.id === "string" && CODE_THEMES.some((t) => t.id === v.id) ? v.id : "",
+  id: typeof v?.id === "string" && (CODE_THEMES.some((t) => t.id === v.id) || own.some((t) => t.id === v.id)) ? v.id : "",
   surface: v?.surface !== false,
 });
 let now = clean(kept.get<Partial<CodeThemeChoice> | null>(KEY, null));
@@ -55,14 +65,46 @@ export function setCodeTheme(next: Partial<CodeThemeChoice>) {
 /** What Settings shows: the choice, the themes' colours once they're here, and whether fetching them failed. */
 export function useCodeTheme() {
   useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => version);
-  return { choice: now, themes, failed };
+  return { choice: now, themes, failed, own };
+}
+
+/** Saves one of the person's own themes (a new one, or one that changed): everything that shows it follows at once. */
+export function saveOwn(t: OwnTheme) {
+  const clean = cleanOwn(t, CODE_THEMES.map((x) => x.id));
+  if (!clean) return;
+  own = own.some((x) => x.id === clean.id) ? own.map((x) => (x.id === clean.id ? clean : x)) : [...own, clean].slice(0, 40);
+  kept.set(OWN_KEY, own);
+  matchers.delete(clean.id);
+  if (now.id === clean.id) apply();
+  tell();
+}
+/** A new theme of the person's own that starts as a copy of `from` (a theme of the app's, or one of their own). */
+export function newOwn(from: string, name?: string): OwnTheme {
+  const was = own.find((x) => x.id === from), base = was?.base || (CODE_THEMES.some((x) => x.id === from) ? from : "one-dark");
+  const names = new Set(allThemes().map((x) => x.name)), stem = name || `${was ? was.name : themeName(base)} (mine)`;
+  let called = stem;
+  for (let n = 2; names.has(called); n++) called = `${stem} ${n}`;
+  const t: OwnTheme = { id: `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: called.slice(0, 40), base, kinds: structuredClone(was?.kinds || {}), ui: { ...(was?.ui || {}) } };
+  saveOwn(t);
+  return t;
+}
+/** Throws one of them away; when it was the one in use, the theme it started from is. */
+export function removeOwn(id: string) {
+  const t = own.find((x) => x.id === id);
+  if (!t) return;
+  own = own.filter((x) => x.id !== id);
+  kept.set(OWN_KEY, own);
+  matchers.delete(id);
+  if (now.id === id) setCodeTheme({ id: t.base }); else tell();
 }
 /** Tells when anything changes (the editors listen). */
 export function onCodeTheme(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
 
 const matchers = new Map<string, Matcher>();
 export function matcherOf(id: string): Matcher | null {
-  const t = themes?.[id];
+  // (One of the person's own: the theme it started from, with its changes.)
+  const mine = own.find((x) => x.id === id), from = themes?.[mine ? mine.base : id];
+  const t = mine && from ? buildOwn(from, mine) : from;
   if (!t) return null;
   let m = matchers.get(id);
   if (!m) matchers.set(id, (m = matcher(t)));

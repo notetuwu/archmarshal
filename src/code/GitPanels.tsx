@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Archive, ArchiveRestore, ArrowDownToLine, ArrowDownUp, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CloudDownload, CloudUpload,
-  Ellipsis, FileInput, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Minus, OctagonX, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Undo2, X,
+  Ellipsis, FileInput, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Minus, OctagonX, Pencil, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, Undo2, X,
 } from "lucide-react";
 import type { GitCommit, GitState } from "../../shared/code";
 import { baseName, dirName, fileKind, kept } from "./files";
@@ -170,6 +170,19 @@ function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, e
   useEffect(() => { setMessage(kept.get(`code-commit-msg:${root}`, "")); }, [root]);
   // The box is as high as what's written in it, up to a few lines.
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = "0"; el.style.height = `${Math.min(150, el.scrollHeight + 2)}px`; }, [message]);
+  /** The message is being written by the chat's model (the button in the message box); a second click lets go of it. */
+  const [writing, setWriting] = useState(false);
+  const writingN = useRef(0);
+  const writeIt = async () => {
+    if (writing) { writingN.current++; setWriting(false); return; }
+    const n = ++writingN.current;
+    setWriting(true); setError("");
+    try {
+      const r = await gitDo(root, "message", { model: localStorage.getItem("portal-model") || "" }) as unknown as { message: string };
+      if (writingN.current === n) { write(r.message); box.current?.focus(); }
+    } catch (e) { if (writingN.current === n) setError(`The message couldn't be written: ${(e as Error).message}`); }
+    if (writingN.current === n) setWriting(false);
+  };
   const write = (text: string) => { setMessage(text); kept.set(`code-commit-msg:${root}`, text); if (error) setError(""); };
 
   const any = st.staged.length + st.changes.length + st.conflicts.length > 0;
@@ -237,10 +250,16 @@ function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, e
         <button type="button" className={`icon-btn${more ? " on" : ""}`} title="More: pull, push, fetch, stash, branches" aria-haspopup="menu" onClick={(e) => setMenu(more ? null : { at: under(e.currentTarget, true), which: "more" })}><Ellipsis /></button>
       </div>
       <div className="gt-top">
+        <div className="gt-msg-wrap">
         <textarea ref={box} className="gt-msg" rows={1} value={message} spellCheck placeholder={merging && st.mergeMsg ? st.mergeMsg.split("\n")[0] : "Message"} aria-label="The commit's message"
           title="The commit's message: a short first line, and more under it if it needs explaining. Ctrl+Enter commits."
           readOnly={busy === "Committing" || busy === "Amending"} onChange={(e) => write(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); if (toCommit) void commit("commit"); } }} />
+          <button type="button" className={`icon-btn gt-write${writing ? " on" : ""}`} disabled={!writing && (!!busy || !toCommit)} onClick={() => void writeIt()}
+            title={writing ? "The chat's model is writing the message. Click to stop waiting for it." : toCommit ? "Write the message from the changes, with the model the chat uses. It replaces what's in the box; you can change it before you commit." : "There is nothing to commit, so no message to write"}>
+            {writing ? <LoaderCircle className="spin" /> : <Sparkles />}
+          </button>
+        </div>
         <div className="gt-split">
           <button type="button" className="btn primary small gt-commit" disabled={!m.go || !!busy || (toCommit && (!hasMsg || st.conflicts.length > 0))} title={m.title} onClick={m.go}>{m.icon}<span>{m.label}</span></button>
           <button type="button" className={`btn primary small gt-commit-more${commitMenu ? " on" : ""}`} disabled={!!busy} aria-haspopup="menu" title="More ways to commit: amend the last commit, commit and push, commit and sync"

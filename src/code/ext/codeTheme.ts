@@ -10,7 +10,7 @@ import { syntaxTree } from "@codemirror/language";
 import { pick, setEditorCommands } from "../../commands";
 import { fileOf } from "./shared";
 import { langFinder, paint } from "./codeTheme-scopes";
-import { CODE_THEMES, activeMatcher, bracketColours, classOf, codeTheme as choice, onCodeTheme, setCodeTheme } from "./codeTheme-store";
+import { allThemes, activeMatcher, bracketColours, classOf, codeTheme as choice, onCodeTheme, setCodeTheme } from "./codeTheme-store";
 import "../css/codetheme.css";
 
 /** Tells an editor to colour its code again (the theme changed). */
@@ -69,7 +69,7 @@ async function pickTheme(view: EditorView) {
   const now = choice().id;
   const items = [
     { label: "Follow the app's theme", description: now ? "the app's own colours" : "in use", id: "" },
-    ...CODE_THEMES.map((t) => ({ label: t.name, description: `${t.kind === "dark" ? "Dark" : "Light"}${t.id === now ? " · in use" : ""}`, id: t.id })),
+    ...allThemes().map((t) => ({ label: t.name, description: `${t.kind === "dark" ? "Dark" : "Light"}${t.own ? " · yours" : ""}${t.id === now ? " · in use" : ""}`, id: t.id })),
   ];
   const got = await pick("Pick the code colours", items);
   if (got) setCodeTheme({ id: (got as (typeof items)[number]).id });

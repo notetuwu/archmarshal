@@ -293,6 +293,7 @@ export function App() {
     "view.terminal": toggleTerm,
     "chat.new": () => go({ kind: "chat", id: null }),
     "settings.open": () => openSettings(),
+    "settings.usage": () => openSettings({ place: "usage" }),
     "settings.keys": () => openSettings({ place: "keys" }),
     "settings.lsp": () => openSettings({ place: "lsp" }),
     "settings.editor": () => openSettings({ place: "editor" }),

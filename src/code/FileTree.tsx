@@ -23,6 +23,10 @@ const friendly = (e: unknown) => { const m = (e as Error).message || String(e); 
 const DRAG = "application/x-archmarshal-tree";
 /** What's being dragged, for every tree on the page (a drag's data can't be read before it's dropped). */
 let dragged: { root: string; path: string; dir: boolean } | null = null;
+/** Said to every tree on the page when something left a folder for another one (a move between two folders of a
+ *  project): the tree of the folder it left takes it out, and its open tab goes. */
+const LEFT = "cs:tree-left";
+const left = (root: string, path: string, dir: boolean, back = false) => window.dispatchEvent(new CustomEvent(LEFT, { detail: { root, path, dir, back } }));
 /** What's being dragged now (a file dropped on a chat's message box becomes a reference: ../code/chatRef.tsx). */
 export const treeDragged = () => dragged;
 /** What can be dropped in from outside at once: a file's size, how many, and all of them together. */
@@ -238,35 +242,42 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     tree.changed(from, "remove", dir); tree.changed(to, "add", dir);
     for (const p of open) tree.toggle(to + p.slice(from.length), true);
   };
-  /** Moves (or copies) something of this folder into one of its folders. A name that's taken there is asked about. */
-  const place = async (item: { path: string; dir: boolean }, dir: string, copy: boolean) => {
-    const from = item.path, name = baseName(from), was = dirName(from);
-    if (item.dir && under(dir, from)) return fail(`A folder can't be ${copy ? "copied" : "moved"} into itself.`);
+  /** Moves (or copies) something into one of this folder's folders: something of this folder, or of another one (a
+   *  project's other folder, `item.root`). A name that's taken there is asked about. */
+  const place = async (item: { path: string; dir: boolean; root?: string }, dir: string, copy: boolean) => {
+    const from = item.path, name = baseName(from), other = item.root && item.root !== root ? item.root : "", was = other ? null : dirName(from);
+    if (!other && item.dir && under(dir, from)) return fail(`A folder can't be ${copy ? "copied" : "moved"} into itself.`);
     if (!copy && dir === was) return;
+    /** The folder it comes from, by name (said when that's another one). */
+    const fromWhere = other ? ` from "${other.split(/[\\/]/).filter(Boolean).pop() || other}"` : "";
     let to = joinPath(dir, name), heldId = "";
     try {
       const [hit] = await takenIn(root, dir, [name]);
       if (hit) {
         // (A copy dropped where the thing itself is: a second one beside it, and nothing to ask.)
         // (The folder there holds what's moved: it can't be replaced by its own inside, only kept beside.)
-        const inIt = under(from, to);
+        const inIt = !other && under(from, to);
         const how = copy && dir === was ? "both" : await asking(`"${name}" is already in ${where(dir)}`, inIt ? `The "${name}" there is the folder it's in, so it can't be replaced. Keep both? The new one would be named "${hit.free}".` : `Replace the one there with the one being ${copy ? "copied" : "moved"}, or keep both? Keeping both names the new one "${hit.free}".`, inIt);
         if (!how) return;
         if (how === "both") to = joinPath(dir, hit.free);
         else { heldId = (await moveApi<{ id: string }>("hold", { root, path: to })).id; hands.current.onDeleted(to); }
       }
-      try { if (copy) await moveApi("copy", { root, from, to }); else await renameEntry(root, from, to); }
+      try { if (copy) await moveApi("copy", { root, from, to, ...(other ? { fromRoot: other } : {}) }); else if (other) await moveApi("move", { root, fromRoot: other, from, to }); else await renameEntry(root, from, to); }
       catch (e) { if (heldId) await moveApi("restore", { root, id: heldId }).catch(() => { /* it stays kept for a while */ }); throw e; }
     } catch (e) { fail(`"${name}" wasn't ${copy ? "copied" : "moved"}: ${friendly(e)}`); tree.load(dir, true); return; }
-    if (copy) tree.changed(to, "add", item.dir); else follow(from, to, item.dir);
+    if (copy || other) tree.changed(to, "add", item.dir); else follow(from, to, item.dir);
+    if (other && !copy) left(other, from, item.dir);
     if (dir) tree.toggle(dir, true);
-    await Promise.all([tree.load(dir, true), tree.load(was, true)]);
+    await Promise.all([tree.load(dir, true), ...(was === null ? [] : [tree.load(was, true)])]);
     setSel(to);
-    tell(`${copy ? "Copied" : "Moved"} "${name}" to ${where(dir)}${baseName(to) !== name ? `, as "${baseName(to)}"` : ""}${heldId ? ", in place of the one there" : ""}.`, async () => {
-      if (copy) { await deleteEntry(root, to); hands.current.onDeleted(to); } else { await renameEntry(root, to, from); follow(to, from, item.dir); }
+    tell(`${copy ? "Copied" : "Moved"} "${name}"${fromWhere} to ${where(dir)}${baseName(to) !== name ? `, as "${baseName(to)}"` : ""}${heldId ? ", in place of the one there" : ""}.`, async () => {
+      if (copy) { await deleteEntry(root, to); hands.current.onDeleted(to); }
+      // (Back to the folder it came from: this tree lets go of it, that one reads the folder it was in again.)
+      else if (other) { await moveApi("move", { root: other, fromRoot: root, from: to, to: from }); hands.current.onDeleted(to); tree.changed(to, "remove", item.dir); left(other, dirName(from), true, true); }
+      else { await renameEntry(root, to, from); follow(to, from, item.dir); }
       if (heldId) await moveApi("restore", { root, id: heldId });
-      await Promise.all([tree.load(dir, true), tree.load(was, true)]);
-      if (!copy) setSel(from);
+      await Promise.all([tree.load(dir, true), ...(was === null ? [] : [tree.load(was, true)])]);
+      if (!copy && !other) setSel(from);
     });
   };
   /** Files (and folders) dropped in from the computer's file manager are copied into a folder. */
@@ -348,7 +359,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     if (!own && !files) return; // (an editor tab, text: not the tree's)
     ev.preventDefault(); ev.stopPropagation();
     const dir = homeAt(ev), copy = files || ev.ctrlKey;
-    // (Something of another folder's tree can be dropped, to be told that isn't done.)
+    // (Something of another folder's tree, as of a project's other folder, can go anywhere here.)
     const here = own && dragged && dragged.root === root ? dragged : null;
     const ok = !here || (!(here.dir && under(dir, here.path)) && (copy || dir !== dirName(here.path)));
     ev.dataTransfer.dropEffect = !ok ? "none" : copy ? "copy" : "move";
@@ -375,9 +386,22 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     if (files) { bringIn(grab(ev.dataTransfer), dir); return; }
     const item = dragged;
     dragged = null; setDragging("");
-    if (!item || item.root !== root) return fail("Files can't be moved or copied between a project's folders yet, only within one.");
+    if (!item) return;
     place(item, dir, ev.ctrlKey);
   };
+  // Something of this folder went to another one (or came back from it): it's taken out here, or the folder it came
+  // back into is read again.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ root: string; path: string; dir: boolean; back?: boolean }>).detail;
+      if (!d || d.root !== root) return;
+      if (d.back) { void tree.load(d.path, true); return; }
+      hands.current.onDeleted(d.path); tree.changed(d.path, "remove", d.dir); void tree.load(dirName(d.path), true);
+    };
+    window.addEventListener(LEFT, on);
+    return () => window.removeEventListener(LEFT, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
   // A drag that ended without telling (its row went away meanwhile): the pointer moving freely again says it's over.
   useEffect(() => {
     if (!dragging) return;

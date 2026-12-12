@@ -176,8 +176,8 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     /** What `streamChat` is sent as `code`. */
     body: on && folder ? { folder, allow } : undefined,
     placeholder: !folder ? "Pick a folder to work in first" : `What should be done in ${name}?`,
-    /** The chat's mode right now. */
-    allow,
+    /** The chat's mode right now, and a way to set it (not for a chat that keeps going: its mode is fixed). */
+    allow, setMode: looping ? undefined : setAllow,
     why: !folder ? "Pick a folder to work in first (at the left)" : !can ? "Pick a model that can work in a folder" : "",
     /** The harness said how fast it writes. */
     rate: (n: number, says?: string, slowly?: string) => { setTokS(n); setServerSays(says || ""); setSlow(slowly || ""); },

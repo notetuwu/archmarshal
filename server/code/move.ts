@@ -4,7 +4,10 @@
 // exists) and every path is checked to stay inside it, links and junctions included (`at`, the same care as there).
 //
 //   POST /api/code/x/move/check   {root, dir, names}     which of these names are taken in a folder, with a free name for each
-//   POST /api/code/x/move/copy    {root, from, to}       copies a file or folder (409 when `to` is taken)
+//   POST /api/code/x/move/copy    {root, from, to, fromRoot?}   copies a file or folder (409 when `to` is taken)
+//   POST /api/code/x/move/move    {root, from, to, fromRoot}    moves one from another folder into this one (409 when `to` is taken)
+// (`fromRoot`: the folder `from` is in, when that's another one than `root`, as between two folders of a project. Each
+// end is checked to stay inside its own folder.)
 //   POST /api/code/x/move/hold    {root, path}           takes a file or folder out of the folder, kept for a while → {id}
 //   POST /api/code/x/move/restore {root, id}             puts it back where it was
 //   POST /api/code/x/move/upload  {root, dir, dirs?, files: [{path, data}]}   writes files (base64) into a folder, never over one that's there
@@ -139,7 +142,7 @@ function measure(full: string): { entries: number; bytes: number } {
 }
 
 async function copy(root: string, b: any) {
-  const from = at(root, b?.from, { link: true }), to = at(root, b?.to, { link: true });
+  const from = at(b?.fromRoot ? rootOf(b.fromRoot) : root, b?.from, { link: true }), to = at(root, b?.to, { link: true });
   if (!lstat(from.full)) throw new Bad(404, "That isn't there (anymore).");
   if (within(from.full, to.full)) throw new Bad(400, fold(from.full) === fold(to.full) ? "That would copy it onto itself." : "A folder can't be copied into itself.");
   if (lstat(to.full)) throw new Bad(409, "There's already something with that name.", { taken: true });
@@ -170,6 +173,22 @@ function moveTo(from: string, to: string) {
     fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
     fs.rmSync(from, { recursive: true, force: true, maxRetries: 2 });
   }
+}
+/** Moves a file or folder of another folder (`fromRoot`) into this one. Never over something that's there. */
+function move(root: string, b: any) {
+  const from = at(rootOf(b?.fromRoot), b?.from, { link: true }), to = at(root, b?.to, { link: true });
+  if (!from.rel) throw new Bad(400, "A project's folder itself can't be moved from here.");
+  if (!lstat(from.full)) throw new Bad(404, "That isn't there (anymore).");
+  if (within(from.full, to.full)) throw new Bad(400, fold(from.full) === fold(to.full) ? "It's there already." : "A folder can't be moved into itself.");
+  if (lstat(to.full)) throw new Bad(409, "There's already something with that name.", { taken: true });
+  if (!isDir(path.dirname(to.full))) throw new Bad(404, "That folder isn't there (anymore).");
+  try { moveTo(from.full, to.full); }
+  catch (e) {
+    // (To another drive it's copied, then removed: half a copy isn't left lying there while the thing itself still is.)
+    try { if (lstat(from.full) && lstat(to.full)) fs.rmSync(to.full, { recursive: true, force: true }); } catch { /* what's left stays */ }
+    throw plain(e);
+  }
+  return { ok: true, path: to.rel };
 }
 function hold(root: string, b: any) {
   const f = at(root, b?.path, { link: true });
@@ -229,6 +248,7 @@ export async function handle(method: string, rest: string, _query: URLSearchPara
     switch (rest) {
       case "/check": reply(200, check(rootOf(body?.root), body)); break;
       case "/copy": reply(200, await copy(rootOf(body?.root), body)); break;
+      case "/move": reply(200, move(rootOf(body?.root), body)); break;
       case "/hold": reply(200, hold(rootOf(body?.root), body)); break;
       case "/restore": reply(200, restore(rootOf(body?.root), body)); break;
       case "/upload": reply(200, upload(rootOf(body?.root), body)); break;

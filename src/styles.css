@@ -2165,3 +2165,78 @@ dialog.dialog.palette::backdrop { background: rgba(0, 0, 0, .25); }
 .tip:popover-open { animation: tip-in .09s ease-out; }
 @keyframes tip-in { from { opacity: 0; transform: translateY(2px); } }
 @media (prefers-reduced-motion: reduce) { .tip:popover-open { animation: none; } }
+
+/* The box /context opens above the ring (ContextRing.tsx): what fills the model's context, part by part. The
+   parts' colours are data colours: the same in the bar and beside each name. */
+.cx-wrap { flex: none; }
+.cx-pop { --cx-1: #6ea8fe; --cx-2: #63c59a; --cx-3: #e6b450; --cx-4: #b08cf5; --cx-5: #e7798f; --cx-6: #4fc3d9; --cx-7: #9aa3ad; width: 350px; padding: 8px; gap: 8px; backdrop-filter: var(--glass, none); }
+.cx-pop .menu-head { padding: 4px 9px 0; }
+.cx-pop .menu-head small { font-variant-numeric: tabular-nums; }
+.cx-bar { position: relative; flex: none; display: flex; height: 8px; margin: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+.cx-bar i { flex: none; height: 100%; min-width: 2px; }
+.cx-bar i + i { box-shadow: -1px 0 0 var(--panel); }
+.cx-bar b { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); opacity: .6; }
+.cx-list { gap: 0; }
+.cx-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 26px; padding: 3px 9px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: .9em; text-align: left; }
+button.cx-row:enabled { cursor: pointer; }
+button.cx-row:enabled:hover { background: var(--hover); }
+.cx-row > i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.cx-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-row .lucide { flex: none; width: 13px; height: 13px; color: var(--muted); transition: rotate .15s; }
+.cx-row .lucide.open { rotate: 90deg; }
+.cx-n, .cx-p { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.cx-n { width: 4.2em; }
+.cx-p { width: 2.8em; color: var(--muted); }
+.cx-sub { min-height: 22px; padding-top: 1px; padding-bottom: 1px; color: var(--muted); font-size: .84em; }
+.cx-free, .cx-none { color: var(--muted); }
+.cx-free > i { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.cx-about { margin: 0; padding: 0 9px; font-size: .82em; line-height: 1.45; color: var(--muted); }
+.cx-about.warn { color: var(--warn); }
+.chat.side .cp-tools .cx-pop { right: auto; left: var(--menu-left, 0px); width: 350px; max-width: calc(100vw - 24px); }
+
+/* The commands of the message box (slash.tsx): "/" lists them above the text. */
+.slash-wrap { height: 0; }
+.slash-menu { width: min(520px, calc(100% + 8px)); left: -6px; bottom: calc(100% + 15px); padding: 6px; backdrop-filter: var(--glass, none); }
+.slash-menu .menu-list { max-height: min(300px, 40vh); }
+.slash-menu .menu-item { gap: 12px; min-height: 30px; }
+.slash-menu .menu-item:hover { background: transparent; }
+.slash-menu .menu-item.at { background: var(--hover); }
+.slash-name { flex: none; min-width: 8.5em; font-family: ui-monospace, Consolas, monospace; font-size: .94em; color: var(--ink); white-space: nowrap; }
+.slash-name small { color: var(--muted); font-size: .92em; }
+.slash-about { color: var(--muted); font-size: .94em; }
+
+/* The helpers of a chat in code mode (code/Helpers.tsx): the pill in the message box, and the map it opens (the chat
+   at the left, its helpers at the right, joined by thin lines; a click on one shows what it did). */
+.cp-helpers { gap: 6px; padding: 0 9px; font-variant-numeric: tabular-nums; }
+.cp-helpers > i, .hp-dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.cp-helpers.on { color: var(--ink); }
+.cp-helpers > i.work, .hp-dot.working { background: var(--accent); animation: hp-pulse 1.2s ease-in-out infinite; }
+.hp-dot.failed { background: var(--warn); }
+@keyframes hp-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cp-helpers > i.work, .hp-dot.working { animation: none; } }
+dialog.dialog.wide.helpers { width: min(760px, calc(100vw - 32px)); }
+.helpers .dialog-head h3 { display: flex; align-items: center; gap: 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hp-lead { margin: 0; color: var(--muted); font-size: .92em; line-height: 1.5; }
+.hp-lead.warn { color: var(--warn); }
+.hp-map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 34px; padding: 6px 0 4px; }
+.hp-list { position: relative; display: grid; gap: 8px; }
+.hp-node { position: relative; display: grid; gap: 3px; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--ink); font: inherit; text-align: left; }
+button.hp-node { cursor: pointer; }
+button.hp-node:hover, button.hp-node:focus-visible { border-color: var(--line-strong); background: var(--hover); outline: none; }
+.hp-node b { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.hp-node b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-main b { font-weight: 700; }
+.hp-node small { padding-left: 15px; color: var(--muted); font-size: .86em; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The lines: one out of the chat, one down the helpers' side, a stub into each helper. */
+.hp-main::after { content: ""; position: absolute; left: 100%; top: 50%; width: 17px; border-top: 1px solid var(--line-strong); }
+.hp-list::before { content: ""; position: absolute; left: -17px; top: 30px; bottom: 30px; border-left: 1px solid var(--line-strong); }
+.hp-list .hp-node::before { content: ""; position: absolute; right: 100%; top: 50%; width: 17px; border-top: 1px solid var(--line-strong); }
+.hp-one { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.hp-report { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); overflow-wrap: anywhere; }
+.hp-report > :first-child { margin-top: 0; }
+.hp-report > :last-child { margin-bottom: 0; }
+.hp-more > summary { cursor: pointer; color: var(--muted); font-size: .92em; padding: 2px 0; }
+.hp-more > summary:hover { color: var(--ink); }
+.hp-more > pre { margin: 8px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); font: .86em/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hp-more > .trail { margin-top: 8px; }
+@media (max-width: 620px) { .hp-map { grid-template-columns: minmax(0, 1fr); row-gap: 14px; } .hp-main::after, .hp-list::before, .hp-list .hp-node::before { display: none; } }

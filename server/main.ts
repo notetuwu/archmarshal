@@ -23,14 +23,14 @@ import { handleLive } from "./live";
 import { handleDesktop, onShutdown, started } from "./desktop";
 import { handleUpdate } from "./update";
 import { sharpen } from "./sharpen";
-import { handleRuns, startRun, turnOf, watchRun } from "./runs";
+import { handleRuns, runStates, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
 import { handleVoice } from "./voice";
 import { handleWorkspace, recentFolders } from "./code/workspace";
 import { handleTerm, termUpgrade } from "./term";
 import { handleEditor, lspUpgrade } from "./code/editor";
 import { handleExtras } from "./code/extras";
-import { approve } from "./code/harness";
+import { approve, compactCode, harnessCommands } from "./code/harness";
 import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
@@ -332,6 +332,13 @@ async function api(req: Req, res: Res, url: URL) {
   // How much of each connected AI is left (the Claude plan, a Gemini key's limits, OpenRouter's credit).
   if (p === "/api/limits" && method === "GET") return json(res, 200, await limits(url.searchParams.has("fresh")));
   // The warning in the chat's message box while the picked model's usage is critical.
+  // The harness's own commands a chat in this folder can be sent ("/init", a skill of the person's): the message box lists them after "/".
+  if (p === "/api/code/commands" && method === "GET") {
+    const folder = url.searchParams.get("folder") || "", found = findModel(url.searchParams.get("model") || "");
+    let dir = false;
+    try { dir = !!folder && fs.statSync(folder).isDirectory(); } catch { /* not there */ }
+    return json(res, 200, { commands: dir && found ? await harnessCommands(folder, found).catch(() => []) : [] });
+  }
   if (p === "/api/usage" && method === "GET") return json(res, 200, { notice: await usageNotice(url.searchParams.get("model") || "").catch(() => null) });
   if (p === "/api/models" && method === "GET") return json(res, 200, await listModels());
   // The apps: the ones added by address (asked for their manifest) and the ones that are part of the portal.
@@ -369,8 +376,21 @@ async function api(req: Req, res: Res, url: URL) {
   // Summarize the older messages now (the ring in the message box), rather than when the context is full.
   const squeeze = p.match(/^\/api\/chats\/([\w-]+)\/compact$/);
   if (squeeze && method === "POST") {
-    const c = readChat(squeeze[1]), found = findModel(String((await body(req)).model || ""));
+    const b = await body(req), c = readChat(squeeze[1]), found = findModel(String(b.model || ""));
     if (!c || !found) return json(res, 400, { error: "A chat and a model are needed" });
+    // A chat in code mode: its conversation is the harness's, which summarizes it itself (its /compact).
+    if (b.code === true) {
+      if (runStates().some((s) => s.chatId === c.id && s.state !== "idle")) return json(res, 409, { error: "It's working right now: summarize when it's through." });
+      try {
+        const r = await compactCode(c, found, AbortSignal.timeout(600_000), String(b.keep || "").slice(0, 2000));
+        const now = readChat(c.id) || c, last = now.messages.at(-1);
+        const summary = r.summary || `Claude Code summarized the conversation so far${r.before && r.context ? `: about ${r.before.toLocaleString("en")} tokens before, ${r.context.used.toLocaleString("en")} now` : ""}.`;
+        if (now.code) now.code = { ...now.code, session: r.session, ...(r.context ? { context: r.context } : {}) };
+        if (last?.role === "assistant") (last.parts ||= []).push({ type: "summary", text: summary });
+        writeChat(now);
+        return json(res, 200, { done: true, summary, context: r.context || now.code?.context || null });
+      } catch (e) { return json(res, 400, { error: (e as Error).message }); }
+    }
     const done = await compactChat(c, found, AbortSignal.timeout(180_000), 1);
     if (done) {
       const last = c.messages.at(-1);

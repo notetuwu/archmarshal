@@ -32,6 +32,7 @@ import { askAlerts, CATCH_UP, judgeOf, loopOpen, loopOpts, loopSay, loopStart, r
 import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
 import { sharpenUsed, useSharpen } from "./loop/Sharpen";
+import { useSuggest } from "./Suggest";
 import { Mark } from "./Mark";
 import { openPictures } from "./PictureView";
 import { SentRefs, splitRefs, useChatRefs } from "./code/chatRef";
@@ -591,6 +592,10 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     { name: "keybindings", also: ["keys"], group: "Chat", about: "Open the keyboard shortcuts", run: () => runCommand("settings.keys") },
     { name: "help", group: "Chat", about: "List every command", run: () => { setText("/"); box.current?.focus(); } },
   ];
+  // What they might write next, offered in the empty box after an answer (Tab takes it).
+  const lastShown = messages[messages.length - 1];
+  const suggest = useSuggest({ can: !side && loaded && !code.answering && !code.loop && !loopOpen(loop), busy, text, setText, model, chatId: id, box,
+    answered: lastShown?.role === "assistant" && !lastShown.error && !lastShown.live && !lastShown.cut });
   const slash = useSlash({ text, setText, own: commands, folder: code.on && code.folder ? code.folder : "", model, onSend: (t) => void send(t, []) });
   /** "Ask about this trip": the chat is about it from the next message on, and the box is ready to type in. */
   const pick = (f: Focus) => { setFocus(f); box.current?.focus(); };
@@ -650,14 +655,14 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           {text.slice(0, voice.preview.from)}<em>{text.slice(0, voice.preview.from) && !/\s$/.test(text.slice(0, voice.preview.from)) ? " " : ""}{voice.preview.text || (voice.preview.final ? "" : "Listening…")}</em>{text.slice(voice.preview.to)}
         </div>
       )}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={code.answering ? code.answerHint : code.loop ? "What should be built? Say it roughly; it works out the rest" : loopOpen(loop) ? "Tell it something for its next round…" : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : inProject?.create && !id.current ? `What should be done in ${inProject.name}?` : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={suggest.placeholder ? suggest.placeholder : code.answering ? code.answerHint : code.loop ? "What should be built? Say it roughly; it works out the rest" : loopOpen(loop) ? "Tell it something for its next round…" : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : inProject?.create && !id.current ? `What should be done in ${inProject.name}?` : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e) || suggest.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       {code.loop && <LoopStartRow models={models} model={model} opts={loopOpt} onOpts={setLoopOpt} />}
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />

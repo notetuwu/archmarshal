@@ -30,7 +30,7 @@ import { mcpFor } from "./mcp";
 import { commandNamesHidden, denySettings, hidden, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
 import { judge } from "./policy";
 import { readProject } from "../projects";
-import { readChat } from "../store";
+import { readChat, writeChat } from "../store";
 import { strataReady } from "../strata";
 
 export interface CodeRun {
@@ -345,6 +345,22 @@ const waiting = new Map<string, (a: CodeApproval | null) => void>();
 const keyOf = (chatId: string, stepId: string) => `${chatId}\n${stepId}`;
 
 /** The person's answer to a step that is asking. False: nothing was waiting for it. */
+/** The turns at work, by chat: how each is told that its mode changed. */
+const modes = new Map<string, (a: CodeAllow) => void>();
+/** POST /api/code/mode {chatId, allow}: the mode picked for a chat is kept with it at once (not only with its next
+ *  message), so the chat opens in it again; a turn at work follows it where it can. False: no such chat in code mode,
+ *  or one that keeps going (its mode is fixed). */
+export function setMode(b: any): boolean {
+  const a = b?.allow as CodeAllow;
+  if (typeof b?.chatId !== "string" || !["ask", "edits", "all", "plan"].includes(a)) return false;
+  const live = modes.get(b.chatId);
+  if (live) { live(a); return true; }
+  const chat = readChat(b.chatId);
+  if (!chat?.code || chat.loop || chat.code.allow === "loop") return false;
+  if (chat.code.allow !== a) { chat.code.allow = a; writeChat(chat); }
+  return true;
+}
+
 export function approve(a: CodeApproval): boolean {
   if (!a || typeof a.chatId !== "string" || typeof a.stepId !== "string") return false;
   const answer = waiting.get(keyOf(a.chatId, a.stepId));
@@ -517,7 +533,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // (about four characters a token).
     // Between two requests to the model (a step runs) the last speed stays: it says how fast the model is, not that it
     // has stopped. A request that was over before it could be watched still counts, by what Strata measured of it.
-    let chars = 0, lastRate = -1, lastDoing = "", lastSlow = "", progress = 0, stillFor = 0, lastRequest: string | null = null;
+    let chars = 0, lastRate = -1, lastDoing = "", lastSlow = "", progress = -1, stillFor = 0, lastElapsed = 0, lastRequest: string | null = null;
     const rateTimer = setInterval(async () => {
       let tokS = chars >= 40 ? Math.round(chars / 4) : 0, doing = "", slow = ""; chars = 0;
       if (how === "strata") {
@@ -525,14 +541,18 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         const live = m?.live, req = Array.isArray(m?.requests) ? m.requests[0] : null;
         tokS = 0;
         doing = phaseWords(live);
-        // Stuck: it gets nowhere. Slow is not stuck (slow shows as the speed beside the time): the hint comes only when
-        // what it has read and written hasn't grown for 60 s on end while it works, or when it has been on one request
-        // for 4 minutes without writing a word. A restart lays it out anew.
-        const busy = live && live.state !== "idle", got = (Number(live?.prompt_read) || 0) + (Number(live?.generated) || 0);
+        // Stuck: one request gets nowhere. Slow is not stuck (slow shows as the speed beside the time), and neither is
+        // thinking, or a row of short requests with steps between them: the hint comes only when what it has read and
+        // written for the request it is on hasn't changed for 60 s on end, or when it has been on one request for
+        // 4 minutes without saying how far it is. A restart lays it out anew.
+        const busy = live && live.state !== "idle", got = (Number(live?.prompt_read) || 0) + (Number(live?.generated) || 0), elapsed = Number(live?.elapsed_s) || 0;
         // (While it reads, Strata doesn't always say how far it got: then only the 4 minutes count.)
         const seen = live?.prompt_read != null || Number(live?.generated) > 0;
-        if (busy && got > progress) { progress = got; stillFor = 0; } else if (busy && seen) stillFor++; else if (!busy) { progress = 0; stillFor = 0; }
-        const silent = busy && !(Number(live.generated) > 0) && Number(live.elapsed_s) > 240;
+        // (Another request, known by its clock starting again or its counts differing: the wait starts again with it.
+        // Counting on from the request before made a turn of many short steps look stuck.)
+        if (!busy || elapsed < lastElapsed || got !== progress) { progress = busy ? got : -1; stillFor = 0; } else if (seen) stillFor++;
+        lastElapsed = busy ? elapsed : 0;
+        const silent = busy && !seen && elapsed > 240;
         if (stillFor >= 60 || silent) slow = live.state === "reading" || !(Number(live.generated) > 0)
           ? `It has been reading the conversation for ${Math.round(Number(live.elapsed_s) || 0)} s without getting further.`
           : `It hasn't written a word for ${stillFor} s.`;
@@ -549,7 +569,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // first is the turn's; the others are what the person sends meanwhile. A result ends the run only when nothing
     // waits any more: otherwise the harness goes straight on with what does, and so does the answer.
     const sent = new Map<string, Queued | null>(), untaken = new Set<string>(), asks = new Map<string, (r: any) => void>();
-    let closing = false, idle = false, interrupted = false, lastUsed = 0;
+    let closing = false, idle = false, interrupted = false, lastUsed = 0, countedAt = 0, counting = false, misses = 0, again: NodeJS.Timeout | undefined;
     const say = (content: object[], q: Queued | null) => { const uuid = crypto.randomUUID(); sent.set(uuid, q); untaken.add(uuid); write({ type: "user", message: { role: "user", content }, uuid }); };
     const pictures = (images: { type: string; data: string }[] | undefined) => (images || []).map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } }));
     /** Asks the harness something about itself; its answer, or null when none comes. */
@@ -559,6 +579,39 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       asks.set(id, (said) => { clearTimeout(timer); asks.delete(id); answer(said); });
       write({ type: "control_request", request_id: id, request });
     });
+    /** What fills the context, counted again while the turn works (after a step or an answer, every few seconds at
+     *  most), so the parts keep up with the total instead of waiting for the turn's end. A harness that doesn't answer
+     *  while it works isn't asked a third time. */
+    const recount = () => {
+      if (counting || misses >= 2 || idle || closing || settled || !r.chat.code?.context) return;
+      // (Too soon after the last: once more when the wait is over, so what came last is counted too.)
+      const wait = countedAt + 2500 - Date.now();
+      if (wait > 0) { again ||= setTimeout(() => { again = undefined; recount(); }, wait); return; }
+      counting = true; countedAt = Date.now();
+      void control({ subtype: "get_context_usage" }, 10_000).then((u) => {
+        counting = false;
+        const c = contextOf(u);
+        if (!c) { if (!settled && !idle) misses++; return; }
+        misses = 0;
+        // (The turn ended meanwhile: its own count, asked after this one, is the one that stays.)
+        if (!r.chat.code || settled || idle) return;
+        r.chat.code.context = c; lastUsed = c.used; r.send({ type: "context", context: c });
+      });
+    };
+    /** The mode changed while the turn works (POST /api/code/mode): kept with the chat, and followed from the next step
+     *  on where that can be done (between asking, auto and bypass; plan mode and Keep going were set up as the turn
+     *  started, so those apply from the next message). */
+    const remode = (a: CodeAllow) => {
+      if (settled) return;
+      const plain = (x: CodeAllow) => x === "ask" || x === "edits" || x === "all";
+      if (plain(a) && plain(r.allow) && a !== r.allow) {
+        r.allow = a;
+        // (Bypass is decided here, for every step it asks about; the other two are the harness's own modes.)
+        if (a !== "all") void control({ subtype: "set_permission_mode", mode: a === "edits" ? (first ? "auto" : "acceptEdits") : "default" });
+      }
+      if (r.chat.code && r.chat.code.allow !== "loop") { r.chat.code.allow = a; r.save(); }
+    };
+    modes.set(r.chat.id, remode);
     /** The turn is through and nothing waits: the input is closed so the harness ends (and it's ended if it doesn't). */
     const end = () => {
       if (closing) return;
@@ -595,7 +648,8 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       settled = true;
       r.inbox?.close();
       for (const answer of [...asks.values()]) answer(null);
-      clearTimeout(endTimer); clearInterval(rateTimer); forget();
+      clearTimeout(endTimer); clearTimeout(again); clearInterval(rateTimer); forget();
+      if (modes.get(r.chat.id) === remode) modes.delete(r.chat.id);
       r.signal.removeEventListener("abort", stop);
       for (const id of asked) waiting.get(keyOf(r.chat.id, id))?.(null);
       // Whatever didn't get its result: stopped, or left behind by a harness that ended early.
@@ -781,6 +835,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         if (use && was && !ev.parent_tool_use_id && ev.message?.model !== "<synthetic>") {
           const used = (Number(use.input_tokens) || 0) + (Number(use.cache_read_input_tokens) || 0) + (Number(use.cache_creation_input_tokens) || 0) + (Number(use.output_tokens) || 0);
           if (used > 0 && Math.abs(used - lastUsed) > was.budget / 200) { lastUsed = used; r.send({ type: "context", context: { ...was, used } }); }
+          recount();
         }
         for (const b of ev.message?.content || []) {
           if (b?.type === "tool_use") show(stepOf(String(b.id), String(b.name), b.input, ev.parent_tool_use_id));
@@ -799,6 +854,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         const blocks = Array.isArray(ev.message?.content) ? ev.message.content : [];
         const results = blocks.filter((b: any) => b?.type === "tool_result");
         for (const b of results) done(b, results.length === 1 ? ev.tool_use_result : null);
+        if (results.length && !ev.parent_tool_use_id) recount();
       } else if (ev.type === "control_request") {
         if (ev.request?.subtype === "can_use_tool") void ask(ev);
         else write({ type: "control_response", response: { subtype: "error", request_id: ev.request_id, error: "Not supported here." } });

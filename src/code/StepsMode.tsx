@@ -68,7 +68,9 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const available = !!info?.available && !side, can = !!picked?.code, on = embed ? !side : want && available && (can || locked);
   const setFolder = useCallback((f: string | null) => { setFolderState(f); }, []);
   // (Keep going is picked for one chat: the next new chat starts in the mode used before it.)
-  const setAllow = (a: CodeAllow) => { setAllowState(a); if (a !== "loop") localStorage.setItem(ALLOW, a); if (embed?.id) localStorage.setItem(`${ALLOW}:${embed.id}`, a); };
+  // (A chat that exists keeps its mode on the server at once, not only with its next message: it opens in it again,
+  // and a turn at work follows it where it can.)
+  const setAllow = (a: CodeAllow) => { setAllowState(a); if (a !== "loop") localStorage.setItem(ALLOW, a); if (embed?.id) localStorage.setItem(`${ALLOW}:${embed.id}`, a); if (chatId && a !== "loop") post("/api/code/mode", { chatId, allow: a }).catch(() => {}); };
   /** A new chat of a project may keep going; a chat that does stays in that mode (its loop decides what's asked). */
   const order = embed?.loopable && !chatId ? ORDER_NEW : ORDER, looping = allow === "loop" && !!chatId;
   /** A saved chat that worked in a folder opens with Code on, in that folder, with what it was allowed. */

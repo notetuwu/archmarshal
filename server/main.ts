@@ -23,6 +23,7 @@ import { handleLive } from "./live";
 import { handleDesktop, onShutdown, started } from "./desktop";
 import { handleUpdate } from "./update";
 import { sharpen } from "./sharpen";
+import { suggestNext } from "./suggest";
 import { handleRuns, runStates, startRun, turnOf, watchRun } from "./runs";
 import { handleMcp } from "./code/mcp";
 import { handleVoice } from "./voice";
@@ -30,7 +31,7 @@ import { handleWorkspace, recentFolders } from "./code/workspace";
 import { handleTerm, termUpgrade } from "./term";
 import { handleEditor, lspUpgrade } from "./code/editor";
 import { handleExtras } from "./code/extras";
-import { approve, compactCode, harnessCommands } from "./code/harness";
+import { approve, compactCode, harnessCommands, setMode } from "./code/harness";
 import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
@@ -277,6 +278,8 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/voice" || p.startsWith("/api/voice/")) { if (await handleVoice(method || "GET", p, req, res)) return; }
   // Keep going (shared/loop.ts), and Sharpen: a rough message made into a clear ask.
   if (p.startsWith("/api/loop/")) { if (await handleLoop(method || "GET", p, method === "GET" ? null : await body(req), req, res)) return; }
+  // What the person might write next, offered in the message box after an answer (suggest.ts).
+  if (p === "/api/suggest" && method === "POST") { const gone = new AbortController(); res.on("close", () => gone.abort()); return json(res, 200, await suggestNext(await body(req), gone.signal)); }
   if (p === "/api/sharpen" && method === "POST") { try { return json(res, 200, await sharpen(await body(req))); } catch (e) { return json(res, 502, { error: (e as Error).message }); } }
   // The built copy rebuilding itself (live.ts).
   if (p === "/api/live" || p.startsWith("/api/live/")) { if (handleLive(method || "GET", p, (status, b) => json(res, status, b))) return; }
@@ -287,6 +290,7 @@ async function api(req: Req, res: Res, url: URL) {
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
   if (p === "/api/code/approve" && method === "POST") return json(res, 200, { ok: approve(await body(req)) });
+  if (p === "/api/code/mode" && method === "POST") return json(res, 200, { ok: setMode(await body(req)) });
   if (p === "/api/code/keys" || p === "/api/code/lsp" || p.startsWith("/api/code/lsp/")) { if (await handleEditor(method || "GET", p, url.searchParams, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
   if (p.startsWith("/api/code/x/")) { if (await handleExtras(method || "GET", p, url.searchParams, method === "GET" || method === "HEAD" ? null : await body(req), (status, b) => json(res, status, b))) return; }
   if (p.startsWith("/api/code/")) { if (await handleWorkspace(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b), req, res)) return; }

@@ -22,6 +22,7 @@ import { ThemePage } from "./ThemePage";
 import { UpdatesPage } from "./UpdatesPage";
 import { VoiceSettings } from "./VoiceSettings";
 import { put } from "./api";
+import { setSuggestOn, suggestOn } from "./Suggest";
 
 export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
@@ -57,6 +58,7 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "usage" }, title: "Usage and limits", words: "plan credit quota left gemini project" },
   { at: { place: "chat" }, title: "Model a new chat starts with", words: "default model" },
   { at: { place: "chat" }, title: "Context for Ollama models", words: "tokens num_ctx memory" },
+  { at: { place: "chat" }, title: "Suggest what I might write next", words: "suggestion next prompt tab predict placeholder ghost" },
   { at: { place: "chat" }, title: "Anything it should always know or do", words: "instructions system prompt language" },
   { at: { place: "voice" }, title: "Voice input", words: "speech dictation microphone whisper parakeet transcription download" },
   { at: { place: "search" }, title: "SearXNG", words: "web search docker deep research" },
@@ -111,6 +113,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
   const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, localHelpers: settings.ai.localHelpers, instructions: settings.ai.instructions });
+  const [suggesting, setSuggesting] = useState(suggestOn);
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
   const send = useCallback(async (patch: Record<string, unknown>) => {
@@ -326,6 +329,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                     </select>
                   </label>
                 </div>
+                <label className="check" title="After an answer, the chat's model is asked what you'd most likely write next, and the empty message box shows it in faded letters: Tab puts it in the box. It is one short extra request per answer (with a Claude plan it counts against the plan a little). Kept in this browser."><input type="checkbox" checked={suggesting} onChange={(e) => { setSuggestOn(e.target.checked); setSuggesting(e.target.checked); }} /> Suggest what I might write next (Tab takes it)</label>
                 <label className="field">Anything it should always know or do
                   <textarea rows={5} value={ai.instructions} onChange={(e) => change({ instructions: e.target.value }, true)} placeholder="e.g. Answer in German. I live in Dresden, so trips start there unless I say otherwise." />
                 </label>

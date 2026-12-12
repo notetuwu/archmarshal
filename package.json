@@ -1,6 +1,6 @@
 {
   "name": "archmarshal",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "One chat for your local apps: shared AI settings, a theme that carries into the apps, and tools each app adds.",
   "type": "module",

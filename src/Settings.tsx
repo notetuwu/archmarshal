@@ -2,11 +2,17 @@
 // usage, how the chat answers, web search, apps, accounts, the look). Shared by every app: one opened inside uses these
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
 import { AppsTab } from "./AppsTab";
+import { KeysTab } from "./KeysTab";
+import { AiSettings } from "./code/settings/AiSettings";
+import { CodeThemeSettings } from "./code/settings/CodeThemeSettings";
+import { SnippetSettings } from "./code/settings/SnippetSettings";
+import { SaveSettings } from "./code/settings/SaveSettings";
+import { LspTab } from "./LspTab";
 import { LimitsPanel } from "./LimitsPanel";
 import { OllamaPanel } from "./OllamaPanel";
 import { SearxngPanel } from "./SearxngPanel";
@@ -17,7 +23,7 @@ import { UpdatesPage } from "./UpdatesPage";
 import { VoiceSettings } from "./VoiceSettings";
 import { put } from "./api";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "search" | "apps" | "skills" | "accounts" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -32,6 +38,9 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
   { group: "Connections", id: "apps", name: "Apps", icon: LayoutGrid, about: "The apps the chat can use, and what each may have." },
   { group: "Connections", id: "skills", name: "Skills", icon: BookOpen, about: "Instructions for particular kinds of task, which the chat reads when a request fits." },
   { group: "Connections", id: "accounts", name: "Accounts", icon: KeyRound, about: "Google, for mail and Drive." },
+  { group: "Code", id: "editor", name: "Code editor", icon: CodeXml, about: "When files are saved, the code's colours, suggestions from a model as you type, and snippets." },
+  { group: "Code", id: "keys", name: "Keyboard shortcuts", icon: Keyboard, about: "The keys of every command, in the code editor and everywhere else." },
+  { group: "Code", id: "lsp", name: "Language servers", icon: Braces, about: "What makes the code editor understand a kind of file: completion, problems, go to definition." },
   { group: "Look", id: "theme", name: "Theme", icon: Palette, about: "Colours, font, corners and spacing, carried into the apps." },
   { group: "About", id: "updates", name: "Updates", icon: RotateCw, about: "The version that runs, a newer one, and what changed in each." },
 ];
@@ -55,6 +64,12 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "apps" }, title: "Add or install an app", words: "address catalog github look for running" },
   { at: { place: "skills" }, title: "Skills", words: "install download browse search directory ratings github skill.md instructions agent skills coding pdf docx" },
   { at: { place: "accounts" }, title: "Google account", words: "gmail mail drive sign-in client id" },
+  { at: { place: "editor" }, title: "Code colours", words: "syntax highlighting theme atom one dark monokai dracula" },
+  { at: { place: "editor" }, title: "Suggestions from a model as you type", words: "inline ai completion copilot ghost text autocomplete" },
+  { at: { place: "editor" }, title: "Saving files by themselves", words: "auto save autosave delay focus ctrl s" },
+  { at: { place: "editor" }, title: "Snippets", words: "templates shortcuts tab stops" },
+  { at: { place: "keys" }, title: "Keyboard shortcuts", words: "keys keybindings hotkeys command palette ctrl shift" },
+  { at: { place: "lsp" }, title: "Language servers", words: "lsp typescript python pyright rust gopls clangd completion intellisense errors definition rename" },
   { at: { place: "theme" }, title: "Colours", words: "dark light preset accent" },
   { at: { place: "theme" }, title: "Font, text size, corners, spacing", words: "density compact roomy radius" },
   { at: { place: "theme" }, title: "Name", words: "brand tagline called" },
@@ -328,6 +343,19 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             {place === "apps" && <AppsTab brand={brand} apps={apps} entries={settings.apps} onSaved={onSaved} onRestarted={onRestarted} />}
             {place === "skills" && <SkillsTab brand={brand} onChanged={() => saved.current(settings)} />}
             {place === "accounts" && <AccountsTab brand={brand} apps={apps} />}
+            {place === "editor" && <>
+              <p className="lead">{here.about}</p>
+              <h2>Saving</h2>
+              <SaveSettings />
+              <h2>Code colours</h2>
+              <CodeThemeSettings />
+              <h2>Suggestions as you type</h2>
+              <AiSettings />
+              <h2>Snippets</h2>
+              <SnippetSettings />
+            </>}
+            {place === "keys" && <KeysTab />}
+            {place === "lsp" && <LspTab />}
             {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}
             {place === "updates" && <UpdatesPage brand={brand} />}
           </div>

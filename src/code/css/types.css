@@ -1,0 +1,41 @@
+/* The Types tab of the code view's side bar (side/TypesPanel.tsx): the language's menu, the type's name, the box the
+   object is pasted into, the options, and the type under them, which takes the room that's left and scrolls by itself. */
+.ty { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 2px 10px 10px; }
+.ty > * { flex: none; min-width: 0; }
+
+/* The language: the model menu's button, here as wide as the bar and drawn as a field. */
+.ty-lang { display: block; }
+.ty-lang .model-btn { width: 100%; max-width: none; height: var(--control-h); justify-content: space-between; padding: 0 9px 0 11px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--ink); font-size: .92em; }
+.ty-lang .model-btn:hover, .ty-lang .model-btn.open { border-color: var(--line-strong); background: var(--field); }
+.ty-lang .model-btn:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+.ty-lang .menu { width: max(100%, 250px); }
+/* (Where the arrow keys are in the list.) */
+.ty-lang .menu-item.at:not(.on) { background: var(--hover); }
+
+.ty-name input { height: 30px; font: .95em ui-monospace, Consolas, monospace; }
+
+/* The box, with its buttons under it at the right. */
+.ty-in { display: flex; flex-direction: column; gap: 5px; }
+.ty-in textarea { height: 10.5em; min-height: 5em; max-height: 40vh; font: .86em/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+.ty-in textarea:placeholder-shown { white-space: pre-wrap; }
+.ty-in textarea[aria-invalid="true"] { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+.ty-in-foot { display: flex; align-items: center; gap: 4px; }
+.ty-in-foot .icon-btn { width: 26px; height: 26px; font-size: 14px; }
+
+.ty-opts { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: .86em; }
+.ty-opts label.check { gap: 7px; }
+
+/* The type: the chat's code block, filling what's left of the bar. */
+.ty .ty-out { flex: 1 1 0; min-height: 7em; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); overflow: hidden; }
+.ty-out .codeblock-head { flex: none; }
+.ty-out .codeblock-head span { font-family: inherit; }
+.ty-out pre.code-lines { flex: 1; min-height: 0; overflow: auto; font-size: .84em; }
+.ty-out .icon-btn:disabled { opacity: .35; }
+/* (The type as it last read, while what's in the box can't be.) */
+.ty-out.stale pre.code-lines { opacity: .45; }
+
+.ty-empty { padding: 10px 4px; color: var(--muted); font-size: .88em; line-height: 1.45; }
+.ty .ty-error { padding: 8px 2px; font-size: .88em; align-items: flex-start; }
+.ty-error .lucide { margin-top: .2em; }
+.ty-error > span { overflow-wrap: anywhere; }
+.ty-error .link-btn { display: inline; font-size: 1em; }

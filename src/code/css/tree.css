@@ -1,0 +1,22 @@
+/* The file tree's dragging (FileTree.tsx): where a drop would go, what's being dragged or was cut, and the question
+   about a name that's taken. The tree's own rows are in src/styles.css. */
+
+/* The folder a drop would go into: its row is marked, and what's in it is tinted with it. The top folder: the tree. */
+.cs-row.drop { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+.cs-row.drop-in, .cs-row.drop-in:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.cs-tree.drop { background: color-mix(in srgb, var(--accent-soft) 40%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+/* While something is dragged over the tree, a row under the pointer isn't lit as if it would be clicked. */
+.cs-tree.drop .cs-row:hover { background: none; }
+
+/* What's being dragged, and what was cut and waits to be pasted. */
+.cs-row.dragging, .cs-row.cut { opacity: .45; }
+
+/* "That name is taken": a small window. */
+dialog.dialog.cs-taken { width: min(31em, calc(100vw - 40px)); }
+.cs-taken h3 { font-size: 1.08em; overflow-wrap: anywhere; }
+.cs-taken p { margin: 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+
+/* "Moved", with Undo: above the code view's status line, where the code view's own notes are too. */
+.toasts.cs-moved { inset-block-end: 36px; }
+.cs-moved .toast { padding-right: 6px; max-width: 100%; }
+.cs-moved .toast > span { min-width: 0; overflow-wrap: anywhere; }

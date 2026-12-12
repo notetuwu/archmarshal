@@ -1,0 +1,3 @@
+/* A name that Ctrl+click goes to (ext/links.ts): underlined in the accent colour while Ctrl is held over it, with a
+   hand for a pointer. The name keeps its own colour, so the code reads as before. */
+.cs-host .cm-content .cs-link, .cs-host .cm-content .cs-link * { cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: .08em; text-underline-offset: .2em; }

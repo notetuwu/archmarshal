@@ -1,0 +1,62 @@
+/* Code colours (ext/codeTheme.ts, ext/codeTheme-store.ts, settings/CodeThemeSettings.tsx). A code theme colours the
+   code by classes of its own (ct-0, ct-1…, made as they're needed, in a <style> of their own), so the app's .tok-*
+   colours step aside in the text while one is on; the tooltips keep them. Its background and the colours that go
+   with it (line numbers, selection, the line the cursor is on, matched brackets, find matches) are variables set on
+   :root for the chosen theme (--ct-*), used here while the editor has .ct-surface. */
+.cm-editor.ct-on .cm-content :where([class*="tok-"]) { color: inherit; font-style: inherit; font-weight: inherit; text-decoration: inherit; }
+
+/* Brackets by how deep they are, as VS Code colours them; one without a partner in its own colour. */
+.cm-editor.ct-on .cm-content span.ct-b0 { color: var(--ct-br0); }
+.cm-editor.ct-on .cm-content span.ct-b1 { color: var(--ct-br1); }
+.cm-editor.ct-on .cm-content span.ct-b2 { color: var(--ct-br2); }
+.cm-editor.ct-on .cm-content span.ct-b3 { color: var(--ct-br3); }
+.cm-editor.ct-on .cm-content span.ct-b4 { color: var(--ct-br4); }
+.cm-editor.ct-on .cm-content span.ct-b5 { color: var(--ct-br5); }
+.cm-editor.ct-on .cm-content span.ct-bx { color: var(--ct-br-bad); }
+
+/* The theme's own surface. */
+.cs-host .cm-editor.ct-surface { background: var(--ct-bg); color: var(--ct-fg); }
+.cs-host .cm-editor.ct-surface.ct-dark { color-scheme: dark; }
+.cs-host .cm-editor.ct-surface.ct-light { color-scheme: light; }
+/* The problems in the line (errorlens.css) take the values made for the theme's background, not the page's (the tooltips, on the page's panel, keep the page's). */
+.cs-host .cm-editor.ct-surface.ct-dark > .cm-scroller { --lens-error: #ee5d62; --lens-warning: #e0a63c; --lens-info: #62a8f2; --lens-hint: #56bba9; }
+.cs-host .cm-editor.ct-surface.ct-light > .cm-scroller { --lens-error: #cb2f35; --lens-warning: #96640a; --lens-info: #1d66c4; --lens-hint: #0c7a70; }
+.cs-host .cm-editor.ct-surface .cm-content { caret-color: var(--ct-cursor); }
+.cs-host .cm-editor.ct-surface .cm-cursor, .cs-host .cm-editor.ct-surface .cm-dropCursor { border-left-color: var(--ct-cursor); }
+.cs-host .cm-editor.ct-surface .cm-gutters { background: var(--ct-bg); color: var(--ct-num); }
+.cs-host .cm-editor.ct-surface .cm-gutters .cm-activeLineGutter { color: var(--ct-num-on); }
+.cs-host .cm-editor.ct-surface .cm-content .cm-activeLine { background: var(--ct-line); box-shadow: inset 0 0 0 2px var(--ct-line-border); }
+.cs-host .cm-editor.ct-surface .cm-selectionLayer .cm-selectionBackground { background: var(--ct-sel-blur); }
+.cs-host .cm-editor.ct-surface.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--ct-sel); }
+.cs-host .cm-editor.ct-surface .cm-content .cm-selectionMatch { background: var(--ct-sel-match); }
+.cs-host .cm-editor.ct-surface .cm-content .cm-matchingBracket { background: var(--ct-bracket-bg); outline: 1px solid var(--ct-bracket-border); }
+.cs-host .cm-editor.ct-surface .cm-content .cm-searchMatch { background: var(--ct-find-other); outline: 1px solid var(--ct-find-other-border); }
+.cs-host .cm-editor.ct-surface .cm-content .cm-searchMatch.cm-searchMatch-selected { background: var(--ct-find); outline-color: var(--ct-find-border); }
+
+/* The chat's code blocks take the theme's background too (their colours are in the theme's <style>). */
+:root[data-code-surface] .codeblock pre.code-lines, :root[data-code-surface] .codeblock .code-nums { background: var(--ct-bg); color: var(--ct-fg); }
+:root[data-code-surface] .codeblock .code-nums { color: var(--ct-num); }
+:root[data-code-surface="dark"] .codeblock pre.code-lines { color-scheme: dark; }
+:root[data-code-surface="light"] .codeblock pre.code-lines { color-scheme: light; }
+
+/* Settings → Code editor → Code colours: the themes as cards, each with a few lines of code in its colours. */
+.ct-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5em, 1fr)); gap: 10px; }
+.ct-theme { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--panel); color: var(--ink); text-align: left; cursor: pointer; }
+.ct-theme:hover { border-color: var(--line-strong); }
+.ct-theme.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+.ct-theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ct-sample { margin: 0; padding: 8px 10px; border: 0; border-radius: 0; background: var(--bg); color: var(--ink); font: .72em/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow: hidden; text-overflow: clip; }
+.ct-sample.wait { display: flex; align-items: center; min-height: 7.5em; color: var(--muted); font-family: inherit; }
+.ct-sample .k-kw { color: var(--app-code-kw, var(--code-kw)); }
+.ct-sample .k-str { color: var(--app-code-str, var(--code-str)); }
+.ct-sample .k-num { color: var(--app-code-num, var(--code-num)); }
+.ct-sample .k-fn { color: var(--app-code-fn, var(--code-fn)); }
+.ct-sample .k-type { color: var(--app-code-type, var(--code-type)); }
+.ct-sample .k-com { color: var(--app-code-com, var(--code-com)); font-style: italic; }
+.ct-name { display: flex; align-items: center; gap: 6px; padding: calc(6px * var(--pad)) 10px; border-top: 1px solid var(--line); font-size: .88em; }
+.ct-name b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ct-name .muted { font-size: .92em; }
+.ct-name svg { flex: none; width: 1.1em; height: 1.1em; color: var(--accent); }
+.ct-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; }
+.ct-note { margin-top: 6px; }
+.ct-note.warn { color: var(--warn); }

@@ -1,0 +1,70 @@
+/* The peek (ext/peek.tsx): a box in the text under a line, with the code around a place at the left and the places
+   by file at the right. It's part of the text, not floating, so it has no glass: it's drawn on the editor's own
+   ground, framed in the accent. As wide as the text in sight (not the longest line), and it stays put while the text
+   scrolls sideways; its height is set by dragging its bottom edge. */
+.cs-host .cm-editor .cs-pk {
+  position: sticky; left: var(--cs-pk-l, 0); width: var(--cs-pk-w, 100%); box-sizing: border-box;
+  font-family: var(--font); line-height: 1.4; white-space: normal; cursor: default; user-select: none;
+}
+.cs-pk-box {
+  position: relative; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; outline: none;
+  border-block: 2px solid color-mix(in srgb, var(--accent) 70%, var(--line)); background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.cs-pk-box:focus-visible { border-color: var(--accent); }
+
+/* The head: where the chosen place is, how many there are, close. */
+.cs-pk-head {
+  display: flex; align-items: center; gap: .8em; flex: none; min-width: 0; padding: .2em .35em .2em .8em; font-size: .86em;
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel)); border-bottom: 1px solid var(--line);
+}
+/* (When there's no room, the count gives way before the file's name.) */
+.cs-pk-where { display: flex; align-items: baseline; gap: .55em; flex: 1 .15 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cs-pk-where b { font-weight: 600; color: var(--ink); }
+.cs-pk-where span { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.cs-pk-where .lucide { flex: none; width: 1.1em; height: 1.1em; align-self: center; color: var(--accent); }
+.cs-pk-count { flex: 0 1 auto; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-pk-head .icon-btn { flex: none; width: 1.9em; height: 1.9em; }
+
+/* A sentence in place of the code: looking, nothing found, couldn't be read. */
+.cs-pk-note { flex: 1; display: grid; place-items: center; padding: 1em; color: var(--muted); font-size: .9em; text-align: center; }
+
+.cs-pk-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(11em, 34%, 26em); }
+/* In a narrow pane the places go under the code (side by side, neither could be read), and the head keeps to the
+   file's name and the count. */
+.cs-pk-box { container-type: inline-size; }
+@container (max-width: 30em) {
+  .cs-pk-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 45%); }
+  .cs-pk-list { border-left: 0; border-top: 1px solid var(--line); }
+  .cs-pk-where .cs-pk-dl { display: none; }
+}
+
+/* The code: the editor's own colours (the code theme's), on the box's tint, its lines in the middle marked. */
+.cs-pk-code { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; cursor: default; }
+.cs-host .cs-pk-code .cm-editor { flex: 1; min-height: 0; height: auto; background: transparent; font-size: .93em; }
+/* (The line numbers stay put while the code is scrolled sideways under them, so they have the box's ground.) */
+.cs-host .cs-pk-code .cm-editor .cm-gutters { background: color-mix(in srgb, var(--ink) 3%, var(--bg)); }
+.cs-host .cm-editor.ct-surface .cs-pk-code .cm-editor .cm-gutters { background: color-mix(in srgb, var(--ink) 3%, var(--ct-bg)); }
+.cs-host .cs-pk-code .cm-editor .cm-content { padding: 4px 0 12px; cursor: default; }
+.cs-host .cs-pk-code .cm-editor .cm-line.cs-pk-at { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cs-host .cs-pk-code .cm-editor .cs-pk-hit { background: color-mix(in srgb, var(--warn) 22%, transparent); border-radius: 2px; }
+.cs-host .cs-pk-code .cm-editor .cs-pk-hit.on { background: color-mix(in srgb, var(--warn) 40%, transparent); outline: 1px solid color-mix(in srgb, var(--warn) 70%, transparent); }
+
+/* The places, by file. */
+.cs-pk-list { min-height: 0; overflow-y: auto; padding: .25em 0; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--sidebar) 70%, transparent); font-size: .86em; }
+.cs-pk-row { display: flex; align-items: center; gap: .45em; min-width: 0; padding: .14em .6em; white-space: nowrap; cursor: pointer; }
+.cs-pk-row:hover { background: var(--hover); }
+.cs-pk-row.on { background: color-mix(in srgb, var(--muted) 18%, transparent); }
+.cs-pk-box:focus .cs-pk-row.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
+.cs-pk-file { padding-left: .3em; }
+.cs-pk-file .cs-chev { width: 1em; height: 1em; margin-right: 0; }
+.cs-pk-file b { flex: none; font-weight: 600; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.cs-pk-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .92em; }
+.cs-pk-file .count { flex: none; margin-left: auto; padding: 0 .5em; border-radius: 999px; background: var(--field); color: var(--muted); font-size: .86em; font-weight: 700; }
+.cs-pk-place { padding-left: 1.9em; }
+.cs-pk-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .95em; color: var(--ink); }
+.cs-pk-text mark { background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; border-radius: 2px; }
+.cs-pk-ln { flex: none; color: var(--muted); font-size: .88em; font-variant-numeric: tabular-nums; }
+
+/* The bottom edge: drag it to change the height. */
+.cs-pk-grip { position: absolute; left: 0; right: 0; bottom: -4px; height: 8px; cursor: ns-resize; z-index: 1; }
+.cs-pk-grip:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }

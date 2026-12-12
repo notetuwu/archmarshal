@@ -1,0 +1,114 @@
+/* A project's home, the Overview tab (Overview.tsx). Its own head stands in for the welcome's mark and tagline; the
+   message box stays where the welcome puts it; everything is one column of min(820px, 100%), left-aligned, and the
+   tab scrolls by itself. */
+.welcome.pj-home { container-type: inline-size; align-items: stretch; gap: 12px; padding: clamp(16px, 5vh, 44px) clamp(12px, 3cqi, 24px) 28px; }
+.welcome.pj-home > .mark.pj-mark, .welcome.pj-home > .tagline { display: none; }
+.welcome.pj-home > * { width: min(820px, 100%); margin-left: auto; margin-right: auto; }
+.welcome.pj-home > .cp-box { flex: none; }
+
+/* The head: the name, a line of facts, what happened since. */
+.pj-ov-head { display: grid; gap: 6px; min-width: 0; }
+.pj-ov-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pj-ov-title > .lucide { flex: none; width: 1.2em; height: 1.2em; color: var(--accent); }
+.pj-ov-title h1 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.45em; font-weight: 700; letter-spacing: -.015em; color: var(--ink); cursor: text; }
+.pj-ov-title .pj-rename { max-width: 420px; height: 32px; font-size: 1.2em; font-weight: 700; }
+.pj-ov-rename { flex: none; opacity: 0; }
+.pj-ov-title:hover .pj-ov-rename, .pj-ov-rename:focus-visible { opacity: 1; }
+.pj-ov-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; color: var(--muted); font-size: .86em; }
+.pj-ov-fact { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; color: var(--ink); }
+.pj-ov-fact > span:not(.row-mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-ov-fact > .lucide { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.pj-ov-fact.quiet { color: var(--muted); }
+.pj-ov-fact.working > .lucide { color: var(--accent); }
+.pj-ov-fact.waiting { color: color-mix(in srgb, var(--warn) 80%, var(--ink)); }
+.pj-ov-fact .link-btn { margin-left: 4px; }
+.pj-ov-facts > .link-btn { font-size: 1em; }
+.pj-ov-since { margin: 0; color: var(--ink); font-size: .88em; }
+.pj-ov-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: var(--warn); font-size: .88em; }
+.pj-ov-note .lucide { flex: none; width: 14px; height: 14px; margin-top: 3px; }
+
+/* Under the message box. */
+.pj-ov { display: grid; gap: 22px; min-width: 0; margin-top: 10px; text-align: left; }
+.pj-ov-sec { display: grid; gap: 8px; min-width: 0; }
+.pj-ov-sec h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 2px; font-size: .74em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.pj-ov-sec h2 span { font-weight: 500; letter-spacing: 0; opacity: .8; }
+.pj-ov-empty { margin: 0; color: var(--muted); line-height: 1.5; }
+.pj-ov-empty.small { margin: 0 2px; font-size: .88em; }
+.pj-ov > .pj-ov-empty:first-child { margin-top: 6px; text-align: center; }
+
+/* Pick up where you left off: a card per chat, side by side when there's room. */
+.pj-ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17em), 1fr)); gap: 8px; }
+.pj-ov-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: calc(10px * var(--pad)) 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pj-ov-card:hover { background: var(--hover); }
+.pj-ov-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pj-ov-card.waiting, .pj-ov-card.error, .pj-ov-card.cut { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.pj-ov-card-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pj-ov-card-top .row-mark:empty { display: none; }
+.pj-ov-card-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .95em; }
+.pj-ov-card > .pj-ov-state { font-size: .82em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-ov-card-said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; min-height: 2.8em; color: var(--muted); font-size: .86em; line-height: 1.4; }
+.pj-ov-card-said i { font-style: normal; color: var(--ink); opacity: .8; }
+.pj-ov-card-foot { display: flex; flex-wrap: wrap; gap: 0 10px; margin-top: 2px; color: var(--muted); font-size: .78em; }
+.pj-ov-card-foot span { white-space: nowrap; }
+
+/* Where a chat stands, in a word. */
+.pj-ov-state { color: var(--muted); font-weight: 600; }
+.pj-ov-state.working, .pj-ov-state.new { color: var(--accent); }
+.pj-ov-state.waiting, .pj-ov-state.cut { color: color-mix(in srgb, var(--warn) 80%, var(--ink)); }
+.pj-ov-state.error { color: var(--pj-error); }
+.pj-ov-state.done, .pj-ov-state.empty { font-weight: 500; }
+
+/* The files opened last. */
+.pj-ov-files { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pj-ov-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); font: inherit; font-size: .84em; cursor: pointer; }
+.pj-ov-file:hover { background: var(--hover); }
+.pj-ov-file:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pj-ov-file .lucide { flex: none; width: 13px; height: 13px; color: var(--muted); }
+.pj-ov-file-name { flex: none; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-ov-file-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); direction: rtl; text-align: left; }
+
+/* All chats: a bar to find and sort, then the groups. */
+.pj-ov-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.pj-ov-bar h2 { flex: 1 0 auto; }
+/* (The find field is the kit's input, as .cs-find and .keys-find draw it: the icon inside at the left, as tall as the
+   Sort button beside it.) */
+.pj-ov-find { position: relative; display: flex; align-items: center; flex: 0 1 16em; min-width: 9em; color: var(--muted); }
+.pj-ov-find > .lucide { position: absolute; left: 9px; width: 14px; height: 14px; pointer-events: none; }
+/* (Its border is the button's, --line-strong: --line hardly shows on --field against the page.) */
+.pj-ov-find input { height: 30px; padding: 0 28px 0 29px; border-color: var(--line-strong); font-size: .88em; }
+.pj-ov-find input:hover:not(:focus) { border-color: color-mix(in srgb, var(--muted) 45%, var(--line-strong)); }
+.pj-ov-find .icon-btn { position: absolute; right: 4px; width: 22px; height: 22px; }
+.pj-ov-sort { flex: none; position: relative; }
+.pj-ov-sort .btn { gap: 6px; }
+.pj-ov-sort .btn .lucide { width: 14px; height: 14px; color: var(--muted); }
+.pj-ov-sort .menu { width: 200px; }
+.pj-ov-group { display: grid; gap: 6px; min-width: 0; }
+.pj-ov-group + .pj-ov-group { margin-top: 8px; }
+.pj-ov-group h3 { display: flex; align-items: baseline; gap: 8px; margin: 2px 2px 0; font-size: .74em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.pj-ov-group h3 span { font-weight: 500; letter-spacing: 0; opacity: .8; }
+.pj-ov-group.needs h3 { color: color-mix(in srgb, var(--warn) 70%, var(--ink)); }
+.pj-ov-group.needs .pj-over-row { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+
+/* A chat's line: its actions come in place of its time under the pointer (and with the keyboard). */
+.pj-ov-line { position: relative; display: flex; min-width: 0; }
+.pj-ov-line > .pj-over-chat { flex: 1; }
+.pj-ov-line .pj-over-main small > span { min-width: 0; }
+.pj-ov-line .pj-over-main .pj-rename { max-width: 100%; }
+.pj-ov-said { color: var(--muted); }
+.pj-ov-acts { position: absolute; top: 50%; right: 8px; translate: 0 -50%; display: none; gap: 2px; padding-left: 8px; background: var(--hover); border-radius: var(--radius); }
+.pj-ov-line:hover .pj-ov-acts, .pj-ov-line:focus-within .pj-ov-acts { display: flex; }
+.pj-ov-line:hover > .pj-over-chat .row-time, .pj-ov-line:focus-within > .pj-over-chat .row-time { visibility: hidden; }
+.pj-ov-line:hover > .pj-over-chat { background: var(--hover); }
+.pj-ov-acts .icon-btn { width: 26px; height: 26px; }
+.pj-ov-helpers { display: grid; padding: 0 0 4px 22px; }
+.pj-ov-line.helper > .pj-over-chat { padding-top: calc(4px * var(--pad)); padding-bottom: calc(4px * var(--pad)); color: var(--muted); font-size: .9em; }
+.pj-ov-line.helper:hover > .pj-over-chat { color: var(--ink); }
+.pj-ov-line.helper .pj-over-main b { font-weight: 500; }
+.pj-ov-line.helper .pj-ov-acts { background: var(--hover); }
+
+@container (max-width: 460px) {
+  .pj-ov-facts { gap: 3px 10px; }
+  .pj-ov-find { flex: 1 1 100%; order: 3; }
+  .pj-ov-helpers { padding-left: 12px; }
+}
+.pj-ov-line.naming > .pj-over-chat { cursor: default; }

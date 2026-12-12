@@ -1,15 +1,18 @@
-// A project's page. Its head says where you are: the project's name, and the chat that's open. Under it, the folder
-// and files at the left (CodeSpace) and the project's chats at the right, tiled like the files (ChatTiles.tsx): one
-// tile or several, each with its own tabs. The first tab is the project's home, the Overview: a message box that
-// starts a new chat, and the project's chats by what they need (you, time, nothing), each with the chats it started
-// to help it. Follow mode and the files follow the chat in the tile that has the focus. A chat that works in a
-// separate copy of the project says so in one line above it, with the way to look at what it changed and to bring
-// that into the project.
+// A project's page. Its head says where you are: the project's name (a click goes to its Overview), and the chat
+// that's open. Under it, the folder and files at the left (CodeSpace) and the project's chats at the right, tiled like
+// the files (ChatTiles.tsx): one tile or several, each with its own tabs. The first tab is the project's home, the
+// Overview (Overview.tsx): where you left off, what needs you, a message box that starts a new chat, and all the
+// chats. Follow mode and the files follow the chat in the tile that has the focus. A chat that works in a separate
+// copy of the project says so in one line above it, with the way to look at what it changed and to bring that into
+// the project.
+// The page is left as it was found: the tiles, their tabs, the one in front and the tile that had the focus, when each
+// chat was last in sight and the files opened last are kept with the project (keep.ts), so opening it again (after a
+// reload, a restart, from another address) lands exactly there.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Columns2, Ellipsis, Files, Folder, FolderOpen, FolderPlus, House, LoaderCircle, Lock, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
+import { ChevronRight, Columns2, Ellipsis, Files, Folder, FolderPlus, House, LoaderCircle, Lock, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
 import type { CodeAllow } from "../../shared/code";
-import { DEFAULT_HIDE, type ChatRun, type Project, type ProjectSummary } from "../../shared/projects";
+import { DEFAULT_HIDE, type Project, type ProjectLayout, type ProjectSummary } from "../../shared/projects";
 import type { CodeInfo } from "../../shared/code";
 import { FolderPicker } from "../code/FolderPicker";
 import type { Theme } from "../../shared/theme";
@@ -22,11 +25,13 @@ import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, gro
 import { count } from "../code/StepsDiff";
 import { ChatTiles, type TilesCtx } from "./ChatTiles";
 import { RenameField } from "./Rename";
-import { helpersOf, RunMark, shortAgo } from "./parts";
+import { helpersOf, RunMark } from "./parts";
 import { Projects } from "./runs";
-import type { LoopState } from "../../shared/loop";
-import { loopBusy, loopLikely, loopLine, loopRun, useLoops } from "../loop/loop";
+import { loopRun, useLoops } from "../loop/loop";
 import { LoopPanel } from "../loop/LoopPanel";
+import { codeOf, flushLayout, knownLayout, loadLayout, restoreCode, saveLayout } from "./keep";
+import { deleteChat, Overview, OverviewHead } from "./Overview";
+import "./project.css";
 
 type PChat = ProjectSummary["chats"][number];
 type Activity = CodeSpaceProps["activity"];
@@ -58,7 +63,22 @@ function useAway(open: boolean, close: () => void) {
   return el;
 }
 
-export function ProjectView({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged, onChatsChanged }: Props) {
+/** The page, once it's known how it was left (at once when this page knew it already). */
+export function ProjectView(props: Props) {
+  const { project } = props;
+  const [layout, setLayout] = useState<ProjectLayout | null>(() => knownLayout(project.id));
+  useEffect(() => {
+    if (layout) return;
+    let over = false;
+    // (The code view's open files and widths come back first, where the browser doesn't have them: it reads them as it starts.)
+    loadLayout(project.id).then((l) => { if (over) return; restoreCode(project.folder, l); setLayout(l); });
+    return () => { over = true; };
+  }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!layout) return <div className="pj" hidden={props.hidden}><div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div></div>;
+  return <ProjectPage {...props} layout={layout} />;
+}
+
+function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged, onChatsChanged, layout }: Props & { layout: ProjectLayout }) {
   const { runs: said, refresh } = useContext(Projects);
   // (What a chat is doing, its loop counted in: one that keeps going is at work between its turns too.)
   const loops = useLoops();
@@ -73,17 +93,21 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   const drafts = useRef(0);
   /** The new chat that the Overview's message box starts (there is always one waiting). */
   const [homeDraft, setHomeDraft] = useState(() => `new-${++drafts.current}`);
+  // The tiles as they were left, with the focus on the tile whose tab was in front (a chat deleted meanwhile is left
+  // out; its tile's next tab is in front then, and with the tile gone, the first tile has the focus).
   const [space, setSpace] = useState<Space>(() => {
-    const was = fromKept(kept(`portal-pj-tiles:${project.id}`), 30);
+    const was = fromKept(layout.tiles, 30);
     let s = mapGroups(was, (g) => ({ ...g, tabs: g.tabs.filter((t) => t.path === HOME || byId.has(t.path)) }));
     if (!s.root) { const first = pane([{ path: HOME }]); return { root: first, focus: first.id }; }
     if (!tabsOf(s).some((t) => t.path === HOME)) { const first = groupsOf(s)[0]; s = mapGroups(s, (g) => (g.id === first.id ? { ...g, tabs: [{ path: HOME }, ...g.tabs] } : g)); }
-    return { ...s, focus: s.focus || groupsOf(s)[0].id };
+    const front = layout.front ? groupOf(s, layout.front) : undefined;
+    return { ...s, focus: front?.id || groupsOf(s)[0].id };
   });
-  // The layout is kept, by chat (a new chat that isn't made yet isn't).
+  // The layout is kept, by chat (a new chat that isn't made yet isn't), with the tab in front of the focused tile.
   useEffect(() => {
     const named = mapGroups(space, (g) => { const tabs = g.tabs.flatMap((t) => (t.path === HOME ? [t] : chatOf(t.path) ? [{ path: chatOf(t.path) }] : [])); return { ...g, tabs, active: g.active === HOME ? HOME : chatOf(g.active || "") || tabs[0]?.path || null }; });
-    localStorage.setItem(`portal-pj-tiles:${project.id}`, JSON.stringify(keptOf(named.root)));
+    const focused = groupsOf(named).find((g) => g.id === space.focus);
+    saveLayout(project.id, { tiles: keptOf(named.root), front: focused?.active || HOME });
   }, [space, made]); // eslint-disable-line react-hooks/exhaustive-deps
   // (A tab whose chat is gone, deleted elsewhere, goes with it.)
   const gone = tabsOf(space).filter((t) => t.path !== HOME && !t.path.startsWith("new-") && !byId.has(t.path)).map((t) => t.path).join("|");
@@ -92,6 +116,16 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   useEffect(() => { if (groupsOf(space).some((g) => !g.active || !g.tabs.some((t) => t.path === g.active))) setSpace((s) => mapGroups(s, (g) => (g.tabs.some((t) => t.path === g.active) ? g : { ...g, active: g.tabs[0]?.path ?? null }))); }, [space]);
 
   const openChat = useCallback((chat: string) => setSpace((s) => { const key = keyOf(chat); return groupOf(s, key) ? activate(s, key) : addTab(s, { path: key }); }), [keyOf]);
+  /** A chat in a tile of its own, at the right of the one it's in (or of the focused one). */
+  const openBeside = (chat: string) => setSpace((s) => {
+    const key = keyOf(chat);
+    let t = groupOf(s, key) ? s : addTab(s, { path: key });
+    const g = groupOf(t, key), was = groupOf(s, key)?.active ?? focusedOf(s)?.active;
+    if (g && canSplit(t, key, g.id)) t = moveTab(t, key, { edge: "right", of: g.id });
+    // (The tile it came from shows what it showed before: the Overview, when it was opened from there.)
+    if (g && was && was !== key) t = mapGroups(t, (x) => (x.id === g.id && x.tabs.some((tab) => tab.path === was) ? { ...x, active: was } : x));
+    return activate(t, key);
+  });
   const shown = useRef(show?.n || 0);
   useEffect(() => { if (show && show.n !== shown.current) { shown.current = show.n; openChat(show.chat); } }, [show, openChat]);
   const goHome = () => setSpace((s) => activate(s, HOME));
@@ -133,23 +167,6 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   const dropFolder = (path: string) => change({ folders: folders.filter((f) => f.path !== path) });
   const [keeping, setKeeping] = useState(false);
   const [menu, setMenu] = useState(false), menuEl = useAway(menu, () => setMenu(false));
-  const lines = (
-    <div className="pj-lines">
-      <div className="pj-line" title="The folders this project's chats work in">
-        <Folder />
-        <span className="pj-line-items">
-          <span title={`${project.folder}\nThe project's main folder`}>{folderName(project.folder)}</span>
-          {folders.map((f) => <span key={f.path} title={f.path}>{f.name || folderName(f.path)}<button type="button" className="pj-line-x" title="Take this folder out of the project (nothing in it is deleted)" onClick={() => dropFolder(f.path)}><X /></button></span>)}
-          <button type="button" className="link-btn" title="Another folder the project's chats can read and change (a library it uses, a client's copy)" onClick={addFolder}>Add a folder</button>
-        </span>
-      </div>
-      <div className="pj-line">
-        <Lock />
-        <span className="pj-line-items"><span>{hide.length ? "Some files are kept from the model (keys, passwords, databases)" : "No file is kept from the model"}</span><button type="button" className="link-btn" title="See and change which files the model can't read or change" onClick={() => setKeeping(true)}>Change</button></span>
-      </div>
-      {note && <div className="pj-line warn"><TriangleAlert /><span className="pj-line-items"><span>{note}</span></span></div>}
-    </div>
-  );
   // Each chat has its own model: the one it was started with, until another is picked for it here.
   const [picked, setPicked] = useState<Record<string, string>>(() => kept<Record<string, string>>(`portal-pj-models:${project.id}`) || {});
   const able = (m?: string) => !!m && models.models.some((x) => x.id === m);
@@ -202,6 +219,70 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   const keys = [homeDraft, ...tabsOf(space).map((t) => t.path).filter((k) => k !== HOME)];
   useEffect(() => { for (const k of [...hosts.keys()]) if (!keys.includes(k)) { hosts.get(k)!.remove(); hosts.delete(k); tell.delete(k); } }, [keys.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const inSight = (key: string) => groupsOf(space).some((g) => g.active === (key === homeDraft ? HOME : key));
+
+  // When each chat was last in sight (the Overview's "Pick up where you left off"): stamped as it comes into sight and
+  // as it goes (another tab, another page, the page hidden or gone). Leaving the page is stamped too: what happened
+  // since is counted from it.
+  const [seenAt, setSeenAt] = useState<Record<string, number>>(() => layout.opened || {});
+  const [leftAt, setLeftAt] = useState(layout.left);
+  const sight = hidden ? [] : [...new Set(groupsOf(space).map((g) => (g.active && g.active !== HOME ? chatOf(g.active) : "")).filter(Boolean))].sort();
+  const sightKey = sight.join("|"), sightNow = useRef<string[]>([]), lastLeft = useRef(layout.left), hiddenNow = useRef(hidden);
+  hiddenNow.current = hidden;
+  useEffect(() => {
+    const now = Date.now(), stamp = [...new Set([...sightNow.current, ...sight])];
+    sightNow.current = sight;
+    if (!stamp.length) return;
+    const add = Object.fromEntries(stamp.map((id) => [id, now]));
+    setSeenAt((s) => ({ ...s, ...add }));
+    saveLayout(project.id, { opened: add });
+  }, [sightKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!hidden) { setLeftAt(lastLeft.current); return; }
+    lastLeft.current = Date.now();
+    saveLayout(project.id, { left: lastLeft.current });
+    flushLayout(project.id);
+  }, [hidden, project.id]);
+
+  // The files opened last in the project's folder, read from what the code view keeps (its open files, each pane's one
+  // in front): a file that's opened or brought to the front goes first. That, and the code view's widths, go with
+  // the layout.
+  const [recentFiles, setRecentFiles] = useState(() => layout.files || []);
+  const filesNow = useRef(recentFiles), lookFiles = useRef<() => void>(() => {});
+  useEffect(() => {
+    let was = "", first = true;
+    const look = () => {
+      const code = codeOf(project.folder), text = JSON.stringify(code);
+      if (text === was) return;
+      const before = was ? (JSON.parse(was) as ReturnType<typeof codeOf>).panes : undefined;
+      was = text;
+      const open = filesIn(code.panes), front = filesIn(code.panes, true), had = new Set(filesIn(before)), hadFront = new Set(filesIn(before, true));
+      const list = filesNow.current, now = Date.now(), known = new Set(list.map((f) => f.path));
+      // (The first look only adds what's open and not listed yet: opening the page isn't opening its files.)
+      const fresh = first ? open.filter((p) => !known.has(p)) : [...new Set([...front.filter((p) => !hadFront.has(p)), ...open.filter((p) => !had.has(p))])];
+      first = false;
+      if (!fresh.length) { saveLayout(project.id, { code }); return; }
+      const next = [...fresh.map((path) => ({ path, at: now })), ...list.filter((f) => !fresh.includes(f.path))].slice(0, 20);
+      filesNow.current = next;
+      setRecentFiles(next);
+      saveLayout(project.id, { code, files: next });
+    };
+    lookFiles.current = look;
+    look();
+    const t = window.setInterval(() => { if (!document.hidden) look(); }, 2500);
+    return () => window.clearInterval(t);
+  }, [project.id, project.folder]);
+  // As the page goes away (a reload, the window closed) or this project's page does (another project opened): what's
+  // in sight is stamped, and everything is sent.
+  useEffect(() => {
+    const away = () => {
+      lookFiles.current();
+      const now = Date.now();
+      saveLayout(project.id, { ...(hiddenNow.current ? {} : { left: now }), ...(sightNow.current.length ? { opened: Object.fromEntries(sightNow.current.map((id) => [id, now])) } : {}) });
+      flushLayout(project.id, true);
+    };
+    window.addEventListener("pagehide", away);
+    return () => { window.removeEventListener("pagehide", away); away(); };
+  }, [project.id]);
   const titleOf = (key: string) => (key === HOME ? "Overview" : byId.get(chatOf(key))?.title || "New chat");
   /** A chat's new title (a double click on its tab or in the head). The list and the tabs follow once it's saved. */
   const renameOf = (key: string) => {
@@ -209,6 +290,17 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
     return id ? (title: string) => { api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).then(refresh, () => {}); } : undefined;
   };
   const [naming, setNaming] = useState(false);
+
+  // The Overview: its head (above the message box) and the rest (under it).
+  const homeProps = {
+    project, runs, loops, models, family, opened: seenAt, left: leftAt, inSight: new Set(sight), files: recentFiles, shown: !hidden && inSight(homeDraft),
+    onOpen: openChat, onBeside: openBeside, onOpenFile: (file: string) => setOpened({ file, n: ++opens.current }),
+    onRename: (chat: string, title: string) => { api(`/api/chats/${chat}`, { method: "PATCH", body: JSON.stringify({ title }) }).then(refresh, () => {}); },
+    onDelete: async (chat: string) => { await deleteChat(chat); refresh(); onChatsChanged?.(); },
+    onRenameProject: (name: string) => { api(`/api/projects/${project.id}`, { method: "PATCH", body: JSON.stringify({ name }) }).then(refresh, () => {}); },
+  };
+  const head = <OverviewHead {...homeProps} folders={folders} hide={hide} note={note} onAddFolder={addFolder} onDropFolder={dropFolder} onKept={() => setKeeping(true)} />;
+  const home = <Overview {...homeProps} />;
 
   const ctx: TilesCtx = {
     space, host, title: titleOf, fixed: (key) => key === HOME, rename: renameOf,
@@ -223,7 +315,7 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
   return (
     <div className="pj" hidden={hidden}>
       <div className="pj-head">
-        <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={`${project.name}: the project's overview\n${project.folder}`} onClick={goHome}><FolderOpen /><b>{project.name}</b></button>
+        <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={`${project.name}: back to the project's overview (where you left off, what needs you, all its chats)\n${project.folder}`} onClick={goHome}><House /><b>{project.name}</b></button>
         {at !== HOME && <><ChevronRight className="pj-head-sep" /><span className="pj-head-chat" title={renameOf(at) ? `${titleOf(at)}\nDouble-click to rename` : titleOf(at)}><RunMark run={runs[chatOf(at)]} />{naming && renameOf(at) ? <RenameField title={titleOf(at)} onDone={(n) => { setNaming(false); if (n) renameOf(at)!(n); }} /> : <span onDoubleClick={() => { if (renameOf(at)) setNaming(true); }}>{titleOf(at)}</span>}</span></>}
         <span className="fill" />
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
@@ -242,7 +334,7 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
         </div>
       </div>
       <div className="steps-space pj-space">
-        <CodeSpace folder={folder} onFolder={() => {}} locked activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))} folders={folders} hide={hide}>
+        <CodeSpace folder={folder} onFolder={() => {}} locked named={project.name} activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))} folders={folders} hide={hide}>
           <ChatTiles ctx={ctx} />
         </CodeSpace>
       </div>
@@ -254,7 +346,7 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
           <ChatView hidden={hidden || !inSight(key)} chatId={byId.has(key) && !made[key] ? key : null} theme={theme} models={models} model={modelOf(key)} onModel={(m) => pick(key, m)} apps={apps} run={chatOf(key) ? said[chatOf(key)] : undefined}
             project={{ id: project.id, name: project.name, folder: own ? c!.place.path : project.folder, ...told(key), allow: defaults?.allow,
               ...(draft ? { create: create(key), started: started(key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}),
-              ...(isHome ? { under: lines, below: <Overview project={project} runs={runs} loops={loops} models={models} family={family} onOpen={openChat} /> } : {}) }}
+              ...(isHome ? { under: head, below: home } : {}) }}
             onChat={() => {}} onChanged={refresh} onOpenApp={onOpenApp} onOpenSettings={onOpenSettings} onAppChanged={onAppChanged} />
         </>;
         return createPortal(col, host(key), key);
@@ -269,6 +361,14 @@ export function ProjectView({ hidden, project, theme, models, model, apps, show,
       {keeping && <Kept hide={detail?.hide} onSave={async (list) => { if (await change({ hide: list })) setKeeping(false); }} error={note} onClose={() => setKeeping(false)} />}
     </div>
   );
+}
+
+/** The files in the code view's kept panes (code/space.ts's kept tree); `front`: only each pane's one in front. */
+function filesIn(k: unknown, front = false): string[] {
+  const o = k as { tabs?: unknown; active?: unknown; kids?: unknown } | null;
+  if (!o || typeof o !== "object") return [];
+  if (Array.isArray(o.tabs)) return front ? (typeof o.active === "string" ? [o.active] : []) : o.tabs.filter((p): p is string => typeof p === "string");
+  return Array.isArray(o.kids) ? o.kids.flatMap((x) => filesIn(x, front)) : [];
 }
 
 /** Which files the model can't read or change: the patterns, one to a line, to change; and the way back to the usual
@@ -295,58 +395,6 @@ function Kept({ hide, error, onSave, onClose }: { hide?: string[]; error: string
         </div>
       </form>
     </dialog>
-  );
-}
-
-/** How many of the chats that are neither working nor waiting the Overview lists before "Show all". */
-const RECENT = 6;
-/** The project's chats as the Overview lists them: the ones that need the person first, then the ones at work, then
- *  the rest, newest first. A row is a chat the person started; the chats it started to help it are inside its row. */
-function Overview({ project, runs, loops, models, family, onOpen }: { project: ProjectSummary; runs: Record<string, ChatRun>; /** The chats that keep going, by chat. */ loops: Record<string, LoopState>; models: ModelList; family: ReturnType<typeof helpersOf>; onOpen: (chat: string) => void }) {
-  const [all, setAll] = useState(false);
-  const stateOf = (c: PChat) => {
-    const states = [c, ...(family.of.get(c.id) || [])].map((x) => runs[x.id]?.state || "idle");
-    return states.includes("waiting") || runs[c.id]?.state === "error" ? "needs" : states.includes("working") ? "working" : "recent";
-  };
-  const sorted = [...family.own].sort((a, b) => b.updatedAt - a.updatedAt);
-  const groups: [id: string, name: string, list: PChat[]][] = [["needs", "Needs you", sorted.filter((c) => stateOf(c) === "needs")], ["working", "Working", sorted.filter((c) => stateOf(c) === "working")], ["recent", "Recent", sorted.filter((c) => stateOf(c) === "recent")]];
-  const modelName = (id?: string) => (id && models.models.find((m) => m.id === id)?.name) || "";
-  if (!sorted.length) return <p className="pj-over-none muted">No chat in this project yet. Say above what should be done, and the first one starts. Several can work here at the same time.</p>;
-  return (
-    <div className="pj-over">
-      {groups.map(([id, name, list]) => {
-        if (!list.length) return null;
-        const top = id === "recent" && !all ? list.slice(0, RECENT) : list;
-        return (
-          <section key={id} className={`pj-over-group ${id}`}>
-            <h2>{name}<span>{list.length}</span></h2>
-            {top.map((c) => {
-              const run = runs[c.id], helpers = family.of.get(c.id) || [], apart = c.place.kind === "worktree" && !c.place.ended;
-              // (A chat that keeps going says how far it is, whatever it's doing this moment.)
-              const loop = loops[c.id], doing = loop ? loopLine(loop) : run && run.state !== "idle" && run.doing;
-              return (
-                <div key={c.id} className="pj-over-row">
-                  <button type="button" className="pj-over-chat" onClick={() => onOpen(c.id)} title={`${c.title || "New chat"}: open this chat`}>
-                    <RunMark run={run} />
-                    <span className="pj-over-main">
-                      <b>{c.title || "New chat"}</b>
-                      <small>{doing ? <span className={`pj-over-doing ${loop ? (loop.status === "waiting" ? "waiting" : loop.status === "done" || loopLikely(loop) ? "done" : loopBusy(loop) ? "working" : "") : run!.state}`}>{doing}</span> : null}{[!doing && modelName(c.model), apart && !loop && "works in a separate copy"].filter(Boolean).map((x, i) => <span key={i}>{x}</span>)}</small>
-                    </span>
-                    <span className="row-time">{shortAgo(c.updatedAt)}</span>
-                  </button>
-                  {helpers.length > 0 && (
-                    <div className="pj-over-helpers" aria-label="The chats this chat started to help it">
-                      {helpers.map((h) => <button type="button" key={h.id} onClick={() => onOpen(h.id)} title={`${h.title || "New chat"}: a chat that "${c.title}" started to help it. Open it.`}><RunMark run={runs[h.id]} /><span>{h.title || "New chat"}</span></button>)}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            {top.length < list.length && <button type="button" className="link-btn pj-over-more" onClick={() => setAll(true)}>Show all {list.length}</button>}
-          </section>
-        );
-      })}
-    </div>
   );
 }
 

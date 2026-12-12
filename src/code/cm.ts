@@ -1,32 +1,110 @@
 // The editor of code mode: CodeMirror 6, as a part of the page of its own (CodeSpace.tsx loads it when the first file
 // is opened). Every open file keeps its own state (text, undo, cursor, scroll), whether it's shown or not; each group
 // of tabs has one editor (a "view") that shows one of them at a time, so going from tab to tab, or moving a tab to
-// another group, loses nothing. Its look is all in codespace.css, from the theme's variables.
-import { Annotation, Compartment, EditorState, Facet, StateEffect, StateField, Text, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
-import { Decoration, EditorView, crosshairCursor, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection, type DecorationSet } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { LanguageDescription, bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from "@codemirror/language";
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+// another group, loses nothing. Its look is all in styles.css, from the theme's variables.
+//
+// The keys that do something to the text are commands (../commands.ts): the person can change them, and the command
+// palette lists them. CodeMirror's own keymaps keep only the keys that aren't (arrows, Home, Backspace, undo…). The
+// language servers (lsp.ts) give completion, problems, hover and the like to the files they understand.
+import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, StateField, Text, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
+import { Decoration, EditorView, ViewPlugin, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection, type Command, type DecorationSet, type KeyBinding } from "@codemirror/view";
+import { addCursorAbove, addCursorBelow, copyLineDown, copyLineUp, cursorMatchingBracket, defaultKeymap, deleteLine, history, historyKeymap, indentLess, indentMore, indentWithTab, insertBlankLine, moveLineDown, moveLineUp, selectLine, selectParentSyntax, toggleBlockComment, toggleComment } from "@codemirror/commands";
+import { LanguageDescription, bracketMatching, foldAll, foldCode, foldGutter, foldKeymap, indentOnInput, getIndentation, indentString, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
+import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
+import { closeBrackets, closeBracketsKeymap, completionKeymap, startCompletion } from "@codemirror/autocomplete";
+import { lintKeymap, nextDiagnostic, openLintPanel, previousDiagnostic } from "@codemirror/lint";
+import { showSignatureHelp } from "./ext/hover";
 import { Chunk, unifiedMergeView } from "@codemirror/merge";
 import { languages } from "@codemirror/language-data";
 import { classHighlighter } from "@lezer/highlight";
+import { setEditorCommands, setFindView } from "../commands";
 import { changeMarks, setHead } from "./cm-changes";
+import { createLsp, type LspInfo, type Problem } from "./lsp";
+import { fileOf, hostOf } from "./ext/shared";
+import { errorLens } from "./ext/errorLens";
+import { links } from "./ext/links";
+import { contextMenu } from "./ext/contextMenu";
+import { snippets } from "./ext/snippets";
+import { inlineAi } from "./ext/inlineAi";
+import { codeTheme } from "./ext/codeTheme";
+import { peek } from "./ext/peek";
+import { scrollbar } from "./ext/scrollbar";
+import { indentGuides } from "./ext/indentGuides";
+import { inlineAsk } from "./ext/inlineAsk";
 
 export interface EditorHooks {
   /** The file now differs from what was saved, or is the same again. */
   onDirty: (path: string, dirty: boolean) => void;
   /** Where the cursor is in a file that's shown (1-based), and how many characters are selected. */
   onCursor: (path: string, line: number, col: number, selected: number) => void;
-  /** Ctrl+S in a file. */
-  onSave: (path: string) => void;
   /** The person changed the text themselves (not a reload from disk). */
   onType: (path: string) => void;
   /** The text changed, by the person or from the disk. */
   onChange: (path: string) => void;
   /** The person went into a file's editor. */
   onFocus: (path: string) => void;
+  /** The folder a file is in and its path there; a file on disk as the view names it (null: not in its folders). */
+  locate: (path: string) => { root: string; rel: string } | null;
+  nameOf: (abs: string) => string | null;
+  /** Opens a file in a tab and brings it to the front (a definition in another file). */
+  display: (path: string) => void;
+  /** Opens a file in a tab and goes to a place in it. */
+  openAt: (path: string, at?: { line: number; col?: number; endCol?: number }) => void;
+  /** What a file's language server is doing changed (the status bar). */
+  onLsp: () => void;
+  /** A short note for the person (`ok`: news that something was done, not a warning). */
+  say: (text: string, ok?: boolean) => void;
+  /** Whether a file is kept from the model (the project's patterns). */
+  hidden: (path: string) => boolean;
 }
+
+/** Replace: a find field opens with the field to replace in. */
+const openReplace: Command = (view) => {
+  openSearchPanel(view);
+  requestAnimationFrame(() => { const f = view.dom.querySelector<HTMLInputElement>(".cm-search input[name=replace]"); f?.focus(); f?.select(); });
+  return true;
+};
+/** A new line above the cursor's, indented like it. */
+const insertLineAbove: Command = (view) => {
+  if (view.state.readOnly) return false;
+  const st = view.state;
+  view.dispatch(st.changeByRange((r) => {
+    const line = st.doc.lineAt(r.head), ind = indentString(st, getIndentation(st, line.from) ?? /^\s*/.exec(line.text)![0].length);
+    return { changes: { from: line.from, insert: `${ind}${st.lineBreak}` }, range: EditorSelection.cursor(line.from + ind.length) };
+  }), { scrollIntoView: true, userEvent: "input" });
+  return true;
+};
+/** The editor's commands (../commands.ts names them): which of CodeMirror's they are. The language server's are
+ *  added per editor (each code view has its own servers). */
+const OWN: Record<string, Command> = {
+  "editor.find": openSearchPanel, "editor.replace": openReplace, "editor.goToLine": gotoLine, "editor.matchingBracket": cursorMatchingBracket,
+  "editor.comment": toggleComment, "editor.blockComment": toggleBlockComment, "editor.cursorAbove": addCursorAbove, "editor.cursorBelow": addCursorBelow,
+  "editor.nextMatch": selectNextOccurrence, "editor.allMatches": selectSelectionMatches, "editor.selectLine": selectLine, "editor.expand": selectParentSyntax,
+  "editor.moveUp": moveLineUp, "editor.moveDown": moveLineDown, "editor.copyUp": copyLineUp, "editor.copyDown": copyLineDown, "editor.deleteLine": deleteLine,
+  "editor.lineAfter": insertBlankLine, "editor.lineBefore": insertLineAbove, "editor.indent": indentMore, "editor.outdent": indentLess,
+  "editor.fold": foldCode, "editor.unfold": unfoldCode, "editor.foldAll": foldAll, "editor.unfoldAll": unfoldAll,
+  "editor.suggest": startCompletion, "editor.signature": showSignatureHelp, "editor.problems": openLintPanel, "editor.nextProblem": nextDiagnostic, "editor.prevProblem": previousDiagnostic,
+};
+/** CodeMirror's keys, without those of the commands above (theirs are the person's to set). */
+const owned = new Set<unknown>(Object.values(OWN));
+const freeKeys = (list: readonly KeyBinding[]) => list.filter((b) => !owned.has(b.run) && !owned.has(b.shift));
+/** Which editor's servers a view belongs to (the language server's commands are run by them). */
+const lspOf = new WeakMap<EditorView, ReturnType<typeof createLsp>>();
+const lspCommand = (name: keyof ReturnType<typeof createLsp>["commands"]): Command => (view) => { const l = lspOf.get(view); return l ? l.commands[name](view) : false; };
+setEditorCommands({
+  ...OWN,
+  "editor.definition": lspCommand("definition"), "editor.typeDefinition": lspCommand("typeDefinition"), "editor.implementation": lspCommand("implementation"),
+  "editor.references": lspCommand("references"),
+  "editor.peekDefinition": lspCommand("peekDefinition"), "editor.peekImplementation": lspCommand("peekImplementation"), "editor.peekReferences": lspCommand("references"), "editor.rename": lspCommand("rename"), "editor.format": lspCommand("format"),
+});
+setFindView((el) => EditorView.findFromDOM(el));
+/** The middle button held and dragged makes a cursor on each line it passes (as Shift+Alt and the left one does);
+ *  this keeps the browser from starting to scroll by itself when it's pressed. */
+const noAutoScroll = ViewPlugin.define((view) => {
+  const down = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+  view.scrollDOM.addEventListener("mousedown", down);
+  return { destroy: () => view.scrollDOM.removeEventListener("mousedown", down) };
+});
 
 /** One line to light up for a moment: added, changed, or "it's here" (follow mode). */
 type Mark = { line: number; kind: "add" | "chg" | "at" };
@@ -45,9 +123,7 @@ const flashField = StateField.define<DecorationSet>({
 });
 /** A change that came from the disk, not from the person. */
 const fromDisk = Annotation.define<boolean>();
-/** Which file a state is of (so what happens in an editor is known by the file's name, wherever it's shown). */
-const fileOf = Facet.define<string, string>({ combine: (v) => v[0] || "" });
-const langPart = new Compartment(), diffPart = new Compartment(), filePart = new Compartment();
+const langPart = new Compartment(), diffPart = new Compartment(), filePart = new Compartment(), lspPart = new Compartment();
 const FLASH_MS = 2400;
 const BOM = String.fromCharCode(0xfeff);
 /** A file's text as the editor holds it: line ends as "\n", without the byte-order mark (both are put back on saving). */
@@ -80,18 +156,34 @@ export function createEditors(hooks: EditorHooks) {
   const extensions: Extension = [
     lineNumbers(), changeMarks, highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(),
     EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(classHighlighter), bracketMatching(), closeBrackets(),
-    rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
-    keymap.of([{ key: "Mod-s", preventDefault: true, run: (v) => { hooks.onSave(v.state.facet(fileOf)); return true; } }, ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
-    flashField, langPart.of([]), diffPart.of([]), listener,
+    // More cursors: Alt+click adds one, and a block is made by dragging with the middle button or with Shift+Alt.
+    rectangularSelection({ eventFilter: (e) => e.button === 1 || (e.button === 0 && e.altKey && e.shiftKey) }), noAutoScroll,
+    EditorView.clickAddsSelectionRange.of((e) => e.altKey && !e.shiftKey),
+    // (Ctrl+click on a name goes to where it's defined: ext/links.ts.)
+    highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
+    keymap.of([...freeKeys(closeBracketsKeymap), ...freeKeys(completionKeymap), ...freeKeys(defaultKeymap), ...freeKeys(searchKeymap), ...freeKeys(historyKeymap), ...freeKeys(foldKeymap), ...freeKeys(lintKeymap), indentWithTab]),
+    flashField, langPart.of([]), diffPart.of([]), lspPart.of([]), listener,
+    // The editor's parts, each a file of its own in ext/ (they find the file and the code view through ext/shared.ts).
+    hostOf.of({ locate: (path) => hooks.locate(path), say: (text, ok) => hooks.say(text, ok), open: (path, at) => hooks.openAt(path, at), hidden: (path) => hooks.hidden(path) }),
+    errorLens, links, contextMenu, snippets, inlineAi, codeTheme, peek, scrollbar, indentGuides, inlineAsk,
   ];
   const blank = () => EditorState.create({ doc: "", extensions: [EditorState.readOnly.of(true)] });
 
   const stateOf = (path: string) => { const buf = bufs.get(path); return buf ? (buf.at ? buf.at.view.state : buf.state) : undefined; };
-  /** Changes a file's state, shown or not. */
+  /** Changes a file's state, shown or not (a change to the text of one that isn't shown, like a rename in other
+   *  files, says itself whether the file has unsaved changes, as one that's shown does as it's typed in). */
   const apply = (path: string, spec: TransactionSpec) => {
     const buf = bufs.get(path);
     if (!buf) return;
-    if (buf.at) buf.at.view.dispatch(spec); else buf.state = buf.state.update(spec).state;
+    if (buf.at) { buf.at.view.dispatch(spec); return; }
+    const tr = buf.state.update(spec);
+    buf.state = tr.state;
+    if (tr.docChanged) lsp.touched();
+    if (tr.docChanged && !tr.annotation(fromDisk)) {
+      hooks.onChange(path);
+      const dirty = !tr.state.doc.eq(buf.base);
+      if (dirty !== buf.dirty) { buf.dirty = dirty; hooks.onDirty(path, dirty); }
+    }
   };
   const flash = (path: string, marks: Mark[]) => {
     const buf = bufs.get(path);
@@ -118,6 +210,23 @@ export function createEditors(hooks: EditorHooks) {
     s.path = null;
   };
 
+  const lsp = createLsp({
+    locate: (path) => hooks.locate(path),
+    nameOf: (abs) => hooks.nameOf(abs),
+    async display(path) {
+      hooks.display(path);
+      // (Its tab opens and its text is read: the view is there once it's shown.)
+      for (let i = 0; i < 100; i++) { const at = bufs.get(path)?.at; if (at) return at.view; await new Promise((r) => setTimeout(r, 50)); }
+      return null;
+    },
+    doc: (path) => stateOf(path)?.doc ?? null,
+    view: (path) => bufs.get(path)?.at?.view ?? null,
+    apply,
+    attach: (path, ext) => apply(path, { effects: lspPart.reconfigure(ext) }),
+    changed: () => hooks.onLsp(),
+    say: (text) => hooks.say(text),
+  });
+
   return {
     /** A file's text as it is on disk: makes its state (or starts it over). `name`: the file's name when `path` isn't
      *  one (a file as a commit left it); `readOnly`: not to be changed. Says which language it took it for. */
@@ -130,6 +239,8 @@ export function createEditors(hooks: EditorHooks) {
       if (buf.at) { buf.at.view.setState(state); cursor(buf.at.view); }
       // The language's grammar is a part of its own, fetched the first time a file of that kind is opened.
       if (desc) desc.load().then((support) => { if (bufs.get(path) === buf) apply(path, { effects: langPart.reconfigure(support) }); }).catch(() => { /* shown plain */ });
+      // Its language server, when there's one for its kind.
+      lsp.open(path, !!o.readOnly || !!o.name);
       return buf.lang;
     },
     has: (path: string) => bufs.has(path),
@@ -206,20 +317,57 @@ export function createEditors(hooks: EditorHooks) {
       const c = Chunk.build(Text.of(lf(buf.original).split("\n")), s.doc, { scanLimit: 800, timeout: 150 })[0];
       return c ? s.doc.lineAt(Math.min(c.fromB, s.doc.length)).number : 1;
     },
-    drop(path: string) { const buf = bufs.get(path); if (buf?.at) { const at = buf.at; release(at); at.view.setState(blank()); } bufs.delete(path); },
+    drop(path: string) { lsp.close(path); const buf = bufs.get(path); if (buf?.at) { const at = buf.at; release(at); at.view.setState(blank()); } bufs.delete(path); },
     /** A file got another name: its state goes with it. */
     rename(from: string, to: string) {
       const buf = bufs.get(from);
       if (!buf || from === to) return;
+      lsp.close(from);
       bufs.delete(from); bufs.set(to, buf);
       if (buf.at) buf.at.path = to;
-      apply(to, { effects: filePart.reconfigure(fileOf.of(to)) });
+      apply(to, { effects: [filePart.reconfigure(fileOf.of(to)), lspPart.reconfigure([])] });
+      lsp.open(to, false);
     },
+    /** Goes to a place in a file that is shown (line and columns from 1; with `endCol` that stretch is selected),
+     *  with the keyboard there. Says whether the file was shown. */
+    select(path: string, line: number, col = 1, endCol?: number): boolean {
+      const at = bufs.get(path)?.at;
+      if (!at) return false;
+      const doc = at.view.state.doc, l = doc.line(Math.max(1, Math.min(doc.lines, Math.round(line) || 1)));
+      const from = Math.min(l.to, l.from + Math.max(0, col - 1)), to = endCol ? Math.min(l.to, l.from + Math.max(0, endCol - 1)) : from;
+      at.view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+      at.view.focus();
+      return true;
+    },
+    /** The open files (as the view names them), and one's text now, saved or not (null: not open). */
+    paths: () => [...bufs.keys()],
+    docText: (path: string): string | null => stateOf(path)?.doc.toString() ?? null,
+    /** What's selected in a file ("" for nothing, or when it isn't open), and text put in its place. */
+    selection(path: string): string { const s = stateOf(path); return s ? s.sliceDoc(s.selection.main.from, s.selection.main.to) : ""; },
+    replaceSelection(path: string, text: string) { const s = stateOf(path); if (s && !s.readOnly) apply(path, s.replaceSelection(text)); },
+    /** Changes to an open file's text, shown or not (places in the text as it is now; they can be undone there, and the
+     *  file has unsaved changes after). Says whether they were made (not in a file that can't be changed). */
+    edit(path: string, changes: { from: number; to: number; insert: string }[]): boolean { const s = stateOf(path); if (!s || s.readOnly) return false; apply(path, { changes }); return true; },
+    /** The view a file is shown in (null: it isn't shown). */
+    viewOf: (path: string): EditorView | null => bufs.get(path)?.at?.view ?? null,
+    /** The problems the language servers found in the open files. */
+    problems: (): Problem[] => lsp.problems(),
+    /** What a file's language server is doing, for the status bar (null: there's none for its kind). */
+    lspInfo: (path: string): LspInfo | null => lsp.info(path),
+    /** Installs the language server a file needs, and starts it. */
+    lspInstall: (path: string) => lsp.install(path),
+    /** Files of the folder changed on disk: the language servers look again. */
+    lspTouched: () => lsp.touched(),
+    /** Starts a file's language server again (all of them without a file). */
+    lspRestart: (path?: string) => lsp.restart(path),
+    /** Ends this editor's language servers (the code view is gone). */
+    destroy() { lsp.destroy(); },
     focus(path: string) { bufs.get(path)?.at?.view.focus(); },
     find(path: string) { const at = bufs.get(path)?.at; if (at) openSearchPanel(at.view); },
     /** An editor in `parent`, for one group of tabs: it shows one file at a time. */
     view(parent: HTMLElement) {
       const s: Shown = { view: new EditorView({ parent, state: blank() }), path: null, timer: 0 };
+      lspOf.set(s.view, lsp);
       return {
         /** Shows one of the files (null: none). The one shown before keeps its place; a file shown elsewhere comes here. */
         show(path: string | null) {

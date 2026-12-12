@@ -1,0 +1,627 @@
+// What the Source control tab reads and does in a repository, as VS Code's Source Control view does it (the older
+// reading endpoints, a file's history and a commit's files, are in server/code/workspace.ts). Reached as
+// /api/code/x/gitdo/<what> (server/code/extras.ts); every POST takes { root, … }:
+//   GET  status?root=                 the branch, its upstream and ahead/behind, staged / changed / conflicted files
+//   GET  branches?root=               local and remote branches, tags
+//   GET  graph?root=&all=&skip=&limit= commits with their parents and refs, for the graph
+//   GET  files?root=&rev=             the files a commit changed (a merge: against its first parent)
+//   POST stage, unstage {paths | all} POST discard {paths, untracked} | {all, untracked}
+//   POST commit {message, amend}      what's staged; with nothing staged, every change (smart commit)
+//   POST push, pull, fetch, sync      with the person's own credentials; git never asks (it can't be answered here)
+//   POST stash, pop                   POST checkout {branch | commit}, branch {name, from}, rename {name},
+//   POST delete {name, force}, merge {name}, abort, revert {id}
+// Git runs hidden, in the folder, with no shell, and every path is checked to stay inside the folder (also through
+// links). Nothing here force-pushes, and the only thing that rewrites a commit is commit with `amend`.
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type { GitBranch, GitBranches, GitFile, GitGraph, GitRef, GitStatus, GraphCommit } from "../../src/code/git-types";
+
+type Reply = (status: number, body: unknown) => void;
+class Bad extends Error { constructor(public status: number, message: string, public code = "") { super(message); } }
+
+const WIN = process.platform === "win32";
+const lstat = (p: string) => { try { return fs.lstatSync(p); } catch { return null; } };
+const slashes = (p: string) => p.split(path.sep).join("/");
+const within = (parent: string, child: string) => { const r = path.relative(parent, child); return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };
+
+/** The folder a request is about: an absolute path to one that exists. */
+function rootOf(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim() || raw.includes("\0") || !path.isAbsolute(raw)) throw new Bad(400, "Say which folder: its full path.");
+  const root = path.resolve(raw);
+  let dir = false;
+  try { dir = fs.statSync(root).isDirectory(); } catch { /* not there */ }
+  if (!dir) throw new Bad(400, "That folder doesn't exist (anymore).");
+  return root;
+}
+
+/** A file in the folder: where it is on disk, and as the page names it (relative, forward slashes). Refused: "..", a
+ *  path that ends up outside, anything in .git, and a path that leaves the folder through a link or junction. The
+ *  last part may itself be a link or be gone, so it's the folder it lies in that must really be inside. */
+function at(root: string, raw: unknown): { full: string; rel: string } {
+  const out = () => new Bad(400, "That path is outside the folder.");
+  if (typeof raw !== "string" || !raw || raw.includes("\0")) throw new Bad(400, "Say which file.");
+  if (raw.split(/[\\/]+/).includes("..")) throw out();
+  const full = path.resolve(root, raw.replace(/[\\/]+$/, ""));
+  if (!within(root, full)) throw out();
+  const rel = slashes(path.relative(root, full));
+  if (!rel) throw new Bad(400, "Say which file in the folder.");
+  if (rel.split("/").some((s) => s.toLowerCase() === ".git")) throw new Bad(400, "That's git's own folder.");
+  let real: string;
+  try { real = fs.realpathSync(root); } catch { throw new Bad(400, "That folder doesn't exist (anymore)."); }
+  let probe = path.dirname(full);
+  for (;;) {
+    if (lstat(probe)) {
+      let there: string;
+      try { there = fs.realpathSync(probe); } catch { throw out(); } // a link to nowhere
+      if (!within(real, there)) throw out();
+      break;
+    }
+    const up = path.dirname(probe);
+    if (up === probe || !within(root, up)) break;
+    probe = up;
+  }
+  return { full, rel };
+}
+
+interface Ran { ok: boolean; out: string; err: string; missing?: boolean; late?: boolean }
+/** Whether the person has their own way of running ssh (then theirs is used as it is). */
+let sshOwn: boolean | null = null;
+
+/** Runs git in the folder, hidden, and gives what it printed and what it complained of. Paths are taken as they are
+ *  written (a "*" or "[" in a name is that character), git never stops to ask for anything (a password it needs makes
+ *  it fail, and that is said), and reading takes none of git's optional locks. */
+function git(root: string, args: string[], o: { input?: string; timeout?: number; read?: boolean; net?: boolean; loose?: boolean } = {}): Promise<Ran> {
+  return new Promise((done) => {
+    const out: Buffer[] = [], err: Buffer[] = [];
+    let size = 0;
+    const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_MERGE_AUTOEDIT: "no", GCM_INTERACTIVE: "never", LC_ALL: "C", LANG: "C" };
+    // (ssh would ask for a passphrase or a new host's key on a terminal nobody sees: it fails instead.)
+    if (o.net && !sshOwn && !env.GIT_SSH_COMMAND && !env.GIT_SSH) env.GIT_SSH_COMMAND = "ssh -o BatchMode=yes";
+    // (`loose`: without literal paths, which stash needs: with them it leaves new files behind after stashing them.)
+    const child = spawn("git", [...(o.read ? ["--no-optional-locks"] : []), ...(o.loose ? [] : ["--literal-pathspecs"]), "-C", root, "-c", "core.quotepath=off",
+      ...(o.net ? ["-c", "credential.interactive=never"] : []), ...args],
+      { windowsHide: true, timeout: o.timeout ?? 20_000, stdio: ["pipe", "pipe", "pipe"], env });
+    child.on("error", (e: any) => done({ ok: false, out: "", err: String(e?.message || e), missing: e?.code === "ENOENT" }));
+    child.stdout.on("data", (c: Buffer) => { size += c.length; if (size < 24e6) out.push(c); });
+    child.stderr.on("data", (c: Buffer) => { size += c.length; if (size < 24e6) err.push(c); });
+    child.on("close", (code, signal) => done({ ok: code === 0, late: !!signal && code === null, out: Buffer.concat(out).toString("utf8"), err: Buffer.concat(err).toString("utf8") }));
+    child.stdin.on("error", () => { /* it ended before reading */ });
+    child.stdin.end(o.input ?? "");
+  });
+}
+
+/** Files named in what git said ("CONFLICT (content): Merge conflict in a.txt", or a list indented under "would be
+ *  overwritten"), for saying which. */
+function namedIn(said: string, after: RegExp): string[] {
+  const m = after.exec(said);
+  if (!m) return [];
+  const list: string[] = [];
+  for (const line of said.slice(m.index + m[0].length).split(/\r?\n/).slice(1)) { if (!/^\s+\S/.test(line)) break; list.push(line.trim()); }
+  return list;
+}
+const some = (list: string[]) => (list.length > 4 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", "));
+
+/** Why git didn't do it, in plain words where the reason is a known one; else what git (or a hook) said itself. */
+function why(r: Ran, doing: string): Bad {
+  const said = `${r.err}\n${r.out}`;
+  if (r.missing) return new Bad(400, "Git isn't installed on this computer (or isn't on the PATH).");
+  if (r.late) return new Bad(400, `${doing} took too long and was stopped. If it was waiting to be signed in, sign in to the remote once in a terminal (for example with git fetch), then try again.`);
+  if (/terminal prompts disabled|could not read (Username|Password)|Authentication failed|cannot prompt|GCM_INTERACTIVE|Permission denied \(publickey|Host key verification failed|passphrase|denied to |returned error: 40[13]/i.test(said))
+    return new Bad(400, `${doing} needs you to be signed in to the remote, and git can't ask for that here. Sign in once outside the app (in a terminal: git fetch, or with your Git Credential Manager), then try again. Git says: ${tail(said)}`);
+  if (/Could not resolve host|unable to access|Could not read from remote repository|Connection (timed out|refused)|does not appear to be a git repository|repository .* not found/i.test(said))
+    return new Bad(400, `${doing} couldn't reach the remote. Git says: ${tail(said)}`);
+  if (/tell me who you are|empty ident|unable to auto-detect email/i.test(said)) return new Bad(400, "Git doesn't know who you are yet. In a terminal: git config --global user.name \"Your name\", then git config --global user.email you@example.com. Then try again.");
+  if (/index\.lock/.test(said)) return new Bad(400, "Git is busy in this repository (another git is at work, or one was cut off and left .git/index.lock). Try again in a moment.");
+  if (/\[rejected\].*\((fetch first|non-fast-forward)\)|Updates were rejected/i.test(said)) return new Bad(409, "The remote has commits this branch doesn't have yet, so pushing was refused (nothing is ever forced from here). Pull or Sync first, then push.");
+  const over = namedIn(said, /Your local changes to the following files would be overwritten by \w+:/i);
+  if (over.length) return new Bad(409, `${doing} would overwrite changes you haven't committed, in ${some(over)}. Commit them or stash them first (the ⋯ menu has Stash), then try again.`);
+  const lost = namedIn(said, /The following untracked working tree files would be (overwritten|removed) by \w+:/i);
+  if (lost.length) return new Bad(409, `${doing} would overwrite files git doesn't track yet: ${some(lost)}. Move them away, or commit them, then try again.`);
+  const conflicts = [...said.matchAll(/CONFLICT \([^)]*\): .*?(?:Merge conflict in |deleted in \S+ and modified in \S+\. Version \S+ of )(.+?)(?: left in tree\.)?$/gm)].map((m) => m[1].trim());
+  if (conflicts.length || /Automatic merge failed|fix conflicts/i.test(said))
+    return new Bad(409, `${doing} stopped at conflicts${conflicts.length ? ` in ${some(conflicts)}` : ""}. Settle each file (they're under Merge changes), stage it, then commit. Or abort it from the ⋯ menu.`);
+  if (/not a git repository/i.test(said)) return new Bad(400, "This folder isn't a git repository.");
+  const text = tail(said);
+  return new Bad(400, text ? `${doing} didn't work. Git says: ${text}` : `${doing} didn't work, and git didn't say why.`);
+}
+/** What git said, without its notes about line endings and its hints, shortened from the front when long. */
+function tail(said: string): string {
+  const text = said.split("\n").filter((l) => !/^warning: .*\b(LF|CRLF) will be replaced\b/.test(l) && !/^hint:/.test(l)).join("\n").trim();
+  return text.length > 700 ? `…${text.slice(-700)}` : text;
+}
+
+interface Repo { prefix: string; gitDir: string }
+/** Where the folder lies in its repository ("" at its top, "sub/dir/" below) and its git folder. Not one: refused. */
+async function repoOf(root: string): Promise<Repo> {
+  const r = await git(root, ["rev-parse", "--show-prefix", "--absolute-git-dir"], { timeout: 5000, read: true });
+  if (r.missing) throw why(r, "That");
+  if (!r.ok) throw new Bad(400, "This folder isn't a git repository.");
+  const [prefix = "", gitDir = ""] = r.out.split(/\r?\n/);
+  return { prefix, gitDir };
+}
+async function tryRepo(root: string): Promise<Repo | null> { try { return await repoOf(root); } catch (e) { if (e instanceof Bad && /isn't a git repository/.test(e.message)) return null; throw e; } }
+
+function doingOf(gitDir: string): GitStatus["doing"] {
+  const has = (n: string) => fs.existsSync(path.join(gitDir, n));
+  return has("rebase-merge") || has("rebase-apply") ? "rebase" : has("MERGE_HEAD") ? "merge" : has("CHERRY_PICK_HEAD") ? "cherry-pick" : has("REVERT_HEAD") ? "revert" : "";
+}
+
+const LETTER: Record<string, GitFile["x"]> = { M: "M", T: "M", A: "A", D: "D", R: "R", C: "A" };
+
+// ---- Reading ----------------------------------------------------------------------------------------------------------
+
+async function status(root: string): Promise<GitStatus> {
+  const none: GitStatus = { repo: false, branch: "", head: "", detached: false, unborn: false, upstream: "", ahead: 0, behind: 0, remotes: [], staged: [], changes: [], conflicts: [], doing: "", stashes: 0, sig: "" };
+  const repo = await tryRepo(root);
+  if (!repo) return none;
+  const [st, remotes, stash, refs] = await Promise.all([
+    git(root, ["status", "--porcelain=v2", "-z", "--branch", "-uall", "--", "."], { read: true, timeout: 30_000 }),
+    git(root, ["remote"], { read: true, timeout: 5000 }),
+    git(root, ["stash", "list", "--format=%gd"], { read: true, timeout: 5000 }),
+    git(root, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes", "refs/tags"], { read: true, timeout: 8000 }),
+  ]);
+  if (!st.ok) throw why(st, "Reading the repository's state");
+  const s: GitStatus = { ...none, repo: true, remotes: remotes.out.split(/\r?\n/).filter(Boolean), stashes: stash.out.split(/\r?\n/).filter(Boolean).length };
+  const rel = (p: string) => (repo.prefix && p.startsWith(repo.prefix) ? p.slice(repo.prefix.length) : p);
+  const parts = st.out.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const e = parts[i];
+    if (!e) continue;
+    if (e.startsWith("# ")) {
+      const [, key, ...val] = e.split(" "), v = val.join(" ");
+      if (key === "branch.oid") { s.unborn = v === "(initial)"; s.head = s.unborn ? "" : v.slice(0, 7); }
+      else if (key === "branch.head") { s.detached = v === "(detached)"; s.branch = s.detached ? "" : v; }
+      else if (key === "branch.upstream") s.upstream = v;
+      else if (key === "branch.ab") { const m = /\+(\d+) -(\d+)/.exec(v); if (m) { s.ahead = Number(m[1]); s.behind = Number(m[2]); } }
+      continue;
+    }
+    const f = e.split(" ");
+    if (e[0] === "?") { s.changes.push({ path: rel(e.slice(2)), x: "U" }); continue; }
+    if (e[0] === "u") { s.conflicts.push({ path: rel(f.slice(10).join(" ")), x: "!" }); continue; }
+    if (e[0] !== "1" && e[0] !== "2") continue;
+    const xy = f[1], p = rel(f.slice(e[0] === "2" ? 9 : 8).join(" ")), from = e[0] === "2" ? rel(parts[++i] || "") : undefined;
+    if (xy[0] !== ".") s.staged.push({ path: p, x: LETTER[xy[0]] || "M", ...(from && xy[0] === "R" ? { from } : {}) });
+    if (xy[1] !== ".") s.changes.push({ path: p, x: LETTER[xy[1]] === "A" ? "M" : LETTER[xy[1]] || "M" });
+  }
+  if (s.upstream && !(await git(root, ["rev-parse", "--verify", "--quiet", `${s.upstream}^{commit}`], { read: true, timeout: 5000 })).ok) s.gone = true;
+  s.doing = doingOf(repo.gitDir);
+  if (s.doing === "merge") {
+    try { s.mergeMsg = fs.readFileSync(path.join(repo.gitDir, "MERGE_MSG"), "utf8").split("\n").filter((l) => !l.startsWith("#")).join("\n").trim(); } catch { /* none */ }
+  }
+  const byName = (a: GitFile, b: GitFile) => a.path.localeCompare(b.path);
+  s.staged.sort(byName); s.changes.sort(byName); s.conflicts.sort(byName);
+  s.sig = crypto.createHash("sha1").update(`${s.head}\n${s.branch}\n${refs.out}`).digest("hex").slice(0, 16);
+  return s;
+}
+
+/** "[ahead 1, behind 2]" as for-each-ref says it. */
+function track(t: string): Pick<GitBranch, "ahead" | "behind" | "gone"> {
+  if (/gone/.test(t)) return { gone: true };
+  return { ahead: Number(/ahead (\d+)/.exec(t)?.[1] || 0), behind: Number(/behind (\d+)/.exec(t)?.[1] || 0) };
+}
+
+async function branches(root: string): Promise<GitBranches> {
+  await repoOf(root);
+  const [r, t] = await Promise.all([
+    git(root, ["for-each-ref", "--sort=-committerdate", "--format=%(refname)%1f%(HEAD)%1f%(upstream:short)%1f%(upstream:track)%1f%(committerdate:unix)%1f%(objectname:short)%1f%(subject)", "refs/heads", "refs/remotes"], { read: true, timeout: 10_000 }),
+    git(root, ["tag", "--list", "--sort=-creatordate"], { read: true, timeout: 10_000 }),
+  ]);
+  if (!r.ok) throw why(r, "Reading the branches");
+  const list: GitBranch[] = [];
+  for (const line of r.out.split(/\r?\n/)) {
+    if (!line) continue;
+    const [ref, head, up, tr, when, short, subject = ""] = line.split("\x1f");
+    if (ref.endsWith("/HEAD") && ref.startsWith("refs/remotes/")) continue;
+    const remote = ref.startsWith("refs/remotes/");
+    list.push({ name: ref.replace(/^refs\/(heads|remotes)\//, ""), remote, current: head === "*", at: Number(when) * 1000, short, subject, ...(up ? { upstream: up, ...track(tr) } : {}) });
+  }
+  return { branches: list, tags: t.out.split(/\r?\n/).filter(Boolean).slice(0, 500) };
+}
+
+/** "HEAD -> main, tag: v1, origin/main" as %D says it: the refs on a commit, sorted as they're shown. */
+function refsOf(d: string, remotes: string[]): { refs: GitRef[]; head: boolean } {
+  const refs: GitRef[] = [];
+  let head = false;
+  for (const raw of d.split(", ").map((x) => x.trim()).filter(Boolean)) {
+    if (raw === "HEAD") { head = true; refs.push({ name: "HEAD", kind: "head" }); }
+    else if (raw.startsWith("HEAD -> ")) { head = true; refs.push({ name: raw.slice(8), kind: "head" }); }
+    else if (raw.startsWith("tag: ")) refs.push({ name: raw.slice(5), kind: "tag" });
+    else if (raw.endsWith("/HEAD") && remotes.some((r) => raw === `${r}/HEAD`)) continue;
+    else refs.push({ name: raw, kind: remotes.some((r) => raw.startsWith(`${r}/`)) ? "remote" : "branch" });
+  }
+  const order = { head: 0, branch: 1, remote: 2, tag: 3 };
+  return { refs: refs.sort((a, b) => order[a.kind] - order[b.kind]), head };
+}
+
+async function graph(root: string, q: URLSearchParams): Promise<GitGraph> {
+  await repoOf(root);
+  const all = q.get("all") === "1";
+  const skip = Math.max(0, Math.floor(Number(q.get("skip")) || 0)), limit = Math.min(400, Math.max(1, Math.floor(Number(q.get("limit")) || 120)));
+  const [hasHead, up, remotes] = await Promise.all([
+    git(root, ["rev-parse", "--verify", "--quiet", "HEAD"], { read: true, timeout: 5000 }),
+    git(root, ["rev-parse", "--symbolic-full-name", "@{u}"], { read: true, timeout: 5000 }),
+    git(root, ["remote"], { read: true, timeout: 5000 }),
+  ]);
+  const upstream = up.ok ? up.out.trim() : "";
+  const from = all ? ["--branches", "--remotes", "--tags", ...(hasHead.ok ? ["HEAD"] : [])] : hasHead.ok ? ["HEAD", ...(upstream ? [upstream] : [])] : [];
+  if (!from.length) return { commits: [], more: false };
+  const r = await git(root, ["log", "--topo-order", "--decorate=short", "--format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b", `--skip=${skip}`, `--max-count=${limit + 1}`, ...from, "--"], { read: true, timeout: 30_000 });
+  if (!r.ok && !/does not have any commits|unknown revision/.test(r.err)) throw why(r, "Reading the history");
+  const names = remotes.out.split(/\r?\n/).filter(Boolean);
+  const commits: GraphCommit[] = r.out.split("\x1e").slice(1).map((block) => {
+    const [id = "", parents = "", author = "", email = "", when = "0", d = "", subject = "", ...body] = block.split("\x1f");
+    const { refs, head } = refsOf(d, names);
+    const b = body.join("\x1f").trim();
+    return { id, parents: parents.split(" ").filter(Boolean), author, email, at: Number(when) * 1000, subject, body: b.length > 3000 ? `${b.slice(0, 3000)}…` : b, refs, ...(head ? { head } : {}) };
+  }).filter((c) => c.id);
+  const out: GitGraph = { commits: commits.slice(0, limit), more: commits.length > limit };
+  if (!skip && upstream && hasHead.ok) {
+    const lr = await git(root, ["rev-list", "--left-right", "--max-count=2000", `HEAD...${upstream}`], { read: true, timeout: 10_000 });
+    const ids = lr.out.split(/\r?\n/).filter(Boolean);
+    out.outgoing = ids.filter((x) => x[0] === "<").map((x) => x.slice(1));
+    out.incoming = ids.filter((x) => x[0] === ">").map((x) => x.slice(1));
+  }
+  return out;
+}
+
+/** The files a commit changed (those in the folder), against its first parent: for a merge, what it brought in
+ *  (workspace.ts's own answer lists none for a merge). */
+async function files(root: string, q: URLSearchParams) {
+  const { prefix } = await repoOf(root);
+  const id = revOf(q.get("rev"));
+  const parents = (await git(root, ["rev-list", "--parents", "-n", "1", id], { timeout: 5000, read: true })).out.trim().split(" ").slice(1);
+  const r = await git(root, ["diff-tree", "--no-commit-id", "--name-status", "-r", "-M", "-z", ...(parents.length ? [parents[0], id] : ["--root", id])], { timeout: 15_000, read: true });
+  if (!r.ok) throw new Bad(404, "That commit isn't in this repository.");
+  const parts = r.out.split("\0"), changes: { path: string; git: "M" | "A" | "D" }[] = [];
+  for (let i = 0; i + 1 < parts.length; i++) {
+    const s = parts[i].trim()[0];
+    if (!s) continue;
+    if (s === "R" || s === "C") { const from = parts[++i], to = parts[++i]; if (s === "R") changes.push({ path: from, git: "D" }); changes.push({ path: to, git: "A" }); }
+    else changes.push({ path: parts[++i], git: s === "A" ? "A" : s === "D" ? "D" : "M" });
+  }
+  return { id, merge: parents.length > 1, changes: changes.filter((c) => c.path.startsWith(prefix)).map((c) => ({ ...c, path: c.path.slice(prefix.length) })) };
+}
+
+// ---- Doing ------------------------------------------------------------------------------------------------------------
+
+/** The files a request names, checked (and for a moved file, where it came from too). */
+function pathsOf(root: string, raw: unknown): string[] {
+  if (!Array.isArray(raw) || !raw.length) throw new Bad(400, "Say which files.");
+  if (raw.length > 20_000) throw new Bad(400, "That's more files than can be done from here at once. Do it in a terminal.");
+  return [...new Set(raw.map((p) => at(root, p).rel))];
+}
+const nul = (list: string[]) => list.join("\0") + "\0";
+const FROM = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+
+async function stage(root: string, b: any) {
+  await repoOf(root);
+  const paths = b?.all ? ["."] : pathsOf(root, b?.paths);
+  // (A deleted file is staged as deleted: `add -A` takes it out of what's staged.)
+  const here = b?.all ? paths : paths.filter((p) => lstat(path.join(root, p))), gone = b?.all ? [] : paths.filter((p) => !here.includes(p));
+  if (here.length) { const r = await git(root, ["add", "-A", ...FROM], { input: nul(here), timeout: 60_000 }); if (!r.ok) throw why(r, "Staging"); }
+  if (gone.length) { const r = await git(root, ["rm", "--cached", "-r", "--quiet", "--ignore-unmatch", ...FROM], { input: nul(gone), timeout: 60_000 }); if (!r.ok) throw why(r, "Staging"); }
+  return { ok: true };
+}
+
+async function unstage(root: string, b: any) {
+  await repoOf(root);
+  const paths = b?.all ? ["."] : pathsOf(root, b?.paths);
+  const born = (await git(root, ["rev-parse", "--verify", "--quiet", "HEAD"], { timeout: 5000 })).ok;
+  const r = born ? await git(root, ["reset", "--quiet", "HEAD", ...FROM], { input: nul(paths), timeout: 60_000 })
+    : await git(root, ["rm", "--cached", "-r", "--quiet", "--ignore-unmatch", ...FROM], { input: nul(paths), timeout: 60_000 });
+  // (reset says "Unstaged changes after reset" and answers 1 on some versions: that's not a failure.)
+  if (!r.ok && r.err.trim()) throw why(r, "Unstaging");
+  return { ok: true };
+}
+
+/** Moves files to the Recycle Bin (Windows), without a window or a question; false when that didn't work. */
+function recycle(full: string[]): Promise<boolean> {
+  const script = `$ErrorActionPreference = 'Stop'
+Add-Type -Namespace Am -Name Bin -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Op { public IntPtr hwnd; public uint func; public string from; public string to; public ushort flags; public bool aborted; public IntPtr names; public string title; }
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SHFileOperation(ref Op op);
+'@
+$op = New-Object 'Am.Bin+Op'
+$op.func = 3; $op.from = (($env:AM_RECYCLE -split "\`n") -join [char]0) + [char]0; $op.flags = 0x454
+$r = [Am.Bin]::SHFileOperation([ref]$op)
+if ($r -ne 0 -or $op.aborted) { exit 1 }`;
+  return new Promise((done) => {
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-NoLogo", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+      { windowsHide: true, timeout: 60_000, stdio: "ignore", env: { ...process.env, AM_RECYCLE: full.join("\n") } });
+    child.on("error", () => done(false));
+    child.on("close", (code) => done(code === 0 && full.every((f) => !lstat(f))));
+  });
+}
+
+/** Throws away what changed in files since they were staged (or since the last commit, when they weren't): as VS Code's
+ *  Discard. A file git doesn't track is deleted (to the Recycle Bin on Windows), which the page must have said it
+ *  knows (`untracked` names it): a file that became untracked only since the page looked is left alone. */
+async function discard(root: string, b: any) {
+  await repoOf(root);
+  const known = new Set<string>(Array.isArray(b?.untracked) ? b.untracked.filter((p: unknown) => typeof p === "string").map((p: string) => p.replace(/[\\/]+$/, "")) : []);
+  const s = await status(root);
+  const wanted = b?.all ? null : new Set(pathsOf(root, b?.paths));
+  if (wanted && s.conflicts.some((c) => wanted.has(c.path))) throw new Bad(400, "That file is in the middle of a merge. Settle it (or stage it as it is), or abort the merge.");
+  const pick = s.changes.filter((c) => !wanted || wanted.has(c.path));
+  if (!pick.length) throw new Bad(400, "Nothing of that differs anymore.");
+  const tracked = pick.filter((c) => c.x !== "U").map((c) => c.path), fresh = pick.filter((c) => c.x === "U").map((c) => c.path);
+  if (fresh.some((p) => !known.has(p))) throw new Bad(409, "A file changed meanwhile: git doesn't track it now, so throwing its changes away would delete it. Look again.");
+  if (tracked.length) {
+    const r = await git(root, ["checkout", "--quiet", ...FROM], { input: nul(tracked), timeout: 60_000 });
+    if (!r.ok) throw why(r, "Throwing the changes away");
+  }
+  let deleted = 0, recycled = false;
+  if (fresh.length) {
+    const full = fresh.map((p) => at(root, p).full).filter((f) => { const st = lstat(f); return st && (!st.isDirectory() || st.isSymbolicLink()); });
+    const links = full.filter((f) => lstat(f)?.isSymbolicLink()), files = full.filter((f) => !links.includes(f));
+    for (const f of links) { try { fs.unlinkSync(f); } catch { try { fs.rmdirSync(f); } catch { /* left */ } } }
+    recycled = WIN && files.length > 0 && await recycle(files);
+    for (const f of files) {
+      if (!lstat(f)) continue;
+      try { fs.rmSync(f, { force: true, maxRetries: 2 }); }
+      catch (e: any) { throw new Bad(400, e?.code === "EBUSY" || e?.code === "EPERM" || e?.code === "EACCES" ? `"${path.basename(f)}" can't be deleted: another program has it open, or it isn't allowed.` : String(e?.message || e)); }
+    }
+    deleted = full.length;
+  }
+  return { ok: true, restored: tracked.length, deleted, recycled };
+}
+
+async function commit(root: string, b: any) {
+  await repoOf(root);
+  const amend = !!b?.amend;
+  let message = typeof b?.message === "string" ? b.message.replace(/\r\n?/g, "\n").trim() : "";
+  if (message.length > 20_000) throw new Bad(400, "That message is too long for a commit.");
+  const s = await status(root);
+  if (s.conflicts.length) throw new Bad(400, `Settle the conflicts first: ${some(s.conflicts.map((c) => c.path))}. Stage each file once it's settled, then commit.`);
+  if (s.doing === "rebase") throw new Bad(400, "A rebase is under way in this repository. Go on with it (or give it up) in a terminal.");
+  if (!message && s.doing === "merge") message = s.mergeMsg || "";
+  if (!message && !amend) throw new Bad(400, "Write the commit's message first.");
+  if (amend && s.unborn) throw new Bad(400, "There's no commit yet to amend.");
+  let all = false;
+  if (!s.staged.length) {
+    if (s.changes.length) {
+      // Nothing staged: every change in the folder goes in (VS Code's smart commit).
+      const r = await git(root, ["add", "-A", "--", "."], { timeout: 60_000 });
+      if (!r.ok) throw why(r, "Staging the changes");
+      all = true;
+    } else if (!amend && s.doing !== "merge") throw new Bad(400, "Nothing changed since the last commit, so there's nothing to commit.");
+  }
+  const args = ["commit", "--quiet", ...(amend ? ["--amend"] : []), ...(message ? ["--file=-", "--cleanup=strip"] : ["--no-edit"])];
+  // (Hooks run as they do in a terminal, so this may take a while.)
+  const done = await git(root, args, { input: message, timeout: 180_000 });
+  if (!done.ok) {
+    if (all) await git(root, ["reset", "--quiet"], { timeout: 30_000 }); // (back as it was: nothing staged)
+    throw why(done, amend ? "Amending" : "The commit");
+  }
+  const last = (await git(root, ["log", "-1", "--format=%h%x1f%s", "--shortstat"], { timeout: 5000, read: true })).out.trim().split(/\r?\n/);
+  const [short = "", subject = ""] = (last[0] || "").split("\x1f"), files = Number(/(\d+) files? changed/.exec(last.join("\n"))?.[1] || 0);
+  return { ok: true, short, subject, files, said: `${amend ? "Amended" : "Committed"} ${files ? `${files === 1 ? "1 file" : `${files} files`}: ` : ""}"${subject}" (${short})` };
+}
+
+// ---- Remotes ----------------------------------------------------------------------------------------------------------
+
+const NET = 120_000;
+async function sshIsOwn(root: string) {
+  if (sshOwn === null) sshOwn = !!(await git(root, ["config", "--get", "core.sshCommand"], { timeout: 5000, read: true })).out.trim();
+}
+/** The remote a branch without an upstream is published to: "origin" when there is one, else the only one. */
+function remoteFor(s: GitStatus): string {
+  if (!s.remotes.length) throw new Bad(400, "This repository has no remote to push to. Add one in a terminal (git remote add origin <address>), then publish the branch.");
+  return s.remotes.includes("origin") ? "origin" : s.remotes[0];
+}
+function onBranch(s: GitStatus, doing: string) {
+  if (s.detached) throw new Bad(400, `HEAD isn't on a branch (it's at the commit ${s.head}), so there's nothing to ${doing}. Switch to a branch, or make one here, first.`);
+  if (s.unborn) throw new Bad(400, `There's no commit yet, so there's nothing to ${doing}. Commit first.`);
+}
+
+async function push(root: string, s?: GitStatus) {
+  await sshIsOwn(root);
+  s ||= await status(root);
+  onBranch(s, "push");
+  if (!s.upstream || s.gone) {
+    const remote = remoteFor(s);
+    const r = await git(root, ["push", "--set-upstream", remote, `refs/heads/${s.branch}:refs/heads/${s.branch}`], { timeout: NET, net: true });
+    if (!r.ok) throw why(r, "Publishing the branch");
+    return { ok: true, said: `Published ${s.branch} to ${remote}.` };
+  }
+  if (!s.ahead) return { ok: true, said: `Nothing to push: ${s.upstream} already has every commit of ${s.branch}.` };
+  const r = await git(root, ["push"], { timeout: NET, net: true });
+  if (!r.ok) throw why(r, "Pushing");
+  return { ok: true, said: `Pushed ${s.ahead === 1 ? "1 commit" : `${s.ahead} commits`} to ${s.upstream}.` };
+}
+
+async function pull(root: string, s?: GitStatus) {
+  await sshIsOwn(root);
+  s ||= await status(root);
+  onBranch(s, "pull");
+  if (!s.upstream) throw new Bad(400, `${s.branch} has no upstream branch to pull from. Publish it first (or set one in a terminal).`);
+  if (s.gone) throw new Bad(400, `${s.upstream}, the branch ${s.branch} pulls from, isn't on the remote anymore.`);
+  // As the person has set git to pull (rebase or merge); unset, a merge, as VS Code does.
+  const how = (await git(root, ["config", "--get", "pull.rebase"], { timeout: 5000, read: true })).out.trim();
+  const r = await git(root, ["pull", ...(how ? [] : ["--no-rebase"])], { timeout: NET, net: true });
+  if (!r.ok) throw why(r, "Pulling");
+  return { ok: true, said: /Already up to date/i.test(r.out) ? `${s.branch} was already up to date.` : `Pulled ${s.upstream} into ${s.branch}.` };
+}
+
+async function fetchAll(root: string) {
+  await repoOf(root);
+  await sshIsOwn(root);
+  const s = await status(root);
+  if (!s.remotes.length) throw new Bad(400, "This repository has no remote to fetch from.");
+  const r = await git(root, ["fetch", "--all", "--prune"], { timeout: NET, net: true });
+  if (!r.ok) throw why(r, "Fetching");
+  const after = await status(root);
+  return { ok: true, said: after.behind ? `Fetched: ${after.behind === 1 ? "1 commit" : `${after.behind} commits`} to pull into ${after.branch}.` : "Fetched. Nothing new for this branch." };
+}
+
+async function sync(root: string) {
+  await repoOf(root);
+  let s = await status(root);
+  onBranch(s, "sync");
+  if (!s.upstream || s.gone) return push(root, s);
+  // (Pulled always, as VS Code does: the remote may have new commits since the last fetch.)
+  const said: string[] = [];
+  const pulled = await pull(root, s);
+  s = await status(root);
+  if (!/already up to date/.test(pulled.said)) said.push(pulled.said);
+  if (s.ahead) said.push((await push(root, s)).said);
+  return { ok: true, said: said.join(" ") || `${s.branch} and ${s.upstream} were already the same.` };
+}
+
+// ---- Branches, stash, merge -------------------------------------------------------------------------------------------
+
+/** A name git takes for a new branch (refused: what git wouldn't take, and anything that reads as an option). */
+async function branchName(root: string, raw: unknown): Promise<string> {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (!name) throw new Bad(400, "Give the branch a name.");
+  if (name.startsWith("-") || !(await git(root, ["check-ref-format", "--branch", name], { timeout: 5000, read: true })).ok)
+    throw new Bad(400, `"${name}" can't be a branch's name (no spaces, no "..", "~", "^", ":", "?", "*", "[" or "\\", and it can't start with "-" or end with "/" or ".lock").`);
+  return name;
+}
+/** A branch that exists, local (refs/heads) or remote (refs/remotes), as the page names it. */
+async function existing(root: string, raw: unknown, kind: "heads" | "remotes" | "any"): Promise<{ name: string; remote: boolean }> {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (!name || name.startsWith("-") || name.includes("\0")) throw new Bad(400, "Say which branch.");
+  for (const k of kind === "any" ? ["heads", "remotes"] : [kind]) if ((await git(root, ["rev-parse", "--verify", "--quiet", `refs/${k}/${name}`], { timeout: 5000, read: true })).ok) return { name, remote: k === "remotes" };
+  throw new Bad(404, `There's no branch called ${name} (anymore).`);
+}
+const revOf = (raw: unknown) => { if (typeof raw !== "string" || !/^[0-9a-f]{7,40}$/i.test(raw)) throw new Bad(400, "Say which commit."); return raw.toLowerCase(); };
+
+async function checkout(root: string, b: any) {
+  await repoOf(root);
+  if (b?.commit) {
+    const id = revOf(b.commit);
+    const r = await git(root, ["switch", "--detach", id], { timeout: 60_000 });
+    if (!r.ok) throw why(r, "Checking out the commit");
+    return { ok: true, said: `HEAD is now at ${id.slice(0, 7)}, on no branch. Make a branch here to keep commits made from it.` };
+  }
+  const br = await existing(root, b?.branch, "any");
+  if (!br.remote) {
+    const r = await git(root, ["switch", br.name], { timeout: 60_000 });
+    if (!r.ok) throw why(r, `Switching to ${br.name}`);
+    return { ok: true, said: `On ${br.name} now.` };
+  }
+  // A remote branch: its local branch of the same name (made to follow it when there's none yet).
+  const local = br.name.slice(br.name.indexOf("/") + 1);
+  const has = (await git(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${local}`], { timeout: 5000, read: true })).ok;
+  const r = await git(root, has ? ["switch", local] : ["switch", "--create", local, "--track", br.name], { timeout: 60_000 });
+  if (!r.ok) throw why(r, `Switching to ${local}`);
+  return { ok: true, said: has ? `On ${local} now (it already existed here; ${br.name} wasn't merged into it).` : `On ${local} now, following ${br.name}.` };
+}
+
+async function newBranch(root: string, b: any) {
+  await repoOf(root);
+  const name = await branchName(root, b?.name);
+  const from = b?.from ? (typeof b.from === "string" && /^[0-9a-f]{7,40}$/i.test(b.from) ? b.from : (await existing(root, b.from, "any")).name) : "";
+  const r = await git(root, ["switch", "--create", name, ...(from ? ["--no-track", from] : [])], { timeout: 60_000 });
+  if (!r.ok) throw why(r, `Making the branch ${name}`);
+  return { ok: true, said: `Made ${name}${from ? ` from ${/^[0-9a-f]+$/i.test(from) ? from.slice(0, 7) : from}` : ""}, and switched to it.` };
+}
+
+async function rename(root: string, b: any) {
+  await repoOf(root);
+  const s = await status(root);
+  if (s.detached) throw new Bad(400, "HEAD isn't on a branch, so there's no branch to rename.");
+  const name = await branchName(root, b?.name);
+  const r = await git(root, ["branch", "--move", s.branch, name], { timeout: 10_000 });
+  if (!r.ok) throw why(r, "Renaming the branch");
+  return { ok: true, said: `Renamed ${s.branch} to ${name}.${s.upstream ? ` It still pushes to ${s.upstream}.` : ""}` };
+}
+
+async function remove(root: string, b: any) {
+  await repoOf(root);
+  const br = await existing(root, b?.name, "heads");
+  const s = await status(root);
+  if (br.name === s.branch) throw new Bad(400, "That's the branch you're on. Switch to another one first.");
+  const r = await git(root, ["branch", b?.force === true ? "-D" : "-d", br.name], { timeout: 10_000 });
+  if (!r.ok) {
+    if (/not fully merged/i.test(r.err)) throw new Bad(409, `${br.name} has commits that no other branch has: deleting it would lose them (unless they're on the remote).`, "unmerged");
+    throw why(r, `Deleting ${br.name}`);
+  }
+  return { ok: true, said: `Deleted the branch ${br.name}.` };
+}
+
+async function merge(root: string, b: any) {
+  await repoOf(root);
+  const br = await existing(root, b?.name, "any");
+  const s = await status(root);
+  if (s.doing) throw new Bad(400, `A ${s.doing} is under way already. Finish it (or abort it) first.`);
+  if (s.unborn) throw new Bad(400, "There's no commit on this branch yet to merge into.");
+  const r = await git(root, ["merge", "--no-edit", br.name], { timeout: 120_000 });
+  if (!r.ok) throw why(r, `Merging ${br.name}`);
+  return { ok: true, said: /Already up to date/i.test(r.out) ? `${s.branch || "HEAD"} already has everything of ${br.name}.` : /Fast-forward/i.test(r.out) ? `Merged ${br.name} into ${s.branch || "HEAD"} (moved forward to it).` : `Merged ${br.name} into ${s.branch || "HEAD"}.` };
+}
+
+async function abort(root: string) {
+  const repo = await repoOf(root);
+  const doing = doingOf(repo.gitDir);
+  if (!doing) throw new Bad(400, "Nothing is under way to abort.");
+  const r = await git(root, [doing, "--abort"], { timeout: 60_000 });
+  if (!r.ok) throw why(r, `Aborting the ${doing}`);
+  return { ok: true, said: `Gave up the ${doing}: everything is as it was before it.` };
+}
+
+async function revert(root: string, b: any) {
+  await repoOf(root);
+  const id = revOf(b?.id);
+  const s = await status(root);
+  if (s.doing) throw new Bad(400, `A ${s.doing} is under way already. Finish it (or abort it) first.`);
+  const parents = (await git(root, ["rev-list", "--parents", "-n", "1", id], { timeout: 5000, read: true })).out.trim().split(" ").length - 1;
+  const r = await git(root, ["revert", "--no-edit", ...(parents > 1 ? ["-m", "1"] : []), id], { timeout: 120_000 });
+  if (!r.ok) throw why(r, "Reverting the commit");
+  return { ok: true, said: `Made a commit that takes back ${id.slice(0, 7)}.` };
+}
+
+async function stash(root: string, b: any) {
+  await repoOf(root);
+  const s = await status(root);
+  if (s.unborn) throw new Bad(400, "There's no commit yet, so nothing can be stashed. Commit first.");
+  if (!s.staged.length && !s.changes.length) throw new Bad(400, "Nothing changed, so there's nothing to stash.");
+  const msg = typeof b?.message === "string" ? b.message.trim().slice(0, 300) : "";
+  const r = await git(root, ["stash", "push", "--include-untracked", ...(msg ? ["--message", msg] : [])], { timeout: 60_000, loose: true });
+  if (!r.ok) throw why(r, "Stashing");
+  return { ok: true, said: "Stashed every change: the folder is as the last commit has it. Pop the stash to have them back." };
+}
+
+async function pop(root: string) {
+  await repoOf(root);
+  const s = await status(root);
+  if (!s.stashes) throw new Bad(400, "There's no stash to pop.");
+  const r = await git(root, ["stash", "pop"], { timeout: 60_000, loose: true });
+  if (!r.ok) throw why(r, "Popping the stash");
+  return { ok: true, said: "Popped the latest stash: its changes are back." };
+}
+
+// ---- The routes -------------------------------------------------------------------------------------------------------
+
+const DOES: Record<string, (root: string, b: any) => Promise<unknown>> = {
+  stage, unstage, discard, commit, checkout, branch: newBranch, rename, delete: remove, merge, revert, stash,
+  pop: (root) => pop(root), abort: (root) => abort(root), fetch: (root) => fetchAll(root), sync: (root) => sync(root),
+  push: async (root) => { await repoOf(root); return push(root); },
+  pull: async (root) => { await repoOf(root); return pull(root); },
+};
+/** One doing at a time in a repository: a second click while one runs is told so, not run beside it. */
+const busy = new Set<string>();
+
+export async function handle(method: string, rest: string, query: URLSearchParams, body: any, reply: Reply): Promise<boolean> {
+  const what = rest.replace(/^\//, "");
+  if (method === "GET") {
+    const root = rootOf(query.get("root"));
+    if (what === "status") reply(200, await status(root));
+    else if (what === "branches") reply(200, await branches(root));
+    else if (what === "graph") reply(200, await graph(root, query));
+    else if (what === "files") reply(200, await files(root, query));
+    else return false;
+    return true;
+  }
+  if (method !== "POST" || !DOES[what]) return false;
+  const root = rootOf(body?.root), key = WIN ? root.toLowerCase() : root;
+  if (busy.has(key)) throw new Bad(409, "Git is still doing something else in this repository. Try again when it's done.");
+  busy.add(key);
+  try { reply(200, await DOES[what](root, body)); }
+  catch (e) { if (e instanceof Bad) { reply(e.status, { error: e.message, ...(e.code ? { code: e.code } : {}) }); } else throw e; }
+  finally { busy.delete(key); }
+  return true;
+}

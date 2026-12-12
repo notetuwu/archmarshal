@@ -1,0 +1,60 @@
+/* The question box in the text (ext/inlineAsk.tsx): a small chat under the code it's about, with those lines marked.
+   It's part of the text, not floating, so it has no glass. Its parts are the chat's (.rc-msg, .md, .codeblock, the
+   message box .cp-box with the model menu and Send) in the small chat's size; its colours are the app's, also when
+   a code theme gives the editor its own background. As wide as the text in sight, up to a reading width, and it stays
+   put while the text scrolls sideways. */
+.cs-host .cm-editor .cs-ask {
+  position: sticky; left: var(--cs-ask-l, 0); width: var(--cs-ask-w, 100%); box-sizing: border-box; padding: 4px 12px 4px 8px;
+  font-family: var(--font); line-height: 1.5; white-space: normal; cursor: default;
+}
+.cs-ask-in {
+  display: flex; flex-direction: column; gap: 6px; max-width: 52em; box-sizing: border-box; padding: 5px 8px 8px 10px; outline: none;
+  border: 1px solid var(--line-strong); border-left: 3px solid color-mix(in srgb, var(--accent) 65%, var(--line-strong)); border-radius: var(--radius-lg);
+  background: var(--panel); color: var(--ink); box-shadow: var(--shadow); container-type: inline-size;
+}
+
+/* The head: what it's about, Continue in a chat, close. */
+.cs-ask-head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .86em; color: var(--muted); }
+.cs-ask-head > .lucide { flex: none; width: 1.15em; height: 1.15em; color: var(--accent); }
+.cs-ask-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-ask-what b { color: var(--ink); font-weight: 600; }
+.cs-ask-cont { flex: none; gap: 6px; }
+.cs-ask-cont .lucide { width: 1.05em; height: 1.05em; }
+.cs-ask-head .icon-btn { flex: none; width: 1.9em; height: 1.9em; }
+/* (In a narrow pane the button keeps its icon; its tooltip says the rest.) */
+@container (max-width: 30em) { .cs-ask-cont span { display: none; } }
+
+/* The conversation: the questions as the chat's bubbles, the answers as its text; it scrolls by itself past its
+   height, which the line under it drags. */
+.cs-ask-log { display: flex; flex-direction: column; gap: 10px; max-height: var(--cs-ask-h, 18em); overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 2px 0; user-select: text; cursor: auto; }
+.cs-ask .rc-msg { font-size: .95em; }
+.cs-ask .rc-msg.me { padding: 5px 11px; }
+.cs-ask .rc-msg.ai { gap: 8px; }
+.cs-ask .md .codeblock { margin-bottom: .5em; }
+.cs-ask .md > :last-child { margin-bottom: 0; }
+.cs-ask .msg-error .lucide, .cs-ask-note .lucide, .cs-ask-locked .lucide { flex: none; width: 1.1em; height: 1.1em; align-self: center; }
+.cs-ask-quiet { color: var(--muted); font-size: .86em; }
+.cs-ask-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-ask-acts .btn { gap: 6px; }
+.cs-ask-acts .lucide { width: 1.05em; height: 1.05em; }
+.cs-ask-grip { flex: none; height: 6px; margin: -5px 0 -3px; border-radius: 3px; cursor: ns-resize; }
+.cs-ask-grip:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* A sentence above the field: what to do (no model), or what failed. A file kept from the model says so in the log. */
+.cs-ask-note { display: flex; gap: 8px; color: var(--muted); font-size: .86em; }
+.cs-ask-note.warn { color: var(--warn); }
+.cs-ask-locked { display: flex; gap: 8px; color: var(--muted); font-size: .9em; }
+
+/* The message box, as the small chat has it. */
+.cs-ask .cp-box { box-shadow: none; border-radius: 14px; padding: 5px 6px 4px 11px; gap: 2px; }
+.cs-ask .cp-box:not(:focus-within) { border-color: var(--line); }
+.cs-ask .cp-box textarea { font-family: var(--font); color: var(--ink); }
+.cs-ask .cp-box textarea:disabled { background: transparent; cursor: default; }
+.cs-ask .model-btn { min-width: 0; flex: 0 1 auto; max-width: 100%; }
+.cs-ask .rc-send { width: 28px; height: 28px; border-radius: 9px; font-size: 14px; }
+
+/* The lines it's about, while it's open: a quiet band at their left. */
+.cs-host .cm-editor .cm-content .cm-line.cs-ask-on {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent));
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}

@@ -838,15 +838,14 @@ ul.trail-more .lucide { flex: none; width: .9em; height: .9em; align-self: cente
 
 /* The side bar: the folder, the field to find a file, the tree, and git's branch at the bottom. */
 .cs-side { flex: none; width: var(--cs-side); min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sidebar); }
-.cs-side-top { display: flex; align-items: center; gap: 2px; flex: none; min-height: 42px; padding: 4px 6px; position: relative; }
-.cs-folder { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); text-align: left; }
+/* The folder's name above the tab strip (code/css/side.css), compact: a project's page leaves it out when its head
+   already says it. Outside a project it's the picker for another folder. */
+.cs-side-top { display: flex; align-items: center; flex: none; height: 30px; padding: 0; border-bottom: 1px solid var(--line); }
+.cs-folder { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font-size: .86em; text-align: left; }
 button.cs-folder { cursor: pointer; }
 button.cs-folder:hover { background: var(--hover); }
-.cs-folder b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95em; letter-spacing: -.005em; }
-.cs-folder .lucide { color: var(--muted); font-size: 13px; }
-.cs-working { flex: none; width: 5.3em; color: var(--accent); font-size: .8em; white-space: nowrap; }
-/* While the harness works, a light runs along under the folder's name. */
-.cs.busy .cs-side-top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 45% 100% no-repeat; animation: cs-run 1.5s ease-in-out infinite; }
+.cs-folder b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; letter-spacing: -.005em; }
+.cs-folder .lucide { flex: none; width: 1.1em; height: 1.1em; color: var(--muted); }
 @keyframes cs-run { from { background-position: -80% 0; } to { background-position: 180% 0; } }
 .cs-follow.on { color: var(--accent); background: var(--accent-soft); }
 .cs-follow.paused { color: var(--warn); animation: cs-paused 1.6s ease-in-out infinite; }
@@ -858,7 +857,7 @@ button.cs-folder:hover { background: var(--hover); }
 .cs-find .icon-btn { position: absolute; right: 3px; width: 22px; height: 22px; font-size: 13px; }
 .cs-tree-head { flex: none; display: flex; align-items: center; gap: 1px; min-height: 28px; padding: 0 6px 0 14px; }
 .cs-tree-head > span { flex: 1; font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
-.cs-tree-head .icon-btn { width: 24px; height: 24px; font-size: 14px; }
+.cs-tree-head .icon-btn { width: 24px; height: 24px; border-radius: var(--radius); font-size: 14px; }
 
 .cs-tree { flex: 1 1 0; min-height: 72px; overflow: auto; padding: 1px 0 14px; font-size: .9em; outline: none; }
 .cs-row { display: flex; align-items: center; min-height: 24px; padding: calc(1px * var(--pad)) 8px; position: relative; isolation: isolate; cursor: pointer; white-space: nowrap; user-select: none; }
@@ -899,7 +898,11 @@ input.cs-name { flex: 1; min-width: 0; height: 22px; padding: 0 5px; font-size: 
 .cs-note.warn { color: var(--warn); }
 .cs-note .lucide { flex: none; }
 .cs-note > span { flex: 1; min-width: 120px; }
-.cs-side-foot { flex: none; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8em; white-space: nowrap; }
+/* The side bar's foot and the editor's status bar (.cs-status) are one line across the bottom: the same height, top
+   line, size of text and baseline (--cs-foot). */
+.cs { --cs-foot: 24px; }
+.cs-side-foot { flex: none; display: flex; align-items: center; gap: 8px; height: var(--cs-foot); padding: 0 12px; border-top: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-size: .78em; line-height: 1; white-space: nowrap; }
+.cs-branch > .lucide { flex: none; width: 1.1em; height: 1.1em; }
 .cs-branch { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; }
 .cs-branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cs-branch b { color: var(--warn); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -935,7 +938,10 @@ svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
 .cs-recent-row b, .cs-recent-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-recent-row small { color: var(--muted); font-size: .78em; }
 /* Folded away: a thin rail. In a narrow space the files lie over the editor when asked for. */
-.cs-rail { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; background: var(--sidebar); border-right: 1px solid var(--line); }
+.cs-rail { flex: none; width: 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 0 0; background: var(--sidebar); border-right: 1px solid var(--line); }
+.cs-rail .icon-btn { border-radius: var(--radius); }
+/* (Its foot carries the line of the status bar beside it on to the edge.) */
+.cs-rail::after { content: ""; flex: none; align-self: stretch; height: var(--cs-foot); margin-top: auto; border-top: 1px solid var(--line); }
 .cs-rail-busy { display: grid; place-items: center; width: 28px; height: 28px; color: var(--accent); }
 .cs.peek { padding-left: 44px; }
 .cs.peek > .cs-side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: min(var(--cs-side), calc(100% - 40px)); border-right: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); }
@@ -945,10 +951,11 @@ svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
 
 /* ---- The open files: tabs, the editor, and a line that says where the cursor is ---- */
 .cs-tabbar { flex: none; display: flex; height: 36px; background: var(--sidebar); }
-.cs-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
-.cs-tab { flex: none; display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 0 5px 0 12px; border-right: 1px solid var(--line); color: var(--muted); font-size: .88em; cursor: pointer; white-space: nowrap; user-select: none; }
+.cs-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; padding-left: 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-tab { flex: none; display: flex; align-items: center; gap: 6px; max-width: 260px; margin-top: 4px; padding: 0 5px 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; color: var(--muted); font-size: .88em; cursor: pointer; white-space: nowrap; user-select: none; }
 .cs-tab:hover { color: var(--ink); }
-.cs-tab.on { background: var(--bg); color: var(--ink); box-shadow: inset 0 2px 0 var(--line-strong); }
+.cs-tab:hover:not(.on) { background: var(--hover); }
+.cs-tab.on { background: var(--bg); color: var(--ink); border-color: var(--line); }
 .cs-group.focused .cs-tab.on { box-shadow: inset 0 2px 0 var(--accent); }
 .cs-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cs-tab svg.cs-ico { margin-right: 0; width: 14px; height: 14px; }
@@ -959,12 +966,17 @@ svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
 .cs-tab.git-A .cs-tab-name { color: color-mix(in srgb, var(--ok) 78%, var(--ink)); }
 .cs-tab small { color: var(--muted); font-size: .88em; }
 .cs-doing { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: .86em; line-height: 19px; }
-.cs-tab-x { flex: none; width: 20px; height: 20px; font-size: 13px; opacity: 0; }
+.cs-tab-x { flex: none; width: 20px; height: 20px; border-radius: var(--radius); font-size: 13px; opacity: 0; }
 .cs-tab:hover .cs-tab-x, .cs-tab.on .cs-tab-x, .cs-tab.dirty .cs-tab-x, .cs-tab-x:focus-visible { opacity: 1; }
 .cs-tab-x i { display: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 .cs-tab.dirty .cs-tab-x:not(:hover) .lucide { display: none; }
 .cs-tab.dirty .cs-tab-x:not(:hover) i { display: block; }
-.cs-tabtools { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-tabtools { flex: none; display: flex; align-items: center; gap: 1px; padding: 0 4px; box-shadow: inset 0 -1px 0 var(--line); }
+.cs-tabtools .icon-btn { width: 26px; height: 26px; border-radius: var(--radius); }
+/* With a code theme's background on, the chosen file's tab is the front of that editor: its colours. */
+:root[data-code-surface] .cs-group:not(.pj-tile) .cs-tab.on { background: var(--ct-bg); color: var(--ct-fg); }
+:root[data-code-surface] .cs-group:not(.pj-tile) .cs-tab.on .cs-tab-x { color: color-mix(in srgb, var(--ct-fg) 70%, transparent); }
+:root[data-code-surface] .cs-group:not(.pj-tile) .cs-tab.on .cs-tab-x i { background: var(--ct-fg); }
 .cs-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 12%, var(--sidebar)); font-size: .88em; }
 .cs-bar:not(.warn) { background: var(--sidebar); color: var(--muted); }
 .cs-bar > .lucide { flex: none; color: var(--muted); }
@@ -975,17 +987,29 @@ svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
 .cs-host { flex: 1; min-width: 0; min-height: 0; }
 .cs-none { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 10px; padding: 24px; color: var(--muted); text-align: center; }
 .cs-none.warn { color: var(--warn); }
-.cs-status { flex: none; display: flex; align-items: center; gap: 16px; height: 24px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-size: .78em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cs-status-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cs-status { flex: none; display: flex; align-items: center; gap: 16px; height: var(--cs-foot); padding: 0 12px; border-top: 1px solid var(--line); background: var(--sidebar); color: var(--muted); font-size: .78em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs-status-path { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (When the pane is narrow the path gives way first; what still doesn't fit is cut at the pane's edge, not drawn over
+   the chat beside it.) */
+.cs-status { overflow: hidden; }
+.cs-status > :not(.cs-status-path, .cs-status-lsp) { flex-shrink: 0; }
+.cs-status > .cs-status-lsp { min-width: 2.4em; }
 .cs-status-path i { font-style: normal; opacity: .5; margin: 0 3px; }
 .cs-status-path span:last-child { color: var(--ink); }
 .cs-saved.dirty { color: var(--warn); font-weight: 600; }
 .cs-status-at { opacity: .8; }
-.cs-status-follow { display: inline-flex; align-items: center; gap: 5px; height: 20px; margin-right: -6px; padding: 0 7px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: 1em; cursor: pointer; }
+.cs-status-follow { display: inline-flex; align-items: center; gap: 5px; align-self: stretch; margin-right: -12px; padding: 0 10px 0 8px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 1em; cursor: pointer; }
 .cs-status-follow:hover { background: var(--hover); color: var(--ink); }
 .cs-status-follow.on { color: var(--accent); }
 .cs-status-follow.paused { color: var(--warn); }
 
+/* The status bar's language server: the problems in the file, or that it's starting or can be installed. */
+.cs-status-btn, .cs-status-lsp { display: inline-flex; align-items: center; gap: 5px; align-self: stretch; padding: 0 7px; margin: 0 -7px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 1em; white-space: nowrap; }
+.cs-status-btn { cursor: pointer; }
+.cs-status-btn:hover { background: var(--hover); color: var(--ink); }
+.cs-status-btn.warn { color: var(--warn); }
+.cs-status-btn .lucide, .cs-status-lsp .lucide { width: 1.1em; height: 1.1em; }
+.cs-status-lsp { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 /* The editor (CodeMirror), in the theme's colours; the code's own colours are the ones code blocks have. */
 .cs-host .cm-editor { height: 100%; background: var(--bg); color: var(--ink); font-size: .93em; }
 .cs-host .cm-editor.cm-focused { outline: none; }
@@ -1054,6 +1078,37 @@ svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
 .cs-host .cm-editor .cm-search input[type="checkbox"]::before { width: 10px; height: 10px; }
 .cs-host .cm-editor .cm-search button[name="close"] { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .cs-host .cm-editor .cm-search button[name="close"]:hover { background: var(--hover); color: var(--ink); }
+/* What the language servers show in the text (lsp.ts): completion, the docs on hover, the parameters of a call,
+   problems (underlined, with their words on hover, and listed in a panel: Ctrl+Shift+M), and Rename's field. */
+.cs-host .cm-editor .cm-tooltip-autocomplete > ul { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; max-height: 16em; }
+.cs-host .cm-editor .cm-tooltip-autocomplete > ul > li { padding: 2px 8px; line-height: 1.6; }
+.cs-host .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--ink); }
+.cs-host .cm-editor .cm-completionDetail { margin-left: 1em; color: var(--muted); font-style: normal; }
+.cs-host .cm-editor .cm-completionMatchedText { text-decoration: none; color: var(--accent); font-weight: 700; }
+.cs-host .cm-editor .cm-completionIcon { opacity: .7; width: 1.1em; padding-right: .5em; }
+.cs-host .cm-editor .cm-tooltip.cm-completionInfo, .cs-host .cm-editor .cm-tooltip-hover, .cs-host .cm-editor .cm-lsp-signature-tooltip { max-width: min(560px, 70vw); max-height: 320px; overflow: auto; font-family: var(--font); font-size: .95em; line-height: 1.45; }
+.cs-host .cm-editor .cm-lsp-documentation { padding: 5px 10px; }
+.cs-host .cm-editor .cm-lsp-documentation pre, .cs-host .cm-editor .cm-lsp-signature { margin: 2px 0; font: .95em/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre-wrap; }
+.cs-host .cm-editor .cm-lsp-documentation p { margin: 4px 0; }
+.cs-host .cm-editor .cm-lsp-documentation code { font: .95em ui-monospace, Consolas, monospace; }
+.cs-host .cm-editor .cm-lsp-documentation hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.cs-host .cm-editor .cm-lsp-signature-tooltip { padding: 3px 10px; }
+.cs-host .cm-editor .cm-lsp-active-parameter { color: var(--accent); font-weight: 700; }
+.cs-host .cm-editor .cm-diagnostic { padding: 4px 10px; border-left: 3px solid var(--muted); font-family: var(--font); white-space: pre-wrap; }
+.cs-host .cm-editor .cm-diagnostic-error { border-left-color: var(--warn); }
+.cs-host .cm-editor .cm-diagnostic-warning { border-left-color: color-mix(in srgb, var(--warn) 55%, var(--code-num)); }
+.cs-host .cm-editor .cm-diagnosticSource { color: var(--muted); font-size: .88em; opacity: 1; }
+.cs-host .cm-editor .cm-panel.cm-panel-lint { font-family: var(--font); }
+.cs-host .cm-editor .cm-panel.cm-panel-lint ul { max-height: 160px; }
+.cs-host .cm-editor .cm-panel.cm-panel-lint ul [aria-selected] { background: var(--accent-soft); color: var(--ink); }
+.cs-host .cm-editor .cm-panel.cm-panel-lint ul:focus [aria-selected] { background: var(--accent-soft); color: var(--ink); }
+.cs-host .cm-editor .cm-panel.cm-panel-lint button[name="close"] { color: var(--muted); background: none; border: 0; font-size: 18px; cursor: pointer; }
+.cs-host .cm-editor .cm-panel.cs-rename, .cs-host .cm-editor .cm-panel.cm-lsp-message { display: flex; align-items: center; gap: 8px; padding: 7px 36px 7px 12px; font-family: var(--font); font-size: .92em; }
+.cs-host .cm-editor .cm-panel.cs-rename form, .cs-host .cm-editor .cm-dialog form { display: flex; align-items: center; gap: 8px; }
+.cs-host .cm-editor .cm-panel input.cm-textfield { height: 26px; margin: 0; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--ink); font-size: 1em; }
+.cs-host .cm-editor .cm-panel .cm-button { height: 26px; margin: 0; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .95em; cursor: pointer; }
+.cs-host .cm-editor .cm-panel .cm-button:hover { background: var(--hover); }
+.cs-host .cm-editor .cm-dialog-close { color: var(--muted); }
 /* What changed since the last commit, shown in the text ("Changes"): new lines greenish, what was there before above them. */
 .cs-host .cm-editor .cm-changedLine, .cs-host .cm-editor .cm-insertedLine { background: color-mix(in srgb, var(--cs-add) 13%, transparent); }
 .cs-host .cm-editor .cm-changedText { background: color-mix(in srgb, var(--ok) 28%, transparent); }
@@ -1076,7 +1131,7 @@ svg.cs-start-ico { width: 30px; height: 30px; color: var(--accent); }
 @keyframes cs-flash-at { 0%, 35% { background: color-mix(in srgb, var(--ink) 13%, transparent); box-shadow: inset 3px 0 0 var(--muted); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) {
   .cs-host .cm-line[class*="cs-flash-"], .cs-fresh { animation-timing-function: step-end; }
-  .cs-beat, .cs-doing i, .cs-follow.paused, .cs.busy .cs-side-top::after { animation: none; }
+  .cs-beat, .cs-doing i, .cs-follow.paused, .cs.busy .cs-side-strip::after { animation: none; }
 }
 
 /* The right-click menu of the tree: the kit's menu, where the pointer is. */
@@ -1544,7 +1599,7 @@ html[data-scheme="light"] { --pj-error: #cf222e; }
 .pj-head-chat > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-head-chat .row-mark:empty { display: none; }
 .pj-head .fill { flex: 1; }
-.pj-head .icon-btn { flex: none; }
+.pj-head .icon-btn { flex: none; border-radius: var(--radius); }
 .pj-space { flex: 1; min-height: 0; }
 /* The chats' tiles (the files' tiles, ChatTiles.tsx): a tab is what its chat is doing, and its name. */
 .pj-tile-body { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; }
@@ -2059,3 +2114,54 @@ dialog.dialog.term-dlg { width: min(520px, calc(100vw - 32px)); }
 /* Settings → Voice input (src/VoiceSettings.tsx): each model with its download. */
 .voice-model { display: grid; gap: 8px; }
 .voice-model + .voice-model { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+
+/* The command palette (Ctrl+Shift+P, CommandPalette.tsx): a find field and the commands, near the top of the window,
+   in the model menu's look; it also lists places to pick one of (references). */
+dialog.dialog.palette { width: min(620px, calc(100vw - 32px)); margin: 72px auto auto; overflow: visible; }
+dialog.dialog.palette::backdrop { background: rgba(0, 0, 0, .25); }
+.palette-in { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.palette-list { max-height: min(440px, 60vh); }
+.palette-list .menu-item kbd, .keys-row kbd { flex: none; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--field); color: var(--muted); font: .82em/1.6 var(--font); white-space: nowrap; }
+.palette-cat { color: var(--muted); }
+.palette-note { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .86em; }
+.palette-pick .grow { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .95em; }
+.palette-chord .toast { gap: 8px; }
+.palette-chord kbd { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--field); font: inherit; font-size: .9em; }
+
+/* Settings → Keyboard shortcuts (KeysTab.tsx): a row per command, its keys a button that records new ones. */
+.keys-top { margin-bottom: 12px; }
+.keys-find { flex: 1; position: relative; display: flex; align-items: center; }
+.keys-find .lucide { position: absolute; left: 10px; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+.keys-find input { width: 100%; padding-left: 32px; }
+.keys-list { padding: 0; gap: 0; overflow: hidden; }
+.keys-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) 120px 112px; align-items: center; gap: 10px; min-height: 38px; padding: calc(4px * var(--pad)) 8px calc(4px * var(--pad)) 14px; font-size: .92em; }
+.keys-row + .keys-row { border-top: 1px solid var(--line); }
+.keys-row:not(.keys-head):hover { background: var(--hover); }
+.keys-row.on { background: var(--accent-soft); }
+.keys-head { min-height: 32px; color: var(--muted); font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
+.keys-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keys-own { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .8em; font-style: normal; font-weight: 700; }
+.keys-btn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 6px; margin-left: -6px; border: 1px dashed transparent; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.keys-btn:hover { border-color: var(--line-strong); }
+.keys-row kbd { color: var(--ink); }
+.keys-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.keys-clash { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); font-size: .86em; }
+.keys-clash .lucide { width: 13px; height: 13px; }
+.keys-acts { display: flex; justify-content: flex-end; gap: 2px; }
+.keys-acts .icon-btn { width: 26px; height: 26px; }
+
+/* Settings → Language servers (LspTab.tsx). */
+.lsp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; align-items: center; gap: 4px 14px; padding: calc(11px * var(--pad)) 14px calc(11px * var(--pad)) 16px; }
+.lsp-row + .lsp-row { border-top: 1px solid var(--line); }
+.lsp-name, .lsp-state { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lsp-name small, .lsp-state small { font-size: .84em; overflow-wrap: anywhere; }
+.lsp-state .state .lucide { width: 13px; height: 13px; }
+.lsp-acts { display: flex; align-items: center; gap: 6px; }
+.lsp-tick { width: 16px; height: 16px; color: var(--ok); }
+
+/* The tooltip (tooltip.ts): one box for every element's `title`, in place of the browser's own. In the top layer, so
+   it's over dialogs and menus too; it never takes the pointer. */
+.tip { position: fixed; inset: auto; margin: 0; max-width: min(360px, calc(100vw - 12px)); padding: 4px 9px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); backdrop-filter: var(--glass, none); font: .82em/1.45 var(--font); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+.tip:popover-open { animation: tip-in .09s ease-out; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .tip:popover-open { animation: none; } }

@@ -10,6 +10,7 @@
 //   GET    /api/projects/:id/chats/:chatId/diff          what a worktree chat changed since it started
 //   POST   /api/projects/:id/chats/:chatId/merge         its work into the project's folder; the worktree goes
 //   POST   /api/projects/:id/chats/:chatId/discard       the worktree and its work go
+//   GET    /api/projects/:id/view   PUT (ProjectLayout)  how the person left the project's page
 //
 // Git is only ever run in the project's folder and in data/worktrees, and nothing outside those is changed.
 import fs from "node:fs";
@@ -19,14 +20,14 @@ import { spawn } from "node:child_process";
 import { DATA, deleteChat, newChat, readChat, readSettings, writeChat } from "./store";
 import { runStates, startRun } from "./runs";
 import { usedFolder } from "./code/workspace";
-import type { ChatPlace, ChatRun, Project, ProjectSummary } from "../shared/projects";
+import type { ChatPlace, ChatRun, Project, ProjectLayout, ProjectSummary } from "../shared/projects";
 import type { CodeAllow } from "../shared/code";
 import type { Chat } from "../shared/types";
 
 type Reply = (status: number, body: unknown) => void;
 type Mark = "M" | "A" | "D";
 
-const DIR = path.join(DATA, "projects"), TREES = path.join(DATA, "worktrees");
+const DIR = path.join(DATA, "projects"), TREES = path.join(DATA, "worktrees"), VIEWS = path.join(DATA, "project-views");
 const ALLOWS: CodeAllow[] = ["ask", "edits", "all", "plan"];
 /** A diff's text is cut here (the list of files is always whole). */
 const MAX_PATCH = 400_000;
@@ -71,9 +72,22 @@ function summary(p: Project, runs = new Map(runStates().map((r) => [r.chatId, r]
     if (!c || c.project !== p.id) return [];
     const run: ChatRun = runs.get(id) ?? { chatId: id, state: "idle", since: c.updatedAt, ...(c.startedBy ? { startedBy: c.startedBy } : {}) };
     const model = run.model ?? [...c.messages].reverse().find((m) => m.model)?.model;
-    return [{ id, title: c.title, updatedAt: c.updatedAt, ...(model ? { model } : {}), place: c.place ?? { kind: "folder", path: p.folder }, run, ...(c.startedBy ? { startedBy: c.startedBy } : {}), color: c.color ?? 0 }];
+    const last = lastOf(c);
+    return [{ id, title: c.title, updatedAt: c.updatedAt, ...(model ? { model } : {}), place: c.place ?? { kind: "folder", path: p.folder }, run, ...(c.startedBy ? { startedBy: c.startedBy } : {}), color: c.color ?? 0, ...(last ? { last } : {}) }];
   });
   return { id: p.id, name: p.name, folder: p.folder, updatedAt: p.updatedAt, ...(p.folders?.length ? { folders: p.folders } : {}), chats };
+}
+
+/** The last thing said in a chat, as one line: its last paragraph that isn't code, without the marks of markdown. */
+function lastOf(c: Chat): ProjectSummary["chats"][number]["last"] {
+  for (let i = c.messages.length - 1; i >= 0; i--) {
+    const m = c.messages[i];
+    const raw = m.text || (m.parts || []).flatMap((x) => (x.type === "text" ? [x.text] : [])).join("\n\n");
+    const text = raw.replace(/```[\s\S]*?(```|$)/g, " ").split(/\n\s*\n/).map((x) => x.replace(/[#>*_`|]+/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean).pop() || "";
+    if (!text && !m.cut) continue;
+    return { text: text.slice(0, 240), from: m.from ? "chat" : m.role, at: m.at || c.updatedAt, ...(m.cut ? { cut: true } : {}) };
+  }
+  return undefined;
 }
 
 /** The colour of a project's next chat: the first of the eight no chat of it has (all taken: the one used least). */
@@ -81,6 +95,53 @@ function nextColor(p: Project): number {
   const used = new Array(8).fill(0);
   for (const id of p.chats) { const c = readChat(id); if (c && typeof c.color === "number") used[((c.color % 8) + 8) % 8]++; }
   return used.indexOf(Math.min(...used));
+}
+
+// ---- How the person left the project's page (ProjectLayout) --------------------------------------------------------------
+// Kept beside the project, in a file of its own: saved often, it never races a chat being added to the project's own file.
+
+const viewFile = (id: string) => (/^[\w-]{6,40}$/.test(id) ? path.join(VIEWS, `${id}.json`) : null);
+function readLayout(id: string): ProjectLayout {
+  const f = viewFile(id);
+  try { const v = f ? JSON.parse(fs.readFileSync(f, "utf8")) : null; return v && typeof v === "object" ? v : {}; } catch { return {}; }
+}
+/** Whether a value written as JSON stays under `max` characters. */
+const fits = (v: unknown, max: number) => { try { return (JSON.stringify(v) ?? "").length <= max; } catch { return false; } };
+const width = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) < 10_000 ? Math.round(Number(v)) : undefined);
+function writeLayout(p: Project, b: any): ProjectLayout {
+  if (!b || typeof b !== "object" || Array.isArray(b)) throw new Bad(400, "Say how the project's page was left.");
+  const was = readLayout(p.id), now: ProjectLayout = { ...was };
+  if (b.tiles !== undefined) { if (!fits(b.tiles, 40_000)) throw new Bad(400, "That layout is too big."); now.tiles = b.tiles; }
+  if (b.front !== undefined) { if (typeof b.front !== "string" || b.front.length > 80) throw new Bad(400, "Which tab was in front: its key."); now.front = b.front; }
+  // (Every chat's time is the later of the two: two pages of the same project don't take each other's back.)
+  if (b.opened !== undefined || was.opened) {
+    const chats = new Set(p.chats), opened: Record<string, number> = {};
+    for (const src of [was.opened, b.opened]) {
+      if (!src || typeof src !== "object") continue;
+      for (const [id, at] of Object.entries(src)) { const t = Number(at); if (chats.has(id) && Number.isFinite(t) && t > 0) opened[id] = Math.max(t, opened[id] || 0); }
+    }
+    now.opened = opened;
+  }
+  if (b.files !== undefined) {
+    if (!Array.isArray(b.files)) throw new Bad(400, "The files opened last are a list.");
+    now.files = b.files.filter((f: any) => typeof f?.path === "string" && f.path && f.path.length <= 500 && !f.path.includes("\0") && Number.isFinite(Number(f.at))).slice(0, 20).map((f: any) => ({ path: f.path, at: Number(f.at) }));
+  }
+  if (b.code !== undefined) {
+    const c = b.code && typeof b.code === "object" ? b.code : {};
+    if (c.panes !== undefined && !fits(c.panes, 40_000)) throw new Bad(400, "That layout is too big.");
+    const sideW = width(c.sideW), chatW = width(c.chatW);
+    now.code = { ...(c.panes !== undefined ? { panes: c.panes } : was.code?.panes !== undefined ? { panes: was.code.panes } : {}), ...(sideW ? { sideW } : {}), ...(chatW ? { chatW } : {}) };
+  }
+  if (b.left !== undefined && Number.isFinite(Number(b.left))) now.left = Number(b.left);
+  now.at = Date.now();
+  const f = viewFile(p.id);
+  if (f) {
+    fs.mkdirSync(VIEWS, { recursive: true });
+    const tmp = `${f}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(now));
+    fs.renameSync(tmp, f);
+  }
+  return now;
 }
 
 // ---- Git ---------------------------------------------------------------------------------------------------------------
@@ -379,6 +440,7 @@ function remove(id: string) {
     writeChat(c);
   }
   fs.rmSync(fileOf(p.id)!, { force: true });
+  fs.rmSync(viewFile(p.id)!, { force: true });
   return { ok: true };
 }
 
@@ -396,6 +458,10 @@ export async function handleProjects(method: string, p: string, body: any, reply
       if (method === "GET") { const x = need(id); reply(200, { ...x, chatIds: x.chats, ...summary(x) }); }
       else if (method === "PATCH") reply(200, patch(id, body));
       else if (method === "DELETE") reply(200, remove(id));
+      else return false;
+    } else if (sub === "view" && parts.length === 2) {
+      if (method === "GET") { need(id); reply(200, readLayout(id)); }
+      else if (method === "PUT") reply(200, writeLayout(need(id), body));
       else return false;
     } else if (sub !== "chats") return false;
     else if (parts.length === 2 && method === "POST") reply(200, await postChat(id, body));

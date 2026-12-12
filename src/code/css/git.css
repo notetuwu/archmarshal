@@ -1,0 +1,156 @@
+/* The Source control tab of the code view's side bar (GitPanels.tsx, git-history.tsx, git-branches.tsx): the branch
+   bar, the message and the Commit button with its menu, the changed files in groups that fold, and under them the
+   history with its graph, whose upper edge is dragged. The files and the history scroll by themselves. Another folder
+   of a project shows the same inside its two parts that fold (.gt.gt-in). Rows are 24px, icons 14px. */
+.gt { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: .9em; }
+.gt.gt-in { height: 100%; font-size: 1em; }
+.gt-none { padding: 12px 14px; color: var(--muted); font-size: .9em; line-height: 1.5; }
+.gt-none code { font-family: ui-monospace, Consolas, monospace; font-size: .95em; color: var(--ink); }
+.gt .lucide, .gt-pop .lucide { width: 14px; height: 14px; }
+
+/* The lanes' colours: data colours of the graph alone, a dark and a light value each. */
+:root, html[data-scheme="dark"] { --gl0: #6ea8fe; --gl1: #e4a35c; --gl2: #67c98f; --gl3: #d987d9; --gl4: #e5c35a; --gl5: #5ccfd0; --gl6: #f0857d; --gl7: #a5a0f5; }
+html[data-scheme="light"] { --gl0: #1f63c9; --gl1: #b8650f; --gl2: #1f8a4c; --gl3: #a23ba2; --gl4: #957000; --gl5: #0b8586; --gl6: #c63b31; --gl7: #5a4fd0; }
+
+/* The branch, what's to pull and push, and the ⋯ menu. */
+.gt-bar { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; height: 28px; padding: 0 6px 2px 6px; }
+.gt-bar .fill { flex: 1; }
+.gt-bar .icon-btn { width: 24px; height: 24px; flex: none; }
+.gt-branch { display: flex; align-items: center; gap: 5px; min-width: 0; height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.gt-branch:hover { background: var(--hover); }
+.gt-branch .lucide { flex: none; color: var(--muted); }
+.gt-branch > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-branch .gt-chev { width: 12px; height: 12px; }
+.gt-abtn { flex: none; height: 22px; padding: 0 6px; border: 0; border-radius: 999px; background: var(--hover); color: var(--ink); font: inherit; font-size: .84em; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.gt-abtn:hover { background: var(--accent-soft); }
+
+/* The message and the Commit button, with its menu at its right. */
+.gt-top { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.gt-msg { display: block; width: 100%; min-height: 30px; max-height: 150px; padding: 5px 9px; resize: none; font-size: 1em; line-height: 1.4; }
+.gt-split { display: flex; min-width: 0; }
+.gt-commit { flex: 1; min-width: 0; height: 28px; border-radius: var(--radius) 0 0 var(--radius); font-size: .95em; }
+.gt-commit > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.gt-commit-more { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 0 var(--radius) var(--radius) 0; border-left: 1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent); }
+.gt-commit-more.on { filter: brightness(1.12); }
+.gt-commit .lucide, .gt-commit-more .lucide { flex: none; }
+.gt-say { display: flex; align-items: flex-start; gap: 6px; padding: 0 2px; color: var(--muted); font-size: .94em; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
+.gt-say.warn { color: var(--warn); }
+.gt-say > .lucide { flex: none; margin-top: 2px; }
+.gt-say > span { flex: 1; min-width: 0; max-height: 9em; overflow: auto; }
+.gt-say .link-btn { font-size: 1em; }
+.gt-say .gt-x { flex: none; width: 20px; height: 20px; margin: -1px -2px 0 0; color: inherit; }
+
+/* The changed files: groups that fold, each with its head. */
+.gt-changes { flex: 1 1 auto; min-height: 40px; overflow: auto; padding-bottom: 6px; }
+.gt-ghead { position: relative; display: flex; align-items: center; height: 24px; padding: 0 8px 0 4px; color: var(--muted); }
+.gt-ghead:hover { background: var(--hover); color: var(--ink); }
+.gt-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gt-fold > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.gt-count { flex: none; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 999px; background: var(--hover); color: var(--ink); font-size: .78em; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.gt-ghead:hover .gt-count { background: var(--line); }
+
+/* A file's row: its buttons show on hover (or with the keyboard on it) over the end of the row, so nothing moves. */
+.gt-f { height: 24px; padding: 0 8px 0 18px; }
+.gt-f > .cs-label { flex: 0 1 auto; }
+.gt-f > small { flex: 1 1 0; min-width: 0; margin-left: 7px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .86em; }
+.gt-f > .cs-git { width: 12px; }
+.gt-f:focus-visible, .gt-c:focus-visible { outline: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+.gt-x-U > .cs-label, .gt-x-R > .cs-label { color: color-mix(in srgb, var(--ok) 78%, var(--ink)); }
+.gt-x-U > .cs-git, .gt-x-R > .cs-git { color: var(--ok); }
+.gt-x-c > .cs-label, .gt-x-c > .cs-git { color: var(--warn); }
+.gt-acts { display: none; align-items: center; gap: 1px; flex: none; }
+.gt-f > .gt-acts { position: absolute; top: 0; bottom: 0; right: 22px; padding-left: 6px; background: var(--hover); }
+.gt-f:hover > .gt-acts, .gt-f:focus-within > .gt-acts, .gt-ghead:hover > .gt-acts, .gt-ghead:focus-within > .gt-acts { display: flex; }
+.gt-f:focus-within:not(:hover) > .gt-acts { background: var(--sidebar); }
+.gt-acts .icon-btn { width: 22px; height: 22px; }
+.gt-acts .icon-btn:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.gt .cs-older { margin: 4px 18px; }
+.gt-changes > .cs-note { padding: 8px 14px; }
+
+/* The history: its upper edge is dragged; its head has its buttons; the commits scroll under it. */
+.gt-hist { flex: none; position: relative; display: flex; flex-direction: column; min-height: 0; max-height: calc(100% - 110px); border-top: 1px solid var(--line); }
+.gt-hist.open { min-height: 90px; }
+.gt-grip { position: absolute; left: 0; right: 0; top: -3px; height: 6px; z-index: 2; }
+.gt-hist.open > .gt-grip { cursor: row-resize; }
+.gt-hist.open > .gt-grip:hover, .gt-grip.on { background: linear-gradient(transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px); }
+.gt-head { flex: none; display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 4px; color: var(--muted); white-space: nowrap; }
+.gt-head > span:first-child { padding-left: 4px; font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.gt-head > .gt-fold { flex: none; }
+.gt-head small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .86em; opacity: .85; }
+.gt-tools { flex: none; display: flex; align-items: center; gap: 0; }
+.gt-tools .icon-btn { width: 22px; height: 22px; }
+.gt-log { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.gt-log:has(> .gt-graph) { overflow: hidden; }
+.gt-log > .cs-row { flex: none; padding-left: 12px; }
+.gt-log > .cs-row > small { flex: none; margin-left: 8px; color: var(--muted); font-size: .86em; }
+.gt-log > .cs-note { padding: 8px 14px; }
+.gt-log > .cs-older { align-self: flex-start; }
+.gt-graph { flex: 1; min-height: 0; overflow: auto; padding-bottom: 4px; }
+.gt-end { display: flex; align-items: center; gap: 6px; min-height: 8px; padding: 4px 14px; color: var(--muted); font-size: .86em; }
+
+/* A commit's row: its lanes, the subject, the refs on it, who and when; ⋯ on hover. */
+.gt-c { position: relative; display: flex; align-items: center; height: 24px; padding: 0 6px 0 4px; cursor: pointer; white-space: nowrap; user-select: none; contain: layout style; }
+.gt-c:hover { background: var(--hover); }
+.gt-c.on { background: var(--accent-soft); }
+.gt-c.flash { animation: gt-flash 1.5s ease-out; }
+@keyframes gt-flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .gt-c.flash { animation: none; background: var(--accent-soft); } }
+.gt-lanes { flex: none; align-self: stretch; height: 24px; overflow: hidden; }
+.gt-lanes path { fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.gt-dot { stroke: none; }
+.gt-dot.head { fill: var(--sidebar); stroke-width: 2.2; }
+.gt-dot.in { fill: var(--sidebar); stroke-width: 1.5; stroke-dasharray: 2 1.6; }
+.gt-c.on .gt-dot.head, .gt-c.on .gt-dot.in { fill: var(--accent-soft); }
+.gt-subj { flex: 0 1 auto; min-width: 2.5em; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; }
+.gt-c.head > .gt-subj { font-weight: 600; }
+.gt-c.in > .gt-subj { color: var(--muted); }
+.gt-c > small { flex: 1 1 0; min-width: 0; margin-left: 7px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .86em; }
+.gt-more { position: absolute; right: 4px; top: 1px; width: 22px; height: 22px; display: none; background: var(--hover); }
+.gt-c:hover > .gt-more { display: inline-grid; }
+.gt-c.on:hover > .gt-more { background: var(--accent-soft); }
+.gt-more:hover { color: var(--ink); }
+
+.gt-refs { flex: 0 1 auto; min-width: 0; display: flex; gap: 3px; margin-left: 6px; overflow: hidden; }
+.gt-ref { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 3px; min-width: 2.2em; max-width: 10em; height: 16px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink); font-size: .76em; font-weight: 600; line-height: 1; }
+.gt-ref > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gt-ref .lucide { flex: none; width: 10px; height: 10px; }
+.gt-ref.head { flex-shrink: 0; border-color: transparent; background: var(--accent); color: var(--accent-ink); }
+.gt-ref.remote { border-style: dashed; color: var(--muted); }
+.gt-ref.remote.up { color: var(--ink); }
+.gt-ref.tag { border-color: transparent; background: var(--field); color: var(--muted); }
+.gt-flow { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; color: var(--muted); }
+.gt-flow.in { color: var(--accent); }
+.gt-flow .lucide { width: 12px; height: 12px; }
+
+/* A commit's files, unfolded under it, beside the lanes that go on. */
+.gt-cf { cursor: pointer; }
+.gt-cf > .gt-lanes { margin-right: 10px; }
+.gt-cf > .cs-label { flex: 0 1 auto; }
+.gt-cf > .cs-git { width: 12px; }
+.gt-cf.note { cursor: default; color: var(--muted); font-style: italic; }
+.gt-cf.note:hover { background: none; }
+
+/* What's shown when a commit is pointed at: its whole message, who and when, its hash. */
+.menu.gt-card { position: fixed; z-index: 41; display: flex; flex-direction: column; gap: 6px; width: max-content; max-width: min(380px, calc(100vw - 12px)); max-height: min(60vh, 420px); padding: 10px 12px; overflow: hidden; pointer-events: none; font-size: .86em; line-height: 1.45; }
+.gt-card > b { font-size: 1.06em; overflow-wrap: anywhere; }
+.gt-card > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.gt-card-meta { display: flex; flex-direction: column; gap: 1px; color: var(--muted); }
+.gt-card-meta code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; overflow-wrap: anywhere; }
+.gt-card-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.gt-card-refs .gt-refs { flex-wrap: wrap; margin: 0; overflow: visible; }
+.gt-card-refs .gt-ref { max-width: none; }
+
+/* The menus (floating, as the tree's): a little wider than the tree's for these words, the branch picker wider still. */
+.menu.cs-ctx.gt-pop { width: 248px; max-width: calc(100vw - 12px); }
+.menu.cs-ctx.gt-pop.gt-branches { width: 300px; }
+.gt-pop .menu-item > .lucide { flex: none; }
+.gt-pop .menu-item .cap { color: var(--muted); font-size: .9em; font-variant-numeric: tabular-nums; }
+.gt-pop .gt-noico { flex: none; width: 14px; }
+.gt-pop .menu-find { margin: 2px 0 4px; }
+.gt-pop .menu-list { max-height: min(360px, 52vh); }
+.gt-pop .menu-head { padding: 6px 9px 3px; }
+.gt-pop .menu-head small { text-transform: none; }
+.gt-pop .menu-empty { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.gt-pop .menu-item .menu-hint { color: var(--muted); font-weight: 400; }
+.gt-pop .menu-item.foot:disabled { opacity: .45; cursor: default; }
+.gt-ref.more { flex: none; min-width: 0; padding: 0 5px; color: var(--muted); }

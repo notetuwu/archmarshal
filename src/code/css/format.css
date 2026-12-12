@@ -1,0 +1,36 @@
+/* The formatter of a kind of file (ext/format-menu.tsx): the status bar's item and its menu, and Settings → Code
+   editor → Formatting's "Formatter by kind of file". The item is a .cs-status-btn like its neighbours; its menu is the
+   kit's .menu, opening upward from the bar. */
+.cs-fmt { flex: none; }
+.cs-fmt-btn.open { background: var(--hover); color: var(--ink); }
+/* (The bar's text is smaller than the page's: the menu has the page's own size and wraps as menus do.) */
+.cs-fmt-menu { font: var(--font-size)/1.5 var(--font); white-space: normal; }
+/* (The menu itself takes the keyboard when opened with the pointer, for the arrows: no ring for that.) */
+:is(.cs-fmt-menu, .cs-fmt-kinds .menu):focus { outline: none; }
+.cs-fmt-menu .menu-empty { text-align: left; padding: 8px 9px; font-size: .86em; }
+.cs-fmt-menu .menu-ask { font-size: .86em; }
+/* A formatter that can't be used now: greyed, its tooltip says why, a click leads to where it's set up. */
+.cs-fmt-menu .menu-item.off { color: var(--muted); }
+.cs-fmt-menu .menu-item.off .menu-hint { font-style: italic; }
+/* "Format when saving": a switch at the foot (as Mail's .subs-opt draws one). */
+.cs-fmt-save { flex: none; color: var(--muted); }
+.cs-fmt-save:hover { color: var(--ink); }
+.cs-fmt-menu .menu-item.cs-fmt-save.on { background: transparent; color: var(--ink); }
+.cs-fmt-menu .menu-item.cs-fmt-save.on:hover { background: var(--hover); }
+.cs-fmt-save > i { position: relative; flex: none; width: 28px; height: 16px; border-radius: 999px; background: var(--line-strong); transition: background .15s; }
+.cs-fmt-save > i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--panel); transition: translate .15s; }
+.cs-fmt-save.on > i { background: var(--accent); }
+.cs-fmt-save.on > i::after { translate: 12px 0; background: var(--accent-ink); }
+.cs-fmt-menu .menu-item.foot .lucide { color: var(--muted); }
+.cs-fmt-menu :is(.menu-item.foot, .cs-fmt-save) .cap { color: var(--muted); font-size: .86em; }
+
+/* Settings: one line a kind of file, its menu and the way back. The box lets the menus out (.box.links cuts). */
+.box.links.cs-fmt-kinds { overflow: visible; }
+.cs-fmt-kinds .lsp-state { gap: 6px; }
+.cs-fmt-kind { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cs-fmt-kind-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-fmt-pick { gap: 6px; max-width: 220px; }
+.cs-fmt-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-fmt-pick .lucide { width: 14px; height: 14px; opacity: .8; transition: rotate .15s; }
+.cs-fmt-pick.open .lucide { rotate: 180deg; }
+@media (prefers-reduced-motion: reduce) { .cs-fmt-save > i, .cs-fmt-save > i::after, .cs-fmt-pick .lucide { transition: none; } }

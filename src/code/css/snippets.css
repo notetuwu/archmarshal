@@ -1,0 +1,65 @@
+/* Snippets: the places to fill in while one is being filled in (ext/snippets.ts), and their list in Settings →
+   Code editor → Snippets (settings/SnippetSettings.tsx). */
+.cs-host .cm-editor .cm-snippetField { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.cs-host .cm-editor .cm-snippetFieldPosition { border-left: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); }
+
+.snip-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.snip-head .fill { flex: 1; }
+.snip-head input { flex: 0 1 240px; min-width: 0; }
+.snip-row { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(0, 2fr) auto; align-items: center; gap: 4px 14px; padding: calc(9px * var(--pad)) 10px calc(9px * var(--pad)) 16px; }
+.snip-row + .snip-row, .snip-row + .snip-edit, .snip-edit + .snip-row { border-top: 1px solid var(--line); }
+.snip-row.on { background: var(--accent-soft); }
+.snip-prefix { font-family: ui-monospace, Consolas, monospace; font-size: .92em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snip-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.snip-what span, .snip-what small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snip-what small { font-size: .84em; color: var(--muted); }
+.snip-acts { display: flex; align-items: center; gap: 2px; }
+.snip-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 12px 16px 14px; background: var(--field); }
+.snip-edit .wide { grid-column: 1 / -1; }
+.snip-edit textarea { min-height: 150px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .95em; white-space: pre; overflow: auto; tab-size: 2; }
+.snip-edit .snip-hint { grid-column: 1 / -1; font-size: .86em; color: var(--muted); }
+.snip-edit .snip-hint code { font-family: ui-monospace, Consolas, monospace; color: var(--ink); }
+.snip-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: .88em; color: var(--muted); }
+
+/* Built in (settings/BuiltInSnippets.tsx): a box for each set, its head opening it, a switch at its right; its
+   snippets as rows (prefix, name and what it puts in, a switch). */
+.snip-set-head { display: flex; align-items: center; gap: 12px; padding-right: 16px; }
+.snip-set-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: calc(10px * var(--pad)) 8px calc(10px * var(--pad)) 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.snip-set-open:hover:not(:disabled) { background: var(--hover); }
+.snip-set-open:disabled { cursor: default; }
+.snip-set-open > .lucide { flex: none; color: var(--muted); }
+.snip-set-open .snip-what > span { font-weight: 600; }
+.snip-set.off .snip-set-open .snip-what > span { color: var(--muted); }
+.snip-list { border-top: 1px solid var(--line); }
+.snip-row.bi { grid-template-columns: minmax(90px, .55fr) minmax(0, 2fr) auto; align-items: start; }
+.snip-row.bi + .snip-row.bi { border-top: 1px solid var(--line); }
+.snip-row.bi > input { margin-top: 2px; }
+.snip-row.bi.off .snip-prefix, .snip-row.bi.off .snip-what { opacity: .55; }
+.snip-prefix small { font-weight: 400; color: var(--muted); }
+.snip-body { margin: 5px 0 0; padding: 5px 9px; max-height: 8.5em; overflow: auto; border-radius: var(--radius); background: var(--field); color: var(--muted); font: .86em/1.45 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre; tab-size: 2; scrollbar-width: thin; }
+
+/* Find more (settings/SnippetPacks.tsx): the packs installed, the search, its results, and a look inside one. */
+.snip-head.snip-sub { margin: 18px 0 8px; min-height: 1.9em; }
+.snip-sub h3 { margin: 0; font-size: 1em; }
+.snip-sub .set-note .link-btn { margin-left: 4px; }
+.snip-pack { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: calc(10px * var(--pad)) 16px; }
+.snip-pack.off .snip-what > span:first-child { color: var(--muted); }
+.snip-pack .snip-what small { white-space: nowrap; }
+.snip-pack .snip-what > span small { font-size: .86em; color: var(--muted); font-weight: 400; }
+.snip-pack.find { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.snip-pack.find:hover { background: var(--hover); }
+.snip-pack.find.on { background: var(--accent-soft); }
+.snip-pack .snip-acts { gap: 10px; }
+.snip-pack .snip-desc { color: var(--ink); opacity: .8; }
+.snip-star { width: 1em; height: 1em; vertical-align: -.13em; color: var(--muted); }
+.snip-look { display: grid; gap: 10px; padding: 10px 16px 14px; border-top: 1px solid var(--line); background: var(--field); }
+.snip-look p { margin: 0; }
+.snip-look .warn { color: var(--warn); }
+.snip-sample { display: flex; flex-wrap: wrap; gap: 6px; max-height: 11em; overflow: auto; scrollbar-width: thin; }
+.snip-sample > span { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; padding: 2px 9px 2px 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: .86em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snip-sample > span.muted { border: 0; background: none; padding-left: 4px; }
+.snip-sample code { flex: none; }
+.snip-look-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.snip-look-foot .fill { flex: 1; }
+.snip-more { display: flex; justify-content: center; padding: 10px; }
+.snip-ideas .link-btn { font-size: inherit; }

@@ -1,10 +1,10 @@
 // The marks of what changed since the last commit, in the editor (part of the editor's own piece of the page, cm.ts):
 // a thin bar beside the numbers of every line that differs from git's last commit (new lines green, changed ones blue,
-// a small red corner where lines were taken out), the same as ticks along the scrollbar, and, on a click on a mark,
-// that one change shown right under the line: what was there and what is there now, with buttons to go to the change
-// before or after, to take the change back, and to close (Esc closes too).
+// a small red corner where lines were taken out), the same as ticks along the scrollbar (ext/scrollbar.ts draws them),
+// and, on a click on a mark, that one change shown right under the line: what was there and what is there now, with
+// buttons to go to the change before or after, to take the change back, and to close (Esc closes too).
 import { RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
-import { Decoration, EditorView, GutterMarker, ViewPlugin, WidgetType, gutter, keymap, type ViewUpdate } from "@codemirror/view";
+import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap } from "@codemirror/view";
 import { Chunk } from "@codemirror/merge";
 
 const CONF = { scanLimit: 800, timeout: 150 };
@@ -66,23 +66,21 @@ const bars = gutter({
   },
 });
 
-/** The same marks along the scrollbar: a tick for each change, where it is in the file. */
-const overview = ViewPlugin.fromClass(class {
-  dom: HTMLElement;
-  constructor(view: EditorView) { this.dom = view.dom.appendChild(document.createElement("div")); this.dom.className = "cs-overview"; this.dom.setAttribute("aria-hidden", "true"); this.draw(view); }
-  update(u: ViewUpdate) { if (u.startState.field(changes) !== u.state.field(changes)) this.draw(u.view); }
-  draw(view: EditorView) {
-    const { chunks } = view.state.field(changes), doc = view.state.doc, total = Math.max(1, doc.lines);
-    this.dom.replaceChildren(...chunks.slice(0, 600).map((c) => {
-      const [from, to] = linesOf(c, doc), i = document.createElement("i");
-      i.className = kindOf(c);
-      i.style.top = `${((from - 1) / total) * 100}%`;
-      i.style.height = `max(3px, ${((to - from + 1) / total) * 100}%)`;
-      return i;
-    }));
+/** The same marks along the scrollbar (ext/scrollbar.ts draws them): each change's first and last line (where each
+ *  starts) and its kind, kept while the changes are the same. */
+const NO_TICKS: readonly { from: number; to: number; kind: Kind }[] = [];
+const ticksOf = new WeakMap<Changes, { from: number; to: number; kind: Kind }[]>();
+export function changeTicks(state: EditorState): readonly { from: number; to: number; kind: Kind }[] {
+  const v = state.field(changes, false);
+  if (!v || !v.chunks.length) return NO_TICKS;
+  let out = ticksOf.get(v);
+  if (!out) {
+    const doc = state.doc;
+    out = v.chunks.slice(0, 2000).map((c) => { const [from, to] = linesOf(c, doc); return { from: doc.line(from).from, to: doc.line(to).from, kind: kindOf(c) }; });
+    ticksOf.set(v, out);
   }
-  destroy() { this.dom.remove(); }
-});
+  return out;
+}
 
 const ICONS = {
   up: '<path d="m18 15-6-6-6 6"/>', down: '<path d="m6 9 6 6 6-6"/>',
@@ -152,4 +150,4 @@ const peekShown = EditorView.decorations.compute([peek, changes], (state) => {
 });
 const closeKey = keymap.of([{ key: "Escape", run: (view) => { if (view.state.field(peek) == null) return false; view.dispatch({ effects: setPeek.of(null) }); return true; } }]);
 
-export const changeMarks: Extension = [changes, peek, bars, overview, peekShown, closeKey];
+export const changeMarks: Extension = [changes, peek, bars, peekShown, closeKey];

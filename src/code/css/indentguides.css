@@ -1,0 +1,11 @@
+/* Indent guides (ext/indentGuides.ts): a line gets its number of levels (--ig-n) and, inside the cursor's block, the
+   bright guide's level (--ig-a); the width of a level is the indent unit in characters (--ig-unit, on the editor).
+   One pseudo-element draws all of a line's guides, another the bright one; both start where the line's padding ends
+   (6px, styles.css's .cm-line), cover wrapped lines too, and let the pointer through. A code theme's own guide
+   colours (--ct-guide, --ct-guide-on) are used while its background is on. */
+.cm-editor { --ig-c: color-mix(in srgb, var(--ink) 13%, transparent); --ig-c-on: color-mix(in srgb, var(--ink) 38%, transparent); }
+.cm-editor.ct-surface { --ig-c: var(--ct-guide, color-mix(in srgb, var(--ct-fg) 15%, transparent)); --ig-c-on: var(--ct-guide-on, color-mix(in srgb, var(--ct-fg) 42%, transparent)); }
+.cm-editor .cm-line.cs-ig { position: relative; }
+.cm-editor .cm-line.cs-ig::before, .cm-editor .cm-line.cs-ig-a::after { content: ""; position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.cm-editor .cm-line.cs-ig::before { left: 6px; width: calc(var(--ig-n) * var(--ig-unit, 4ch)); background: repeating-linear-gradient(to right, var(--ig-c) 0 1px, transparent 1px var(--ig-unit, 4ch)); }
+.cm-editor .cm-line.cs-ig-a::after { left: calc(6px + var(--ig-a) * var(--ig-unit, 4ch)); width: 1px; background: var(--ig-c-on); }

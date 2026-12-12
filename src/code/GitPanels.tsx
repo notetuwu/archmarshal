@@ -1,15 +1,38 @@
-// Git, at the bottom of code mode's side bar: two parts that fold, each as high as it's dragged (both remembered).
-// "Source control": the files changed since the last commit; a click shows what changed in one. "Timeline": the
-// commits that touched the file that's open; a click shows what one changed in it. With no file open it's the
-// folder's own history, and a commit unfolds to its files.
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, GitCommitHorizontal, LoaderCircle, PencilLine } from "lucide-react";
-import type { GitCommit, GitCommitInfo, GitLog, GitState } from "../../shared/code";
-import { ago } from "../api";
-import { baseName, dirName, fileKind, getCommit, getLog, kept } from "./files";
+// Source control, in code mode's side bar (the Source control tab, CodeSpace.tsx), as VS Code's Source Control view:
+// - At the top, the branch (a click opens the branch picker; beside it what's to pull ↓ and to push ↑) and a ⋯ menu
+//   with pull, push, fetch, sync, stash and the branch actions.
+// - The message box ("Message"; Ctrl+Enter commits) and the Commit button with its menu (Commit, Commit (Amend),
+//   Commit & Push, Commit & Sync). With nothing to commit it offers what's next: "Sync Changes 2↓ 1↑", or "Publish
+//   Branch" for a branch the remote doesn't have yet.
+// - The files: Merge changes (conflicts), Staged changes and Changes, each folding, with buttons on a row's hover to
+//   open the file, throw its changes away (asking first), stage (+) or unstage (−), and the same for the whole group.
+//   A click on a row shows what changed. A commit takes what's staged, or every change when nothing is (smart commit).
+// - Under them, the history (git-history.tsx): the commit graph, its height dragged at its upper edge and kept.
+// What git does is the server's (server/code/gitdo.ts); what it changes comes back by itself through the folder's
+// watcher (gitN), and is read again right after each doing too. What worked is said in a toast, what failed under the
+// message box in git's own words.
+// Another folder of a project (FolderSection.tsx) shows the same as two parts that fold, under its tree.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Archive, ArchiveRestore, ArrowDownToLine, ArrowDownUp, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CloudDownload, CloudUpload,
+  Ellipsis, FileInput, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Minus, OctagonX, Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Undo2, X,
+} from "lucide-react";
+import type { GitCommit, GitState } from "../../shared/code";
+import { baseName, dirName, fileKind, kept } from "./files";
+import { BranchPicker, type PickMode, type Run } from "./git-branches";
+import { GitHistory } from "./git-history";
+import { Item, Pop, under, type Place } from "./git-menu";
+import { gitDo, gitStatus, type GitFile, type GitStatus } from "./git-types";
 
 type Mark = "M" | "A" | "D";
-const MARK_TITLE: Record<Mark, string> = { M: "Changed since the last commit", A: "New: not in the last commit", D: "Deleted since the last commit" };
+/** How the older parts of the view name a change (what onChange shows). */
+const markOf = (x: GitFile["x"]): Mark => (x === "D" ? "D" : x === "A" || x === "U" || x === "R" ? "A" : "M");
+const X_TITLE: Record<GitFile["x"], string> = { M: "Changed", A: "Added", D: "Deleted", R: "Moved here", U: "New: git doesn't track it yet", "!": "In conflict: settle it, then stage it" };
+const files = (n: number) => (n === 1 ? "1 file" : `${n} files`);
+const commits = (n: number) => (n === 1 ? "1 commit" : `${n} commits`);
+const BIN = /Windows/.test(navigator.userAgent) ? " (to the Recycle Bin)" : "";
+/** As many files of a group are listed at first. */
+const MANY = 300;
 
 /** One part that folds: a head to click, and under it a list as high as its upper edge is dragged. */
 function Section({ id, title, hint, count, children }: { id: string; title: string; hint?: string; count?: number; children: ReactNode }) {
@@ -38,92 +61,300 @@ function Section({ id, title, hint, count, children }: { id: string; title: stri
 
 interface Props {
   root: string; git: GitState | null;
-  /** A number that changes whenever git's state did (the timeline is read again). */
+  /** A number that changes whenever git's state did (what's shown is read again). */
   gitN: number;
-  /** The file that's open (the timeline is its history), if one is. */
+  /** The file that's open (the history can be its own), if one is. */
   file: string | null;
   /** Shows what changed in a file since the last commit. */
   onChange: (path: string, mark: Mark) => void;
   /** Shows what a commit changed in a file. */
   onCommitFile: (file: string, commit: GitCommit) => void;
+  /** Opens a file to edit (a changed file's "open" button; without it there is none). */
+  onOpen?: (path: string) => void;
+  /** It has the side bar's Source control tab to itself: the whole view, filling the pane. Without it, the two parts
+   *  that fold (another folder of a project, under its tree). */
+  pane?: boolean;
+  /** A short note for the person (a toast): what was committed, pushed, thrown away. */
+  say?: (text: string, ok?: boolean) => void;
+  /** The folder's files that are open with changes not saved yet (a commit takes them as they are on disk: said). */
+  unsaved?: string[];
 }
 
-export function GitPanels({ root, git, gitN, file, onChange, onCommitFile }: Props) {
-  if (!git?.repo) return null;
-  const changes = git.changes;
+export function GitPanels({ root, git, gitN, file, onChange, onCommitFile, onOpen, pane, say, unsaved }: Props) {
+  const [st, setSt] = useState<GitStatus | null>(null);
+  const [stErr, setStErr] = useState("");
+  /** What's under way ("Pushing"…), what failed (git's words), and what worked when there's no toast to say it. */
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const busyNow = useRef(""), at = useRef(root), seq = useRef(0);
+  at.current = root;
+  const look = useCallback(() => {
+    const mine = ++seq.current, from = root;
+    gitStatus(from).then((s) => { if (mine === seq.current && at.current === from) { setSt(s); setStErr(""); } })
+      .catch((e) => { if (mine === seq.current && at.current === from) setStErr((e as Error).message); });
+  }, [root]);
+  useEffect(() => { setSt(null); setError(""); setDone(""); }, [root]);
+  useEffect(look, [look, gitN, git?.repo]);
+  const tell = useCallback((text: string) => { if (say) say(text, true); else setDone(text); }, [say]);
+
+  const run: Run = useCallback(async (what, body, doing, o) => {
+    if (busyNow.current) return `${busyNow.current} is under way. Wait for it to finish.`;
+    const from = root;
+    busyNow.current = doing; setBusy(doing); setError(""); setDone("");
+    try {
+      const r = await gitDo(from, what, body);
+      if (r.said) (at.current === from ? tell : (t: string) => say?.(t, true))(r.said);
+      return true;
+    } catch (e) {
+      const m = (e as Error).message;
+      if (!o?.unless?.test(m)) { if (at.current === from) setError(m); else say?.(m); }
+      return m;
+    } finally { busyNow.current = ""; setBusy(""); if (at.current === from) look(); }
+  }, [root, say, tell, look]);
+
+  const top = st?.repo ? <Changes root={root} st={st} look={look} onChange={onChange} onOpen={onOpen} run={run} busy={busy} tell={tell} unsaved={unsaved} error={error} setError={setError} done={done} /> : null;
+  const history = (o: { open?: boolean; onFold?: () => void }) => st?.repo ? <GitHistory root={root} status={st} gitN={gitN} file={file} onChange={onChange} onCommitFile={onCommitFile} run={run} busy={busy} {...o} /> : null;
+
+  if (!pane) {
+    if (!git?.repo || !st?.repo) return null;
+    return (
+      <>
+        <Section id="changes" title="Source control" hint={st.branch || st.head} count={st.staged.length + st.changes.length + st.conflicts.length}><div className="gt gt-in">{top}</div></Section>
+        <Section id="timeline" title="History" hint={st.branch || st.head}><div className="gt gt-in">{history({})}</div></Section>
+      </>
+    );
+  }
+  if (!git || (git.repo && !st && !stErr)) return <div className="cs-note"><LoaderCircle className="spin" /><span>Asking git about this folder…</span></div>;
+  if (!git.repo || (st && !st.repo)) return <div className="gt-none">This folder isn't a git repository, so there are no changes to commit and no history to show. To make it one, run <code>git init</code> in a terminal here.</div>;
+  if (!st) return <div className="cs-note warn"><TriangleAlert /><span>{stErr}</span></div>;
+  return <Pane top={top} history={history} />;
+}
+
+/** The tab's layout: the changes, then the history, whose upper edge is dragged (its height is kept) and which folds. */
+function Pane({ top, history }: { top: ReactNode; history: (o: { open?: boolean; onFold?: () => void }) => ReactNode }) {
+  const [open, setOpen] = useState(() => kept.get("code-graph-open", true));
+  const [h, setH] = useState(() => kept.get("code-graph-h", 300));
+  const box = useRef<HTMLDivElement>(null);
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !open) return;
+    e.preventDefault();
+    const el = e.currentTarget, y0 = e.clientY, h0 = h, room = (box.current?.clientHeight || 600) - 150;
+    let now = h0;
+    el.setPointerCapture(e.pointerId); el.classList.add("on");
+    const move = (ev: PointerEvent) => { now = Math.round(Math.max(90, Math.min(Math.max(90, room), h0 - (ev.clientY - y0)))); setH(now); };
+    const up = () => { el.classList.remove("on"); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); kept.set("code-graph-h", now); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  };
+  return (
+    <div className="gt" ref={box}>
+      {top}
+      <div className={`gt-hist${open ? " open" : ""}`} style={open ? { height: h } : undefined}>
+        <div className="gt-grip" onPointerDown={drag} title={open ? "Drag to make the history higher or lower" : undefined}
+          onDoubleClick={() => { setH(300); kept.set("code-graph-h", 300); }} />
+        {history({ open, onFold: () => { setOpen(!open); kept.set("code-graph-open", !open); } })}
+      </div>
+    </div>
+  );
+}
+
+/** The branch, the message and Commit, and the changed files in their groups. */
+function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, error, setError, done }: {
+  root: string; st: GitStatus; look: () => void; onChange: Props["onChange"]; onOpen?: Props["onOpen"]; run: Run; busy: string; tell: (t: string) => void;
+  unsaved?: string[]; error: string; setError: (t: string) => void; done: string;
+}) {
+  const [message, setMessage] = useState(() => kept.get(`code-commit-msg:${root}`, ""));
+  const [menu, setMenu] = useState<{ at: Place; which: "more" | "commit" } | null>(null);
+  const [pick, setPick] = useState<{ at: Place; mode: PickMode } | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null), branchBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setMessage(kept.get(`code-commit-msg:${root}`, "")); }, [root]);
+  // The box is as high as what's written in it, up to a few lines.
+  useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = "0"; el.style.height = `${Math.min(150, el.scrollHeight + 2)}px`; }, [message]);
+  const write = (text: string) => { setMessage(text); kept.set(`code-commit-msg:${root}`, text); if (error) setError(""); };
+
+  const any = st.staged.length + st.changes.length + st.conflicts.length > 0;
+  const merging = st.doing === "merge";
+  const toCommit = any || merging;
+  const hasMsg = !!message.trim() || (merging && !!st.mergeMsg);
+  const where = st.branch || (st.head ? `the commit ${st.head}` : "this branch");
+  const canPush = !!st.remotes.length && !st.detached && !st.unborn && !!st.branch;
+  const syncs = !!st.upstream && !st.gone && (st.ahead > 0 || st.behind > 0);
+  const ab = `${st.behind ? `${st.behind}↓` : ""}${st.ahead && st.behind ? " " : ""}${st.ahead ? `${st.ahead}↑` : ""}`;
+
+  const commit = async (how: "commit" | "amend" | "push" | "sync") => {
+    if (busy) return;
+    const amend = how === "amend";
+    if (!amend && !hasMsg) { box.current?.focus(); setError("Write the commit's message first."); return; }
+    if (!amend && st.conflicts.length) { setError(`Settle the conflicts first (${files(st.conflicts.length)} under Merge changes), stage each one, then commit.`); return; }
+    if (amend && st.upstream && !st.gone && st.ahead === 0 && !confirm(`The last commit is already on ${st.upstream}. Amending it makes a new commit in its place, so this branch and the remote will differ, and pushing it would need a forced push, which this app never does. Amend it anyway?`)) return;
+    const ok = await run("commit", { message, amend }, amend ? "Amending" : "Committing");
+    if (ok !== true) return;
+    write("");
+    if (how === "push") await run("push", {}, st.upstream ? "Pushing" : "Publishing");
+    if (how === "sync") await run("sync", {}, "Syncing");
+  };
+  const main = (): { label: string; icon: ReactNode; title: string; go?: () => void } => {
+    const spin = <LoaderCircle className="spin" />;
+    if (busy) return { label: `${busy}…`, icon: spin, title: `${busy}…` };
+    if (toCommit) return {
+      label: "Commit", icon: <Check />, go: () => void commit("commit"),
+      title: !hasMsg ? "Write the commit's message first (Ctrl+Enter in the box commits)" : st.conflicts.length ? "Settle the conflicts first, and stage them"
+        : st.staged.length ? `Commit the ${files(st.staged.length)} staged to ${where} (Ctrl+Enter). Nothing is pushed.`
+        : merging && !st.changes.length ? `Commit the merge to ${where} (Ctrl+Enter)` : `Nothing is staged, so every change goes in: commit ${files(st.changes.length)} to ${where} (Ctrl+Enter). Nothing is pushed.`,
+    };
+    if (syncs) return { label: `Sync Changes ${ab}`, icon: <ArrowDownUp />, go: () => void run("sync", {}, "Syncing"), title: `Sync with ${st.upstream}: ${st.behind ? `pull ${commits(st.behind)}` : ""}${st.behind && st.ahead ? ", then " : ""}${st.ahead ? `push ${commits(st.ahead)}` : ""}. Nothing is ever forced.` };
+    if (canPush && !st.upstream) return { label: "Publish Branch", icon: <CloudUpload />, go: () => void run("push", {}, "Publishing"), title: `Publish ${st.branch} to ${st.remotes.includes("origin") ? "origin" : st.remotes[0]}, and have it follow the branch there` };
+    return { label: "Commit", icon: <Check />, title: "Nothing changed since the last commit, so there's nothing to commit" };
+  };
+  const m = main();
+  const notSaved = (unsaved || []).filter((p) => [...st.staged, ...st.changes].some((c) => c.path === p));
+
+  const discard = async (list: GitFile[], all: boolean) => {
+    const fresh = list.filter((c) => c.x === "U"), one = list.length === 1 ? baseName(list[0].path) : "";
+    const staged = list.filter((c) => st.staged.some((s) => s.path === c.path)).length;
+    const ask = one
+      ? (fresh.length ? `"${one}" is new and git doesn't track it: throwing it away deletes the file${BIN}. Delete it?` : `Throw away what changed in "${one}"${staged ? " since it was staged (the staged version stays)" : ""}? This can't be taken back.`)
+      : `Throw away the changes in ${files(list.length)}? This can't be taken back.${fresh.length ? ` ${fresh.length === list.length ? "They're" : `${fresh.length} of them ${fresh.length === 1 ? "is" : "are"}`} new and not tracked, so ${fresh.length === 1 ? "it is" : "they're"} deleted${BIN}.` : ""}${staged ? " What's staged stays." : ""}`;
+    if (!confirm(ask)) return;
+    const ok = await run("discard", { ...(all ? { all: true } : { paths: list.map((c) => c.path) }), untracked: fresh.map((c) => c.path) }, "Throwing changes away");
+    if (ok === true) tell(one ? (fresh.length ? `Deleted "${one}".` : `"${one}" is as it was again.`) : `Threw away the changes in ${files(list.length)}.`);
+  };
+  const stage = (list: GitFile[] | "all") => run("stage", list === "all" ? { all: true } : { paths: list.map((c) => c.path) }, "Staging");
+  const unstage = (list: GitFile[] | "all") => run("unstage", list === "all" ? { all: true } : { paths: list.flatMap((c) => (c.from ? [c.path, c.from] : [c.path])) }, "Unstaging");
+
+  const more = menu?.which === "more", commitMenu = menu?.which === "commit";
+  const close = () => setMenu(null);
+  const picker = (mode: PickMode, el?: Element | null) => { close(); setPick({ at: el ? under(el) : menu?.at || { x: 40, y: 80 }, mode }); };
   return (
     <>
-      <Section id="changes" title="Source control" hint={git.branch} count={changes.length}>
-        {!changes.length && <div className="cs-note"><span>Nothing changed since the last commit.</span></div>}
-        {changes.map((c) => {
-          const path = c.path.replace(/\/+$/, ""), { Icon, tint } = fileKind(baseName(path)), isDir = c.path.endsWith("/");
-          return (
-            <div key={c.path} role="button" tabIndex={0} className={`cs-row git-${c.git}`} title={`${path}\n${MARK_TITLE[c.git]}${isDir ? "" : ". Click to see what changed."}`}
-              onClick={() => { if (!isDir) onChange(path, c.git); }} onKeyDown={(e) => { if (e.key === "Enter" && !isDir) onChange(path, c.git); }}>
-              <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{baseName(path)}{isDir ? "/" : ""}</span><small>{dirName(path)}</small><b className="cs-git">{c.git}</b>
-            </div>
-          );
-        })}
-      </Section>
-      <Section id="timeline" title="Timeline" hint={file ? baseName(file) : "the folder"}>
-        <Timeline root={root} file={file} gitN={gitN} changed={file ? changes.find((c) => c.path === file)?.git : undefined} onChange={onChange} onCommitFile={onCommitFile} />
-      </Section>
+      <div className="gt-bar">
+        <button ref={branchBtn} type="button" className="gt-branch" onClick={(e) => setPick({ at: under(e.currentTarget), mode: "switch" })}
+          title={st.detached ? `HEAD is at ${st.head}, on no branch. Click to switch to a branch.` : `On ${st.branch}${st.upstream ? `, following ${st.upstream}${st.gone ? " (gone from the remote)" : ""}` : ", which the remote doesn't have yet"}. Click to switch branches or make one.`}>
+          <GitBranch /><span>{st.detached ? `${st.head} (no branch)` : st.branch}</span><ChevronDown className="gt-chev" />
+        </button>
+        {syncs && <button type="button" className="gt-abtn" disabled={!!busy} onClick={() => void run("sync", {}, "Syncing")} title={`${st.behind ? `${commits(st.behind)} to pull from ${st.upstream}` : ""}${st.behind && st.ahead ? ", " : ""}${st.ahead ? `${commits(st.ahead)} to push` : ""}. Click to sync.`}>{ab}</button>}
+        <span className="fill" />
+        <button type="button" className={`icon-btn${more ? " on" : ""}`} title="More: pull, push, fetch, stash, branches" aria-haspopup="menu" onClick={(e) => setMenu(more ? null : { at: under(e.currentTarget, true), which: "more" })}><Ellipsis /></button>
+      </div>
+      <div className="gt-top">
+        <textarea ref={box} className="gt-msg" rows={1} value={message} spellCheck placeholder={merging && st.mergeMsg ? st.mergeMsg.split("\n")[0] : "Message"} aria-label="The commit's message"
+          title="The commit's message: a short first line, and more under it if it needs explaining. Ctrl+Enter commits."
+          readOnly={busy === "Committing" || busy === "Amending"} onChange={(e) => write(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); if (toCommit) void commit("commit"); } }} />
+        <div className="gt-split">
+          <button type="button" className="btn primary small gt-commit" disabled={!m.go || !!busy || (toCommit && (!hasMsg || st.conflicts.length > 0))} title={m.title} onClick={m.go}>{m.icon}<span>{m.label}</span></button>
+          <button type="button" className={`btn primary small gt-commit-more${commitMenu ? " on" : ""}`} disabled={!!busy} aria-haspopup="menu" title="More ways to commit: amend the last commit, commit and push, commit and sync"
+            onClick={(e) => setMenu(commitMenu ? null : { at: under(e.currentTarget, true), which: "commit" })}><ChevronDown /></button>
+        </div>
+        {st.doing && (
+          <div className="gt-say warn" role="status"><GitMerge /><span>
+            {st.doing === "merge" ? (st.conflicts.length ? `A merge is under way, with conflicts in ${files(st.conflicts.length)}. Settle each one, stage it, then commit.` : "A merge is under way and every conflict is settled: commit to finish it.")
+              : `A ${st.doing} is under way. Go on with it in a terminal, or abort it.`}{" "}
+            <button type="button" className="link-btn" disabled={!!busy} onClick={() => { if (confirm(`Abort the ${st.doing}? Everything goes back to how it was before it started; what you settled is lost.`)) void run("abort", {}, `Aborting the ${st.doing}`); }}>Abort the {st.doing}</button>
+          </span></div>
+        )}
+        {notSaved.length > 0 && <div className="gt-say"><TriangleAlert /><span>{notSaved.length === 1 ? `"${baseName(notSaved[0])}" has changes that aren't saved` : `${notSaved.length} files have changes that aren't saved`}: a commit takes {notSaved.length === 1 ? "it" : "them"} as saved on disk.</span></div>}
+        {error && !(st.doing && /stopped at conflicts/.test(error)) && <div className="gt-say warn" role="alert"><TriangleAlert /><span>{error}</span><button type="button" className="icon-btn gt-x" title="Hide this" onClick={() => setError("")}><X /></button></div>}
+        {done && !error && <div className="gt-say" role="status"><Check /><span>{done}</span></div>}
+      </div>
+      <div className="gt-changes">
+        {st.conflicts.length > 0 && <Group id="merge" title="Merge changes" list={st.conflicts} busy={busy} onChange={onChange} onOpen={onOpen}
+          tools={<button type="button" className="icon-btn" disabled={!!busy} title="Stage every conflicted file as it is now (marks them settled)" onClick={() => void stage(st.conflicts)}><Plus /></button>}
+          acts={(c) => <button type="button" tabIndex={-1} className="icon-btn" disabled={!!busy} title="Stage it as it is now: marks the conflict settled" onClick={() => void stage([c])}><Plus /></button>}
+          onKey={(c, k) => { if (k === " ") void stage([c]); }} />}
+        {st.staged.length > 0 && <Group id="staged" title="Staged changes" list={st.staged} busy={busy} onChange={onChange} onOpen={onOpen}
+          tools={<button type="button" className="icon-btn" disabled={!!busy} title="Unstage all: keep the changes, but out of the next commit" onClick={() => void unstage("all")}><Minus /></button>}
+          acts={(c) => <button type="button" tabIndex={-1} className="icon-btn" disabled={!!busy} title="Unstage: keep the change, but out of the next commit (Space)" onClick={() => void unstage([c])}><Minus /></button>}
+          onKey={(c, k) => { if (k === " ") void unstage([c]); }} />}
+        {st.changes.length > 0 && <Group id="changes" title="Changes" list={st.changes} busy={busy} onChange={onChange} onOpen={onOpen}
+          tools={<>
+            <button type="button" className="icon-btn" disabled={!!busy} title="Discard all changes (asks first)" onClick={() => void discard(st.changes, true)}><Undo2 /></button>
+            <button type="button" className="icon-btn" disabled={!!busy} title="Stage all changes" onClick={() => void stage("all")}><Plus /></button>
+          </>}
+          acts={(c) => <>
+            <button type="button" tabIndex={-1} className="icon-btn" disabled={!!busy} title={c.x === "U" ? "Discard: it's new, so that deletes the file (asks first; Delete does the same)" : "Discard what changed in it (asks first; Delete does the same)"} onClick={() => void discard([c], false)}><Undo2 /></button>
+            <button type="button" tabIndex={-1} className="icon-btn" disabled={!!busy} title="Stage: put it in the next commit (Space)" onClick={() => void stage([c])}><Plus /></button>
+          </>}
+          onKey={(c, k) => { if (k === " ") void stage([c]); else if (k === "Delete") void discard([c], false); }} />}
+        {!any && <div className="cs-note"><span>{st.unborn ? "No files yet. Make some, then commit them here." : "Nothing changed since the last commit."}</span></div>}
+      </div>
+
+      {menu && more && (
+        <Pop at={menu.at} onClose={close} label="More source control">
+          <Item icon={ArrowDownToLine} label="Pull" hint={st.behind ? `${st.behind}↓` : ""} disabled={!st.upstream || st.gone || !!busy} title={st.upstream ? `Bring ${st.upstream}'s new commits into ${st.branch}` : "This branch has no upstream to pull from"} onClick={() => { close(); void run("pull", {}, "Pulling"); }} />
+          <Item icon={ArrowUpFromLine} label={st.upstream && !st.gone ? "Push" : "Publish branch"} hint={st.ahead ? `${st.ahead}↑` : ""} disabled={!canPush || !!busy} title={!canPush ? (st.remotes.length ? "Not on a branch with a commit" : "This repository has no remote") : st.upstream ? `Send ${st.branch}'s new commits to ${st.upstream}. Never forced.` : `Publish ${st.branch} to the remote`} onClick={() => { close(); void run("push", {}, st.upstream ? "Pushing" : "Publishing"); }} />
+          <Item icon={CloudDownload} label="Fetch" disabled={!st.remotes.length || !!busy} title="See what's new on the remotes, changing nothing here" onClick={() => { close(); void run("fetch", {}, "Fetching"); }} />
+          <Item icon={ArrowDownUp} label="Sync" disabled={!canPush || !!busy} title="Pull, then push: as VS Code's Sync. Never forced." onClick={() => { close(); void run("sync", {}, "Syncing"); }} />
+          <hr />
+          <Item icon={Archive} label="Stash changes" disabled={!any || st.unborn || !!busy} title="Put every change (new files too) aside, so the folder is as the last commit has it. Pop the stash to have them back." onClick={() => { close(); void run("stash", { message: message.trim().split("\n")[0] }, "Stashing"); }} />
+          <Item icon={ArchiveRestore} label="Pop the latest stash" hint={st.stashes ? String(st.stashes) : ""} disabled={!st.stashes || !!busy} title={st.stashes ? "Bring the changes last stashed back, and drop that stash" : "There's no stash"} onClick={() => { close(); void run("pop", {}, "Popping the stash"); }} />
+          <hr />
+          <Item icon={GitBranch} label="Switch branch…" disabled={!!busy} onClick={() => picker("switch", branchBtn.current)} />
+          <Item icon={GitBranchPlus} label="New branch…" disabled={!!busy || st.unborn} title={st.unborn ? "Commit first: a branch starts from a commit" : `A new branch from ${where}, switched to at once`} onClick={() => picker("name", branchBtn.current)} />
+          <Item icon={Pencil} label="Rename this branch…" disabled={!!busy || st.detached} onClick={() => picker("rename", branchBtn.current)} />
+          <Item icon={GitMerge} label="Merge a branch into this one…" disabled={!!busy || st.unborn || !!st.doing} onClick={() => picker("merge", branchBtn.current)} />
+          <Item icon={Trash2} label="Delete a branch…" disabled={!!busy} title="Delete another local branch (asks first)" onClick={() => picker("delete", branchBtn.current)} />
+          {st.doing && <><hr /><Item icon={OctagonX} label={`Abort the ${st.doing}`} disabled={!!busy} onClick={() => { close(); if (confirm(`Abort the ${st.doing}? Everything goes back to how it was before it started.`)) void run("abort", {}, `Aborting the ${st.doing}`); }} /></>}
+          <hr />
+          <Item icon={RefreshCw} label="Look again" title="Ask git again what changed" onClick={() => { close(); look(); }} />
+        </Pop>
+      )}
+      {menu && commitMenu && (
+        <Pop at={menu.at} onClose={close} label="Ways to commit">
+          <Item icon={Check} label="Commit" hint="Ctrl+Enter" disabled={!toCommit || !hasMsg} title="Commit what's staged (or every change, when nothing is)" onClick={() => { close(); void commit("commit"); }} />
+          <Item icon={Pencil} label="Commit (Amend)" disabled={st.unborn} title="Rewrites the last commit: adds what's staged (or every change) to it, and replaces its message with this one (an empty box keeps its message). Don't amend a commit that's pushed already."
+            onClick={() => { close(); void commit("amend"); }} />
+          <Item icon={ArrowUpFromLine} label="Commit & Push" disabled={!toCommit || !hasMsg || !canPush} title="Commit, then push the branch (publish it when the remote doesn't have it yet)" onClick={() => { close(); void commit("push"); }} />
+          <Item icon={ArrowDownUp} label="Commit & Sync" disabled={!toCommit || !hasMsg || !canPush} title="Commit, then pull and push" onClick={() => { close(); void commit("sync"); }} />
+        </Pop>
+      )}
+      {pick && <BranchPicker root={root} status={st} at={pick.at} mode={pick.mode} onClose={() => setPick(null)} run={run} />}
     </>
   );
 }
 
-function Timeline({ root, file, gitN, changed, onChange, onCommitFile }: { root: string; file: string | null; gitN: number; changed?: Mark; onChange: Props["onChange"]; onCommitFile: Props["onCommitFile"] }) {
-  const [log, setLog] = useState<GitLog | null>(null);
-  const [error, setError] = useState("");
-  const [more, setMore] = useState(false);
-  /** The folder's history: the commit that's unfolded, and its files. */
-  const [open, setOpen] = useState("");
-  const [info, setInfo] = useState<GitCommitInfo | null>(null);
-  const seq = useRef(0);
-  useEffect(() => {
-    const mine = ++seq.current;
-    setError("");
-    getLog(root, file || "").then((l) => { if (mine === seq.current) setLog(l); }).catch((e) => { if (mine === seq.current) { setLog(null); setError((e as Error).message); } });
-  }, [root, file, gitN]);
-  useEffect(() => { setLog(null); setOpen(""); setInfo(null); }, [root, file]);
-  const older = () => {
-    if (!log || more) return;
-    setMore(true);
-    const mine = seq.current;
-    getLog(root, file || "", log.commits.length).then((l) => { if (mine === seq.current) setLog({ ...l, commits: [...log.commits, ...l.commits] }); }).catch(() => { /* stays as it is */ }).finally(() => setMore(false));
-  };
-  const unfold = (c: GitCommit) => {
-    if (open === c.id) return setOpen("");
-    setOpen(c.id); setInfo(null);
-    getCommit(root, c.id).then((i) => setInfo((was) => (was?.id === c.id ? was : i))).catch(() => setOpen(""));
-  };
-  if (error) return <div className="cs-note warn"><span>{error}</span></div>;
-  if (!log) return <div className="cs-note"><LoaderCircle className="spin" /><span>Reading the history…</span></div>;
+/** A group of changed files that folds (Merge changes, Staged changes, Changes): its head with buttons for all of
+ *  them, then a row per file with its own buttons on hover. */
+function Group({ id, title, list, busy, tools, acts, onKey, onChange, onOpen }: {
+  id: string; title: string; list: GitFile[]; busy: string; tools: ReactNode; acts: (c: GitFile) => ReactNode;
+  onKey: (c: GitFile, key: string) => void; onChange: Props["onChange"]; onOpen?: Props["onOpen"];
+}) {
+  const [open, setOpen] = useState(() => kept.get(`code-gt-open:${id}`, true));
+  const [shown, setShown] = useState(MANY);
   return (
-    <>
-      {file && changed && changed !== "D" && (
-        <div role="button" tabIndex={0} className="cs-row cs-commit" title="What changed in this file since the last commit" onClick={() => onChange(file, changed)} onKeyDown={(e) => { if (e.key === "Enter") onChange(file, changed); }}>
-          <PencilLine className="cs-ico" /><span className="cs-label">Not committed yet</span><small>now</small>
-        </div>
-      )}
-      {!log.commits.length && !(file && changed) && <div className="cs-note"><span>{file ? "No commit has this file yet." : "No commits yet."}</span></div>}
-      {log.commits.map((c) => (
-        <div key={c.id}>
-          <div role="button" tabIndex={0} className={`cs-row cs-commit${open === c.id ? " on" : ""}`} title={`${c.subject}\n${c.author}, ${new Date(c.at).toLocaleString()} (${c.short})${file ? "\nClick to see what it changed in this file." : "\nClick to see the files it changed."}`}
-            onClick={() => (file ? onCommitFile(file, c) : unfold(c))} onKeyDown={(e) => { if (e.key === "Enter") { if (file) onCommitFile(file, c); else unfold(c); } }}>
-            {file ? <GitCommitHorizontal className="cs-ico" /> : <ChevronRight className={`cs-chev${open === c.id ? " open" : ""}`} />}
-            <span className="cs-label">{c.subject || "(no message)"}</span><small>{c.author} · {ago(c.at)}</small>
+    <div className="gt-group">
+      <div className="gt-ghead">
+        <button type="button" className="gt-fold" aria-expanded={open} onClick={() => { setOpen(!open); kept.set(`code-gt-open:${id}`, !open); }} title={open ? "Fold it" : "Show the files"}>
+          <ChevronRight className={`cs-chev${open ? " open" : ""}`} /><span>{title}</span>
+        </button>
+        <span className="gt-acts">{tools}</span>
+        <b className="gt-count">{list.length}</b>
+      </div>
+      {open && list.slice(0, shown).map((c) => {
+        const { Icon, tint } = fileKind(baseName(c.path)), gone = c.x === "D";
+        return (
+          <div key={c.path} role="button" tabIndex={0} className={`cs-row gt-f git-${markOf(c.x)} gt-x-${c.x === "!" ? "c" : c.x}`}
+            title={`${c.path}${c.from ? ` (moved from ${c.from})` : ""}\n${X_TITLE[c.x]}. Click (or Enter) to see what changed.`}
+            onClick={() => onChange(c.path, markOf(c.x))} onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === "Enter") onChange(c.path, markOf(c.x));
+              else if ((e.key === " " || e.key === "Delete") && !busy) { e.preventDefault(); onKey(c, e.key); }
+              else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const rows = [...(e.currentTarget.closest(".gt-changes")?.querySelectorAll<HTMLElement>(".gt-f") || [])], i = rows.indexOf(e.currentTarget);
+                rows[i + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+              }
+            }}>
+            <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{baseName(c.path)}</span><small>{dirName(c.path)}</small>
+            <span className="gt-acts" onClick={(e) => e.stopPropagation()}>
+              {onOpen && !gone && <button type="button" tabIndex={-1} className="icon-btn" title="Open the file" onClick={() => onOpen(c.path)}><FileInput /></button>}
+              {acts(c)}
+            </span>
+            <b className="cs-git" title={X_TITLE[c.x]}>{c.x}</b>
           </div>
-          {!file && open === c.id && (info?.id === c.id
-            ? info.changes.map((ch) => { const { Icon, tint } = fileKind(baseName(ch.path)); return (
-              <div key={ch.path} role="button" tabIndex={0} className={`cs-row git-${ch.git}`} title={`${ch.path}\nClick to see what the commit changed in it.`} onClick={() => onCommitFile(ch.path, c)} onKeyDown={(e) => { if (e.key === "Enter") onCommitFile(ch.path, c); }}>
-                <i className="cs-guide" /><Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{baseName(ch.path)}</span><small>{dirName(ch.path)}</small><b className="cs-git">{ch.git}</b>
-              </div>
-            ); })
-            : <div className="cs-row note"><i className="cs-guide" /><LoaderCircle className="cs-ico spin" /><span className="cs-label">Reading…</span></div>)}
-        </div>
-      ))}
-      {log.more && <button type="button" className="link-btn cs-older" disabled={more} onClick={older}>{more ? "Reading…" : "Show older ones"}</button>}
-    </>
+        );
+      })}
+      {open && list.length > shown && <button type="button" className="link-btn cs-older" title="The list is cut short so it stays quick. A commit or a button for the whole group takes every file, listed or not." onClick={() => setShown(list.length)}>Show the other {list.length - shown}</button>}
+    </div>
   );
 }

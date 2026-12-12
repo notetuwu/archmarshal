@@ -58,7 +58,31 @@ export interface ProjectSummary {
   id: string; name: string; folder: string; updatedAt: number;
   /** The project's other folders (Project.folders), when it has any. */
   folders?: { path: string; name?: string }[];
-  chats: { id: string; title: string; updatedAt: number; model?: string; place: ChatPlace; run: ChatRun; startedBy?: string; color: number }[];
+  chats: { id: string; title: string; updatedAt: number; model?: string; place: ChatPlace; run: ChatRun; startedBy?: string; color: number;
+    /** The last thing said in it, as one line (its last paragraph): by the person ("user"), the model, or another chat;
+     *  `cut`: that answer was cut off (the server stopped while it was written). */
+    last?: { text: string; from: "user" | "assistant" | "chat"; at: number; cut?: boolean } }[];
+}
+
+/** How the person left a project's page, kept with the project (data/project-views/<id>.json) so it comes back the
+ *  same whatever the browser kept (its storage is per address, and the port can change). GET and PUT
+ *  /api/projects/:id/view; a PUT may send only some of it, `opened` is merged (the later time wins). */
+export interface ProjectLayout {
+  /** The chats' tiles: code/space.ts's kept tree, a tab's path being its chat's id ("overview": the project's home). */
+  tiles?: unknown;
+  /** The tab in front in the tile that had the focus. */
+  front?: string;
+  /** When each chat was last in sight on the page, by chat (ms). */
+  opened?: Record<string, number>;
+  /** The files opened last in the project's folder, the last one first (paths as the code view names them). */
+  files?: { path: string; at: number }[];
+  /** The code view's own: its open files and the widths of the files and the chat, as it keeps them in the browser;
+   *  given back to a browser that doesn't have them. */
+  code?: { panes?: unknown; sideW?: number; chatW?: number };
+  /** When the person last left the page (what happened since is counted from then). */
+  left?: number;
+  /** When it was last saved. */
+  at?: number;
 }
 
 // ---- Routes (server/projects.ts) ----
@@ -77,6 +101,8 @@ export interface ProjectSummary {
 // POST   /api/projects/:id/chats/:chatId/merge → {ok, merged: string[]} or 409 {error, conflicts: string[]}: commits the
 //        worktree's changes and merges its branch into the project folder's branch; the worktree is then removed.
 // POST   /api/projects/:id/chats/:chatId/discard → {ok}: the worktree and its branch are removed, its work dropped.
+// GET    /api/projects/:id/view                → ProjectLayout ({} when it was never saved)
+// PUT    /api/projects/:id/view  ProjectLayout → ProjectLayout: how the person left the project's page.
 
 // ---- Runs (server/runs.ts): turns that go on without the page ----
 // A turn of any chat (code or not) runs on the server until it's done, whether or not a page is watching: closing

@@ -4,16 +4,44 @@
 // EditorGroups.tsx). The tree and the open files keep up with the disk: what the harness changes shows as it happens
 // (the changed lines light up), and with follow on, the editor goes where the harness is.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, ChevronDown, Folder, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, Search, TriangleAlert, X } from "lucide-react";
+import { ChartColumn, Check, ChevronRight, ChevronDown, Download, Files, FileType, Folder, ListTodo, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, RotateCw, Search, TriangleAlert, X } from "lucide-react";
 import type { CodeInfo, CodeStep, GitCommit, GitState, WatchEvent } from "../../shared/code";
 import type { EditorHooks, Editors } from "./cm";
+import type { LspInfo } from "./lsp";
 import { baseName, folderName, fmtSize, hiddenBy, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, watchUrl } from "./files";
 import { FileTree, FoundFiles, findFiles, useFileIndex, useTree, type GitMark } from "./FileTree";
 import { FolderPicker } from "./FolderPicker";
 import { EditorGroups, type EditorCtx } from "./EditorGroups";
 import { GitPanels } from "./GitPanels";
 import { ExtraFolder, type ExtraRoot } from "./FolderSection";
-import { EMPTY, activate, activeOf, addTab, evenOut, focusedOf, fromKept, groupOf, groupsOf, keepOnly, keptOf, mapGroups, mapTabs, moveTab, removeTab, resize, tabsOf, type Doc, type Space, type Tab } from "./space";
+import { EMPTY, activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, groupOf, groupsOf, keepOnly, keptOf, mapGroups, mapTabs, moveTab, removeTab, resize, tabsOf, type Doc, type Space, type Tab } from "./space";
+import { label, keysOf, run, useCommands } from "../commands";
+import type { SideProps } from "./side/types";
+import { AiStatus } from "./ext/inlineAi-status";
+import { FormatStatus } from "./ext/format-menu";
+import { autoSave, setAutoSave } from "./autosave";
+import { formattedBy } from "./ext/format-store";
+import { AskBridge } from "./ext/inlineAsk-bridge";
+import { useRefSource } from "./chatRef";
+import { CursorPos, CursorStore, useSettledCursor } from "./cursorPos";
+import { SearchPanel } from "./side/SearchPanel";
+import { TodoPanel } from "./side/TodoPanel";
+import { StatsPanel } from "./side/StatsPanel";
+import { TypesPanel } from "./side/TypesPanel";
+// The styles of the code view's parts, each beside the part it belongs to (after styles.css, so they have the say).
+import "./css/side.css"; import "./css/tree.css"; import "./css/git.css"; import "./css/search.css"; import "./css/todo.css"; import "./css/stats.css"; import "./css/types.css";
+import "./css/hover.css"; import "./css/completion.css"; import "./css/errorlens.css"; import "./css/links.css"; import "./css/contextmenu.css"; import "./css/snippets.css"; import "./css/inlineai.css"; import "./css/codetheme.css"; import "./css/peek.css"; import "./css/scrollbar.css"; import "./css/indentguides.css"; import "./css/inlineask.css";
+
+/** The tabs at the top of the side bar: the files, and what else is done with the folder. `Panel`: a tab that is a
+ *  file of its own in side/ (the files and source control are drawn here). */
+const SIDE_TABS: { id: string; name: string; icon: typeof Files; command: string; Panel?: (p: SideProps) => ReactNode }[] = [
+  { id: "files", name: "Files", icon: Files, command: "side.files" },
+  { id: "search", name: "Search in all files", icon: Search, command: "side.search", Panel: SearchPanel },
+  { id: "git", name: "Source control: what changed, and the history", icon: GitBranch, command: "side.git" },
+  { id: "todos", name: "To-dos and problems", icon: ListTodo, command: "side.todos", Panel: TodoPanel },
+  { id: "stats", name: "Files and lines of code, counted", icon: ChartColumn, command: "side.stats", Panel: StatsPanel },
+  { id: "types", name: "A type from an object", icon: FileType, command: "side.types", Panel: TypesPanel },
+];
 
 export interface CodeSpaceProps {
   /** The working folder (absolute), or null: none picked yet (the side bar then offers to open one). */
@@ -22,6 +50,8 @@ export interface CodeSpaceProps {
   onFolder: (folder: string) => void;
   /** The chat's folder can't be changed any more (it has messages): the picker is not offered. */
   locked?: boolean;
+  /** The name the page's head already shows for this folder (a project's): the side bar doesn't say it again. */
+  named?: string;
   /** What the harness is doing to a file right now, for follow mode: a new `n` is a new thing to follow. With follow
    *  on, the file opens and scrolls there; an edit's changed lines light up. */
   activity?: { n: number; file: string; line?: number; kind: CodeStep["kind"]; live: boolean; /** The folder the file is in, when it's another than the main one (a step's `root`). */ root?: string } | null;
@@ -45,7 +75,7 @@ const NOT_TEXT = /\.(png|jpe?g|gif|webp|ico|bmp|avif|pdf|zip|gz|tgz|7z|rar|exe|d
 const friendly = (e: unknown) => { const m = (e as Error).message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? "The server isn't answering. It may be starting again." : m; };
 const NEW_DOC: Doc = { state: "loading", mtime: 0, size: 0, lang: "", dirty: false };
 
-export function CodeSpace({ folder, onFolder, locked, activity, open, busy, folders, hide, children }: CodeSpaceProps) {
+export function CodeSpace({ folder, onFolder, locked, named, activity, open, busy, folders, hide, children }: CodeSpaceProps) {
   const rootEl = useRef<HTMLDivElement>(null), findEl = useRef<HTMLInputElement>(null);
   // ---- How it's laid out (remembered in the browser) ----
   const [sideW, setSideW] = useState(() => kept.get("code-side-w", SIDE_W));
@@ -59,11 +89,13 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
   const [paused, setPaused] = useState(false);
   const [picking, setPicking] = useState(false);
   const [info, setInfo] = useState<CodeInfo | null>(null);
-  const [note, setNote] = useState<{ text: string; n: number } | null>(null);
+  const [note, setNote] = useState<{ text: string; n: number; ok?: boolean } | null>(null);
   // ---- The open files ----
   const [space, setSpace] = useState<Space>(EMPTY);
   const [docs, setDocs] = useState<Record<string, Doc>>({});
-  const [cursor, setCursor] = useState({ path: "", line: 1, col: 1, sel: 0 });
+  // (Outside React's state: it changes on every key and mouse move of a selection. cursorPos.tsx.)
+  const [cursorAt] = useState(() => new CursorStore());
+  const cursor = useSettledCursor(cursorAt);
   const [git, setGit] = useState<GitState | null>(null);
   const [gitN, setGitN] = useState(0);
   /** Whether changes on disk reach the page ("off": the server isn't answering; it's asked again by itself). */
@@ -120,31 +152,49 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
   const [extraFiles, setExtraFiles] = useState<Record<string, string[]>>({});
   const [mainOpen, setMainOpen] = useState(true);
   const isHidden = useMemo(() => (hide?.length ? hiddenBy(hide) : undefined), [hide]);
+  const hiddenNow = useRef(isHidden);
+  hiddenNow.current = isHidden;
   const allFiles = useMemo(() => { const more = Object.entries(extraFiles).flatMap(([prefix, files]) => files.map((f) => prefix + f)); return more.length ? [...index.files, ...more] : index.files; }, [index.files, extraFiles]);
   const hits = useMemo(() => findFiles(query, allFiles), [query, allFiles]);
 
   const revs = useRef(new Map<string, number>()), revN = useRef(0);
   /** A number that changes a moment after files of the folder changed (a page's preview is loaded again). */
   const [siteN, setSiteN] = useState(0);
-  const say = useCallback((text: string) => { const n = ++noteN.current; setNote({ text, n }); window.setTimeout(() => setNote((x) => (x?.n === n ? null : x)), 7000); }, []);
+  const say = useCallback((text: string, ok?: boolean) => { const n = ++noteN.current; setNote({ text, n, ok }); window.setTimeout(() => setNote((x) => (x?.n === n ? null : x)), 7000); }, []);
   const patch = useCallback((path: string, p: Partial<Doc>) => setDocs((d) => (d[path] ? { ...d, [path]: { ...d[path], ...p } } : d)), []);
-  const fn = useRef({ save: (_path: string) => {}, took: () => {} });
+  const fn = useRef({ took: () => {}, display: (_path: string) => {}, say: (_text: string, _ok?: boolean) => {}, typed: (_path: string) => {}, openAt: (_path: string, _at?: { line: number; col?: number; endCol?: number }) => {} });
+  // ---- The side bar's tabs: the one shown (remembered), those opened so far (they keep what's in them), their counts ----
+  const [sideTab, setSideTab] = useState(() => { const t = kept.get("code-side-tab", "files"); return SIDE_TABS.some((x) => x.id === t) ? t : "files"; });
+  const [sideSeen, setSideSeen] = useState<string[]>([]);
+  const [badges, setBadges] = useState<Record<string, number>>({});
+  useEffect(() => { setSideSeen((s) => (s.includes(sideTab) ? s : [...s, sideTab])); }, [sideTab]);
+  /** A number that changes when what a language server shows in the status bar does. */
+  const [lspN, setLspN] = useState(0);
   /** The editor: fetched and made when the first file is opened. */
   const getEditors = useCallback(() => (editorsP.current ??= import("./cm").then((m) => {
     const hooks: EditorHooks = {
-      onDirty: (path, dirty) => { patch(path, { dirty }); if (dirty) setSpace((s) => (tabsOf(s).some((t) => t.path === path && t.preview) ? mapTabs(s, (t) => (t.path === path ? { ...t, preview: false } : t)) : s)); },
-      onCursor: (path, line, col, sel) => setCursor((c) => (c.path === path && c.line === line && c.col === col && c.sel === sel ? c : { path, line, col, sel })),
-      onSave: (path) => fn.current.save(path),
-      onType: () => fn.current.took(),
+      // (A file changed while it isn't shown, by a rename or a replace in all files, is saved by itself too.)
+      onDirty: (path, dirty) => { patch(path, { dirty }); if (dirty) fn.current.typed(path); if (dirty) setSpace((s) => (tabsOf(s).some((t) => t.path === path && t.preview) ? mapTabs(s, (t) => (t.path === path ? { ...t, preview: false } : t)) : s)); },
+      onCursor: (path, line, col, sel) => cursorAt.set(path, line, col, sel),
+      onType: (path) => { fn.current.took(); fn.current.typed(path); },
       // (What's shown beside the text is made again a moment after the last change.)
       onChange: (path) => { clearTimeout(revs.current.get(path)); revs.current.set(path, window.setTimeout(() => { revs.current.delete(path); patch(path, { rev: ++revN.current }); }, 120)); },
       onFocus: (path) => setSpace((s) => { const g = groupOf(s, path); return g && g.id !== s.focus ? { ...s, focus: g.id } : s; }),
+      locate: (path) => { if (!now.current.folder || path.startsWith("git:") || path.startsWith("web:")) return null; const w = where(path); return { root: w.root, rel: w.rel }; },
+      nameOf: (abs) => pathOf(abs),
+      display: (path) => fn.current.display(path),
+      openAt: (path, at) => fn.current.openAt(path, at),
+      onLsp: () => setLspN((n) => n + 1),
+      say: (text, ok) => fn.current.say(text, ok),
+      hidden: (path) => !!hiddenNow.current?.(where(path).rel),
     };
     const e = m.createEditors(hooks);
     ed.current = e;
     setEditors(e);
     return e;
-  })), [patch]);
+  })), [patch, where, pathOf]);
+  // The language servers end with the view.
+  useEffect(() => () => { ed.current?.destroy(); }, []);
 
   /** Takes a tab away (without asking), and goes to the one beside it, or to `backTo`. */
   const dropTab = useCallback((path: string, backTo?: string | null) => setSpace((s) => removeTab(s, path, backTo)), []);
@@ -244,8 +294,11 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
   const save = useCallback(async (path: string | null = activeOf(now.current.space), overwrite = false) => {
     const root = now.current.folder, doc = path ? now.current.docs[path] : undefined, e = ed.current;
     if (!root || !path || !doc || doc.readOnly || doc.state !== "ready" || !e || doc.saving || (!doc.dirty && !overwrite && !doc.gone)) return;
-    const text = e.text(path);
     patch(path, { saving: true });
+    // (Formatted first when Settings says so: ext/format.ts. When that fails, the file is saved as it is, with a note.)
+    if (autoSave().format) { const note = await import("./ext/format").then((m) => m.formatForSave(path, where(path), e), (err) => `It wasn't formatted: ${friendly(err)}`); if (note) say(note); }
+    if (e.docText(path) == null) return patch(path, { saving: false });
+    const text = e.text(path);
     try {
       const r = await saveFile(where(path).root, where(path).rel, text, overwrite || doc.gone ? undefined : doc.mtime);
       if ("conflict" in r) return patch(path, { saving: false, conflict: true });
@@ -318,6 +371,7 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
       else if (ev.type === "change") {
         const { path, kind, dir } = ev;
         treeRef.current.changed(path, kind, dir);
+        ed.current?.lspTouched();
         if (!dir) { clearTimeout(site); site = window.setTimeout(() => setSiteN((n) => n + 1), 350); }
         if (kind !== "change") { clearTimeout(bump); bump = window.setTimeout(() => setIndexN((n) => n + 1), 600); }
         for (const t of open) {
@@ -357,7 +411,35 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
 
   // ---- Follow: the editor goes where the harness is, until the person goes elsewhere ----
   const took = useCallback(() => { const s = now.current; if (s.follow && !s.paused && (s.busy || s.activity?.live)) setPaused(true); }, []);
-  fn.current = { save: (path) => { save(path); }, took };
+  /** Opens a file to stay and goes to a place in it (what the side bar's tabs and the editor's parts ask for). */
+  const openAt = useCallback((path: string, at?: { line: number; col?: number; endCol?: number }) => {
+    took();
+    openFile(path, { pin: true, focus: true, line: at?.line });
+    if (!at?.col) return;
+    let n = 0;
+    const t = window.setInterval(() => { if (ed.current?.select(path, at.line, at.col, at.endCol) || ++n > 80) clearInterval(t); }, 50);
+  }, [openFile, took]);
+  // ---- Saving by itself (Settings → Code editor → Saving; autosave.ts) ----
+  /** Saves a file's changes if nothing stands against it (one that changed on disk meanwhile is the person's to settle). */
+  const saveQuietly = useCallback((path: string) => { const d = now.current.docs[path]; if (d?.dirty && !d.stale && !d.conflict && !d.gone && !d.readOnly) save(path); }, [save]);
+  const saveTimers = useRef(new Map<string, number>());
+  const typed = useCallback((path: string) => {
+    const s = autoSave();
+    clearTimeout(saveTimers.current.get(path));
+    if (s.mode === "delay") saveTimers.current.set(path, window.setTimeout(() => { saveTimers.current.delete(path); saveQuietly(path); }, s.delay));
+  }, [saveQuietly]);
+  // "When I leave the file": the keyboard went out of a file's text, or the window lost it.
+  useEffect(() => {
+    const el = rootEl.current;
+    const all = () => { if (autoSave().mode === "leave") for (const t of now.current.tabs) saveQuietly(t.path); };
+    const out = (e: FocusEvent) => { const from = (e.target as HTMLElement).closest?.(".cm-editor"); if (from && !from.contains(e.relatedTarget as Node | null)) window.setTimeout(all, 0); };
+    el?.addEventListener("focusout", out); window.addEventListener("blur", all);
+    return () => { el?.removeEventListener("focusout", out); window.removeEventListener("blur", all); for (const t of saveTimers.current.values()) clearTimeout(t); };
+  }, [saveQuietly]);
+  // (Going to another file in the same editor, by a tab or a key, leaves the one it showed too.)
+  const leftFrom = useRef<string | null>(null);
+  useEffect(() => { const was = leftFrom.current; leftFrom.current = active; if (was && was !== active && autoSave().mode === "leave") saveQuietly(was); }, [active, saveQuietly]);
+  fn.current = { took, typed, display: (path) => { took(); openFile(path, { pin: true, focus: true }); }, say, openAt };
   const goTo = useCallback((a: NonNullable<CodeSpaceProps["activity"]>) => {
     const path = pathOf(a.file, a.root);
     if (!path || NOT_TEXT.test(path)) return;
@@ -442,14 +524,48 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
   const resetW = (which: "side" | "chat") => { if (which === "side") { setSideW(SIDE_W); kept.set("code-side-w", SIDE_W); } else { setChatW(CHAT_W); kept.set("code-chat-w", CHAT_W); } };
   const setRailed = (on: boolean) => { if (narrow) setPeek(!on); else { setRail(on); kept.set("code-side-rail", on); } };
 
-  // ---- Keys for the whole space: Ctrl+P finds a file, Ctrl+S saves the one open ----
+  // ---- Its commands (../commands.ts: the keys are the person's to change) ----
   const focusFind = () => { setRailed(false); setIndexed(true); requestAnimationFrame(() => { findEl.current?.focus(); findEl.current?.select(); }); };
-  const keys = (e: React.KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || !folder) return;
-    const k = e.key.toLowerCase();
-    if (k === "p" && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); focusFind(); }
-    else if (k === "s" && !e.defaultPrevented && !(e.target as HTMLElement).closest?.(".cm-editor")) { e.preventDefault(); save(); }
+  /** The tab beside the chosen one in the pane the person is in. */
+  const stepTab = (by: number) => {
+    const g = focusedOf(space);
+    if (!g || g.tabs.length < 2) return;
+    const i = g.tabs.findIndex((t) => t.path === g.active), next = g.tabs[(i + by + g.tabs.length) % g.tabs.length];
+    took(); setSpace((s) => activate(s, next.path));
+    wantFocus.current = next.path;
   };
+  const has = <T,>(f: () => T) => () => (folder ? f() : false);
+  /** Shows a tab of the side bar, with the keyboard in its first field. */
+  const showSide = (id: string) => {
+    setRailed(false); setSideTab(id); kept.set("code-side-tab", id);
+    requestAnimationFrame(() => requestAnimationFrame(() => { const f = rootEl.current?.querySelector<HTMLElement>(`.cs-pane[data-tab="${id}"] :is(input, textarea)`); f?.focus(); (f as HTMLInputElement | null)?.select?.(); }));
+  };
+  const sideRoots = useMemo(() => (folder ? [{ path: folder, name: folderName(folder), prefix: "" }, ...extras] : []), [folder, extras]);
+  const withFile = (f: (path: string) => unknown) => () => { if (!folder || !active) return false; f(active); };
+  useCommands(rootEl, {
+    "code.goToFile": has(focusFind),
+    "code.save": withFile((p) => save(p)),
+    "code.autoSave": has(() => { const on = autoSave().mode !== "off"; setAutoSave({ mode: on ? "off" : "delay" }); say(on ? "Files are saved by hand again (the Save key)." : `Files are now saved by themselves, ${autoSave().delay / 1000} s after you stop typing.`, true); }),
+    "code.saveAll": has(() => { for (const t of tabs) if (docs[t.path]?.dirty) save(t.path); }),
+    "code.close": withFile(closeTab),
+    "code.closeAll": has(() => {
+      const dirty = tabs.filter((t) => docs[t.path]?.dirty);
+      if (dirty.length && !confirm(`${dirty.length === 1 ? `"${baseName(dirty[0].path)}" has` : `${dirty.length} files have`} changes that aren't saved. Close all anyway?`)) return;
+      setSpace(EMPTY);
+    }),
+    "code.nextTab": has(() => stepTab(1)),
+    "code.prevTab": has(() => stepTab(-1)),
+    "code.split": withFile((p) => { const g = groupOf(space, p); if (g && canSplit(space, p, g.id)) setSpace((s) => moveTab(s, p, { edge: "right", of: g.id })); else say("A file is open in one pane at a time: open another file here to split beside it."); }),
+    "code.changes": withFile((p) => ctx.toggleDiff(p)),
+    "code.follow": has(toggleFollow),
+    "code.revert": withFile((p) => { if (docs[p]?.dirty && !confirm(`Throw away the changes to "${baseName(p)}" that aren't saved?`)) return; disk(p, true); }),
+    "lsp.restart": has(() => { ed.current?.lspRestart(active || undefined); say("The language servers are starting again."); }),
+    ...Object.fromEntries(SIDE_TABS.map((t) => [t.command, has(() => showSide(t.id))])),
+    // Ctrl+B: the files at the left fold away, or come back.
+    "view.sidebar": has(() => setRailed(!railed)),
+  });
+  // The file in front and its selection, for the chats in this view (chatRef.tsx: the reference chip, Alt+K).
+  useRefSource(rootEl, { folder, active: activeTab?.at || activeTab?.web ? null : active, ready: !!active && docs[active]?.state === "ready", cursor, editors, roots: sideRoots, where, pathOf, hidden: isHidden, openAt, say });
   const pickFound = (path: string | undefined) => { if (!path) return; took(); setQuery(""); openFile(path, { pin: true, focus: true }); };
   const findKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setFoundAt((i) => clamp(i + (e.key === "ArrowDown" ? 1 : -1), 0, hits.length - 1)); }
@@ -484,6 +600,8 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
     retry: (path) => { const t = tabs.find((x) => x.path === path); if (t) loadDoc(t); },
   };
   const doc = active ? docs[active] : undefined;
+  void lspN;
+  const lspInfo = active && editors && doc?.state === "ready" && !doc.readOnly ? editors.lspInfo(active) : null;
   const followBtn = (
     <button type="button" className={`icon-btn cs-follow${follow ? (paused ? " paused" : " on") : ""}`} onClick={toggleFollow} aria-pressed={follow}
       title={!follow ? "Follow is off. Switch it on to have each file open as it's read or changed, at the place it happens."
@@ -496,7 +614,8 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
   const shownPath = activeTab?.web?.path || activeTab?.at?.file || active || "";
 
   return (
-    <div ref={rootEl} className={`cs${editing ? " editing" : ""}${railed ? " railed" : ""}${narrow && peek ? " peek" : ""}${busy ? " busy" : ""}`} style={{ "--cs-side": `${sideW}px`, "--cs-chat": `${chatShown}px` } as React.CSSProperties} onKeyDown={keys}>
+    <div ref={rootEl} className={`cs${editing ? " editing" : ""}${railed ? " railed" : ""}${narrow && peek ? " peek" : ""}${busy ? " busy" : ""}`} style={{ "--cs-side": `${sideW}px`, "--cs-chat": `${chatShown}px` } as React.CSSProperties}>
+      <AskBridge />
       {railed ? (
         <nav className="cs-rail" aria-label="Files">
           <button type="button" className="icon-btn" title={`Show the files of ${baseName(folder!)}`} onClick={() => setRailed(false)}><PanelLeftOpen /></button>
@@ -521,19 +640,37 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
             </div>
           ) : (
             <>
-              <div className="cs-side-top">
-                <button type="button" className="icon-btn" title="Fold the files away (they stay a click away)" onClick={() => setRailed(true)}><PanelLeftClose /></button>
-                {locked
-                  ? <span className="cs-folder" title={`${folder}\nThe folder stays the same once the chat has messages.`}><b>{folderName(folder)}</b></span>
-                  : <button type="button" className="cs-folder" title={`${folder}\nClick to work in another folder`} onClick={() => setPicking(true)}><b>{folderName(folder)}</b><ChevronDown /></button>}
-                {busy && <span className="cs-working dots" title="It's working in this folder">working</span>}
-                {followBtn}
+              {/* (The folder's name, unless the page's head already says it: a project named as its folder.) */}
+              {!(locked && named && named.trim().toLowerCase() === folderName(folder).toLowerCase()) && (
+                <div className="cs-side-top">
+                  {locked
+                    ? <span className="cs-folder" title={`${folder}\nThe folder stays the same once the chat has messages.`}><Folder /><b>{folderName(folder)}</b></span>
+                    : <button type="button" className="cs-folder" title={`${folder}\nClick to work in another folder`} onClick={() => setPicking(true)}><Folder /><b>{folderName(folder)}</b><ChevronDown /></button>}
+                </div>
+              )}
+              <div className="cs-side-strip">
+                <div className="cs-side-tabs" role="tablist" aria-label="What the side bar shows">
+                  {SIDE_TABS.map((t) => {
+                    const k = keysOf(t.command)[0], n = t.id === "git" ? changes : badges[t.id] || 0;
+                    return (
+                      <button type="button" key={t.id} role="tab" aria-selected={sideTab === t.id} className={`cs-side-tab${sideTab === t.id ? " on" : ""}`} title={`${t.name}${k ? ` (${label(k)})` : ""}`} onClick={() => showSide(t.id)}>
+                        <t.icon />{n > 0 && <b>{n > 99 ? "99+" : n}</b>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="cs-side-acts">
+                  {busy && <span className="cs-working" title="It's working in this folder…"><LoaderCircle className="spin" /></span>}
+                  {followBtn}
+                  <button type="button" className="icon-btn" title="Fold the files away (they stay a click away)" onClick={() => setRailed(true)}><PanelLeftClose /></button>
+                </div>
               </div>
+              <div className="cs-pane" data-tab="files" hidden={sideTab !== "files"}>
               <div className="cs-find">
                 <Search />
-                <input ref={findEl} value={query} spellCheck={false} placeholder="Find a file" aria-label="Find a file by its name" title="Find a file by its name (Ctrl+P)"
+                <input ref={findEl} value={query} spellCheck={false} placeholder="Find a file" aria-label="Find a file by its name" title={`Find a file by its name${keysOf("code.goToFile")[0] ? ` (${label(keysOf("code.goToFile")[0])})` : ""}`}
                   onChange={(e) => { setQuery(e.target.value); setFoundAt(0); setIndexed(true); }} onFocus={() => setIndexed(true)} onKeyDown={findKeys} />
-                {query ? <button type="button" className="icon-btn" title="Back to the tree (Esc)" onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button> : <kbd>Ctrl P</kbd>}
+                {query ? <button type="button" className="icon-btn" title="Back to the tree (Esc)" onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button> : keysOf("code.goToFile")[0] && <kbd>{label(keysOf("code.goToFile")[0]).replace(/\+/g, " ")}</kbd>}
               </div>
               {query.trim()
                 ? <FoundFiles query={query.trim()} hits={hits} walking={index.walking} at={foundAt} onAt={setFoundAt} onOpen={pickFound} />
@@ -552,7 +689,16 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
                     ))}
                   </div>
               )}
-              <GitPanels root={folder} git={git} gitN={gitN} file={activeTab?.web ? activeTab.web.path : activeTab?.at ? activeTab.at.file : active} onChange={openChange} onCommitFile={openCommitFile} />
+              </div>
+              <div className="cs-pane cs-pane-git" data-tab="git" hidden={sideTab !== "git"}>
+                <GitPanels pane say={say} unsaved={Object.keys(docs).filter((p) => docs[p]?.dirty)} root={folder} git={git} gitN={gitN} file={activeTab?.web ? activeTab.web.path : activeTab?.at ? activeTab.at.file : active} onChange={openChange} onCommitFile={openCommitFile} onOpen={(p) => { took(); openFile(p, { pin: true, focus: true }); }} />
+              </div>
+              {SIDE_TABS.filter((t) => t.Panel && sideSeen.includes(t.id)).map((t) => (
+                <div className="cs-pane" data-tab={t.id} key={t.id} hidden={sideTab !== t.id}>
+                  {t.Panel!({ root: folder, roots: sideRoots, active: activeTab?.at || activeTab?.web ? null : active, open: openAt, editors, say, changeN: siteN, shown: sideTab === t.id && !railed, hidden: isHidden,
+                    badge: (n) => setBadges((b) => ((b[t.id] || 0) === (n || 0) ? b : { ...b, [t.id]: n || 0 })) })}
+                </div>
+              ))}
               <div className="cs-side-foot">
                 {git?.repo ? <span className="cs-branch" title={`On the branch ${git.branch}${changes ? `, with ${changes} ${changes === 1 ? "file" : "files"} changed since the last commit` : ", nothing changed since the last commit"}`}><GitBranch /><span>{git.branch || "no branch"}</span>{changes > 0 && <b>{changes}</b>}</span> : <span className="cs-branch" />}
                 {link === "off" && <span className="cs-offline" title="Changes on disk don't reach the page right now: the server isn't answering. It's tried again by itself."><TriangleAlert /> not live</span>}
@@ -572,10 +718,13 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
             {doc?.state === "image" && <>{doc.dims && <span title="The picture's width and height, in dots">{doc.dims.w} × {doc.dims.h}</span>}<span>{fmtSize(doc.size)}</span></>}
             {doc?.state === "web" && <span>Preview</span>}
             {doc?.state === "ready" && <>
-              {cursor.path === active && <span title="Line and column of the cursor">Ln {cursor.line}, Col {cursor.col}{cursor.sel ? ` (${cursor.sel} selected)` : ""}</span>}
+              <CursorPos store={cursorAt} path={active} />
+              {lspInfo && <LspStatus info={lspInfo} onInstall={() => editors?.lspInstall(active!)} onRestart={() => editors?.lspRestart(active!)} />}
+              {!doc.readOnly && <AiStatus kept={!!active && !!isHidden?.(where(active).rel)} say={say} />}
+              {!doc.readOnly && active && <FormatStatus path={active} at={where(active)} editors={editors} lsp={lspInfo} say={say} />}
               <span>{doc.lang || "Plain text"}</span>
               {doc.readOnly ? <span title="A file as a commit left it: it can't be changed here">Read-only</span>
-                : <span className={`cs-saved${doc.dirty ? " dirty" : ""}`} title={doc.dirty ? "There are changes that aren't saved. Ctrl+S saves." : "What's here is what's on disk"}>{doc.saving ? "Saving…" : doc.dirty ? "Unsaved" : "Saved"}</span>}
+                : <span className={`cs-saved${doc.dirty ? " dirty" : ""}`} title={`${doc.dirty ? "There are changes that aren't saved. Ctrl+S saves." : "What's here is what's on disk."}${formattedBy(active!) ? ` ${formattedBy(active!)}` : ""}`}>{doc.saving ? "Saving…" : doc.dirty ? "Unsaved" : "Saved"}</span>}
             </>}
             <button type="button" className={`cs-status-follow${follow ? (paused ? " paused" : " on") : ""}`} onClick={toggleFollow} title={!follow ? "Follow is off: click to have each file open as it's read or changed" : paused ? "Follow is paused, because you went elsewhere while it works. Click to follow again." : "Following what it does. Click to stop."}>
               {!follow ? <LocateOff /> : paused ? <Locate /> : <LocateFixed />}{!follow ? "Follow off" : paused ? "Follow paused" : "Following"}
@@ -585,8 +734,27 @@ export function CodeSpace({ folder, onFolder, locked, activity, open, busy, fold
       )}
       {editing && <div className="cs-split" role="separator" aria-orientation="vertical" title="Drag to make the chat wider or narrower (double-click: the usual width)" onPointerDown={drag("chat")} onDoubleClick={() => resetW("chat")} />}
       <div className="cs-chat">{children}</div>
-      {note && <div className="cs-toast"><div className="toast warn"><TriangleAlert /><span>{note.text}</span><button type="button" className="icon-btn" title="Close" onClick={() => setNote(null)}><X /></button></div></div>}
+      {note && <div className="cs-toast"><div className={`toast${note.ok ? "" : " warn"}`}>{note.ok ? <Check /> : <TriangleAlert />}<span>{note.text}</span><button type="button" className="icon-btn" title="Close" onClick={() => setNote(null)}><X /></button></div></div>}
       {picking && <FolderPicker start={folder} recent={info?.recent || []} onPick={onFolder} onClose={() => setPicking(false)} />}
     </div>
+  );
+}
+
+/** What the file's language server is doing, in the status bar: the problems in the file (a click lists them), or
+ *  that it's being installed or started, or a button to install it, or why it stopped (a click starts it again). */
+function LspStatus({ info, onInstall, onRestart }: { info: LspInfo; onInstall: () => void; onRestart: () => void }) {
+  const keys = keysOf("editor.problems")[0];
+  if (info.state === "missing") return <button type="button" className="cs-status-btn" title={`${info.name} files aren't understood yet: install the language server for completion, problems as you type, go to definition and rename. ${info.message || ""}`} onClick={onInstall}><Download />Install {info.name} support</button>;
+  if (info.state === "installing") return <span className="cs-status-lsp"><LoaderCircle className="spin" />Installing the {info.name} language server…</span>;
+  if (info.state === "starting") return <span className="cs-status-lsp"><LoaderCircle className="spin" />Starting {info.name}…</span>;
+  if (info.state === "failed" || info.state === "off") return <button type="button" className="cs-status-btn warn" title={`${info.message || "It stopped."} Click to start it again.`} onClick={onRestart}><TriangleAlert />{info.name} stopped<RotateCw /></button>;
+  const n = info.errors + info.warnings;
+  return (
+    <>
+      {info.progress && <span className="cs-status-lsp" title={info.progress}><LoaderCircle className="spin" />{info.progress}</span>}
+      <button type="button" className={`cs-status-btn${info.errors ? " warn" : ""}`} title={`${n ? "The problems the language server found in this file. Click to list them" : "The language server found no problems in this file. Click to list problems"}${keys ? ` (${label(keys)})` : ""}.`} onClick={() => run("editor.problems")}>
+        {n ? <TriangleAlert /> : <Check />}{n ? [info.errors && `${info.errors} ${info.errors === 1 ? "error" : "errors"}`, info.warnings && `${info.warnings} ${info.warnings === 1 ? "warning" : "warnings"}`].filter(Boolean).join(", ") : "No problems"}
+      </button>
+    </>
   );
 }

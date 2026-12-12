@@ -2,16 +2,68 @@
 // when first opened), the keyboard walks it, a right-click or the buttons above it make, rename and delete, and it
 // keeps up with the disk (what just changed lights up for a moment; the file being worked on has a beating dot).
 // Under it, the same files as a flat list to find one by name (the field above the tree, Ctrl+P).
+//
+// A file or folder is dragged onto a folder (or onto the empty part of the tree: the top folder) to move it there;
+// with Ctrl held it's copied. Files dragged in from the computer's file manager are copied in. Ctrl+X, Ctrl+C and
+// Ctrl+V do the same from the keyboard. A name that's taken is asked about (replace, or keep both), and what was
+// done can be undone from the toast. Copying, replacing and bringing files in go through server/code/move.ts.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, ChevronsDownUp, Copy, ExternalLink, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Lock, Pencil, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, ChevronsDownUp, ClipboardPaste, Copy, ExternalLink, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Lock, MessageSquarePlus, Pencil, RefreshCw, Scissors, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import type { TreeEntry } from "../../shared/code";
-import { baseName, deleteEntry, dirName, fileKind, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry, revealInExplorer } from "./files";
+import { baseName, deleteEntry, dirName, fileKind, fmtSize, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry, revealInExplorer } from "./files";
 
 export type GitMark = "M" | "A" | "D";
 export interface TreeDir { entries?: TreeEntry[]; loading?: boolean; error?: string; /** The listing was cut (a folder with thousands of entries). */ more?: boolean }
 const under = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
 const friendly = (e: unknown) => { const m = (e as Error).message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? "The server isn't answering. It may be starting again." : m; };
+
+// ---- Moving, copying and bringing in ----
+/** The kind of data a dragged row carries (its own, so the editor's tabs and the chat's box don't take it). */
+const DRAG = "application/x-archmarshal-tree";
+/** What's being dragged, for every tree on the page (a drag's data can't be read before it's dropped). */
+let dragged: { root: string; path: string; dir: boolean } | null = null;
+/** What's being dragged now (a file dropped on a chat's message box becomes a reference: ../code/chatRef.tsx). */
+export const treeDragged = () => dragged;
+/** What can be dropped in from outside at once: a file's size, how many, and all of them together. */
+const MAX_DROP_FILE = 25 * 1024 * 1024, MAX_DROP_FILES = 2000, MAX_DROP_ALL = 200 * 1024 * 1024, BATCH = 10 * 1024 * 1024;
+const moveApi = async <T,>(what: string, body: unknown): Promise<T> => {
+  const res = await fetch(`/api/code/x/move/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || (res.status === 413 ? "That's too big to bring in this way." : `${res.status} ${res.statusText}`));
+  return data as T;
+};
+const takenIn = (root: string, dir: string, names: string[]) => moveApi<{ taken: { name: string; free: string }[] }>("check", { root, dir, names }).then((r) => r.taken);
+const base64 = (file: File) => new Promise<string>((done, fail) => {
+  const r = new FileReader();
+  r.onload = () => { const s = String(r.result); done(s.slice(s.indexOf(",") + 1)); };
+  r.onerror = () => fail(new Error(`"${file.name}" couldn't be read.`));
+  r.readAsDataURL(file);
+});
+interface Dropped { files: { path: string; file: File }[]; dirs: string[] }
+/** The handles of what was dropped from outside (folders too, where the browser gives them). Must be asked for while
+ *  the drop is still happening; `filesOf` then reads them. */
+function grab(dt: DataTransfer): { entries: any[]; plain: File[] } {
+  const entries: any[] = [];
+  for (const it of [...dt.items]) { if (it.kind !== "file") continue; const en = (it as any).webkitGetAsEntry?.(); if (en) entries.push(en); }
+  return { entries, plain: entries.length ? [] : [...dt.files] };
+}
+async function filesOf(got: { entries: any[]; plain: File[] }): Promise<Dropped> {
+  const out: Dropped = { files: got.plain.map((file) => ({ path: file.name, file })), dirs: [] };
+  const walk = async (en: any, at: string): Promise<void> => {
+    if (out.files.length > MAX_DROP_FILES) return;
+    const path = joinPath(at, en.name);
+    if (en.isFile) { out.files.push({ path, file: await new Promise<File>((ok, no) => en.file(ok, no)) }); return; }
+    out.dirs.push(path);
+    const reader = en.createReader();
+    // (A folder's entries come a hundred at a time, until an empty answer.)
+    for (;;) { const some: any[] = await new Promise((ok, no) => reader.readEntries(ok, no)); if (!some.length) break; for (const s of some) await walk(s, path); }
+  };
+  for (const en of got.entries) await walk(en, "");
+  return out;
+}
+const many = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
+type Taken = "replace" | "both";
 
 /** The folder's listings, which folders are open (remembered per folder), and what changed a moment ago. */
 export function useTree(root: string | null) {
@@ -99,6 +151,9 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   const [naming, setNaming] = useState("");
   const [making, setMaking] = useState<{ kind: "file" | "folder"; dir: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; e: TreeEntry | null } | null>(null);
+  // (What's told after a wait, like an Undo long after its move, goes to the code view's newest handlers: older ones know older tabs.)
+  const hands = useRef({ onRenamed, onDeleted, onError });
+  hands.current = { onRenamed, onDeleted, onError };
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -148,22 +203,204 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     box.current?.focus();
     const to = joinPath(dirName(e.path), name.trim());
     if (!name.trim() || to === e.path) return;
-    try { await renameEntry(root, e.path, to); onRenamed(e.path, to); await tree.load(dirName(e.path), true); setSel(to); }
+    try { await renameEntry(root, e.path, to); hands.current.onRenamed(e.path, to); await tree.load(dirName(e.path), true); setSel(to); }
     catch (err) { onError(`"${e.name}" wasn't renamed: ${friendly(err)}`); }
   };
   const remove = async (e: TreeEntry) => {
     if (!confirm(e.dir ? `Delete the folder "${e.name}" and everything in it? (It goes to the Recycle Bin where there is one.)` : `Delete "${e.name}"? (It goes to the Recycle Bin where there is one.)`)) return;
-    try { await deleteEntry(root, e.path); onDeleted(e.path); await tree.load(dirName(e.path), true); }
+    try { await deleteEntry(root, e.path); hands.current.onDeleted(e.path); await tree.load(dirName(e.path), true); }
     catch (err) { onError(`"${e.name}" wasn't deleted: ${friendly(err)}`); }
     box.current?.focus();
   };
   const act = (e: TreeEntry, pin: boolean) => { setSel(e.path); if (e.dir) tree.toggle(e.path); else onOpen(e.path, { pin }); };
+
+  // ---- Moving and copying: by dragging, or with cut, copy and paste ----
+  /** The folder a drop would go into ("": the top one), while something that can go there is dragged over the tree. */
+  const [over, setOver] = useState<string | null>(null);
+  const [dragging, setDragging] = useState("");
+  /** Cut or copied with the keyboard or the menu, waiting to be pasted. */
+  const [clip, setClip] = useState<{ path: string; dir: boolean; cut: boolean } | null>(null);
+  const [ask, setAsk] = useState<{ title: string; text: string; noReplace?: boolean; answer: (a: Taken | null) => void } | null>(null);
+  const [done, setDone] = useState<{ text: string; n: number; busy?: boolean; undo?: () => Promise<void> } | null>(null);
+  useEffect(() => { setClip(null); setAsk(null); }, [root]);
+  const openDirs = useRef(expanded);
+  openDirs.current = expanded;
+  const doneN = useRef(0), spring = useRef({ dir: "", timer: 0 }), glide = useRef({ by: 0, frame: 0, el: null as HTMLElement | null });
+  const tell = (text: string, undo?: () => Promise<void>, busy = false) => { const n = ++doneN.current; setDone({ text, n, undo, busy }); if (!busy) window.setTimeout(() => setDone((d) => (d?.n === n ? null : d)), 9000); };
+  /** Something went wrong: said in the code view's note, and an earlier "Moved" goes (the two would lie on each other). */
+  const fail = (text: string) => { setDone(null); hands.current.onError(text); };
+  const asking = (title: string, text: string, noReplace = false) => new Promise<Taken | null>((answer) => setAsk({ title, text, noReplace, answer }));
+  const where = (dir: string) => (dir ? `"${baseName(dir)}"` : "the top folder");
+  /** A file or folder is somewhere else now: the open tabs follow, and so do the folders that were open in it. */
+  const follow = (from: string, to: string, dir: boolean) => {
+    const open = dir ? [...openDirs.current].filter((p) => under(p, from)) : [];
+    hands.current.onRenamed(from, to);
+    tree.changed(from, "remove", dir); tree.changed(to, "add", dir);
+    for (const p of open) tree.toggle(to + p.slice(from.length), true);
+  };
+  /** Moves (or copies) something of this folder into one of its folders. A name that's taken there is asked about. */
+  const place = async (item: { path: string; dir: boolean }, dir: string, copy: boolean) => {
+    const from = item.path, name = baseName(from), was = dirName(from);
+    if (item.dir && under(dir, from)) return fail(`A folder can't be ${copy ? "copied" : "moved"} into itself.`);
+    if (!copy && dir === was) return;
+    let to = joinPath(dir, name), heldId = "";
+    try {
+      const [hit] = await takenIn(root, dir, [name]);
+      if (hit) {
+        // (A copy dropped where the thing itself is: a second one beside it, and nothing to ask.)
+        // (The folder there holds what's moved: it can't be replaced by its own inside, only kept beside.)
+        const inIt = under(from, to);
+        const how = copy && dir === was ? "both" : await asking(`"${name}" is already in ${where(dir)}`, inIt ? `The "${name}" there is the folder it's in, so it can't be replaced. Keep both? The new one would be named "${hit.free}".` : `Replace the one there with the one being ${copy ? "copied" : "moved"}, or keep both? Keeping both names the new one "${hit.free}".`, inIt);
+        if (!how) return;
+        if (how === "both") to = joinPath(dir, hit.free);
+        else { heldId = (await moveApi<{ id: string }>("hold", { root, path: to })).id; hands.current.onDeleted(to); }
+      }
+      try { if (copy) await moveApi("copy", { root, from, to }); else await renameEntry(root, from, to); }
+      catch (e) { if (heldId) await moveApi("restore", { root, id: heldId }).catch(() => { /* it stays kept for a while */ }); throw e; }
+    } catch (e) { fail(`"${name}" wasn't ${copy ? "copied" : "moved"}: ${friendly(e)}`); tree.load(dir, true); return; }
+    if (copy) tree.changed(to, "add", item.dir); else follow(from, to, item.dir);
+    if (dir) tree.toggle(dir, true);
+    await Promise.all([tree.load(dir, true), tree.load(was, true)]);
+    setSel(to);
+    tell(`${copy ? "Copied" : "Moved"} "${name}" to ${where(dir)}${baseName(to) !== name ? `, as "${baseName(to)}"` : ""}${heldId ? ", in place of the one there" : ""}.`, async () => {
+      if (copy) { await deleteEntry(root, to); hands.current.onDeleted(to); } else { await renameEntry(root, to, from); follow(to, from, item.dir); }
+      if (heldId) await moveApi("restore", { root, id: heldId });
+      await Promise.all([tree.load(dir, true), tree.load(was, true)]);
+      if (!copy) setSel(from);
+    });
+  };
+  /** Files (and folders) dropped in from the computer's file manager are copied into a folder. */
+  const bringIn = async (got: ReturnType<typeof grab>, dir: string) => {
+    let all: Dropped;
+    try { all = await filesOf(got); } catch { return fail("What was dropped couldn't be read."); }
+    if (!all.files.length && !all.dirs.length) return;
+    const big = all.files.find((f) => f.file.size > MAX_DROP_FILE), total = all.files.reduce((n, f) => n + f.file.size, 0);
+    if (all.files.length > MAX_DROP_FILES) return fail(`That's too many files to bring in at once (more than ${MAX_DROP_FILES.toLocaleString("en")}). Copy them in the file manager instead.`);
+    if (big) return fail(`"${big.file.name}" is too big to bring in this way (${fmtSize(big.file.size)}; the most is 25 MB). Copy it in the file manager instead.`);
+    if (total > MAX_DROP_ALL) return fail(`That's too much to bring in at once (${fmtSize(total)}; the most is 200 MB). Copy it in the file manager instead.`);
+    const tops = [...new Set([...all.dirs, ...all.files.map((f) => f.path)].map((p) => p.split("/")[0]))];
+    const renamed = new Map<string, string>(), heldIds: string[] = [];
+    const named = (p: string) => { const i = p.indexOf("/"), top = i < 0 ? p : p.slice(0, i); return (renamed.get(top) || top) + (i < 0 ? "" : p.slice(i)); };
+    /** Takes back what was brought in, and puts back what it replaced. */
+    const undo = async () => {
+      for (const t of tops) { const p = joinPath(dir, named(t)); await deleteEntry(root, p).then(() => hands.current.onDeleted(p), () => { /* it never got there */ }); }
+      for (const id of heldIds) await moveApi("restore", { root, id });
+      await tree.load(dir, true);
+    };
+    let skipped = 0, sending = false;
+    try {
+      const taken = await takenIn(root, dir, tops);
+      if (taken.length) {
+        const one = taken.length === 1 ? taken[0] : null;
+        const how = await asking(one ? `"${one.name}" is already in ${where(dir)}` : `${taken.length} of these names are already in ${where(dir)}`,
+          one ? `Replace the one there with the one being brought in, or keep both? Keeping both names the new one "${one.free}".` : "Replace the ones there with the ones being brought in, or keep both? Keeping both gives each new one a name of its own (“… copy”).");
+        if (!how) return;
+        for (const t of taken) {
+          if (how === "both") renamed.set(t.name, t.free);
+          else { const p = joinPath(dir, t.name); heldIds.push((await moveApi<{ id: string }>("hold", { root, path: p })).id); hands.current.onDeleted(p); }
+        }
+      }
+      sending = true;
+      tell(`Bringing in ${many(all.files.length, "file")}…`, undefined, true);
+      const send = async (dirs: string[], files: { path: string; data: string }[]) => { skipped += (await moveApi<{ skipped: string[] }>("upload", { root, dir, dirs, files })).skipped.length; };
+      for (let i = 0; i < all.dirs.length; i += 400) await send(all.dirs.slice(i, i + 400).map(named), []);
+      let batch: { path: string; data: string }[] = [], size = 0;
+      for (const f of all.files) {
+        if (batch.length && (batch.length >= 200 || size + f.file.size > BATCH)) { await send([], batch); batch = []; size = 0; }
+        batch.push({ path: named(f.path), data: await base64(f.file) }); size += f.file.size;
+      }
+      if (batch.length) await send([], batch);
+    } catch (e) {
+      // (Half of it isn't left lying there: what came is taken back, what was replaced is put back.)
+      // (Before sending began, only what was put aside goes back: the names there are still the old things.)
+      if (sending) await undo().catch(() => { /* what's there stays */ });
+      else for (const id of heldIds) await moveApi("restore", { root, id }).catch(() => { /* it stays kept for a while */ });
+      if (!sending && heldIds.length) await tree.load(dir, true);
+      setDone(null);
+      fail(`Nothing was brought in: ${friendly(e)}`);
+      return;
+    }
+    if (dir) tree.toggle(dir, true);
+    await tree.load(dir, true);
+    const first = joinPath(dir, named(tops[0]));
+    setSel(first);
+    const n = all.files.length, what = n ? many(n, "file") : many(all.dirs.length, "folder");
+    tell(`Copied ${tops.length === 1 ? `"${baseName(first)}"` : what} into ${where(dir)}${tops.length === 1 && all.dirs.length && n ? ` (${what})` : ""}${heldIds.length ? ", in place of what was there" : ""}${skipped ? `; ${many(skipped, "file")} already there ${skipped === 1 ? "was" : "were"} left as ${skipped === 1 ? "it is" : "they are"}` : ""}.`, undo);
+  };
+  const takeBack = async () => {
+    const d = done;
+    if (!d?.undo) return;
+    setDone(null);
+    try { await d.undo(); } catch (e) { fail(`That couldn't be undone: ${friendly(e)}`); tree.refresh(); }
+  };
+  const paste = (near: TreeEntry | null | undefined) => {
+    const c = clip;
+    if (!c) return;
+    if (c.cut) setClip(null);
+    place(c, homeOf(near), !c.cut);
+  };
+
+  /** The folder under the pointer: a folder's own row, the folder a file's row is in, or the top one beside the rows. */
+  const homeAt = (ev: React.DragEvent) => (ev.target as HTMLElement).closest?.<HTMLElement>("[data-home]")?.dataset.home ?? "";
+  const stopDrag = () => { setOver(null); clearTimeout(spring.current.timer); spring.current.dir = ""; glide.current.by = 0; cancelAnimationFrame(glide.current.frame); glide.current.frame = 0; };
+  const dragOver = (ev: React.DragEvent) => {
+    const own = ev.dataTransfer.types.includes(DRAG), files = !own && ev.dataTransfer.types.includes("Files");
+    if (!own && !files) return; // (an editor tab, text: not the tree's)
+    ev.preventDefault(); ev.stopPropagation();
+    const dir = homeAt(ev), copy = files || ev.ctrlKey;
+    // (Something of another folder's tree can be dropped, to be told that isn't done.)
+    const here = own && dragged && dragged.root === root ? dragged : null;
+    const ok = !here || (!(here.dir && under(dir, here.path)) && (copy || dir !== dirName(here.path)));
+    ev.dataTransfer.dropEffect = !ok ? "none" : copy ? "copy" : "move";
+    const want = ok ? dir : null;
+    if (want !== over) setOver(want);
+    // A closed folder opens once the pointer has rested on it.
+    const row = (ev.target as HTMLElement).closest?.<HTMLElement>("[data-path]"), s = spring.current;
+    const closed = row && row.getAttribute("aria-expanded") === "false" && !(here?.dir && under(row.dataset.path!, here.path)) ? row.dataset.path! : "";
+    if (closed !== s.dir) { clearTimeout(s.timer); s.dir = closed; if (closed) s.timer = window.setTimeout(() => { s.dir = ""; tree.toggle(closed, true); }, 650); }
+    // Near the top or the bottom of what scrolls, it scrolls (faster the nearer).
+    let el: HTMLElement | null = box.current;
+    while (el && !(el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    const g = glide.current, r = el?.getBoundingClientRect(), edge = 30;
+    g.el = el;
+    g.by = !r ? 0 : ev.clientY < r.top + edge ? -(2 + (r.top + edge - ev.clientY) / 6) : ev.clientY > r.bottom - edge ? 2 + (ev.clientY - (r.bottom - edge)) / 6 : 0;
+    if (g.by && !g.frame) { let last = performance.now(); const step = (now: number) => { g.frame = 0; if (!g.by || !g.el) return; g.el.scrollTop += (g.by * Math.min(50, now - last)) / 16; last = now; g.frame = requestAnimationFrame(step); }; g.frame = requestAnimationFrame(step); }
+  };
+  const drop = (ev: React.DragEvent) => {
+    const own = ev.dataTransfer.types.includes(DRAG), files = !own && ev.dataTransfer.types.includes("Files");
+    if (!own && !files) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const dir = homeAt(ev);
+    stopDrag();
+    if (files) { bringIn(grab(ev.dataTransfer), dir); return; }
+    const item = dragged;
+    dragged = null; setDragging("");
+    if (!item || item.root !== root) return fail("Files can't be moved or copied between a project's folders yet, only within one.");
+    place(item, dir, ev.ctrlKey);
+  };
+  // A drag that ended without telling (its row went away meanwhile): the pointer moving freely again says it's over.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => { dragged = null; setDragging(""); stopDrag(); };
+    document.addEventListener("mousemove", end);
+    return () => document.removeEventListener("mousemove", end);
+  }, [dragging]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { clearTimeout(spring.current.timer); cancelAnimationFrame(glide.current.frame); }, []);
 
   const keys = (ev: React.KeyboardEvent) => {
     if (naming || making || ev.target !== box.current) return;
     const i = entries.findIndex((e) => e.path === sel), e = entries[i];
     const to = (k: number) => { const n = entries[Math.max(0, Math.min(entries.length - 1, k))]; if (n) { setSel(n.path); requestAnimationFrame(() => rowEl(n.path)?.scrollIntoView({ block: "nearest" })); } };
     const k = ev.key;
+    if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey) {
+      const c = k.toLowerCase();
+      if ((c === "x" || c === "c") && e) setClip({ path: e.path, dir: e.dir, cut: c === "x" });
+      else if (c === "v" && clip) paste(e);
+      else return;
+      ev.preventDefault();
+      return;
+    }
+    if (k === "Escape" && clip) { setClip(null); ev.preventDefault(); return; }
     if (k === "ArrowDown") to(i + 1);
     else if (k === "ArrowUp") to(i < 0 ? 0 : i - 1);
     else if (k === "Home") to(0);
@@ -189,7 +426,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   const openMenu = (ev: React.MouseEvent, e: TreeEntry | null) => {
     ev.preventDefault(); ev.stopPropagation();
     if (e) setSel(e.path);
-    setMenu({ x: Math.min(ev.clientX, window.innerWidth - 224), y: Math.min(ev.clientY, window.innerHeight - (e ? 250 : 110)), e });
+    setMenu({ x: Math.min(ev.clientX, window.innerWidth - 224), y: Math.min(ev.clientY, window.innerHeight - (e ? 340 : clip ? 140 : 110)), e });
   };
   const copy = (text: string) => { navigator.clipboard?.writeText(text).catch(() => { /* not allowed */ }); };
   const reveal = (e: TreeEntry) => { revealInExplorer(root, e.path).catch((err) => onError(`"${e.name}" couldn't be shown in the file manager: ${friendly(err)}`)); };
@@ -198,6 +435,8 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   );
 
   const top = dirs[""], selEntry = entries.find((e) => e.path === sel);
+  /** A row inside the folder a drop would go into is tinted with it. */
+  const inDrop = (path: string) => (over && under(path, over) ? " drop-in" : "");
   const guides = (depth: number) => Array.from({ length: depth }, (_, i) => <i key={i} className="cs-guide" />);
   const nameBox = (was: string, done: (name: string) => void, cancel: () => void) => (
     <input className="cs-name" autoFocus defaultValue={was} spellCheck={false} aria-label="Name"
@@ -215,24 +454,27 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
         <button type="button" className="icon-btn" title="Look at the folder again" onClick={tree.refresh}><RefreshCw /></button>
         <button type="button" className="icon-btn" title="Close every folder in the tree" disabled={!expanded.size} onClick={tree.collapseAll}><ChevronsDownUp /></button>
       </div>
-      <div className="cs-tree" ref={box} tabIndex={0} role="tree" aria-label="Files" onKeyDown={keys} onContextMenu={(e) => openMenu(e, null)}>
+      <div className={`cs-tree${over === "" ? " drop" : ""}`} ref={box} tabIndex={0} role="tree" aria-label="Files" onKeyDown={keys} onContextMenu={(e) => openMenu(e, null)}
+        onDragOver={dragOver} onDrop={drop} onDragLeave={(ev) => { if (!box.current?.contains(ev.relatedTarget as Node | null)) stopDrag(); }}>
         {!top?.entries && top?.error && <div className="cs-note warn"><TriangleAlert /><span>{top.error}</span><button type="button" className="link-btn" onClick={() => tree.load("")}>Try again</button></div>}
         {!top?.entries && !top?.error && <div className="cs-note"><LoaderCircle className="spin" /><span>Reading the folder…</span></div>}
         {top?.entries && !top.entries.length && !making && <div className="cs-note"><span>This folder is empty. Make a file with the button above, or ask for one.</span></div>}
         {rows.map((r) => {
           if ("make" in r) return (
-            <div key={`new:${r.dir}`} className="cs-row making">{guides(r.depth)}<span className="cs-chev" />{r.make === "folder" ? <Folder className="cs-ico dir" /> : <FilePlus className="cs-ico" />}{nameBox("", make, () => setMaking(null))}</div>
+            <div key={`new:${r.dir}`} data-home={r.dir} className={`cs-row making${inDrop(r.dir)}`}>{guides(r.depth)}<span className="cs-chev" />{r.make === "folder" ? <Folder className="cs-ico dir" /> : <FilePlus className="cs-ico" />}{nameBox("", make, () => setMaking(null))}</div>
           );
           if ("note" in r) return (
-            <div key={`note:${r.note}:${r.dir}`} className={`cs-row note${r.note === "error" ? " warn" : ""}`}>{guides(r.depth)}<span className="cs-chev" />{r.note === "loading" ? <><LoaderCircle className="cs-ico spin" /><span className="cs-label">Reading…</span></> : <span className="cs-label">{r.note === "empty" ? "Empty" : r.note === "more" ? "…and more (only the first 2,000 are listed)" : r.text}</span>}</div>
+            <div key={`note:${r.note}:${r.dir}`} data-home={r.dir} className={`cs-row note${r.note === "error" ? " warn" : ""}${inDrop(r.dir)}`}>{guides(r.depth)}<span className="cs-chev" />{r.note === "loading" ? <><LoaderCircle className="cs-ico spin" /><span className="cs-label">Reading…</span></> : <span className="cs-label">{r.note === "empty" ? "Empty" : r.note === "more" ? "…and more (only the first 2,000 are listed)" : r.text}</span>}</div>
           );
           const { e, depth } = r, open = e.dir && expanded.has(e.path), mark = markOf(e), kind = e.dir ? null : fileKind(e.name);
           const fresh = tree.recent[e.path] || (e.dir && !open ? freshDirs.get(e.path) : 0);
           const beating = live && (live.path === e.path || (e.dir && !open && liveDirs.has(e.path)));
           const Icon = e.dir ? (open ? FolderOpen : Folder) : kind!.Icon;
           return (
-            <div key={e.path} data-path={e.path} role="treeitem" aria-expanded={e.dir ? !!open : undefined} aria-selected={e.path === active}
-              className={`cs-row${e.path === active ? " on" : ""}${e.path === sel ? " sel" : ""}${e.ignored ? " ignored" : ""}${mark ? ` git-${mark}` : ""}`} title={e.path}
+            <div key={e.path} data-path={e.path} data-home={e.dir ? e.path : dirName(e.path)} role="treeitem" draggable={naming !== e.path}
+              onDragStart={(ev) => { dragged = { root, path: e.path, dir: e.dir }; ev.dataTransfer.setData(DRAG, e.path); ev.dataTransfer.effectAllowed = "copyMove"; setDragging(e.path); setMenu(null); }}
+              onDragEnd={() => { dragged = null; setDragging(""); stopDrag(); }} aria-expanded={e.dir ? !!open : undefined} aria-selected={e.path === active}
+              className={`cs-row${e.path === active ? " on" : ""}${e.path === sel ? " sel" : ""}${e.ignored ? " ignored" : ""}${mark ? ` git-${mark}` : ""}${dragging === e.path ? " dragging" : ""}${clip?.cut && clip.path === e.path ? " cut" : ""}${over && e.path === over ? " drop" : inDrop(e.path)}`} title={e.path}
               onClick={() => { box.current?.focus(); act(e, false); }} onDoubleClick={() => { if (!e.dir) onOpen(e.path, { pin: true }); }} onContextMenu={(ev) => openMenu(ev, e)}>
               {fresh ? <span key={fresh} className="cs-fresh" /> : null}
               {guides(depth)}
@@ -251,11 +493,16 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
         <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
           {menu.e && !menu.e.dir && item(FolderOpen, "Open", () => onOpen(menu.e!.path, { pin: true }), "Enter")}
           {menu.e && !menu.e.dir && markOf(menu.e) && item(FileDiff, "Show what changed", () => onOpen(menu.e!.path, { pin: true, diff: true }))}
+          {menu.e && !menu.e.dir && item(MessageSquarePlus, "Add to the chat", () => box.current?.dispatchEvent(new CustomEvent("cs:chat-ref", { bubbles: true, detail: { root, path: menu.e!.path } })))}
           {item(FilePlus, "New file…", () => startMaking("file", menu.e))}
           {item(FolderPlus, "New folder…", () => startMaking("folder", menu.e))}
           {menu.e && <hr />}
           {menu.e && item(Pencil, "Rename…", () => setNaming(menu.e!.path), "F2")}
           {menu.e && item(Trash2, "Delete", () => remove(menu.e!), "Del")}
+          {menu.e && <hr />}
+          {menu.e && item(Scissors, "Cut", () => { setClip({ path: menu.e!.path, dir: menu.e!.dir, cut: true }); box.current?.focus(); }, "Ctrl+X")}
+          {menu.e && item(Copy, "Copy", () => { setClip({ path: menu.e!.path, dir: menu.e!.dir, cut: false }); box.current?.focus(); }, "Ctrl+C")}
+          {clip && item(ClipboardPaste, `Paste "${baseName(clip.path)}"`, () => paste(menu.e), "Ctrl+V")}
           {menu.e && <hr />}
           {menu.e && item(Copy, "Copy its path", () => copy(`${root.replace(/[\\/]+$/, "")}${root.includes("\\") ? "\\" : "/"}${root.includes("\\") ? menu.e!.path.replace(/\//g, "\\") : menu.e!.path}`))}
           {menu.e && item(Copy, "Copy its path in the folder", () => copy(menu.e!.path))}
@@ -264,7 +511,47 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
         </div>,
         document.body,
       )}
+      {ask && createPortal(<TakenDialog title={ask.title} text={ask.text} noReplace={ask.noReplace} onAnswer={(a) => { setAsk(null); ask.answer(a); box.current?.focus(); }} />, document.body)}
+      {done && createPortal(<DoneToast key={done.n} text={done.text} busy={done.busy} onUndo={done.undo ? takeBack : undefined} onClose={() => setDone(null)} />, document.body)}
     </>
+  );
+}
+
+/** A name is taken where something is going: replace what's there, keep both, or leave it. */
+function TakenDialog({ title, text, noReplace, onAnswer }: { title: string; text: string; noReplace?: boolean; onAnswer: (a: Taken | null) => void }) {
+  const ref = useRef<HTMLDialogElement>(null), both = useRef<HTMLButtonElement>(null), said = useRef(false);
+  const say = (a: Taken | null) => { if (said.current) return; said.current = true; onAnswer(a); };
+  // (Enter keeps both: the answer that loses nothing.)
+  useEffect(() => { if (!ref.current?.open) ref.current?.showModal(); both.current?.focus(); }, []);
+  return (
+    <dialog className="dialog cs-taken" ref={ref} onClose={() => say(null)} onClick={(e) => { if (e.target === e.currentTarget) say(null); }}>
+      <div className="dialog-in">
+        <div className="dialog-head"><h3>{title}</h3><button type="button" className="icon-btn" title="Leave it where it was (Esc)" onClick={() => say(null)}><X /></button></div>
+        <p>{text}</p>
+        <div className="dialog-foot">
+          <span className="fill" />
+          <button type="button" className="btn" title="Nothing is moved or copied" onClick={() => say(null)}>Cancel</button>
+          {!noReplace && <button type="button" className="btn" title="The one there is taken away; Undo brings it back" onClick={() => say("replace")}>Replace</button>}
+          <button type="button" className="btn primary" ref={both} title="Both stay: the new one gets a name of its own" onClick={() => say("both")}>Keep both</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** "Moved", with a way back: the kit's toast, over whatever is open. */
+function DoneToast({ text, busy, onUndo, onClose }: { text: string; busy?: boolean; onUndo?: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { try { ref.current?.showPopover(); } catch { /* an old browser: it shows as it is */ } }, []);
+  return (
+    <div className="toasts cs-moved" popover="manual" ref={ref}>
+      <div className="toast" role="status">
+        {busy ? <LoaderCircle className="spin" /> : <Check />}
+        <span>{text}</span>
+        {onUndo && <button type="button" className="btn small" title="Put it back the way it was" onClick={onUndo}><Undo2 /> Undo</button>}
+        {!busy && <button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button>}
+      </div>
+    </div>
   );
 }
 

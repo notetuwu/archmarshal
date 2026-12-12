@@ -1,0 +1,60 @@
+/* Problems shown in the line (ext/errorLens.ts): the line's tint, the message after its end, the dot at its number,
+   and the colours of the wavy underlines and of the messages read in full. */
+
+/* The colours of the four kinds of problem: data colours, a dark and a light value each (errors the red of --cs-del). */
+:root, html[data-scheme="dark"] { --lens-error: #ee5d62; --lens-warning: #e0a63c; --lens-info: #62a8f2; --lens-hint: #56bba9; }
+html[data-scheme="light"] { --lens-error: #cb2f35; --lens-warning: #96640a; --lens-info: #1d66c4; --lens-hint: #0c7a70; }
+.cs-lens-error, .cs-host .cm-editor .cm-lintRange-error, .cs-host .cm-editor .cm-lintPoint-error, .cs-host .cm-editor .cm-diagnostic-error { --lens-c: var(--lens-error); }
+.cs-lens-warning, .cs-host .cm-editor .cm-lintRange-warning, .cs-host .cm-editor .cm-lintPoint-warning, .cs-host .cm-editor .cm-diagnostic-warning { --lens-c: var(--lens-warning); }
+.cs-lens-info, .cs-host .cm-editor .cm-lintRange-info, .cs-host .cm-editor .cm-lintPoint-info, .cs-host .cm-editor .cm-diagnostic-info { --lens-c: var(--lens-info); }
+.cs-lens-hint, .cs-host .cm-editor .cm-lintRange-hint, .cs-host .cm-editor .cm-lintPoint-hint, .cs-host .cm-editor .cm-diagnostic-hint { --lens-c: var(--lens-hint); }
+
+/* The line, tinted by its worst problem (over the cursor line's own shade); a hint's line a little less, being no
+   more than a remark. */
+.cs-host .cm-editor .cm-line.cs-lens-line { background: color-mix(in srgb, var(--lens-c) 11%, transparent); }
+.cs-host .cm-editor .cm-line.cs-lens-line.cm-activeLine { background: color-mix(in srgb, var(--lens-c) 16%, transparent); }
+.cs-host .cm-editor .cm-line.cs-lens-line.cs-lens-hint { background: color-mix(in srgb, var(--lens-c) 7%, transparent); }
+.cs-host .cm-editor .cm-line.cs-lens-line.cs-lens-hint.cm-activeLine { background: color-mix(in srgb, var(--lens-c) 12%, transparent); }
+
+/* The message: on a layer over the text, from the line's end to where the pane ends (cut there with an ellipsis). It
+   isn't text of the file, so it's never selected; only the message itself takes the mouse. Its room (--lens-room) is
+   from its place (--lens-left, on each) to the pane's right edge (--cs-lens-w, on the layer). A line that ends beyond
+   the pane keeps 30 letters of its message (the number is in errorLens.ts too), and the text's part is made wide
+   enough for them (--cs-lens-min, on the scroller), so the tints reach as far as one can scroll. */
+.cs-host .cm-editor .cs-lens-layer { pointer-events: none; }
+.cs-host .cm-editor .cm-scroller > .cm-content { min-width: var(--cs-lens-min, 0); }
+.cs-host .cm-editor .cs-lens-msg { --lens-room: calc(var(--cs-lens-w, 0px) - var(--lens-left, 0px) - 1em); display: flex; width: max-content; max-width: var(--lens-room); min-width: 0; overflow: hidden; white-space: pre; color: var(--lens-c); font-size: .94em; font-style: italic; opacity: .9; cursor: pointer; pointer-events: auto; user-select: none; }
+.cs-host .cm-editor .cs-lens-msg.cs-lens-far { --lens-room: max(30ch, calc(var(--cs-lens-w, 0px) - var(--lens-left, 0px) - 1em)); }
+.cs-host .cm-editor .cs-lens-msg:hover { opacity: 1; }
+.cs-host .cm-editor .cs-lens-msg:hover .cs-lens-text { text-decoration: underline; }
+.cs-lens-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* "+2 more": there in full or not at all. With little room it goes, and the message has what there is. */
+.cs-lens-more { flex: none; max-width: clamp(0px, (var(--lens-room) - 14em) * 999, 12em); overflow: hidden; color: var(--muted); font-style: normal; }
+.cs-lens-more::before { content: "  "; }
+.cs-lens-more:empty { display: none; }
+
+/* The dot at the line's number, which takes the colour too. */
+.cs-host .cm-editor .cm-lineNumbers .cm-gutterElement.cs-lens-g { position: relative; color: var(--lens-c); }
+.cs-host .cm-editor .cm-lineNumbers .cm-gutterElement.cs-lens-g::before { content: ""; position: absolute; left: 4px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--lens-c); }
+
+/* Switched off: the tint, the messages and the dots go; the underlines stay. */
+html.cs-lens-off .cs-host .cm-editor .cm-line.cs-lens-line { background: none; }
+html.cs-lens-off .cs-host .cm-editor .cm-line.cs-lens-line.cm-activeLine { background: color-mix(in srgb, var(--ink) 4.5%, transparent); }
+html.cs-lens-off .cs-host .cm-editor .cs-lens-layer { display: none; }
+html.cs-lens-off .cs-host .cm-editor .cm-scroller > .cm-content { min-width: 0; }
+html.cs-lens-off .cs-host .cm-editor .cm-lineNumbers .cm-gutterElement.cs-lens-g { color: inherit; }
+html.cs-lens-off .cs-host .cm-editor .cm-lineNumbers .cm-gutterElement.cs-lens-g.cm-activeLineGutter { color: var(--ink); }
+html.cs-lens-off .cs-host .cm-editor .cm-lineNumbers .cm-gutterElement.cs-lens-g::before { content: none; }
+
+/* The wavy underlines, in the same colours (CodeMirror draws its own as pictures with colours fixed in them). */
+.cs-host .cm-editor .cm-lintRange { padding-bottom: 0; background-image: none; text-decoration: underline wavy var(--lens-c); text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+.cs-host .cm-editor .cm-lintRange-active { background-color: color-mix(in srgb, var(--ink) 9%, transparent); }
+.cs-host .cm-editor .cm-lintPoint::after { border-bottom-color: var(--lens-c); }
+
+/* The messages in full (hovering an underline, or opened from a line), each with its kind's colour down its side. */
+.cs-host .cm-editor .cm-diagnostic-error, .cs-host .cm-editor .cm-diagnostic-warning, .cs-host .cm-editor .cm-diagnostic-info, .cs-host .cm-editor .cm-diagnostic-hint { border-left-color: var(--lens-c); }
+.cs-host .cm-editor .cm-tooltip.cs-lens-tip { backdrop-filter: var(--glass, none); }
+.cs-host .cm-editor .cs-lens-tip { max-width: min(40em, 70vw); max-height: 18em; overflow: auto; }
+.cs-host .cm-editor .cs-lens-tip .cm-diagnostic { cursor: pointer; }
+.cs-host .cm-editor .cs-lens-tip .cm-diagnostic:hover { background: var(--hover); }
+.cs-host .cm-editor .cs-lens-tip .cm-diagnostic + .cm-diagnostic { border-top: 1px solid var(--line); }

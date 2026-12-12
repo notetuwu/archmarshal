@@ -30,6 +30,7 @@ import { LoopCant, LoopStartRow } from "./loop/LoopStart";
 import { sharpenUsed, useSharpen } from "./loop/Sharpen";
 import { Mark } from "./Mark";
 import { openPictures } from "./PictureView";
+import { SentRefs, splitRefs, useChatRefs } from "./code/chatRef";
 
 interface Props {
   hidden: boolean; chatId: string | null; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
@@ -82,7 +83,8 @@ const TEXT_FILE = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|html?|ics|log|ini|t
 /** A text file goes into the message as a named block; the bubble shows it as a chip (see `split`). */
 const fileBlock = (name: string, text: string) => `\n\n[File: ${name}]\n\`\`\`\n${text.replace(/```/g, "'''")}\n\`\`\``;
 const FILE_BLOCK = /\n*\[File: ([^\]\n]+)\]\n```\n([\s\S]*?)\n```/g;
-const split = (text: string) => ({ said: text.replace(FILE_BLOCK, "").trim(), files: [...text.matchAll(FILE_BLOCK)].map((m) => ({ name: m[1], text: m[2] })) });
+/** (And the references to files and lines that went along: code/chatRef.tsx.) */
+const split = (text: string) => { const { said, refs } = splitRefs(text.replace(FILE_BLOCK, "")); return { said: said.trim(), files: [...text.matchAll(FILE_BLOCK)].map((m) => ({ name: m[1], text: m[2] })), refs }; };
 /** A pasted text this long becomes an attachment instead of filling the box: more than 2,000 characters, or more than
  *  40 lines. */
 /** A chat's title as the name of a file (the zip of the chat's files): without what a file name can't have. */
@@ -130,6 +132,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const allRuns = useContext(Projects).runs;
   const stop = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const formEl = useRef<HTMLFormElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   /** The artifact (a big code block of an answer) open in the panel beside the conversation, and the panel's element.
@@ -228,8 +231,11 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     });
     requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
   } });
+  /** The file or lines open in the editor beside this chat, and those added on purpose, as references (code/chatRef.tsx).
+   *  In code mode they sit on the folder's row, after the folder; otherwise with the attachments. */
+  const refs = useChatRefs({ form: formEl, box, on: !side, onNote: setFileNote });
   const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject ? { ...inProject, loopable: !!inProject.create && !!inProject.started && !id.current } : undefined,
-    rowEnd: (looping) => (looping ? (
+    rowEnd: (looping) => <>{looping ? (
       <span className="steps-place on fixed" title="A chat that keeps going always works on its own copy of the project, so it can't disturb the project or its other chats while you're away. You bring what it built over when it's done."><Files /> <span>In a separate copy</span></span>
     ) : inProject?.create && !id.current ? (
       <button type="button" className={`steps-place${apart ? " on" : ""}`} aria-pressed={apart} onClick={() => setApart((a) => !a)}
@@ -241,7 +247,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       <button type="button" className="steps-to-project" disabled={making} title="Make this chat a project: its folder with several chats that can work at the same time, each with its own model, and send each other messages" onClick={makeProject}>
         {making ? <LoaderCircle className="spin" /> : <FolderKanban />} <span>Make it a project</span>
       </button>
-    )) });
+    )}{refs.chips}</> });
   const sharp = useSharpen({ text, setText, model, folder: code.on ? code.folder : undefined, project: inProject?.id || ofProject || undefined, box, onNote: setFileNote, most: MOST_TYPED });
   // (The mode changed: what was said about Keep going no longer stands.)
   useEffect(() => { if (!code.loop) setCant(null); }, [code.loop]);
@@ -325,13 +331,16 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // A retry: only when nothing is being written and the answer it replaces is still the one that never came.
     if (retryAt != null && (!id.current || busy || busyNow.current || !noAnswer(messages[retryAt + 1]))) return;
     const images = files.flatMap((f) => ("picture" in f ? [f.picture] : []));
-    const q = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
-    if (!q && !images.length) return;
+    const plain = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
+    // (The references go along only with what's sent from the box, not with a retry or a suggestion that was clicked.)
+    const fromBox = retryAt == null && what === text && files === attached, refText = fromBox ? refs.text(!!code.body) : "";
+    if (!plain && !images.length && !(fromBox && refs.pinned)) return;
+    const q = plain + (plain ? refText : refText.replace(/^\n+/, ""));
     // While it works, what's sent waits in the chat's queue, and is picked up when the model is ready for it.
     if (busy) {
       const chat = id.current;
       if (!viaRun.current || !chat) return;
-      setText(""); setAttached([]); setReading(null); setFileNote("");
+      setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null); setFileNote("");
       queueSend(chat, q, images).catch((e) => { setText((now) => now || what); setFileNote(`It couldn't be queued: ${(e as Error).message}`); });
       return;
     }
@@ -346,7 +355,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         if ("cant" in r) setCant(r.cant);
         else {
           id.current = r.chatId; viaRun.current = true; stick.current = true;
-          setText(""); setAttached([]); setReading(null);
+          setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null);
           setMessages([{ role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }]);
           inProject.started?.(r.chatId);
         }
@@ -358,7 +367,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // (A retry is a turn of its own, though: it replaces the answer that never came.)
     if (retryAt == null && loopOpen(loop) && id.current) {
       if (!what.trim()) return;
-      setText(""); setAttached([]); setReading(null);
+      setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null);
       loopSay(id.current, q).then(() => setFileNote("Told. It gets this with its next round."), (e) => { setText((now) => now || what); setFileNote(`It couldn't be told: ${(e as Error).message}`); });
       return;
     }
@@ -370,7 +379,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       try { id.current = await inProject.create(apart ? "worktree" : "folder", model, code.body?.allow); }
       catch (e) { busyNow.current = false; setFileNote(`The chat couldn't be started: ${(e as Error).message}`); return; }
     }
-    if (retryAt == null) { setText(""); setAttached([]); setReading(null); setFileNote(""); }
+    if (retryAt == null) { setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null); setFileNote(""); }
     setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
     // (A retry: the message stands as it is; its empty or failed answer becomes the one being written.)
     setMessages((all) => (retryAt != null
@@ -546,14 +555,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const viewPic = (f: Extract<Attached, { picture: Picture }>) => openPictures(pics.map((a) => ({ src: picSrc(a.picture), title: a.name })), pics.indexOf(f));
 
   const composer = (
-    <form className={`cp-box${over ? " over" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus(); }}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
-      onDrop={(e) => { e.preventDefault(); setOver(false); attach(e.dataTransfer.files); }}>
+    <form ref={formEl} className={`cp-box${over ? " over" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus(); }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files") || refs.canDrop(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); if (!refs.drop(e)) attach(e.dataTransfer.files); }}>
       {cant !== null && code.loop && <LoopCant why={cant} onClose={() => setCant(null)} />}
       <UsageBanner model={model} after={answered} />
       <StrataStart model={model} />
-      {(attached.length > 0 || fileNote || sharp.note) && (
+      {(attached.length > 0 || fileNote || sharp.note || (refs.any && !code.row)) && (
         <div className="cp-attach">
+          {!code.row && refs.chips}
           {attached.map((f, i) => ("picture" in f ? (
             <span key={i} className="cp-file pic" role="button" tabIndex={0} title={`${f.name}: click to see it large`}
               onClick={() => viewPic(f)}
@@ -632,7 +642,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           : busy && (!(text.trim() || attached.length) || !viaRun.current || code.answering) ? <button type="button" className="rc-send stop" title="Stop what it's doing. It goes on with your next waiting message, if there is one." onClick={stopTurn}><Square /></button>
           : busy ? <button type="submit" className="rc-send" title="Send (Enter): it waits in the queue above and is picked up as soon as the model can take it"><ArrowUp /></button>
           : starting ? <button type="button" className="rc-send" disabled title="Starting it…"><LoaderCircle className="spin" /></button>
-          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : code.loop ? "Start it (Enter): it works on this by itself, in a separate copy, until it's done" : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length) || (code.loop && !text.trim()) || !model || !code.ready || sharp.busy}><ArrowUp /></button>}
+          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : code.loop ? "Start it (Enter): it works on this by itself, in a separate copy, until it's done" : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length && !refs.pinned) || (code.loop && !text.trim()) || !model || !code.ready || sharp.busy}><ArrowUp /></button>}
       </div>
       {read && "text" in read && (
         <TextReader title={read.name} text={read.text} onClose={() => setReading(null)}
@@ -695,7 +705,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 /** What they sent: the pictures, the text files as chips, and what they wrote. And, when the answer to it never came,
  *  a quiet Retry under it. */
 function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
-  const { said: all, files } = split(m.text || "");
+  const { said: all, files, refs } = split(m.text || "");
   // A message another chat of the project sent: said so above it, in that chat's colour, and a click shows that chat.
   const projects = useContext(Projects), from = m.from, sender = from && projects.byChat.get(from.chatId);
   const said = from && all.startsWith(`Message from ${from.title}:`) ? all.slice(`Message from ${from.title}:`.length).trim() : all;
@@ -705,7 +715,7 @@ function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
     <>
       <div className={`rc-msg me${from ? " from" : ""}`} >
         {from && <button type="button" className="from-chat" title="Another chat of this project sent this. Click to show that chat." onClick={() => projects.openChat(from.chatId)}><i /> From <b>{sender?.title || from.title}</b></button>}
-        {(m.images?.length || files.length) ? (
+        {(m.images?.length || files.length || refs.length) ? (
           <div className="sent-files">
             {(m.images || []).map((p, i) => (
               <button key={i} type="button" className="sent-pic" title="A picture you sent. Click to see it large."
@@ -714,6 +724,7 @@ function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
               </button>
             ))}
             {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={`${f.name} (${sizeOf(f.text)}): click to read it`} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
+            {refs.length > 0 && <SentRefs refs={refs} />}
           </div>
         ) : null}
         {said}

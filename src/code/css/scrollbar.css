@@ -1,0 +1,46 @@
+/* The editor's own scrollbars (ext/scrollbar.ts): the browser's are hidden and ours are drawn over the text's right
+   and bottom edges, VS Code's size, in the theme's colours (a code theme's own text colour while its background is
+   on). The thumbs fade in while the pointer is over the editor or it scrolls; the overview in the right bar stays. */
+.cm-editor.cs-sb-own { --sb-ink: var(--muted); }
+.cm-editor.cs-sb-own.ct-surface { --sb-ink: var(--ct-fg); }
+.cm-editor.cs-sb-own > .cm-scroller { scrollbar-width: none; }
+.cm-editor.cs-sb-own > .cm-scroller::-webkit-scrollbar { display: none; }
+
+.cm-editor > .cs-sb { position: absolute; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cm-editor > .cs-sb-v { right: 0; width: 14px; box-shadow: inset 1px 0 0 color-mix(in srgb, var(--sb-ink) 14%, transparent); }
+.cm-editor > .cs-sb-h { height: 11px; }
+.cm-editor > .cs-sb-v > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cm-editor > .cs-sb .cs-sb-thumb { position: absolute; background: color-mix(in srgb, var(--sb-ink) 40%, transparent); opacity: 0; transition: opacity .8s ease, background-color .1s; }
+.cm-editor > .cs-sb-v .cs-sb-thumb { left: 1px; right: 0; }
+.cm-editor > .cs-sb-h .cs-sb-thumb { top: 0; bottom: 0; }
+.cm-editor > .cs-sb.shown .cs-sb-thumb { opacity: 1; transition: opacity .1s ease, background-color .1s; }
+.cm-editor > .cs-sb:hover .cs-sb-thumb { background: color-mix(in srgb, var(--sb-ink) 56%, transparent); }
+.cm-editor > .cs-sb.dragging .cs-sb-thumb { background: color-mix(in srgb, var(--sb-ink) 72%, transparent); }
+
+/* The colours of the overview's marks, read by the script from these spans (in the scroller, so a code theme's
+   problem colours from codetheme.css reach them). Plain colours only: the script gives some of them see-through-ness
+   itself, as a canvas may not read every way CSS can write a colour. */
+.cm-scroller > .cs-sb-probe { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.cs-sb-probe .cs-sb-c-add { color: var(--cs-add); }
+.cs-sb-probe .cs-sb-c-mod { color: var(--cs-mod); }
+.cs-sb-probe .cs-sb-c-del { color: var(--cs-del); }
+.cs-sb-probe .cs-sb-c-error { color: var(--lens-error); }
+.cs-sb-probe .cs-sb-c-warning { color: var(--lens-warning); }
+.cs-sb-probe .cs-sb-c-find { color: var(--warn); }
+.cs-sb-probe .cs-sb-c-same, .cs-sb-probe .cs-sb-c-cursor { color: var(--sb-ink); }
+
+/* The code view's other scrolling parts (the side bar and its tabs, the tree, the peek, the hover and completion
+   boxes): wider bars than the page's thin ones, the same colours as the editor's. Firefox takes scrollbar-width and
+   scrollbar-color; Chromium-based browsers take the ::-webkit-scrollbar rules, which they only use while those two
+   are left at auto. (:where keeps these weak, so a part that hides its bar, like the tab row, still does.) */
+:where(.cs-side, .cs-edit) * { scrollbar-width: auto; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+.cs-host .cm-editor .cm-tooltip.cm-tooltip-hover, .cs-host .cm-editor .cm-tooltip.cs-hover, .cs-host .cm-editor .cm-tooltip.cs-sig,
+.cs-host .cm-editor .cmp-pop > ul, .cs-host .cm-editor .cmp-pop .cm-tooltip.cm-completionInfo { scrollbar-width: auto; }
+@supports selector(::-webkit-scrollbar) {
+  :where(.cs-side, .cs-edit) * { scrollbar-color: auto; }
+  :where(.cs-side, .cs-edit) ::-webkit-scrollbar { width: 12px; height: 12px; }
+  :where(.cs-side, .cs-edit) ::-webkit-scrollbar-track, :where(.cs-side, .cs-edit) ::-webkit-scrollbar-corner { background: transparent; }
+  :where(.cs-side, .cs-edit) ::-webkit-scrollbar-thumb { min-height: 28px; min-width: 28px; border: 3px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--muted) 42%, transparent) padding-box; }
+  :where(.cs-side, .cs-edit) ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted) 62%, transparent); }
+  :where(.cs-side, .cs-edit) ::-webkit-scrollbar-thumb:active { background-color: color-mix(in srgb, var(--muted) 78%, transparent); }
+}

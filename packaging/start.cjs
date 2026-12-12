@@ -56,7 +56,21 @@ async function main() {
   await import(pathToFileURL(path.join(APP, "server.mjs")).href);
 }
 
-main().catch((e) => {
+/** Started as Node by the server itself (server/code/editor.ts: a language server, when there's no Node on the
+ *  PATH; and whatever that one starts, as the setting is passed on): runs the script named after the program's own
+ *  path, as `node script args…` would. Options for Node before the script (what a fork passes on) are left out. */
+function runAsNode() {
+  const args = process.argv.slice(1);
+  if (args[0] === process.execPath) args.shift();
+  while (args.length && args[0].startsWith("-")) args.shift();
+  const script = path.resolve(args.shift() || "");
+  process.argv = [process.execPath, script, ...args];
+  if (/\.mjs$/i.test(script)) import(pathToFileURL(script).href).catch((e) => { console.error(e); process.exit(1); });
+  else require("node:module").createRequire(script)(script);
+}
+
+if (process.env.ARCHMARSHAL_AS_NODE === "1") runAsNode();
+else main().catch((e) => {
   try { fs.appendFileSync(path.join(dataFolder(), "logs", "app.log"), `Could not start: ${e && e.stack || e}\n`); } catch { /* nowhere to say it */ }
   process.exit(1);
 });

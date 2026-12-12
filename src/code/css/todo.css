@@ -1,0 +1,70 @@
+/* The To-dos tab of the code view's side bar (side/TodoPanel.tsx): a field to filter with and three buttons beside
+   it, the kinds as small switches with their counts, then the list, which is the files' tree (its rows and their
+   classes) with a count at the end of a folder or file and the line's number at the end of a to-do. */
+
+/* One colour per kind: data colours, a dark and a light value each. Only the kinds' icons wear them. */
+:root, html[data-scheme="dark"] {
+  --td-error: #f0605f; --td-warning: #e2b340; --td-info: #6cb6ff;
+  --td-fixme: #f0883e; --td-bug: #f778ba; --td-todo: #6fcfc4; --td-hack: #c9a0f5; --td-xxx: #b5cc5a; --td-open: #82b6ff; --td-note: #9aa7b8; --td-done: #5ec98a;
+}
+html[data-scheme="light"] {
+  --td-error: #cf222e; --td-warning: #9a6700; --td-info: #0969da;
+  --td-fixme: #bc4c00; --td-bug: #bf3989; --td-todo: #0a7872; --td-hack: #8a3cc4; --td-xxx: #5a7a12; --td-open: #1c5dbf; --td-note: #5f6b7a; --td-done: #1a7f37;
+}
+svg.td-k-error { color: var(--td-error); } svg.td-k-warning { color: var(--td-warning); } svg.td-k-info { color: var(--td-info); }
+svg.td-k-fixme { color: var(--td-fixme); } svg.td-k-bug { color: var(--td-bug); } svg.td-k-todo { color: var(--td-todo); } svg.td-k-hack { color: var(--td-hack); }
+svg.td-k-xxx { color: var(--td-xxx); } svg.td-k-open { color: var(--td-open); } svg.td-k-note { color: var(--td-note); } svg.td-k-done { color: var(--td-done); }
+
+.td-top { flex: none; display: flex; align-items: center; gap: 1px; padding-right: 6px; margin-bottom: 4px; }
+.td-top .cs-find { flex: 1; min-width: 0; margin: 0 4px 0 8px; }
+.td-top > .icon-btn { flex: none; width: 26px; height: 26px; font-size: 14px; }
+
+/* The kinds: a pill each, with how many there are; dimmed while its kind is hidden. */
+.td-kinds { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 6px; }
+.td-kind { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 6px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); color: var(--ink); font-size: .76em; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.td-kind .lucide { width: 13px; height: 13px; }
+.td-kind:hover { background: var(--hover); }
+.td-kind:not(.on) { background: none; border-color: var(--line); color: var(--muted); }
+.td-kind:not(.on) > * { opacity: .5; }
+.td-kind:not(.on) > span { text-decoration: line-through; }
+
+.td-tree { padding-top: 0; }
+/* The two parts' headings (only when both are there): the side bar's section heading, as a row of the list. */
+.td-sec { display: flex; align-items: center; gap: 1px; height: 26px; padding: 0 10px 0 8px; color: var(--muted); cursor: pointer; user-select: none; }
+.td-sec:not(:first-child) { margin-top: 6px; border-top: 1px solid var(--line); }
+.td-sec:hover { color: var(--ink); }
+.td-sec > span { flex: 1; font-size: .8em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; white-space: nowrap; }
+.td-sec > b { flex: none; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--hover); color: var(--ink); font-size: .82em; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.td-tree:focus-visible .td-sec.sel { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent); }
+
+.td-tree .cs-row > small, .td-n { flex: none; margin-left: 8px; color: var(--muted); font-size: .86em; font-weight: 400; font-variant-numeric: tabular-nums; }
+.td-tree .cs-row > small { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.td-tree .cs-label small { color: var(--muted); font-size: .86em; }
+/* A to-do: its kind's icon (or its box, which ticks it) under the file's own icon, then what it says. */
+.td-item > svg.cs-ico, .td-item > .td-box { margin-left: 5px; }
+.td-item > svg.cs-ico { width: 14px; height: 14px; }
+input[type="checkbox"].td-box { flex: none; width: 14px; height: 14px; margin-right: 8px; cursor: pointer; }
+.td-item .cs-label em { font-style: normal; color: var(--muted); }
+.td-item.done > .cs-label { color: var(--muted); text-decoration: line-through; }
+input[type="checkbox"].td-box { border-radius: 4px; }
+input[type="checkbox"].td-box::before { width: 10px; height: 10px; }
+
+/* Nothing listed: the room the list would take, so "Ignored" stays at the bottom. */
+.td-fill { flex: 1 1 0; min-height: 0; }
+/* What's ignored (a folder or file's right-click menu): a part that folds at the bottom, as Git's parts do, each entry
+   with a button to bring it back; the button for all of them sits on its heading. */
+.td-ignored { flex: none; max-height: 40%; }
+.td-ignored-head { flex: none; display: flex; align-items: center; padding-right: 6px; }
+.td-ignored-head > .cs-sec-head { flex: 1; min-width: 0; }
+.td-ignored-head > .icon-btn { flex: none; width: 24px; height: 24px; font-size: 14px; }
+.td-ignored .cs-sec-body { min-height: 0; }
+.td-ign { cursor: default; padding-right: 4px; }
+.td-ign > .cs-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.td-ign > .cs-label small { color: var(--muted); font-size: .86em; }
+.td-ign > .td-n { margin-right: 2px; }
+.td-ign > .icon-btn { flex: none; width: 22px; height: 22px; font-size: 13px; opacity: 0; }
+.td-ign:hover > .icon-btn, .td-ign:focus-within > .icon-btn { opacity: 1; }
+@media (hover: none) { .td-ign > .icon-btn { opacity: 1; } }
+/* The right-click menu: the tree's (.menu.cs-ctx), with the keys an entry has beside it. */
+.td-ctx .menu-item .cap { flex: none; padding-left: 1em; color: var(--muted); font-size: .86em; }
+.td-ctx .menu-item:focus-visible { background: var(--hover); outline: none; }

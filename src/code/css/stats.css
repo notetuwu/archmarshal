@@ -1,0 +1,103 @@
+/* The side bar's Stats tab (side/StatsPanel.tsx): the folder's files and lines of code, counted. A head with what's
+   looked at and the copy and count-again buttons, then one column that scrolls: the totals in a box, tables by
+   language and by folder with a bar each, the biggest files. It fits a bar 250px wide (a row's bar lies under its
+   name) and puts the bars beside the names when the bar is dragged wider. */
+
+/* A language's colour is made from its hue (set on the row from side/stats-langs.ts): data colours, with one
+   lightness and strength for dark themes and one for light ones. */
+:root, html[data-scheme="dark"] { --st-l: 74%; --st-c: .135; }
+html[data-scheme="light"] { --st-l: 56%; --st-c: .16; }
+
+.st { flex: 1; min-height: 0; display: flex; flex-direction: column; container: stats / inline-size; }
+.st-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 4px 10px; min-height: 30px; }
+.st-title { font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-fill { flex: 1; }
+.st-head .icon-btn { flex: none; width: 26px; height: 26px; font-size: 14px; position: relative; }
+.st-head .icon-btn.st-stale::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 999px; background: var(--accent); }
+.st-pick { margin-left: -6px; flex: 0 1 auto; }
+.st-pick .model-btn { max-width: 100%; color: var(--ink); font-weight: 600; }
+.st-pick .model-btn .lucide { flex: none; }
+.st-pick .menu { width: 260px; max-width: calc(100cqi - 12px); }
+
+.st-body { flex: 1; min-height: 0; overflow: auto; padding: 2px 10px 14px; display: flex; flex-direction: column; gap: 12px; }
+.st-body > section { display: grid; gap: 4px; }
+.st-body .empty { padding: 26px 8px; font-size: .9em; }
+.st-body .cs-note { padding: 4px 2px; font-size: .9em; }
+.st-when { color: var(--muted); font-size: .82em; line-height: 1.4; }
+.st-when .link-btn { font-size: 1em; }
+
+/* Counting: what it's at, how far, and the file it's on. */
+.st-doing { display: grid; gap: 5px; color: var(--muted); font-size: .86em; font-variant-numeric: tabular-nums; }
+.st-doing-what { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.st-doing-what .lucide { flex: none; color: var(--accent); }
+.st-doing small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: .92em; opacity: .8; }
+.st-track { height: 6px; border-radius: 999px; background: var(--field); overflow: hidden; }
+.st-track em { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s; }
+
+/* The totals: two figures, then the lines split into code, comments and blank. */
+.st-totals.box { padding: calc(11px * var(--pad)) 12px; gap: 10px; }
+.st-figs { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.st-figs > div { display: grid; }
+.st-figs b { font-size: 1.45em; font-weight: 700; letter-spacing: -.015em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.st-figs span { color: var(--muted); font-size: .82em; }
+.st-split { display: flex; gap: 2px; height: 8px; }
+.st-split em { min-width: 2px; border-radius: 999px; }
+.st-split em[style*="flex-grow: 0;"] { display: none; }
+.st-kinds { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px 8px; align-items: center; font-size: .88em; }
+.st-kinds > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.st-kinds i { width: 8px; height: 8px; border-radius: 999px; }
+.st-kinds span { color: var(--muted); }
+.st-kinds b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.st-kinds small { min-width: 3.2em; color: var(--muted); font-size: .94em; font-variant-numeric: tabular-nums; text-align: right; }
+.st-totals .code { background: var(--accent); }
+.st-totals .comment { background: color-mix(in srgb, var(--accent) 45%, var(--field)); }
+.st-totals .blank { background: var(--line-strong); }
+
+.st-label { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 0; font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.st-label small { font-size: 1.05em; font-weight: 500; letter-spacing: 0; opacity: .85; font-variant-numeric: tabular-nums; }
+
+/* A table of counts. Narrow: name, files, lines, share, and the bar under them. */
+.st-table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 10px; font-size: .88em; }
+.st-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: calc(3px * var(--pad)) 0; row-gap: 3px; }
+.st-cols { padding: 0 0 1px; color: var(--muted); font-size: .86em; }
+.st-cols span:not(:first-child) { text-align: right; }
+.st-cols span:first-child { visibility: hidden; }
+.st-name { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 7px; min-width: 0; }
+.st-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-name.quiet > span { color: var(--muted); }
+.st-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: oklch(var(--st-l) calc(var(--st-c) * var(--st-k, 1)) var(--st-hue, 0)); }
+.st-n { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.st-row .st-n:nth-child(3) { grid-column: 2; grid-row: 1; color: var(--muted); }
+.st-row .st-n:nth-child(4) { grid-column: 3; grid-row: 1; font-weight: 600; }
+.st-row .st-share { grid-column: 4; grid-row: 1; min-width: 2.9em; color: var(--muted); }
+.st-bar { grid-column: 1 / -1; grid-row: 2; height: 4px; border-radius: 999px; background: var(--field); overflow: hidden; }
+.st-bar em { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.st-row[style] .st-bar em { background: oklch(var(--st-l) calc(var(--st-c) * var(--st-k, 1)) var(--st-hue, 0)); }
+.st-more { justify-self: start; font-size: .84em; padding: 2px 0; }
+
+/* Wider: the bar goes beside the name, and is thicker. */
+@container stats (min-width: 400px) {
+  .st-table { grid-template-columns: minmax(90px, 190px) minmax(60px, 1fr) auto auto auto; column-gap: 12px; }
+  .st-bar { grid-column: 2; grid-row: 1; height: 8px; }
+  .st-row .st-n:nth-child(3) { grid-column: 3; }
+  .st-row .st-n:nth-child(4) { grid-column: 4; }
+  .st-row .st-share { grid-column: 5; }
+  .st-cols span:nth-child(2) { grid-column: 3; }
+  .st-cols span:nth-child(3) { grid-column: 4; }
+  .st-cols span:nth-child(4) { grid-column: 5; }
+  .st-kinds { grid-template-columns: auto auto auto auto; justify-content: start; column-gap: 12px; }
+}
+
+/* The biggest files: rows that open the file. */
+.st-files { display: grid; margin: 0 -6px; }
+.st-file { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 26px; padding: calc(2px * var(--pad)) 6px; border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: .88em; text-align: left; cursor: pointer; }
+.st-file:hover { background: var(--hover); }
+.st-file-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.st-file-name b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.st-file-name small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .9em; }
+.st-file-name .lucide { flex: none; align-self: center; width: 11px; height: 11px; color: var(--muted); }
+.st-file .st-n { flex: none; color: var(--muted); }
+
+.st-foot { display: grid; gap: 5px; color: var(--muted); font-size: .8em; line-height: 1.45; }
+.st-foot p { margin: 0; }
+.st-foot .warn { color: var(--warn); }

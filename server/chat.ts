@@ -148,9 +148,9 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   const found = findModel(req.model);
   if (!found) throw new Error("Pick a model first (Settings → Local models or Online models adds them).");
   const chat = (req.chatId && readChat(req.chatId)) || newChat();
-  // A new chat is named after its first message (without the contents of attached text files).
+  // A new chat is named after its first message (without the contents of attached text files, or the references to code).
   // (A project's chat that was given a name when it was made keeps it.)
-  if (!chat.messages.length && (!chat.title || chat.title === "New chat")) chat.title =req.text.replace(/\n*\[File: [^\]\n]+\]\n```\n[\s\S]*?\n```/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || (req.images.length ? "A picture" : "New chat");
+  if (!chat.messages.length && (!chat.title || chat.title === "New chat")) chat.title =req.text.replace(/\n*\[File: [^\]\n]+\]\n```\n[\s\S]*?\n```/g, "").replace(/\n*\[Reference: [^\n]*\](?:\n(`{3,})[^\n]*\n[\s\S]*?\n\1)?/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || (req.images.length ? "A picture" : "New chat");
   if (req.focus !== undefined) chat.focus = req.focus;
   // A retry of a turn whose answer never came: that question and its empty or failed answer are replaced by this
   // turn, not added to — the page kept its copy of the message, so the chat must hold one of each.

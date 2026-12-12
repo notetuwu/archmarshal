@@ -1,0 +1,84 @@
+/* What floats over the text of a file (ext/hover.ts, ext/hover-signature.ts, ext/hover-md.ts): the box on a name the
+   pointer rests on, and the parameters of the call being typed. */
+
+/* With a picture behind the portal the editor's floating boxes are see-through like every other one (styles.css,
+   "--glass"): completion, the hover, the parameters, a problem's words. A box that sits inside another one (the
+   completion's notes beside its list) can't blur what's behind it by itself, so it is nearly whole instead. */
+.cs-host .cm-editor .cm-tooltip { backdrop-filter: var(--glass, none); }
+.cs-host .cm-editor .cm-tooltip .cm-tooltip { backdrop-filter: none; background: color-mix(in srgb, var(--panel-solid) 94%, transparent); }
+
+/* The box: no wider than a comfortable line, no taller than a good third of the window; longer text scrolls in it. */
+.cs-host .cm-editor .cm-tooltip.cm-tooltip-hover, .cs-host .cm-editor .cm-tooltip.cs-hover, .cs-host .cm-editor .cm-tooltip.cs-sig {
+  max-width: min(46em, 72vw); max-height: min(24em, 46vh); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  padding: 0; font-family: var(--font); font-size: .95em; line-height: 1.5;
+}
+.cs-host .cm-editor .cm-tooltip-hover .cm-tooltip-section:not(:first-child) { border-top: 1px solid var(--line); }
+.cs-host .cm-editor .cm-tooltip.cs-hover:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Its parts, one under the other with a line between: problems, what the name is, its comment, the comment's tags. */
+.cs-hover-part { padding: .5em .85em; }
+.cs-hover-part + .cs-hover-part { border-top: 1px solid var(--line); }
+.cs-hover-kind { color: var(--muted); }
+
+/* What the name is: − and + at its left (the types written shorter or spelled out further, as VS Code has them),
+   the code, Copy at its right. The buttons are small so the code keeps the room. */
+.cs-hover-sig { display: flex; align-items: flex-start; gap: .35em; }
+.cs-hover-decl { flex: 1; min-width: 0; }
+.cs-hover-levels { flex: none; display: flex; margin: -.2em 0 -.2em -.45em; }
+.cs-hover-sig .icon-btn { flex: none; width: 1.55em; height: 1.55em; font-size: 1em; }
+.cs-hover-sig .lucide { width: 1em; height: 1em; }
+.cs-hover-copy { margin: -.2em -.45em -.2em 0; }
+.cs-hover-sig:not(:hover):not(:focus-within) .cs-hover-copy { opacity: .55; }
+
+/* A problem: its severity's colour down its side (the colours the problems have in the text, errorlens.css), its words,
+   then where it's from ("ts 2304"). */
+.cs-hover-problems { display: grid; gap: .45em; }
+.cs-hover-problem { padding-left: .65em; border-left: 3px solid var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-hover-problem.error { border-left-color: var(--lens-error, var(--warn)); }
+.cs-hover-problem.warning { border-left-color: var(--lens-warning, color-mix(in srgb, var(--warn) 55%, var(--code-num))); }
+.cs-hover-problem.info { border-left-color: var(--lens-info, var(--accent)); }
+.cs-hover-problem.hint { border-left-color: var(--lens-hint, var(--muted)); }
+.cs-hover-problem-from { margin-left: .6em; color: var(--muted); font-size: .88em; white-space: nowrap; }
+.cs-hover-problem .btn.small { height: 1.9em; margin-left: .6em; vertical-align: baseline; }
+
+/* The tags of a doc comment: the tag, and what it says (a parameter's name first). */
+.cs-hover-tags { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3em .85em; align-items: baseline; }
+.cs-hover-tag { color: var(--muted); font: .86em ui-monospace, "Cascadia Code", Consolas, monospace; }
+.cs-hover-tag.warn, .cs-hover-tag.warn + .cs-hover-tag-text { color: var(--warn); }
+
+/* Code, and Markdown's parts. */
+.cs-md-code { margin: 0; font: .95em/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; font-variant-ligatures: none; }
+.cs-md-code code { font: inherit; }
+.cs-hover-sig .cs-md-code + .cs-md-code { margin-top: .35em; }
+.cs-md .cs-md-code { margin: .4em 0; padding: .4em .65em; border-radius: var(--radius); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.cs-md > :first-child { margin-top: 0; }
+.cs-md > :last-child { margin-bottom: 0; }
+.cs-md-p { margin: .4em 0; overflow-wrap: anywhere; }
+.cs-md-plain { white-space: pre-wrap; }
+.cs-md-h { margin: .6em 0 .3em; font-weight: 700; }
+.cs-md-c { padding: .05em .3em; border-radius: calc(var(--radius) / 2); background: color-mix(in srgb, var(--ink) 8%, transparent); font: .92em ui-monospace, "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+.cs-md-link { color: var(--accent); text-decoration: none; cursor: pointer; }
+.cs-md-link:hover { text-decoration: underline; }
+.cs-md-list { margin: .4em 0; padding-left: 1.5em; }
+.cs-md-list li { margin: .1em 0; }
+.cs-md-list li > :first-child { margin-top: 0; }
+.cs-md-list li > :last-child { margin-bottom: 0; }
+.cs-md-list li > .cs-md-list { margin: .1em 0; }
+.cs-md-rule { border: 0; border-top: 1px solid var(--line); margin: .6em 0; }
+.cs-md-quote { margin: .4em 0; padding-left: .8em; border-left: 3px solid var(--line-strong); color: var(--muted); }
+.cs-md-table { margin: .4em 0; border-collapse: collapse; font-size: .95em; }
+.cs-md-table th, .cs-md-table td { padding: .2em .6em; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.cs-md-table th { font-weight: 700; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+
+/* The parameters of a call: the function with the parameter being typed marked; that parameter's note; the
+   function's own. Several forms: which one, with the arrows to the others. */
+.cs-sig-top { display: flex; align-items: flex-start; gap: .8em; padding: .45em .85em; }
+.cs-sig-label { flex: 1; min-width: 0; margin: 0; font: .95em/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; font-variant-ligatures: none; }
+.cs-sig-label code { font: inherit; }
+.cs-sig-active { padding: .1em .15em; margin: 0 -.15em; border-radius: calc(var(--radius) / 2); background: var(--accent-soft); font-weight: 700; box-shadow: inset 0 -2px 0 var(--accent); }
+.cs-sig-nav { flex: none; display: flex; align-items: center; gap: .15em; color: var(--muted); font-size: .86em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cs-sig-nav .icon-btn { width: 1.7em; height: 1.7em; font-size: 1em; }
+.cs-sig-nav .lucide { width: 1.1em; height: 1.1em; }
+.cs-sig-param, .cs-sig-doc { padding: .45em .85em; border-top: 1px solid var(--line); }
+.cs-sig-param { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 .7em; align-items: baseline; }
+.cs-sig-name { font-weight: 700; }

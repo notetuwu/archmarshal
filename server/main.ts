@@ -28,6 +28,8 @@ import { handleMcp } from "./code/mcp";
 import { handleVoice } from "./voice";
 import { handleWorkspace, recentFolders } from "./code/workspace";
 import { handleTerm, termUpgrade } from "./term";
+import { handleEditor, lspUpgrade } from "./code/editor";
+import { handleExtras } from "./code/extras";
 import { approve } from "./code/harness";
 import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
@@ -285,6 +287,8 @@ async function api(req: Req, res: Res, url: URL) {
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
   if (p === "/api/code/approve" && method === "POST") return json(res, 200, { ok: approve(await body(req)) });
+  if (p === "/api/code/keys" || p === "/api/code/lsp" || p.startsWith("/api/code/lsp/")) { if (await handleEditor(method || "GET", p, url.searchParams, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
+  if (p.startsWith("/api/code/x/")) { if (await handleExtras(method || "GET", p, url.searchParams, method === "GET" || method === "HEAD" ? null : await body(req), (status, b) => json(res, status, b))) return; }
   if (p.startsWith("/api/code/")) { if (await handleWorkspace(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b), req, res)) return; }
   // Terminals (server/term.ts): the shells and the saved ones, the sessions, and starting and closing one. (The output
   // itself streams over the WebSocket below; this is the rest of it.)
@@ -407,7 +411,8 @@ async function api(req: Req, res: Res, url: URL) {
 
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".woff2": "font/woff2" };
 function serveBuilt(pathname: string, res: Res) {
-  const dist = path.join(ROOT, "dist");
+  // (PORTAL_DIST: another built page than ./dist, for trying a build beside the one in use.)
+  const dist = process.env.PORTAL_DIST ? path.resolve(process.env.PORTAL_DIST) : path.join(ROOT, "dist");
   let file = path.join(dist, decodeURIComponent(pathname));
   if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dist, "index.html");
   if (!fs.existsSync(file)) { res.writeHead(404).end('No built page: run "npm run build" first, or use "npm run dev".'); return; }
@@ -447,10 +452,12 @@ async function main() {
     if (PROD) return serveBuilt(url.pathname, res);
     res.writeHead(404, { "Content-Type": "text/plain" }).end("This is the API. The page is served by Vite while developing (npm run dev).");
   });
-  // A terminal's output streams over a WebSocket (server/term.ts): this computer only, as the API is.
+  // A terminal's output streams over a WebSocket (server/term.ts), and so does what a language server says
+  // (server/code/editor.ts): this computer only, as the API is.
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname.startsWith("/api/term/ws") && !refused(req)) termUpgrade(req, socket, head, url);
+    else if (url.pathname === "/api/code/lsp/ws" && !refused(req)) lspUpgrade(req, socket, head, url);
     else socket.destroy();
   });
   try { ports.api = await listenFree(server, Number(process.env.PORT) || 8787); }

@@ -163,7 +163,7 @@ export async function gmailSignOut(email: string) {
   // own sign-in to Drive with it. The permission itself can be removed in the Google account (Security → third-party access).
 }
 
-export class SignedOut extends Error {}
+export class SignedOut extends Error { }
 
 /** A token for one connected account for the next while, for this server's own requests (the Mail page, the chat's
  *  mail tools): it can do whatever the account was connected for. With `only`, a token for an app's server, which
@@ -510,7 +510,7 @@ async function compose(email: string, o: Outgoing, draft: boolean): Promise<{ ra
   const follows = origin && o.reply && origin.messageId ? { reply: origin.messageId, refs: `${origin.references} ${origin.messageId}` } : o.inReplyTo ? { reply: o.inReplyTo, refs: o.references || o.inReplyTo } : null;
   // (No From: Gmail puts the account's own name and address there.)
   const head = [...(to ? [`To: ${to}`] : []), ...(cc ? [`Cc: ${cc}`] : []), ...(bcc ? [`Bcc: ${bcc}`] : []), `Subject: ${words(oneLine(o.subject, 900))}`, "MIME-Version: 1.0",
-    ...(follows ? [`In-Reply-To: ${oneLine(follows.reply)}`, `References: ${oneLine(follows.refs)}`] : [])];
+  ...(follows ? [`In-Reply-To: ${oneLine(follows.reply)}`, `References: ${oneLine(follows.refs)}`] : [])];
   const words64 = (type: string, s: string) => piece([`Content-Type: ${type}; charset=UTF-8`, "Content-Transfer-Encoding: base64"], wrapped(Buffer.from(s, "utf8")));
   let body = words64("text/plain", text);
   if (html) {
@@ -537,7 +537,7 @@ export async function sendMail(email: string, o: Outgoing): Promise<{ id: string
   const { raw, threadId } = await compose(email, o, false);
   const sent = await upload(email, "/messages/send?uploadType=multipart", "POST", threadId ? { threadId } : {}, raw);
   // What was kept of it under Drafts has done its job.
-  if (draftId(o.draftId)) await deleteDraft(email, o.draftId!).catch(() => {});
+  if (draftId(o.draftId)) await deleteDraft(email, o.draftId!).catch(() => { });
   return { id: String(sent.id || ""), threadId: String(sent.threadId || "") };
 }
 

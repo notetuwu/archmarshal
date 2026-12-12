@@ -13,6 +13,8 @@ import { MailView, type MailTarget } from "./MailView";
 import { ActivityIsland, useActivity } from "./Activity";
 import { api, post, put } from "./api";
 import { ChatView } from "./ChatView";
+import { CommandPalette } from "./CommandPalette";
+import { useCommands } from "./commands";
 import { Games } from "./Games";
 import { SearchView } from "./SearchView";
 import { Settings, type SettingsAt } from "./Settings";
@@ -145,12 +147,6 @@ export function App() {
     const t = setInterval(poll, 5000);
     return () => clearInterval(t);
   }, []);
-  // Ctrl+` opens or folds the terminal, from anywhere.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "Backquote") { e.preventDefault(); toggleTerm(); } };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [toggleTerm]);
   // The folder a new terminal starts in: the project's when one is shown, the open chat's when it works in a folder.
   const [chatFolder, setChatFolder] = useState("");
   useEffect(() => {
@@ -289,6 +285,18 @@ export function App() {
     setTimeout(() => setRestartNote(""), 8000);
   };
   const toggleNarrow = () => setNarrow((n) => { localStorage.setItem("portal-side", n ? "wide" : "narrow"); return !n; });
+  // The frame's commands (commands.ts; Ctrl+Shift+P lists them). A code view's own come first where it's shown: Ctrl+B
+  // there folds its files, and elsewhere the left bar.
+  useCommands(null, {
+    "window.reload": () => location.reload(),
+    "view.sidebar": toggleNarrow, "view.leftBar": toggleNarrow,
+    "view.terminal": toggleTerm,
+    "chat.new": () => go({ kind: "chat", id: null }),
+    "settings.open": () => openSettings(),
+    "settings.keys": () => openSettings({ place: "keys" }),
+    "settings.lsp": () => openSettings({ place: "lsp" }),
+    "settings.editor": () => openSettings({ place: "editor" }),
+  });
 
   if (!settings) return null;
   startable.current = settings.apps.filter((e) => e.enabled && e.start?.command).map((e) => e.url);
@@ -374,6 +382,7 @@ export function App() {
       {savedDlg && <SavedDialog entry={savedDlg.entry} tab={savedDlg.tab} hasSecret={!!savedDlg.entry && termSecrets.includes(savedDlg.entry.id)}
         onSaved={setTermSaved} onSecrets={setTermSecrets} onClose={() => setSavedDlg(null)} />}
       <PictureViewer />
+      <CommandPalette />
     </div>
     </Projects.Provider>
   );

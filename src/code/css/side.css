@@ -1,0 +1,36 @@
+/* The tab strip at the top of the code view's side bar (CodeSpace.tsx, SIDE_TABS), drawn as the editor's tabs are
+   (VS Code's): square cells side by side with a thin line between them, as tall as the editor's tab bar so the two
+   strips are one line across. The chosen one is the front of the pane under it: the pane's own colour, no line under
+   it, a line in --accent along its top. A count is a small square badge inside its cell. At the strip's right end the
+   side bar's own actions: that it's working, follow, and fold the files away. */
+.cs-side-strip { flex: none; position: relative; display: flex; height: 36px; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+.cs-side-tabs { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; padding: 4px 0 0 4px; overflow: hidden; }
+.cs-side-tab { position: relative; flex: 0 1 40px; min-width: 30px; height: 100%; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; background: none; color: var(--muted); cursor: pointer; }
+.cs-side-tab .lucide { width: 16px; height: 16px; stroke-width: 1.75; }
+.cs-side-tab:hover { color: var(--ink); }
+.cs-side-tab:hover:not(.on) { background: var(--hover); }
+.cs-side-tab.on { background: var(--sidebar); color: var(--accent); border-color: var(--line); }
+.cs-side-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cs-side-tab b { position: absolute; left: 1px; bottom: 2px; min-width: 12px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .54em; font-weight: 700; line-height: 12px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.cs-side-tab:has(b) .lucide { translate: 3px -3px; }
+.cs-side-tab:not(.on) b { background: color-mix(in srgb, var(--accent) 70%, var(--sidebar)); }
+.cs-side-acts { flex: none; display: flex; align-items: center; gap: 1px; padding: 0 3px 1px 4px; }
+.cs-side-acts .icon-btn { width: 26px; height: 26px; border-radius: var(--radius); font-size: 14px; }
+.cs-working { display: grid; place-items: center; width: 22px; height: 26px; color: var(--accent); font-size: 13px; }
+/* While the harness works, a light runs along the strip's foot. */
+.cs.busy .cs-side-strip::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 45% 100% no-repeat; animation: cs-run 1.5s ease-in-out infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .cs.busy .cs-side-strip::after { animation: none; background-size: 100% 100%; opacity: .5; } }
+.cs-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cs-pane[hidden] { display: none; }
+.cs-pane-git > .cs-sec:first-child { border-top: 0; }
+/* The files' pane starts with its find field: a little room above it, under the strip. */
+.cs-pane[data-tab="files"] > .cs-find { margin-top: 6px; }
+.save-delay { gap: 6px; color: var(--muted); font-size: .92em; flex-wrap: nowrap; }
+.save-delay input { width: 72px; }
+
+/* The status bar in a narrow pane: what matters least goes first, so the formatter, the problems and Follow stay
+   (the path, then the cursor's place and the language's name), instead of being cut off at the pane's edge. */
+.cs-edit { container: cs-edit / inline-size; }
+@container cs-edit (max-width: 620px) { .cs-status-path > span:not(:last-child) { display: none; } }
+@container cs-edit (max-width: 500px) { .cs-status > span:not([class]) { display: none; } .cs-status { gap: 12px; } }
+@container cs-edit (max-width: 380px) { .cs-status-path, .cs-saved { display: none; } }

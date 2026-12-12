@@ -1,0 +1,12 @@
+/* The right-click menu of the code (ext/contextMenu.tsx): the tree's menu (.menu.cs-ctx in styles.css), wide enough
+   for an entry's name with its keys beside it, and never taller than the window. */
+.menu.cs-code-ctx { width: max-content; min-width: 17em; max-width: min(27em, calc(100vw - 12px)); max-height: calc(100vh - 12px); overflow-y: auto; outline: none; }
+.cs-code-ctx .menu-item { flex: none; gap: .65em; }
+.cs-code-ctx .menu-item > .lucide { width: 1.1em; height: 1.1em; flex: none; }
+.cs-code-ctx .menu-item .cap { flex: none; padding-left: 1.2em; font-size: .88em; white-space: nowrap; }
+/* The entry the arrow keys (or the pointer) are on; one that can't work now is greyed, and says why in its tooltip. */
+.cs-code-ctx .menu-item:hover { background: none; }
+.cs-code-ctx .menu-item.at { background: var(--hover); }
+.cs-code-ctx .menu-item[aria-disabled="true"] { opacity: .45; cursor: default; }
+/* While the menu is open, the box about the name under the pointer stays away (one the person pinned stays). */
+.cm-editor.cs-ctx-open .cm-tooltip-hover:not(.cs-hover-pinned) { display: none; }

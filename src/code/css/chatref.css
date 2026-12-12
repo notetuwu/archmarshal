@@ -1,0 +1,25 @@
+/* References to files and lines in the message box (code/chatRef.tsx): chips like an attachment's (.cp-file), with a
+   file-code icon, the file's name and its lines. The one that follows the editor is quieter (dashed, no fill), and
+   faded with its name struck through while it's switched off. */
+.cp-file.ref { cursor: pointer; color: var(--ink); font-family: inherit; line-height: 1.3; }
+.cp-file.ref > .lucide { flex: none; width: 1.15em; height: 1.15em; color: var(--accent); }
+/* (The name is cut with an ellipsis, so it clips: its line is tall enough for the g's and y's to show whole.) */
+.cp-file.ref .cp-ref-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; padding-bottom: 1px; }
+.cp-file.ref small { flex: none; margin-left: -6px; }
+.cp-file.ref:hover { background: var(--hover); border-color: var(--line-strong); }
+.cp-file.ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-file.ref.auto { border-style: dashed; background: transparent; }
+.cp-file.ref.auto:hover { background: var(--hover); }
+.cp-file.ref.auto > .lucide { color: var(--muted); }
+.cp-file.ref .cp-ref-eye { position: absolute; top: 50%; right: 3px; translate: 0 -50%; width: 18px; height: 18px; display: grid; place-items: center; color: var(--muted); }
+.cp-file.ref .cp-ref-eye .lucide { width: 13px; height: 13px; }
+.cp-file.ref > button { top: 50%; translate: 0 -50%; }
+.cp-file.ref.auto:hover .cp-ref-eye { color: var(--ink); }
+.cp-file.ref.off { color: var(--muted); }
+.cp-file.ref.off .cp-ref-name, .cp-file.ref.off small { text-decoration: line-through; }
+/* In code mode they sit on the folder's row, after the folder, as tall as its chips; the row wraps only when there
+   are more than fit. */
+.steps-row { flex-wrap: wrap; row-gap: 6px; }
+.steps-row .cp-file.ref { flex: 0 1 auto; min-width: 6em; height: 26px; border-radius: 999px; padding-left: 10px; }
+/* On a sent message. */
+button.chip.sent-ref .lucide { width: 1.1em; height: 1.1em; color: var(--accent); }

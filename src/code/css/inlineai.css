@@ -1,0 +1,24 @@
+/* Suggestions from a model as you type (ext/inlineAi.ts): the suggestion in the text, its item in the status bar,
+   and its part of Settings → Code editor (settings/AiSettings.tsx). */
+
+/* What's suggested, after the cursor: the text's own letters, quiet. Its lines break as the file's do. */
+.cm-ghost { color: color-mix(in srgb, var(--muted) 62%, transparent); cursor: text; }
+
+/* The status bar: the sparkle alone while they're on. Its few words don't shrink away in a narrow editor (the
+   language server's item gives up its room first). */
+.cs-status-ai { flex-shrink: 0; }
+.cs-status-ai.on .lucide { color: var(--accent); }
+
+/* Settings: a name at the left, its control at the right, one under the other. */
+.ai-set-rows { display: grid; }
+.ai-set-rows > * + * { border-top: 1px solid var(--line); }
+.ai-set-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: calc(8px * var(--pad)) 0; font-size: .92em; }
+.ai-set-row > span { color: var(--ink); }
+.ai-model-wrap { flex: 0 1 auto; }
+.ai-model { max-width: 300px; gap: 8px; font-weight: 500; }
+.ai-model span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-model .lucide { flex: none; width: 14px; height: 14px; opacity: .8; transition: rotate .15s; }
+.ai-model.open .lucide { rotate: 180deg; }
+.ai-model-wrap .menu { left: auto; right: 0; }
+.ai-set-warn { display: flex; align-items: flex-start; gap: 8px; color: var(--warn); font-size: .88em; }
+.ai-set-warn .lucide { flex: none; width: 1.15em; height: 1.15em; margin-top: .15em; }

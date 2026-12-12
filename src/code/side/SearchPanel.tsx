@@ -281,8 +281,10 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
             <input value={to} spellCheck={false} placeholder="Replace with" aria-label="Replace with" title={`What to put in place of what's found${opts.regex ? " ($1 is the pattern's first group, $& all that was found)" : ""}. Each result and each file then has a button that replaces it; with nothing here, Replace all takes the results out`}
               onChange={(e) => setTo(e.target.value)} onKeyDown={fieldKeys} />
           </div>
-          <button type="button" className="icon-btn" disabled={!found?.count || replacing} title={found?.count ? `Replace ${found.count === 1 ? "the result" : `all ${found.count.toLocaleString("en")} results`}${to ? "" : " with nothing"} (it asks first; Ctrl+Alt+Enter)` : "Replace all results (there are none yet)"} onClick={replaceAll}>{replacing ? <LoaderCircle className="spin" /> : <ReplaceAll />}</button>
-          <button type="button" className={`icon-btn${more ? " on" : ""}`} aria-expanded={more} title={more ? "Hide the fields for which files to look in" : `Which files to look in, and which to leave out${include || exclude ? " (set now)" : ""}`} onClick={() => { kept.set("code-search-more", !more); setMore(!more); }}><Ellipsis />{!more && (include || exclude) && <i />}</button>
+          <span className="srch-acts">
+            <button type="button" className="icon-btn" disabled={!found?.count || replacing} title={found?.count ? `Replace ${found.count === 1 ? "the result" : `all ${found.count.toLocaleString("en")} results`}${to ? "" : " with nothing"} (it asks first; Ctrl+Alt+Enter)` : "Replace all results (there are none yet)"} onClick={replaceAll}>{replacing ? <LoaderCircle className="spin" /> : <ReplaceAll />}</button>
+            <button type="button" className={`icon-btn${more ? " on" : ""}`} aria-expanded={more} title={more ? "Hide the fields for which files to look in" : `Which files to look in, and which to leave out${include || exclude ? " (set now)" : ""}`} onClick={() => { kept.set("code-search-more", !more); setMore(!more); }}><Ellipsis />{!more && (include || exclude) && <i />}</button>
+          </span>
         </div>
         {more && <>
           <label className="srch-glob"><span>Files to include</span>

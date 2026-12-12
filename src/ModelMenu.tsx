@@ -39,12 +39,24 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
     document.addEventListener("keydown", esc, true);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc, true); };
   }, [open]);
-  // Whichever side has more room.
+  // Whichever side has more room, and the room it has: the menu never leaves the window, its list shrinks and scrolls inside.
   useLayoutEffect(() => {
     if (!open || !wrap.current) return;
-    const r = wrap.current.getBoundingClientRect();
-    setUp(r.top > window.innerHeight - r.bottom);
+    const fit = () => {
+      const menu = wrap.current!.querySelector<HTMLElement>(".menu");
+      if (!menu) return;
+      const r = wrap.current!.getBoundingClientRect();
+      const upward = r.top > window.innerHeight - r.bottom;
+      setUp(upward);
+      const room = Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120);
+      menu.style.setProperty("--menu-room", `${room}px`);
+      const over = r.left + menu.offsetWidth - (window.innerWidth - 8);
+      menu.style.setProperty("--menu-left", over > 0 ? `${-over}px` : "0px");
+    };
+    fit();
     wrap.current.querySelector<HTMLElement>(".menu-item.on")?.scrollIntoView({ block: "nearest" });
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
   }, [open]);
 
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);

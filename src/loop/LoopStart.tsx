@@ -35,8 +35,19 @@ export function LoopStartRow({ models, model, opts, onOpts }: { models: ModelLis
 function JudgeMenu({ models, builder, value, onChange }: { models: ModelList; builder: string; value: string; onChange: (id: string) => void }) {
   const [open, setOpen] = useState(false), [find, setFind] = useState(""), [up, setUp] = useState(true);
   const wrap = useRef<HTMLDivElement>(null);
-  // (To whichever side has more room, as the model's menu.)
-  useLayoutEffect(() => { if (open && wrap.current) { const r = wrap.current.getBoundingClientRect(); setUp(r.top > window.innerHeight - r.bottom); } }, [open]);
+  // (To whichever side has more room, as the model's menu; and the room it has, so it stays in the window.)
+  useLayoutEffect(() => {
+    if (!open || !wrap.current) return;
+    const menu = wrap.current.querySelector<HTMLElement>(".menu");
+    if (!menu) return;
+    const r = wrap.current.getBoundingClientRect();
+    const upward = r.top > window.innerHeight - r.bottom;
+    setUp(upward);
+    const room = Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120);
+    menu.style.setProperty("--menu-room", `${room}px`);
+    const over = r.left + menu.offsetWidth - (window.innerWidth - 8);
+    menu.style.setProperty("--menu-left", over > 0 ? `${-over}px` : "0px");
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };

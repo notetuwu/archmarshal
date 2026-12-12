@@ -113,8 +113,8 @@ export function StepsCode({ step: s, fresh }: { step: CodeStep; fresh: boolean }
           {shotOf(s) && host.chatId && <ShotThumb chatId={host.chatId} name={shotOf(s)} all={host.shots} />}
           {other && <button type="button" className="steps-file steps-chat" title={`${other.title}: show this chat`} onClick={(e) => { e.stopPropagation(); projects.openChat(other.id); }}><MessageSquare />{other.title}</button>}
           {asking && <span className="steps-chip wait">Waiting for you</span>}
-          {denied && s.kind !== "plan" && <span className="steps-chip">{question ? "Skipped" : "Not allowed"}</span>}
-          {s.note && !asking && !denied && <small className="steps-note-in" title={s.note}>{s.note}</small>}
+          {denied && s.kind !== "plan" && <span className="steps-chip">{question ? "Skipped" : s.circled ? "Not run" : "Not allowed"}</span>}
+          {s.note && !asking && (!denied || s.circled) && <small className="steps-note-in" title={s.note}>{s.note}</small>}
           <span className="steps-fill" />
           {s.ms != null && !now && <small className="steps-ms">{howLong(s.ms)}</small>}
           {has && <ChevronRight className="steps-chev" aria-hidden="true" />}
@@ -158,7 +158,7 @@ function More({ s, approving }: { s: CodeStep; approving: boolean }) {
 const FOLD = 14;
 /** A card with a head that names it ("Command"), the command the way a terminal shows it ("$ npm test") or what was
  *  searched for, and under a hairline what came back. */
-function StepsOutput({ title, kind, command, output, live }: { title: string; kind?: CodeStep["kind"]; command?: string; output?: string; live?: boolean }) {
+export function StepsOutput({ title, kind, command, output, live }: { title: string; kind?: CodeStep["kind"]; command?: string; output?: string; live?: boolean }) {
   const shell = kind === "run", Icon = (kind && ICONS[kind]) || FileText;
   const text = useMemo(() => cleanOutput(output || ""), [output]);
   const lines = useMemo(() => (text ? text.split("\n") : []), [text]);

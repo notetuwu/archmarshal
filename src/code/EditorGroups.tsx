@@ -8,6 +8,8 @@ import type { Editors } from "./cm";
 import { baseName, dirName, fileKind, fmtSize, previewOf } from "./files";
 import { ImageView, MarkdownSide, SvgSide, WebView } from "./Previews";
 import { canSplit, groupsOf, type Doc, type Edge, type Group, type Node, type Space, type Tab, type Target } from "./space";
+import { Breadcrumbs, useCrumbsShown } from "./Breadcrumbs";
+import type { CursorStore } from "./cursorPos";
 
 /** How the text and its preview share a tab: the text's share of the room, and whether the preview is under the text
  *  (else beside it). The same for every file, and remembered. */
@@ -60,6 +62,8 @@ export interface EditorCtx {
   /** A split's boundary after its child `i` is dragged to `at` (0 to 1 along the split), or set back to the middle. */
   resize: (split: string, i: number, at: number) => void; evenOut: (split: string, i: number) => void;
   save: (path: string, overwrite?: boolean) => void; reload: (path: string) => void; keepMine: (path: string) => void; drop: (path: string) => void; retry: (path: string) => void;
+  /** The breadcrumbs: where the cursor is, and opening a file from them (Breadcrumbs.tsx). */
+  cursor: CursorStore; openAt: (path: string) => void;
 }
 const DRAG = "application/x-codespace-tab";
 
@@ -129,6 +133,7 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
   }, [menu]);
   const active = group.active, doc = active ? docs[active] : undefined, tab = group.tabs.find((t) => t.path === active);
   const focused = space.focus === group.id;
+  const crumbs = useCrumbsShown();
 
   useEffect(() => {
     if (!editors || !host.current) return;
@@ -221,6 +226,7 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
       {doc?.state === "ready" && !doc.gone && doc.stale && <div className="cs-bar warn"><TriangleAlert /><span>It changed on disk, and you have changes here that aren't saved.</span><button type="button" className="btn small" title="Take what's on disk; your changes here are lost" onClick={() => active && ctx.reload(active)}>Reload</button><button type="button" className="btn small" title="Go on with your text; saving puts it over what's on disk" onClick={() => active && ctx.keepMine(active)}>Keep mine</button></div>}
       {doc?.state === "ready" && !doc.gone && !doc.stale && doc.conflict && <div className="cs-bar warn"><TriangleAlert /><span>Not saved: the file changed on disk since it was opened.</span><button type="button" className="btn small" title="Put your text over what's on disk" onClick={() => active && ctx.save(active, true)}>Overwrite</button><button type="button" className="btn small" title="Take what's on disk; your changes here are lost" onClick={() => active && ctx.reload(active)}>Reload</button></div>}
       {tab?.at && doc?.state === "ready" && <div className="cs-bar"><GitCommitHorizontal /><span>What <b>{tab.at.short}</b>{tab.at.subject ? ` (${tab.at.subject})` : ""} changed in this file. It can't be edited here.</span></div>}
+      {crumbs && active && editors && !tab?.at && !tab?.web && doc?.state === "ready" && <Breadcrumbs path={active} at={ctx.at(active)} editors={editors} cursor={ctx.cursor} rev={doc.rev ?? doc.mtime} lsp={editors.lspInfo(active)?.state} open={ctx.openAt} />}
       <div className={`cs-body${side ? ` with-side${split.below ? " below" : ""}${split.dragging ? " sizing" : ""}` : ""}`} style={side ? ({ "--cs-text-share": `${(split.share * 100).toFixed(2)}%` } as React.CSSProperties) : undefined}>
         <div className="cs-host" ref={host} hidden={doc?.state !== "ready"} />
         {side && <div className={`cs-split${split.below ? " flat" : ""}${split.dragging ? " on" : ""}`} role="separator" aria-orientation={split.below ? "horizontal" : "vertical"} title="Drag to give the text or the preview more room (double-click: half each)" onPointerDown={split.drag} onDoubleClick={split.even} />}

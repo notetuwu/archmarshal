@@ -40,7 +40,7 @@ const within = (parent: string, child: string) => { const r = path.relative(pare
 // ---- Staying inside the folder (as server/code/workspace.ts does) -----------------------------------------------------
 
 /** The folder a request is about: an absolute path to one that exists. */
-function rootOf(raw: unknown): string {
+export function rootOf(raw: unknown): string {
   if (typeof raw !== "string" || !raw.trim() || raw.includes("\0") || !path.isAbsolute(raw)) throw new Bad(400, "Say which folder: its full path.");
   const root = path.resolve(raw);
   if (!isDir(root)) throw new Bad(400, "That folder doesn't exist (anymore).");
@@ -106,7 +106,8 @@ async function walk(root: string): Promise<string[]> {
   return out;
 }
 
-async function listFiles(root: string): Promise<{ files: string[]; more: boolean }> {
+/** The folder's files (what git ignores and the heavy folders left out), relative to it; `more`: there are more. */
+export async function listFiles(root: string): Promise<{ files: string[]; more: boolean }> {
   let files = (await gitFiles(root)) ?? (await walk(root));
   // (A name with ".." or a drive in it can't come from either, but nothing that could leave the folder gets through.)
   files = [...new Set(files)].filter((f) => !path.isAbsolute(f) && !f.split("/").some((s) => s === ".." || HEAVY.has(s)));

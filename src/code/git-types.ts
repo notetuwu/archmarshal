@@ -41,6 +41,20 @@ export interface GitCommitFiles { id: string; merge: boolean; changes: { path: s
 /** What a doing answers: what to say, when it worked. */
 export interface GitDone { ok: true; said?: string }
 
+/** A commit that last changed some lines of a file (blame). `mine`: its author is git's user.name here. */
+export interface BlameCommit { id: string; author: string; email: string; at: number; subject: string; message: string; mine?: boolean }
+/** POST /api/code/x/gitdo/blame {path, text}: for each line of the text (from the first), the commit that last
+ *  changed it as an index into `commits`, or -1 for a line not committed yet. `none`: git has no commit of the file. */
+export interface GitBlame { commits: BlameCommit[]; lines: number[]; none?: boolean }
+
+/** One thing a review found: the file (as Source control names it), the line in the file as it is now (0: none
+ *  given), how serious, and what's wrong. */
+export interface ReviewFinding { file: string; line: number; severity: "high" | "medium" | "low"; issue: string }
+/** POST /api/code/x/gitdo/review {id, model}: what the model found in the staged changes (or in every change when
+ *  nothing is staged). `files`: those it was shown; `left`: files cut because the diff was too big; `keptAway`: how
+ *  many files the project keeps from the model; `said`: what it answered when that wasn't the JSON asked for. */
+export interface GitReview { staged: boolean; model: string; files: string[]; findings: ReviewFinding[] | null; left: string[]; cutChars: number; keptAway: number; said?: string }
+
 const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
 export const gitStatus = (root: string) => api<GitStatus>(`/api/code/x/gitdo/status?${qs({ root })}`);
 export const gitBranches = (root: string) => api<GitBranches>(`/api/code/x/gitdo/branches?${qs({ root })}`);
@@ -48,3 +62,13 @@ export const gitFiles = (root: string, rev: string) => api<GitCommitFiles>(`/api
 export const gitGraph = (root: string, all: boolean, skip: number, limit = 120) => api<GitGraph>(`/api/code/x/gitdo/graph?${qs({ root, all: all ? "1" : "0", skip: String(skip), limit: String(limit) })}`);
 /** POST /api/code/x/gitdo/<what> with the folder and what else it takes. */
 export const gitDo = (root: string, what: string, body: Record<string, unknown> = {}) => post<GitDone>(`/api/code/x/gitdo/${what}`, { root, ...body });
+/** Who last changed each line of a file whose text is `text` now (the editor's, saved or not). */
+export const gitBlame = (root: string, path: string, text: string) => post<GitBlame>("/api/code/x/gitdo/blame", { root, path, text });
+/** Asks a model to review the changes; `signal` stops it, and the server is told so the model doesn't go on. */
+export async function gitReview(root: string, model: string, signal: AbortSignal): Promise<GitReview> {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const stop = () => { fetch("/api/code/x/gitdo/review-stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }), keepalive: true }).catch(() => {}); };
+  signal.addEventListener("abort", stop);
+  try { return await api<GitReview>("/api/code/x/gitdo/review", { method: "POST", body: JSON.stringify({ root, id, model }), signal }); }
+  finally { signal.removeEventListener("abort", stop); }
+}

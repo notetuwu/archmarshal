@@ -8,7 +8,7 @@
 // (App.tsx) for its own commands, each code view (CodeSpace.tsx) for its files, and the editor (code/cm.ts, loaded
 // when first needed) for what's done to the text. A command whose part isn't on the page can't be run, and the
 // palette doesn't offer it.
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { EditorView } from "@codemirror/view";
 import type { KeyBindings } from "../shared/editor";
 import { api, put } from "./api";
@@ -34,8 +34,12 @@ export const COMMANDS: CommandDef[] = [
   { id: "view.leftBar", title: "Fold or unfold the left bar", category: "View", also: "toggle sidebar navigation narrow", when: "global", keys: ["Ctrl+Alt+B"] },
   { id: "view.terminal", title: "Show or hide the terminal", category: "View", also: "toggle terminal panel console shell", when: "global", keys: ["Ctrl+`"], terminal: true },
   { id: "chat.new", title: "New chat", category: "Chat", when: "global", keys: ["Ctrl+Alt+N"] },
+  // (The chat in front gives it: voice/Talk.tsx.)
+  { id: "chat.talk", title: "Talk with this chat (conversation mode), or stop", category: "Chat", also: "voice conversation speak jarvis spoken replies background tasks toggle", when: "global" },
   // (ProjectView.tsx gives it while a project's page is shown.)
   { id: "project.goToChat", title: "Go to a chat of this project…", category: "Chat", also: "switch open chats tabs sessions quick open editors", when: "global", keys: ["Alt+C"] },
+  // (Only while a project with a test command is shown: projects/ProjectView.tsx.)
+  { id: "project.tests", title: "Run the project's tests", category: "Project", also: "test npm jest vitest pytest check", when: "global" },
   { id: "settings.open", title: "Open settings", category: "Preferences", when: "global", keys: ["Ctrl+,"] },
   { id: "settings.usage", title: "Open usage and limits", category: "Preferences", also: "plan limit quota credit left cost", when: "global" },
   { id: "settings.keys", title: "Open keyboard shortcuts", category: "Preferences", also: "keybindings hotkeys keys", when: "global", keys: ["Ctrl+K Ctrl+S"] },
@@ -45,11 +49,16 @@ export const COMMANDS: CommandDef[] = [
   { id: "side.files", title: "Show the files", category: "View", also: "explorer tree", when: "code", keys: ["Ctrl+Shift+E"] },
   { id: "side.search", title: "Search in all files", category: "View", also: "find in files grep replace", when: "code", keys: ["Ctrl+Shift+F"] },
   { id: "side.git", title: "Show source control", category: "View", also: "git changes scm commit", when: "code", keys: ["Ctrl+Shift+G"] },
+  { id: "side.problems", title: "Show problems", category: "View", also: "errors warnings diagnostics problems panel list all files workspace", when: "code", keys: ["Ctrl+Shift+M"] },
   { id: "side.todos", title: "Show the to-dos", category: "View", also: "todo tree fixme checkboxes problems", when: "code" },
   { id: "side.stats", title: "Count files and lines of code", category: "View", also: "statistics cloc loc", when: "code" },
   { id: "side.types", title: "Make a type from an object", category: "View", also: "json to typescript interface convert", when: "code" },
   // ---- The files of a code view ----
   { id: "code.goToFile", title: "Go to a file…", category: "Files", also: "quick open find search", when: "code", keys: ["Ctrl+P", "Ctrl+E"] },
+  // (Where the cursor was, across files, as VS Code's Go Back and Go Forward: code/navHistory.ts. The mouse's back and forward buttons run them too.)
+  { id: "code.back", title: "Go back to where the cursor was", category: "Go", also: "navigate back previous location history", when: "code", keys: ["Alt+Left"] },
+  { id: "code.forward", title: "Go forward again", category: "Go", also: "navigate forward next location history", when: "code", keys: ["Alt+Right"] },
+  { id: "code.breadcrumbs", title: "Show or hide the breadcrumbs", category: "View", also: "toggle breadcrumbs path symbols navigation bar", when: "code" },
   { id: "code.save", title: "Save", category: "Files", when: "code", keys: ["Ctrl+S"] },
   { id: "code.autoSave", title: "Switch saving by itself on or off", category: "Files", also: "toggle auto save autosave", when: "code" },
   { id: "code.saveAll", title: "Save all", category: "Files", when: "code", keys: ["Ctrl+K S"] },
@@ -59,6 +68,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "code.prevTab", title: "Previous tab", category: "Files", when: "code", keys: ["Ctrl+PageUp"] },
   { id: "code.split", title: "Split the editor to the right", category: "Files", when: "code", keys: ["Ctrl+\\"] },
   { id: "code.changes", title: "Show or hide what changed since the last commit", category: "Files", also: "toggle diff changes git", when: "code" },
+  { id: "code.blame", title: "Toggle blame", category: "Files", also: "git blame annotate who changed this line author commit gitlens current line", when: "code" },
   { id: "code.follow", title: "Follow what the harness does, or stop", category: "Files", when: "code" },
   { id: "code.revert", title: "Revert the file to what's on disk", category: "Files", also: "reload discard", when: "code" },
   { id: "lsp.restart", title: "Restart the language server", category: "Language", also: "lsp typescript reload", when: "code" },
@@ -79,7 +89,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "editor.signature", title: "Show the parameters", category: "Language", also: "signature help", when: "editor", keys: ["Ctrl+Shift+Space"] },
   { id: "editor.insertSnippet", title: "Insert a snippet", category: "Language", also: "snippets template surround with", when: "editor" },
   { id: "editor.hover", title: "Show what's under the cursor", category: "Language", also: "show hover type docs documentation", when: "editor", keys: ["Ctrl+K Ctrl+I"] },
-  { id: "editor.problems", title: "Show the problems in the file", category: "Language", also: "errors warnings diagnostics", when: "editor", keys: ["Ctrl+Shift+M"] },
+  { id: "editor.problems", title: "Show the problems in the file, under it", category: "Language", also: "errors warnings diagnostics lint panel", when: "editor" },
   { id: "editor.nextProblem", title: "Go to the next problem", category: "Language", when: "editor", keys: ["F8"] },
   { id: "editor.prevProblem", title: "Go to the previous problem", category: "Language", when: "editor", keys: ["Shift+F8"] },
   { id: "editor.aiSuggest", title: "Ask the model for a suggestion here", category: "Suggestions", also: "inline ai completion copilot ghost text trigger", when: "editor", keys: ["Alt+\\"] },
@@ -304,11 +314,18 @@ addEventListener("keydown", (e) => {
 }, true);
 
 // ---- A list to pick one from, in the palette's box (references, several definitions) ----
-export interface PickItem { label: string; /** A quieter part at the right (where it is). */ description?: string; /** Words, not code: not in monospace. */ plain?: boolean }
-type PickReq = { placeholder: string; items: PickItem[]; resolve: (it: PickItem | null) => void };
-let pickShow: ((r: PickReq) => void) | null = null;
-export function onPick(f: (r: PickReq) => void) { pickShow = f; }
-/** Shows the items to pick one; null when the person went away without picking. */
-export function pick(placeholder: string, items: PickItem[]): Promise<PickItem | null> {
-  return new Promise((resolve) => (pickShow ? pickShow({ placeholder, items, resolve }) : resolve(null)));
+export interface PickItem {
+  label: string; /** A quieter part at the right (where it is). */ description?: string; /** Words, not code: not in monospace. */ plain?: boolean;
+  /** An icon before the label; a word after it ("recently opened"); what the item stands for (a file's path). */
+  icon?: ReactNode; note?: string; value?: string;
 }
+/** `find`: the list for what's typed, made by the asker (Go to a file's fuzzy match), instead of the palette's own. */
+type PickReq = { placeholder: string; items: PickItem[]; resolve: (it: PickItem | null) => void; find?: (query: string) => PickItem[] };
+let pickShow: ((r: PickReq) => void) | null = null, pickAgain: (() => void) | null = null;
+export function onPick(f: (r: PickReq) => void, again?: () => void) { pickShow = f; pickAgain = again ?? null; }
+/** Shows the items to pick one; null when the person went away without picking. */
+export function pick(placeholder: string, items: PickItem[], find?: (query: string) => PickItem[]): Promise<PickItem | null> {
+  return new Promise((resolve) => (pickShow ? pickShow({ placeholder, items, resolve, find }) : resolve(null)));
+}
+/** What `find` gives has changed (more files were found): the open list is made again. */
+export function repick() { pickAgain?.(); }

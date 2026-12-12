@@ -9,7 +9,7 @@ import { findModel, listModels } from "./ai";
 import { handleCatalog } from "./apps/catalog";
 import { findApps, startApp, startAppsMarked } from "./apps/launch";
 import { liveApps, manifestOf, restartApp } from "./apps/registry";
-import { compactChat, contextUse, runAction } from "./chat";
+import { compactChat, contextUse, forkChat, runAction } from "./chat";
 import { type Outgoing, SignedOut, contacts, deleteDraft, clientForCopy, cloudAccount, driveAccount, setDriveAccount, gmailAccounts, gmailSignOut, gmailToken, googleStatus, listLabels, listThreads, mailAttachment, mailInline, moveThread, parseClient, readDraft, readThread, saveDraft, sendMail, setClient, startGmailSignIn, unreadCount } from "./google";
 import { MAIL_TASKS, type MailAsk, mailAi, mailFind } from "./mail-ai";
 import { listSubscriptions, markOpened, unsubscribe } from "./subscriptions";
@@ -17,7 +17,7 @@ import { limits, usageNotice } from "./limits";
 import { ensureOllama, handleOllama } from "./ollama";
 import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
-import { deleteChatFully, handleProjects } from "./projects";
+import { deleteChatFully, handleProjects, newProjectChat, readProject } from "./projects";
 import { handleLoop } from "./loop";
 import { handleLive } from "./live";
 import { handleDesktop, onShutdown, started } from "./desktop";
@@ -25,7 +25,9 @@ import { handleUpdate } from "./update";
 import { sharpen } from "./sharpen";
 import { suggestNext } from "./suggest";
 import { handleRuns, runStates, startRun, turnOf, watchRun } from "./runs";
+import { handleTalk } from "./talk";
 import { handleMcp } from "./code/mcp";
+import { handleSpeech } from "./speech";
 import { handleVoice } from "./voice";
 import { handleWorkspace, recentFolders } from "./code/workspace";
 import { handleTerm, termUpgrade } from "./term";
@@ -62,6 +64,9 @@ function refused(req: Req) {
   if (origin === "null" && req.method === "GET" && (req.url || "").startsWith("/api/code/site/")) return false;
   return !!origin && !local.test(origin.replace(/^https?:\/\//, ""));
 }
+/** A request the person's own page made: the browser says where it comes from by itself; a model's command or an
+ *  app's server calling the API doesn't (what only the person may set, a project's test command, needs this). */
+const fromPage = (req: Req) => !!req.headers.origin && !refused(req) && req.headers["sec-fetch-site"] === "same-origin";
 
 /** The apps as the page lists them; an app with a page gets the address it's shown at (its own proxy port). */
 async function appInfos(req: Req): Promise<AppInfo[]> {
@@ -273,7 +278,9 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/searxng" || p.startsWith("/api/searxng/")) return handleSearxng(method || "GET", p, (status, b) => json(res, status, b));
   // Skills (Settings → Skills): the ones here, what a GitHub repository offers, getting one, switching it on and off.
   // Projects, and turns that run by themselves (shared/projects.ts).
-  if (p === "/api/projects" || p.startsWith("/api/projects/")) { if (await handleProjects(method || "GET", p, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b))) return; }
+  if (p === "/api/projects" || p.startsWith("/api/projects/")) { if (await handleProjects(method || "GET", p, method === "GET" || method === "DELETE" ? null : await body(req), (status, b) => json(res, status, b), { page: fromPage(req), query: url.searchParams })) return; }
+  // Reading aloud: text turned into speech here (speech.ts).
+  if (p.startsWith("/api/voice/") && await handleSpeech(method || "GET", p, req, res)) return;
   // Voice input: what's said into the microphone, turned into text here (voice.ts).
   if (p === "/api/voice" || p.startsWith("/api/voice/")) { if (await handleVoice(method || "GET", p, req, res)) return; }
   // Keep going (shared/loop.ts), and Sharpen: a rough message made into a clear ask.
@@ -286,6 +293,7 @@ async function api(req: Req, res: Res, url: URL) {
   // The installed app: its updates (update.ts) and its window (desktop.ts).
   if (p === "/api/update" || p.startsWith("/api/update/")) { if (await handleUpdate(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return; }
   if (p.startsWith("/api/desktop/")) { if (handleDesktop(method || "GET", p, (status, b) => json(res, status, b))) return; }
+  if (p.startsWith("/api/talk/") && handleTalk(method || "GET", p, (status, b) => json(res, status, b))) return;
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
   if (p === "/api/code" && method === "GET") return json(res, 200, { available: !!findClaude(), recent: recentFolders() });
@@ -402,6 +410,19 @@ async function api(req: Req, res: Res, url: URL) {
       writeChat(c);
     }
     return json(res, 200, { done, summary: c.summary || "", context: contextUse(c, found.provider) });
+  }
+  // Continue in a new chat from here: the chat up to that message, as a new chat (of its project, when it's in one).
+  const fork = p.match(/^\/api\/chats\/([\w-]+)\/fork$/);
+  if (fork && method === "POST") {
+    const c = readChat(fork[1]), at = Number((await body(req)).at);
+    if (!c || !Number.isInteger(at) || !c.messages[at]) return json(res, 400, { error: "That message isn't in the chat (any more)." });
+    if (runStates().some((s) => s.chatId === c.id && s.state !== "idle" && s.state !== "error")) return json(res, 409, { error: "It's working right now: wait until it's through." });
+    try {
+      const into = c.project && readProject(c.project) ? readChat(await newProjectChat(c.project, { allow: c.code?.allow, place: "folder" })) || undefined : undefined;
+      const made = forkChat(c, at, into);
+      writeChat(made);
+      return json(res, 200, { chatId: made.id, ...(made.project ? { project: made.project } : {}) });
+    } catch (e) { return json(res, 400, { error: (e as Error).message }); }
   }
   const one = p.match(/^\/api\/chats\/([\w-]+)$/);
   // (?model=…: with how full that model's context is with this chat.)

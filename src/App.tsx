@@ -11,6 +11,7 @@ import { appThemeCss, themeVars, WALL_POS_CSS, type Theme } from "../shared/them
 import type { AppInfo, ChatSummary, Focus, ModelList, SettingsView } from "../shared/types";
 import { MailView, type MailTarget } from "./MailView";
 import { ActivityIsland, useActivity } from "./Activity";
+import { ChatIsland } from "./ChatIsland";
 import { api, post, put } from "./api";
 import { ChatView } from "./ChatView";
 import { CommandPalette } from "./CommandPalette";
@@ -336,7 +337,10 @@ export function App() {
       {games && <Games onClose={() => setGames(false)} />}
       <div className={`page${activity.list.some((x) => x.app !== (view.kind === "app" ? view.id : "")) ? " island-on" : ""}`}>
         <UpdateBar brand={settings.theme.brand} />
-        <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
+        <div className="islands">
+          <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
+          <ChatIsland chats={chats} />{/* a chat out of sight that finished, needs you or failed */}
+        </div>
         <ChatView key={chatKey} hidden={view.kind !== "chat"} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
           onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}

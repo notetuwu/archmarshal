@@ -1,0 +1,255 @@
+// Reading aloud, in the page: text goes to the server sentence by sentence (server/speech.ts makes the sound on this
+// computer), and each sentence is played as soon as its sound is there, while the next ones are being made. One queue
+// for the whole page: a second speak() is said after the first, unless it interrupts.
+//
+// Also what of an answer's Markdown is worth saying (speakable), the person's choices (the voice, how fast, whether
+// answers are read by themselves: useSpeech), and which answer is being read (readAnswer, useReading).
+import { useEffect, useState } from "react";
+
+// ---- What's set up and picked ------------------------------------------------------------------------------------------
+
+export interface SpeechState {
+  installed: boolean; ready: boolean; size: number; voice: string; rate: number; auto: boolean;
+  voiceEngine: { installed: boolean; size: number };
+  download?: { stage: "engine" | "model"; received: number; total: number; error?: string };
+}
+let known: SpeechState | null = null, asking: Promise<SpeechState | null> | null = null;
+const watchers = new Set<(s: SpeechState | null) => void>();
+/** Says to every part of the page what the server said (after a change in Settings, say). */
+export function setSpeechState(s: SpeechState | null) { known = s; for (const f of watchers) f(s); }
+/** What's set up and picked, asked of the server once (and again with `fresh`). */
+export function speechState(fresh = false): Promise<SpeechState | null> {
+  if (known && !fresh) return Promise.resolve(known);
+  return (asking ||= fetch("/api/voice/speech").then((r) => (r.ok ? r.json() : null), () => null).then((s) => { asking = null; if (s) setSpeechState(s); return s; }));
+}
+/** The same, for a component: null until the server has said. */
+export function useSpeech(): SpeechState | null {
+  const [s, setS] = useState(known);
+  useEffect(() => { watchers.add(setS); void speechState(); return () => { watchers.delete(setS); }; }, []);
+  return s;
+}
+
+/** The engine is installed and a voice is chosen. */
+export async function speakReady(): Promise<boolean> {
+  const s = await speechState(!known?.ready);
+  return !!s?.ready && !!s.voice;
+}
+
+// ---- The queue ----------------------------------------------------------------------------------------------------------
+
+interface Line { text: string; voice?: string; rate?: number; audio?: Promise<AudioBuffer | null>; stop?: AbortController; last?: () => void }
+let lines: Line[] = [];
+/** Raised by stopSpeaking: what was under way before it is dropped. */
+let gen = 0;
+let ctx: AudioContext | null = null, playing: AudioBufferSourceNode | null = null, pumping = false, speaking = false;
+const listeners = new Set<(speaking: boolean) => void>();
+/** What's waited for (each speak()'s promise), resolved when it's said or stopped. */
+const waiting = new Set<() => void>();
+/** How many sentences are being made ahead of the one that plays. */
+const AHEAD = 2;
+
+function setSpeaking(on: boolean) { if (on === speaking) return; speaking = on; for (const f of listeners) f(on); }
+export const isSpeaking = () => speaking;
+export function onSpeaking(fn: (speaking: boolean) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
+
+/** Where a sentence ends: after . ! ? or … (and a closing quote or bracket), before what doesn't go on in small
+ *  letters, and not after "Mr." or "e.g."; and at every line's end. */
+export const SENTENCE_END = /(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|z\.B|bzw|ca|Nr|Abs|usw)\.)(?<=[.!?…]["')\]]*)\s+(?=[^a-zäöü])|\n+/;
+/** The text in sentences, as the server takes them best: short ones joined to the next, long ones cut at a comma. */
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  const parts = text.replace(/\r/g, "").split(SENTENCE_END);
+  let held = "";
+  for (const p of parts) {
+    let s = (held ? `${held} ${p}` : p).trim();
+    held = "";
+    if (!s) continue;
+    // (Too short to be said well alone, "Yes." or "1.": goes with the next one.)
+    if (s.length < 24 && !/\n/.test(s)) { held = s; continue; }
+    while (s.length > 280) {
+      const cut = Math.max(s.lastIndexOf(", ", 240), s.lastIndexOf("; ", 240), s.lastIndexOf(" ", 260), 120);
+      out.push(s.slice(0, cut + 1).trim()); s = s.slice(cut + 1).trim();
+    }
+    out.push(s);
+  }
+  if (held) out.push(held);
+  return out;
+}
+
+async function synth(l: Line): Promise<AudioBuffer | null> {
+  l.stop = new AbortController();
+  const r = await fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: l.text, voice: l.voice, rate: l.rate }), signal: l.stop.signal });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error || `HTTP ${r.status}`);
+  }
+  const bytes = await r.arrayBuffer();
+  ctx ||= new AudioContext();
+  return ctx.decodeAudioData(bytes);
+}
+
+/** The sound of the line that plays next and of the AHEAD after it is asked for (each once). */
+function ahead() {
+  for (const l of lines.slice(0, AHEAD + 1)) l.audio ||= synth(l).catch((e) => { if ((e as Error).name !== "AbortError") failed((e as Error).message); return null; });
+}
+
+/** Plays the lines in order, each as soon as its sound is there; the next ones are made meanwhile. */
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  const mine = gen;
+  try {
+    while (lines.length && mine === gen) {
+      ahead();
+      const l = lines[0];
+      setSpeaking(true);
+      const buf = await l.audio;
+      if (mine !== gen) return;
+      if (buf) {
+        ctx ||= new AudioContext();
+        if (ctx.state === "suspended") await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+        // (The browser plays nothing until the person has done something on the page: said, and stopped.)
+        if (ctx.state !== "running") { failed("The browser doesn't let the page play sound yet: click anywhere on the page, then try again."); stopSpeaking(); return; }
+        await new Promise<void>((done) => {
+          const src = ctx!.createBufferSource();
+          src.buffer = buf; src.connect(ctx!.destination);
+          src.onended = () => { if (playing === src) playing = null; done(); };
+          playing = src; src.start();
+        });
+        if (mine !== gen) return;
+      }
+      lines.shift();
+      l.last?.();
+    }
+  } finally {
+    if (mine === gen) { pumping = false; setSpeaking(false); }
+  }
+}
+
+/** What went wrong, for whoever shows it (the button that read, Settings). */
+let lastError = "";
+const errorWatchers = new Set<(e: string) => void>();
+function failed(e: string) { lastError = e; for (const f of errorWatchers) f(e); }
+export function onSpeechError(fn: (e: string) => void): () => void { errorWatchers.add(fn); return () => { errorWatchers.delete(fn); }; }
+export const speechError = () => lastError;
+
+/** Queues plain text (no Markdown) to be spoken sentence by sentence; resolves when it has been said, or was stopped.
+ *  `interrupt` drops what's queued and being said first. */
+export function speak(text: string, opts: { voice?: string; rate?: number; interrupt?: boolean } = {}): Promise<void> {
+  if (opts.interrupt) stopSpeaking();
+  // (A sound can only start after the person did something on the page; the context is made now when it can be.)
+  try { ctx ||= new AudioContext(); if (ctx.state === "suspended") void ctx.resume().catch(() => {}); } catch { /* none */ }
+  const said = sentences(text);
+  if (!said.length) return Promise.resolve();
+  lastError = "";
+  return new Promise<void>((resolve) => {
+    const done = () => { waiting.delete(done); resolve(); };
+    waiting.add(done);
+    said.forEach((s, i) => lines.push({ text: s, voice: opts.voice, rate: opts.rate, last: i === said.length - 1 ? done : undefined }));
+    // (While a sentence plays, the ones just queued are made already.)
+    if (pumping) ahead();
+    void pump();
+  });
+}
+
+/** Stops what's being said, and drops what's queued. */
+export function stopSpeaking(): void {
+  gen++;
+  for (const l of lines) l.stop?.abort();
+  lines = [];
+  try { playing?.stop(); } catch { /* already over */ }
+  playing = null; pumping = false;
+  for (const f of [...waiting]) f();
+  setSpeaking(false);
+  if (reading) { hushed.add(reading.key); setReading(null); }
+}
+
+// ---- An answer's Markdown, as something to say -------------------------------------------------------------------------
+
+/** An answer's Markdown as plain text fit to be spoken: code blocks become "A code block." (once each), tables and
+ *  pictures are left out, a link is its words (not its address), and the marks of Markdown go. Blocks are on lines of
+ *  their own, each ending in a stop so the voice pauses there. */
+export function speakable(markdown: string): string {
+  const out: string[] = [];
+  let para: string[] = [], fence: string | null = null, math = false, quoting = false;
+  const end = (t: string) => (/[.!?…:;,]["')\]]*$/.test(t) ? t : `${t}.`);
+  const flush = () => { const t = inline(para.join(" ")).trim(); para = []; if (t) out.push(end(t)); };
+  for (const raw of markdown.replace(/\r/g, "").split("\n")) {
+    const line = raw.trimEnd();
+    if (fence !== null) { if (line.trim().startsWith(fence)) fence = null; continue; }
+    const f = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (f) { flush(); fence = f[1]; out.push("A code block."); continue; }
+    // (A formula on lines of its own, between $$ and $$: not said.)
+    if (math) { if (/\$\$\s*$/.test(line)) math = false; continue; }
+    if (/^\s*\$\$/.test(line)) { flush(); math = !/^\s*\$\$.+\$\$\s*$/.test(line); continue; }
+    // Not said: tables (a row starts or ends with a bar), rules, lines of HTML. A blank line ends a paragraph.
+    if (!line.trim() || /^\s*\|/.test(line) || /\|\s*$/.test(line) || /^\s*([-*_]\s*){3,}$/.test(line) || /^\s*<\/?[a-z][^>]*>\s*$/i.test(line)) { flush(); continue; }
+    // A heading, a list item or a quote's line is a block of its own; other lines go on the paragraph before.
+    const own = /^\s{0,3}#{1,6}\s|^\s*(?:[-*+]|\d+[.)])\s/.test(line), quote = /^\s*>/.test(line);
+    if (own || quote !== quoting) flush();
+    quoting = quote;
+    para.push(line.replace(/^\s{0,3}#{1,6}\s+/, "").replace(/^\s*>+\s?/, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, ""));
+    if (own && /^\s{0,3}#/.test(line)) flush();
+  }
+  flush();
+  return out.join("\n");
+}
+
+/** Marks inside a line: links and pictures, code, emphasis, citations, bare addresses. */
+function inline(s: string): string {
+  return s
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")                       // pictures
+    .replace(/\[\[(\d+)\]\]\([^)]*\)/g, "")                     // a report's citations, made links
+    .replace(/\[([^\]]+)\]\((?:<[^>]*>|[^)\s]+)(?:\s+"[^"]*")?\)/g, "$1") // links: their words
+    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")                   // reference links
+    .replace(/<(https?:\/\/[^>]+)>/g, "a link")                 // autolinks
+    .replace(/\bhttps?:\/\/[^\s)>\]]*[^\s)>\].,;:!?'"]/g, "a link") // bare addresses
+    .replace(/<\/?[a-z][^>]*>/gi, "")                           // inline HTML
+    .replace(/`([^`]+)`/g, "$1")                                // inline code: its text
+    .replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(\*|_)(?=\S)(.+?)(?<=\S)\1/g, "$2").replace(/~~(.+?)~~/g, "$1")
+    .replace(/\[\d{1,3}(?:\s*[,;]\s*\d{1,3})*\]/g, "")          // citations [3]
+    .replace(/\s{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1");
+}
+
+// ---- Which answer is being read --------------------------------------------------------------------------------------
+
+/** The answer being read (its key, "chat:index"), and what of it was handed to speak() so far. */
+let reading: { key: string; said: string } | null = null;
+const readingWatchers = new Set<(key: string | null) => void>();
+function setReading(r: typeof reading) { reading = r; for (const f of readingWatchers) f(r?.key ?? null); }
+/** Answers whose reading was stopped while they were being written: they aren't taken up again. */
+const hushed = new Set<string>();
+
+/** Reads an answer aloud from its start (what was being read stops). */
+export function readAnswer(key: string, markdown: string) {
+  stopSpeaking();
+  const text = speakable(markdown);
+  setReading({ key, said: text });
+  void speak(text).then(() => { if (reading?.key === key) setReading(null); });
+}
+
+/** An answer being written, read as it comes: each time more of it is there, the sentences that are whole by now and
+ *  weren't said yet are queued. `done`: it's whole, the rest goes too. Only one answer at a time is followed: another
+ *  one already being read keeps going. */
+export function followAnswer(key: string, markdown: string, done: boolean) {
+  if (hushed.has(key) || (reading && reading.key !== key && (speaking || lines.length))) return;
+  if (!reading || reading.key !== key) setReading({ key, said: "" });
+  const r = reading!;
+  const text = speakable(markdown);
+  // What's whole: up to the last end of a sentence that more text follows (all of it once the answer is done).
+  let upTo = text.length;
+  if (!done) { const m = [...text.matchAll(/[.!?…:](?=["')\]]*\s)/g)].pop(); upTo = m ? m.index! + 1 : 0; }
+  // Where what was said ends in the text as it is now (a mark of Markdown that closed since can shift it a little).
+  let from = r.said.length;
+  if (!text.startsWith(r.said)) { const tail = r.said.slice(-40), i = tail ? text.lastIndexOf(tail) : -1; if (i >= 0) from = i + tail.length; }
+  if (upTo <= from) { if (done && !speaking && !lines.length) setReading(null); return; }
+  r.said = text.slice(0, upTo);
+  void speak(text.slice(from, upTo)).then(() => { if (done && reading === r && !lines.length) setReading(null); });
+}
+
+/** Whether this answer is the one being read. */
+export function useReading(key: string): boolean {
+  const [on, setOn] = useState(reading?.key === key);
+  useEffect(() => { const f = (k: string | null) => setOn(k === key); readingWatchers.add(f); f(reading?.key ?? null); return () => { readingWatchers.delete(f); }; }, [key]);
+  return on;
+}

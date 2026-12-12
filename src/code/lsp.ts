@@ -77,9 +77,25 @@ async function nameFor(uri: string, host: LspHost, open: Iterable<{ uri: string;
   return host.nameOf(real);
 }
 
-/** A problem a language server found in an open file (line and columns from 1). */
-export interface Problem { path: string; line: number; col: number; endCol: number; severity: "error" | "warning" | "info" | "hint"; message: string; source?: string }
+/** A problem a language server found (line and columns from 1). `source`: who found it, with its code ("ts 2322");
+ *  `open`: it's in a file whose tab is open (else it's from the disk's copy). */
+export interface Problem { path: string; line: number; col: number; endCol: number; severity: "error" | "warning" | "info" | "hint"; message: string; source?: string; open?: boolean }
+/** What the problems cover, per server running (the Problems tab says it): `all`, every file of its kinds in the
+ *  folder (a server that's asked about any file); else only the open ones, and what it reports by itself. */
+export interface LspReach { name: string; state: LspInfo["state"]; all: boolean; checking: boolean }
+const problemOf = (path: string, d: lsp.Diagnostic, open: boolean): Problem => ({
+  path, line: d.range.start.line + 1, col: d.range.start.character + 1, endCol: d.range.end.line === d.range.start.line ? d.range.end.character + 1 : d.range.start.character + 1,
+  severity: d.severity === 2 ? "warning" : d.severity === 3 ? "info" : d.severity === 4 ? "hint" : "error", message: typeof d.message === "string" ? d.message : d.message.value,
+  source: d.source ? `${d.source}${d.code != null ? ` ${d.code}` : ""}` : d.code != null ? String(d.code) : undefined, open,
+});
+/** The kinds of server started for the Problems tab without a file open: those that answer for any file (pull). */
+const SWEEP = new Set(["typescript"]);
+/** At most this many files that aren't open are asked about, per server. */
+const SWEEP_MAX = 3000;
 /** How the status bar shows a file's server. */
+/** A name a file defines (a class, a function, a member…), from `textDocument/documentSymbol`: `kind` is the
+ *  protocol's SymbolKind, `from`/`to` what it covers, `at` its name; lines and columns from 1. */
+export interface Sym { name: string; detail?: string; kind: number; from: { line: number; col: number }; to: { line: number; col: number }; at: { line: number; col: number }; kids: Sym[] }
 export interface LspInfo { name: string; state: "missing" | "installing" | "starting" | "ready" | "failed" | "off"; message?: string; progress?: string; errors: number; warnings: number; server: string }
 
 // ---- The server list (what's installed; for a folder, as its own TypeScript counts), asked once and after an install ----
@@ -143,6 +159,11 @@ class Conn {
   /** The problems the server sent (or was asked for), by file, with the text they're about: put into a file's
    *  editor when it's shown. */
   problems = new Map<string, { list: lsp.Diagnostic[]; doc: Text }>();
+  /** The problems of files that aren't open (by the URI's key): what the server sent by itself, or was asked for. */
+  others = new Map<string, { path: string; list: lsp.Diagnostic[] }>();
+  /** The folder's files of this server's kinds, as the view names them (the Problems tab): those that aren't open are
+   *  asked about too, when the server answers for any file. null: not wanted. */
+  project: { path: string; uri: string }[] | null = null;
   idle = 0;
   private handlers = new Set<(m: string) => void>();
   constructor(public server: LspServerInfo, public root: string, public host: LspHost, public owner: { applyEdit(edit: lsp.WorkspaceEdit | undefined): Promise<number>; open(): Iterable<{ uri: string; path: string }> }) {
@@ -153,7 +174,7 @@ class Conn {
       extensions: [
         // (Completion and the hover, with the parameters of a call, are parts of their own: ext/completion.ts, ext/hover.ts.)
         lspCompletion, lspHover,
-        { clientCapabilities: { window: { workDoneProgress: true }, workspace: { configuration: true, workspaceFolders: true, applyEdit: true, workspaceEdit: { documentChanges: true } }, textDocument: { publishDiagnostics: { versionSupport: false }, diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false } } } },
+        { clientCapabilities: { window: { workDoneProgress: true }, workspace: { configuration: true, workspaceFolders: true, applyEdit: true, workspaceEdit: { documentChanges: true }, didChangeWatchedFiles: { dynamicRegistration: true } }, textDocument: { publishDiagnostics: { versionSupport: false }, diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false }, documentSymbol: { hierarchicalDocumentSymbolSupport: true } } } },
         // Problems a server sends by itself: by file, and into its editor when it's shown (or when it's shown next).
         { notificationHandlers: { "textDocument/publishDiagnostics": (_c, p: lsp.PublishDiagnosticsParams) => { const f = this.workspace.getFile(p.uri); this.gotProblems(p.uri, p.diagnostics, f?.doc); return true; } } },
         // What's typed reaches the server a moment after typing stops (and the problems are asked for again then).
@@ -176,6 +197,47 @@ class Conn {
   touched() {
     clearTimeout(this.syncT);
     this.syncT = window.setTimeout(() => void this.pull(), 350);
+    // (The files that aren't open are asked about a while after the last change: one may change what's wrong in another.)
+    clearTimeout(this.sweepT);
+    if (this.project) this.sweepT = window.setTimeout(() => void this.sweep(), 1200);
+  }
+  private sweepT = 0;
+  sweeping = false;
+  private sweepAgain = false;
+  /** Whether the files that aren't open are asked about (the server answers for any file, and they're wanted). */
+  get sweeps() { return !!this.project && this.state === "ready" && !!this.client.serverCapabilities?.diagnosticProvider; }
+  /** Asks the server about each of the folder's files of its kinds that isn't open, one after the other. */
+  async sweep() {
+    if (!this.sweeps || !this.client.connected) return;
+    if (this.sweeping) { this.sweepAgain = true; return; }
+    this.sweeping = true;
+    try {
+      this.client.sync();
+      const list = this.project!, open = new Set(this.workspace.files.map((f) => keyOf(f.uri))), seen = new Set<string>();
+      let n = 0;
+      for (const x of list) {
+        const k = keyOf(x.uri);
+        if (open.has(k) || seen.has(k)) continue;
+        if (this.sweepAgain || this.project !== list || !this.client.connected) return;
+        seen.add(k);
+        const r = await this.client.request<lsp.DocumentDiagnosticParams, lsp.DocumentDiagnosticReport>("textDocument/diagnostic", { textDocument: { uri: x.uri } }).catch(() => null);
+        if (r?.kind !== "full" || this.workspace.getFile(x.uri)) continue;
+        if (r.items.length) this.others.set(k, { path: x.path, list: r.items }); else this.others.delete(k);
+        if (++n % 200 === 0) this.host.changed();
+      }
+      // (A file that's gone from the folder, or was opened meanwhile, has no problems of its own here any more.)
+      for (const k of [...this.others.keys()]) if (!seen.has(k)) this.others.delete(k);
+      this.host.changed();
+    } finally {
+      this.sweeping = false;
+      if (this.sweepAgain) { this.sweepAgain = false; clearTimeout(this.sweepT); this.sweepT = window.setTimeout(() => void this.sweep(), 300); }
+    }
+  }
+  /** Files changed on disk: a server that watches through the client hears which. */
+  filesChanged(changes: { uri: string; kind: "add" | "change" | "remove" }[]) {
+    if (!changes.length || this.state !== "ready" || !this.client.connected) return;
+    for (const c of changes) if (c.kind === "remove") this.others.delete(keyOf(c.uri));
+    try { this.client.notification("workspace/didChangeWatchedFiles", { changes: changes.map((c) => ({ uri: c.uri, type: c.kind === "add" ? 1 : c.kind === "change" ? 2 : 3 })) }); } catch { /* not connected */ }
   }
   private pulling = false;
   private again = false;
@@ -199,10 +261,20 @@ class Conn {
   }
   private gotProblems(uri: string, list: lsp.Diagnostic[], doc: Text | undefined) {
     const f = this.workspace.getFile(uri);
-    if (!f || !doc) return;
+    // (A file that isn't open: kept for the Problems tab, when it's in the view's folders.)
+    if (!f) { void this.gotOther(uri, list); return; }
+    if (!doc) return;
     this.problems.set(keyOf(uri), { list, doc });
     const v = f.getView();
     if (v) this.showProblems(f, v);
+    this.host.changed();
+  }
+  private async gotOther(uri: string, list: lsp.Diagnostic[]) {
+    const k = keyOf(uri);
+    if (!list.length) { if (this.others.delete(k)) this.host.changed(); return; }
+    const path = this.others.get(k)?.path ?? this.project?.find((x) => keyOf(x.uri) === k)?.path ?? await nameFor(uri, this.host, this.owner.open());
+    if (!path || this.workspace.getFile(uri)) return;
+    this.others.set(k, { path, list });
     this.host.changed();
   }
   showProblems(f: File, view: EditorView) {
@@ -270,13 +342,13 @@ class Conn {
     for (const h of this.handlers) h(text);
   }
   fail(message: string) {
-    this.state = "failed"; this.message = message; this.progress.clear();
+    this.state = "failed"; this.message = message; this.progress.clear(); this.others.clear();
     try { this.client.disconnect(); } catch { /* not connected */ }
     for (const f of this.workspace?.files || []) this.host.attach(f.path, []);
     this.host.changed();
   }
   stop() {
-    this.state = "off";
+    this.state = "off"; this.others.clear(); clearTimeout(this.sweepT);
     const ws = this.ws;
     this.ws = null;
     try { this.client.disconnect(); } catch { /* not connected */ }
@@ -295,23 +367,40 @@ class Conn {
 export function createLsp(host: LspHost) {
   const conns = new Map<string, Conn>();
   const files = new Map<string, { conn: Conn; file: File }>();
+  /** A kind of server's connection for a folder, made (and started) when there's none. */
+  const connFor = (id: string, root: string) => {
+    const key = `${id}|${root.toLowerCase()}`;
+    let conn = conns.get(key);
+    if (!conn) {
+      conn = new Conn({ id, name: id, exts: [], source: "download", ready: false, what: "" }, root, host, owner);
+      conns.set(key, conn);
+      void conn.start();
+    }
+    clearTimeout(conn.idle);
+    return conn;
+  };
+  const uriOf = (at: { root: string; rel: string }) => toUri(`${at.root.replace(/[\\/]+$/, "")}/${at.rel}`);
+  /** The view's files the Problems tab gave (null: none wanted), each with its kind's connection, if there's one. */
+  let wanted: { path: string; conn: Conn | null }[] | null = null;
+  /** A connection with no open files, that the Problems tab doesn't want either, is ended a while later. */
+  const letGo = (conn: Conn) => {
+    const used = () => !!conn.project || [...files.values()].some((y) => y.conn === conn);
+    if (used()) return;
+    clearTimeout(conn.idle);
+    conn.idle = window.setTimeout(() => { if (!used()) { conn.stop(); for (const [k, c] of conns) if (c === conn) conns.delete(k); } }, IDLE_MS);
+  };
   const self = {
     /** A file's tab opened (or its text was read again): it's opened to its server, if there's one for its kind. */
     open(path: string, readOnly: boolean) {
       self.close(path);
       const kind = KINDS[extOf(path)], at = host.locate(path), doc = host.doc(path);
       if (!kind || !at || readOnly || !doc) return;
-      const key = `${kind[0]}|${at.root.toLowerCase()}`;
-      let conn = conns.get(key);
-      if (!conn) {
-        conn = new Conn({ id: kind[0], name: kind[0], exts: [], source: "download", ready: false, what: "" }, at.root, host, owner);
-        conns.set(key, conn);
-        void conn.start();
-      }
-      clearTimeout(conn.idle);
-      const abs = `${at.root.replace(/[\\/]+$/, "")}/${at.rel}`;
-      const file = new File(toUri(abs), kind[1], doc, path, host);
+      const had = conns.size, conn = connFor(kind[0], at.root);
+      // (A new kind of server: it's given the view's files of its kind too, when the Problems tab wants them.)
+      if (wanted && conns.size > had) { const paths = wanted.map((w) => w.path); queueMicrotask(() => wanted && self.project(paths)); }
+      const file = new File(uriOf(at), kind[1], doc, path, host);
       files.set(path, { conn, file });
+      conn.others.delete(keyOf(file.uri));
       conn.workspace.add(file);
       if (conn.state === "ready") host.attach(path, conn.client.plugin(file.uri, file.languageId));
     },
@@ -322,11 +411,44 @@ export function createLsp(host: LspHost) {
       files.delete(path);
       x.conn.workspace.drop(x.file);
       x.conn.problems.delete(keyOf(x.file.uri));
-      if (![...files.values()].some((y) => y.conn === x.conn)) {
-        const conn = x.conn;
-        conn.idle = window.setTimeout(() => { if (![...files.values()].some((y) => y.conn === conn)) { conn.stop(); for (const [k, c] of conns) if (c === conn) conns.delete(k); } }, IDLE_MS);
-      }
+      x.conn.touched();
+      letGo(x.conn);
     },
+    /** The view's files (as it names them) for the Problems tab: the servers that answer for any file are started for
+     *  their folders and asked about every file of their kinds, open or not; the others keep what they report by
+     *  themselves. null: not wanted any more. */
+    project(paths: string[] | null) {
+      const by = new Map<Conn, { path: string; uri: string }[]>();
+      wanted = paths && [];
+      for (const path of paths || []) {
+        const kind = KINDS[extOf(path)], at = kind && host.locate(path);
+        if (!kind || !at) continue;
+        const key = `${kind[0]}|${at.root.toLowerCase()}`, conn = conns.get(key) ?? (SWEEP.has(kind[0]) ? connFor(kind[0], at.root) : null);
+        wanted?.push({ path, conn });
+        if (!conn) continue;
+        const list = by.get(conn) ?? (by.set(conn, []), by.get(conn)!);
+        if (list.length < SWEEP_MAX) list.push({ path, uri: uriOf(at) });
+      }
+      for (const c of conns.values()) {
+        const list = by.get(c) ?? null;
+        if (!list && !c.project) continue;
+        c.project = list;
+        if (list) c.touched(); else { c.others.clear(); letGo(c); }
+      }
+      host.changed();
+    },
+    /** What the problems cover, per server; and the extensions of the view's files that are only checked while they're
+     *  open (no server that answers for any file), with how many there are. */
+    reach(): { servers: LspReach[]; rest: { n: number; exts: string[] } } {
+      const live = new Set(conns.values());
+      const rest = (wanted || []).filter((w) => !w.conn || !live.has(w.conn) || ((w.conn.state === "ready" || w.conn.state === "failed" || w.conn.state === "off") && !w.conn.sweeps));
+      return {
+        servers: [...conns.values()].map((c) => ({ name: c.server.name, state: c.state, all: c.sweeps, checking: c.sweeping || (!!c.project && (c.state === "starting" || c.state === "installing")) })),
+        rest: { n: rest.length, exts: [...new Set(rest.map((w) => extOf(w.path)))].sort() },
+      };
+    },
+    /** The kinds of file a language server is there for (their extensions). */
+    exts: () => Object.keys(KINDS),
     info(path: string): LspInfo | null {
       const x = files.get(path);
       if (!x) return null;
@@ -347,16 +469,37 @@ export function createLsp(host: LspHost) {
       void Promise.all([...conns.values()].map((c) => lspList(c.root, true).catch(() => {}))).then(() => { for (const c of conns.values()) if (!x || c === x.conn) c.restart(); });
     },
     destroy() { for (const c of conns.values()) c.stop(); conns.clear(); files.clear(); },
+    /** The problems the servers found: in the open files (as they are in the editor), and in files that aren't open. */
     problems(): Problem[] {
       const out: Problem[] = [];
-      for (const [path, x] of files) for (const d of x.conn.problems.get(keyOf(x.file.uri))?.list || []) out.push({
-        path, line: d.range.start.line + 1, col: d.range.start.character + 1, endCol: d.range.end.line === d.range.start.line ? d.range.end.character + 1 : d.range.start.character + 1,
-        severity: d.severity === 2 ? "warning" : d.severity === 3 ? "info" : d.severity === 4 ? "hint" : "error", message: typeof d.message === "string" ? d.message : d.message.value, source: d.source,
-      });
+      for (const [path, x] of files) for (const d of x.conn.problems.get(keyOf(x.file.uri))?.list || []) out.push(problemOf(path, d, true));
+      for (const c of conns.values()) for (const o of c.others.values()) if (!files.has(o.path)) for (const d of o.list) out.push(problemOf(o.path, d, false));
       return out;
     },
-    /** Files changed (on disk, or an open one that isn't shown): the servers hear of it and look again. */
-    touched() { for (const c of conns.values()) c.touched(); },
+    /** Files changed (on disk, or an open one that isn't shown): the servers hear of it and look again. `changes`:
+     *  which files changed on disk (as the view names them), for the servers that watch through the editor. */
+    touched(changes?: { path: string; kind: "add" | "change" | "remove" }[]) {
+      for (const c of conns.values()) {
+        if (changes?.length) c.filesChanged(changes.flatMap((x) => { const at = host.locate(x.path); return at && at.root.toLowerCase() === c.root.toLowerCase() ? [{ uri: uriOf(at), kind: x.kind }] : []; }));
+        c.touched();
+      }
+    },
+    /** The names a file defines, nested as its server says (the breadcrumbs, Breadcrumbs.tsx); null: no server is
+     *  running for it, or it can't say. Lines and columns from 1. */
+    async symbols(path: string): Promise<Sym[] | null> {
+      const x = files.get(path);
+      if (!x || x.conn.state !== "ready" || !x.conn.client.connected) return null;
+      const caps = x.conn.client.serverCapabilities;
+      if (caps && !caps.documentSymbolProvider) return null;
+      x.conn.client.sync();
+      const r = await x.conn.client.request<lsp.DocumentSymbolParams, (lsp.DocumentSymbol | lsp.SymbolInformation)[] | null>("textDocument/documentSymbol", { textDocument: { uri: x.file.uri } }).catch(() => null);
+      if (!r) return null;
+      const at = (p: lsp.Position) => ({ line: p.line + 1, col: p.character + 1 });
+      const make = (s: lsp.DocumentSymbol | lsp.SymbolInformation): Sym => "location" in s
+        ? { name: s.name, kind: s.kind, from: at(s.location.range.start), to: at(s.location.range.end), at: at(s.location.range.start), kids: [] }
+        : { name: s.name, detail: s.detail, kind: s.kind, from: at(s.range.start), to: at(s.range.end), at: at(s.selectionRange.start), kids: (s.children || []).map(make) };
+      return r.map(make);
+    },
     /** The file's server, ready (for the commands below). */
     ready(view: EditorView) { const p = LSPPlugin.get(view); return p && p.client.connected ? p : null; },
   };

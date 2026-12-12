@@ -3,6 +3,7 @@
 // server and the page say to each other about them, and about turns that run on the server by themselves ("runs").
 
 import type { CodeAllow } from "./code";
+import type { ProjectTests } from "./tests";
 
 /** A project: its folder, its chats (newest first), and what a new chat in it starts with. Kept in data/projects/. */
 export interface Project {
@@ -19,6 +20,9 @@ export interface Project {
    *  folders, "*" within a name). Unset: DEFAULT_HIDE; an empty list: nothing is kept from it. The person sees these
    *  files in their own file side bar all the same. */
   hide?: string[];
+  /** The project's tests (server/code/tests.ts). Set only from the project's page (PATCH with `tests`, which the
+   *  server takes from a page of this computer only), never by a model's tool or an app. Unset: off, and not shown. */
+  tests?: ProjectTests;
 }
 
 /** What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases
@@ -101,7 +105,8 @@ export interface ProjectLayout {
 // POST   /api/projects/:id/chats/:chatId/merge → {ok, merged: string[]} or 409 {error, conflicts: string[]}: commits the
 //        worktree's changes and merges its branch into the project folder's branch; the worktree is then removed.
 // POST   /api/projects/:id/chats/:chatId/discard → {ok}: the worktree and its branch are removed, its work dropped.
-// GET    /api/projects/:id/view                → ProjectLayout ({} when it was never saved)
+// PATCH  /api/projects/:id {tests: ProjectTests | null} → Project: the project's tests (shared/tests.ts, with its routes).
+// GET    /api/projects/:id/view               → ProjectLayout ({} when it was never saved)
 // PUT    /api/projects/:id/view  ProjectLayout → ProjectLayout: how the person left the project's page.
 
 // ---- Runs (server/runs.ts): turns that go on without the page ----

@@ -135,7 +135,11 @@ async function ownCall(t: Token, name: string, a: any): Promise<string | Content
           ...(shot.look ? [{ type: "text" as const, text: `Measured on the page (this holds whether or not you can see the picture):\n${shot.look}` }] : []),
         ];
       }
-    } catch (e) { if (e instanceof browser.BrowserSays) throw new Refused(e.message); throw e; }
+    } catch (e) {
+      if (e instanceof browser.BrowserSays || e instanceof Refused) throw new Refused(e.message);
+      // (Not something the model did: said so, so it doesn't go after the browser itself.)
+      throw new Refused(`The browser couldn't do that: ${(e as Error).message}. That's on Archmarshal's side, not in your page. Open the page anew with browser_open; if that fails as well, don't try again and don't end browser processes: check your work another way (curl, the build, the tests) and tell the user.`);
+    }
     return null;
   }
   if (name.startsWith("loop_")) {

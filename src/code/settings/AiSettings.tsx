@@ -78,8 +78,9 @@ export function AiSettings() {
 }
 
 /** The model that suggests: a menu of every model by where it comes from, as the message box has (ModelMenu.tsx).
- *  Picking one here never starts it. */
-function ModelPick({ models, failed, value, onChange }: { models: ModelList | null; failed: string; value: string; onChange: (id: string) => void }) {
+ *  Picking one here never starts it. Also the model of other features (`what` names the feature, `none` is the first
+ *  entry, for "" when the feature has a default of its own: GitSettings.tsx). */
+export function ModelPick({ models, failed, value, onChange, what = "suggestions", about = "The model that's asked for suggestions. A small one made for code on this computer answers fastest.", none }: { models: ModelList | null; failed: string; value: string; onChange: (id: string) => void; what?: string; about?: string; none?: string }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
   const [find, setFind] = useState("");
@@ -131,8 +132,8 @@ function ModelPick({ models, failed, value, onChange }: { models: ModelList | nu
   const hint = (m: ModelInfo) => (m.starts ? "not running now" : "");
   return (
     <div className="menu-wrap ai-model-wrap" ref={wrap} onKeyDown={arrows}>
-      <button type="button" className={`btn ai-model${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title="The model that's asked for suggestions. A small one made for code on this computer answers fastest." aria-label={`Model for suggestions: ${picked?.name || (value ? value.slice(value.indexOf("::") + 2) : "none picked")}`} aria-haspopup="listbox" aria-expanded={open}>
-        <span>{picked?.name || (value ? value.slice(value.indexOf("::") + 2) : "Pick a model")}</span><ChevronDown />
+      <button type="button" className={`btn ai-model${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={about} aria-label={`Model for ${what}: ${picked?.name || (value ? value.slice(value.indexOf("::") + 2) : none || "none picked")}`} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{picked?.name || (value ? value.slice(value.indexOf("::") + 2) : none || "Pick a model")}</span><ChevronDown />
       </button>
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">
@@ -141,6 +142,11 @@ function ModelPick({ models, failed, value, onChange }: { models: ModelList | nu
               onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); choose(shown[0].id); } }} />
           )}
           <div className="menu-list">
+            {none && !words.length && (
+              <button type="button" role="option" aria-selected={!value} className={`menu-item${!value ? " on" : ""}`} onClick={() => choose("")}>
+                <span className="grow">{none}</span>{!value ? <Check className="tick" /> : <span className="tick" />}
+              </button>
+            )}
             {groups.map((g) => {
               const list = shown.filter((m) => m.providerId === g);
               return (

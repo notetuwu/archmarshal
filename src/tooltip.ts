@@ -9,14 +9,17 @@ const SHOW_MS = 450, WARM_MS = 350, GAP = 7, EDGE = 6;
 const TIP = "data-tip";
 /** The element whose title is held now. */
 let held: Element | null = null;
+/** Those around it that have a title of their own (a row around a button): theirs are held too while the pointer is
+ *  inside, or the browser would show the row's while this shows the button's. */
+let around: Element[] = [];
+const giveBack = (el: Element) => { const t = el.getAttribute(TIP); el.removeAttribute(TIP); if (t && !el.hasAttribute("title") && el.isConnected) el.setAttribute("title", t); };
 /** Gives an element its title back (unless the page gave it a new one meanwhile). */
 function release() {
   const el = held;
   held = null;
-  if (!el) return;
-  const t = el.getAttribute(TIP);
-  el.removeAttribute(TIP);
-  if (t && !el.hasAttribute("title") && el.isConnected) el.setAttribute("title", t);
+  for (const a of around) giveBack(a);
+  around = [];
+  if (el) giveBack(el);
 }
 let box: HTMLDivElement | null = null;
 let at: Element | null = null;
@@ -35,7 +38,11 @@ function textOf(el: Element): string {
 function holder(from: EventTarget | null): Element | null {
   for (let el = from instanceof Element ? from : null; el && el !== document.body; el = el.parentElement) {
     if (el.namespaceURI !== "http://www.w3.org/1999/xhtml" && !(el instanceof SVGSVGElement)) continue;
-    if (el.hasAttribute("title") || el === held) { if (el !== held) { release(); held = el; } return textOf(el) ? el : null; }
+    if (el.hasAttribute("title") || el === held) {
+      if (el !== held) { release(); held = el; }
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (a.hasAttribute("title") && !around.includes(a)) { const t = a.getAttribute("title")!; a.removeAttribute("title"); if (t) a.setAttribute(TIP, t); around.push(a); }
+      return textOf(el) ? el : null;
+    }
   }
   return null;
 }

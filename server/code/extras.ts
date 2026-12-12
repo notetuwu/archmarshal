@@ -8,6 +8,7 @@ type Handle = (method: string, rest: string, query: URLSearchParams, body: any, 
 const PARTS: Record<string, () => Promise<{ handle: Handle }>> = {
   search: () => import("./search"),
   todos: () => import("./todos"),
+  problems: () => import("./problems"),
   stats: () => import("./stats"),
   complete: () => import("./complete"),
   snippets: () => import("./snippets"),

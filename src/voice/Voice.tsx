@@ -47,8 +47,9 @@ const api = (path: string, init?: RequestInit) => fetch(`/api/voice${path}`, ini
 
 /** `onText`: what was said, to put into the box in place of `at` (the selection when the recording began; or, to put
  *  the last words right, the text that was just put there). `onNote`: something to say in the box's note line (no
- *  microphone, not allowed); "" takes it away. */
-export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaElement | null>; onText: (text: string, at: VoiceAt) => void; onNote: (note: string) => void }) {
+ *  microphone, not allowed); "" takes it away. `whole` (conversation mode, Talk.tsx): what was said comes once, as
+ *  the server heard it in the end, not first as it was heard so far. `onLevel`: how loud it is, 0..1, as it records. */
+export function useVoice({ box, onText, onNote, whole, onLevel }: { box: RefObject<HTMLTextAreaElement | null>; onText: (text: string, at: VoiceAt) => void; onNote: (note: string) => void; whole?: boolean; onLevel?: (level: number) => void }) {
   /** What's been said so far, as heard up to now (null: nothing is being recorded). */
   const [preview, setPreview] = useState<string | null>(null);
   const at = useRef<VoiceAt>({ from: 0, to: 0 });
@@ -58,8 +59,8 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
   const [got, setGot] = useState<number | null>(null);
   const rec = useRef<Rec | null>(null), btn = useRef<HTMLButtonElement>(null), now = useRef<State>("idle");
   const to = (s: State) => { now.current = s; setState(s); };
-  const give = useRef({ onText, onNote });
-  give.current = { onText, onNote };
+  const give = useRef({ onText, onNote, whole, onLevel });
+  give.current = { onText, onNote, whole, onLevel };
 
   /** Sends what was recorded since the last time. */
   const send = (r: Rec) => {
@@ -88,7 +89,7 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
     to("asking");
     // (Voice input is a download: not set up yet, it says where, before the microphone is asked for.)
     const set = await api("").then((x) => x.json(), () => null) as { available?: boolean } | null;
-    if (set?.available === false) { to("idle"); return give.current.onNote("Voice input is a download, so it isn't part of the app: pick Whisper or Parakeet under Settings → Voice input."); }
+    if (set?.available === false) { to("idle"); return give.current.onNote("Voice input is a download, so it isn't part of the app: pick Whisper or Parakeet under Settings → Voice."); }
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch (e) {
@@ -115,7 +116,9 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
       const level = () => {
         meter.getFloatTimeDomainData(wave);
         let sum = 0; for (const v of wave) sum += v * v;
-        btn.current?.style.setProperty("--level", Math.min(1, Math.sqrt(sum / wave.length) * 6).toFixed(3));
+        const v = Math.min(1, Math.sqrt(sum / wave.length) * 6);
+        btn.current?.style.setProperty("--level", v.toFixed(3));
+        give.current.onLevel?.(v);
         r.frame = requestAnimationFrame(level);
       };
       const el = box.current;
@@ -148,13 +151,13 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
     if (now.current === "asking") { setPreview(null); return to("idle"); }
     const r = end();
     if (!r) return;
-    const el = box.current, where = at.current, said = r.text.trim();
+    const el = box.current, where = at.current, said = r.text.trim(), once = !!give.current.whole;
     setPreview(null);
     // What ChatView puts into the box for a text (a space before it when needed, one after it): how long that is.
     const before = (el?.value || "").slice(0, Math.min(where.from, (el?.value || "").length));
     const put = (text: string) => (before && !/\s$/.test(before) ? 1 : 0) + text.length + 1;
     let shown = "";
-    if (said) { give.current.onText(said, where); to("idle"); await new Promise((f) => requestAnimationFrame(() => f(null))); shown = box.current?.value ?? ""; }
+    if (said && !once) { give.current.onText(said, where); to("idle"); await new Promise((f) => requestAnimationFrame(() => f(null))); shown = box.current?.value ?? ""; }
     else to("wrapping");
     try {
       if (!r.id) throw new Error("it had only just begun");
@@ -162,10 +165,10 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
       await r.sending;
       const fin = await api(`/${r.id}/stop`, { method: "POST" }).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`${x.status}`))));
       const text = String(fin.text || "").trim();
-      if (!said) { if (text) give.current.onText(text, where); else give.current.onNote("Nothing could be made out. Try again, a little closer to the microphone."); }
+      if (!said || once) { if (text || said) give.current.onText(text || said, where); else give.current.onNote("Nothing could be made out. Try again, a little closer to the microphone."); }
       // (The last words came out differently on the last pass: put right, as long as the box is as it was left.)
       else if (text && text !== said && (box.current?.value ?? "") === shown) give.current.onText(text, { from: before.length, to: before.length + put(said) });
-    } catch (e) { if (!said) give.current.onNote(`The speech couldn't be turned into text: ${(e as Error).message}.`); }
+    } catch (e) { if (!said) give.current.onNote(`The speech couldn't be turned into text: ${(e as Error).message}.`); else if (once) give.current.onText(said, where); }
     if (now.current === "wrapping") { to("idle"); box.current?.focus(); }
   }, [end, box]);
   const stopRef = useRef(stop);
@@ -209,6 +212,8 @@ export function useVoice({ box, onText, onNote }: { box: RefObject<HTMLTextAreaE
   );
   return {
     button, state,
+    /** Starts, ends (what was said is the text) or throws away a recording, as the button and the keys do. */
+    start, stop, cancel,
     /** While it records: what's been heard so far, and where in the box it belongs. (`final` is never set any more:
      *  there is no going over it all at the end.) */
     preview: preview === null ? null : { text: preview, ...at.current, final: false },

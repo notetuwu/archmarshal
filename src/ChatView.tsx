@@ -1,6 +1,6 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, RotateCcw, Shrink, Square, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Pencil, RotateCcw, Shrink, Split, Square, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
@@ -19,15 +19,18 @@ import type { ChatRun } from "../shared/projects";
 import type { CodeAllow } from "../shared/code";
 import { followRun, Projects, runsLive } from "./projects/runs";
 import { queueDrop, queueSend, QueueStack } from "./projects/Queue";
+import { TestsLine } from "./projects/tests";
 import { useVoice } from "./voice/Voice";
+import { answerText, ReadAloudButton, useReadAlong, useReadAloudShown } from "./voice/ReadAloud";
+import { useTalk, type News } from "./voice/Talk";
 import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { StrataStart } from "./StrataStart";
 import { UsageBanner } from "./UsageBanner";
 import { ContextRing } from "./ContextRing";
-import { HelpersPill, helpersOf, ofHelper } from "./code/Helpers";
+import { HelperMapHost, HelpersPill, helpersOf, ofHelper, useHelperMap } from "./code/Helpers";
 import { useSlash, type SlashCommand } from "./slash";
-import { run as runCommand } from "./commands";
+import { run as runCommand, useCommands } from "./commands";
 import { askAlerts, CATCH_UP, judgeOf, loopOpen, loopOpts, loopSay, loopStart, roundOf, roundTitle, setLoop, useLoop, useLoud } from "./loop/loop";
 import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
@@ -90,6 +93,9 @@ const fileBlock = (name: string, text: string) => `\n\n[File: ${name}]\n\`\`\`\n
 const FILE_BLOCK = /\n*\[File: ([^\]\n]+)\]\n```\n([\s\S]*?)\n```/g;
 /** (And the references to files and lines that went along: code/chatRef.tsx.) */
 const split = (text: string) => { const { said, refs } = splitRefs(text.replace(FILE_BLOCK, "")); return { said: said.trim(), files: [...text.matchAll(FILE_BLOCK)].map((m) => ({ name: m[1], text: m[2] })), refs }; };
+/** What a sent message holds after the words typed (its text files, its references to code), as it was sent: kept
+ *  when the words are changed (Edit). */
+const restOf = (text: string) => { const { said } = split(text), at = said ? text.indexOf(said) : 0; return at >= 0 ? text.slice(at + said.length) : ""; };
 /** A pasted text this long becomes an attachment instead of filling the box: more than 2,000 characters, or more than
  *  40 lines. */
 /** A chat's title as the name of a file (the zip of the chat's files): without what a file name can't have. */
@@ -228,8 +234,16 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const run = runSaid || (id.current ? allRuns[id.current] : undefined);
   const runNow = useRef(run);
   runNow.current = run;
+  /** Reading aloud (voice/ReadAloud.tsx): answers are known by this view and their place in it; with "by themselves"
+   *  on, the answer being written is read as it comes. */
+  const [readKey] = useState(() => Math.random().toString(36).slice(2));
+  /** Conversation mode (voice/Talk.tsx): what was said is sent as it is, once it has all been heard. */
+  const talkNow = useRef<ReturnType<typeof useTalk> | null>(null);
+  // (Not while conversation mode is on: it speaks the reply itself, and the two would say it twice.)
+  useReadAlong(messages, readKey, hidden || !!talkNow.current?.on);
   /** Voice input (voice/Voice.tsx): what was said goes into the box where the cursor is, with a space after it. */
-  const voice = useVoice({ box, onNote: setFileNote, onText: (said, { from, to }) => {
+  const voice = useVoice({ box, onNote: setFileNote, whole: !!talkNow.current?.on, onLevel: (v) => talkNow.current?.level(v), onText: (said, { from, to }) => {
+    if (talkNow.current?.on) return talkNow.current.heard(said);
     let caret = 0;
     setText((now) => {
       const before = now.slice(0, Math.min(from, now.length)), after = now.slice(Math.min(to, now.length));
@@ -239,6 +253,9 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     });
     requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
   } });
+  const talk = useTalk({ chatId: id.current, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => void send(said, [], undefined, undefined, news) });
+  talkNow.current = talk;
+  useCommands(side ? null : formEl, side ? {} : { "chat.talk": () => talk.toggle() });
   /** The file or lines open in the editor beside this chat, and those added on purpose, as references (code/chatRef.tsx).
    *  In code mode they sit on the folder's row, after the folder; otherwise with the attachments. */
   const refs = useChatRefs({ form: formEl, box, on: !side, onNote: setFileNote });
@@ -332,14 +349,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   /** Counts the answers finished here: the usage warning in the message box is asked for again after each. */
   const [answered, setAnswered] = useState(0);
   /** Sends what's in the box; or, with `retryAt`, the message at that place again (the Retry button): the same text
-   *  and pictures as a new turn, and the empty or failed answer after it is replaced by the new one, not added to. */
-  async function send(what = text, files = attached, retryAt?: number) {
+   *  and pictures as a new turn, and the empty or failed answer after it is replaced by the new one, not added to.
+   *  With `redo` too (Edit): `what` takes the place of that message, and everything after it goes. */
+  async function send(what = text, files = attached, retryAt?: number, redo?: boolean, news?: News) {
     // While it asks a question, what's sent is the answer to it, not a new message. (A retry never is.)
     if (retryAt == null && what === text && code.submit()) return;
     // One of the chat's own commands ("/compact", "/context"): done here, nothing is sent.
     if (retryAt == null && what === text && slash.done(what)) return;
     // A retry: only when nothing is being written and the answer it replaces is still the one that never came.
-    if (retryAt != null && (!id.current || busy || busyNow.current || !noAnswer(messages[retryAt + 1]))) return;
+    if (retryAt != null && (!id.current || busy || busyNow.current || (redo ? !canEdit(retryAt) : !noAnswer(messages[retryAt + 1])))) return;
     const images = files.flatMap((f) => ("picture" in f ? [f.picture] : []));
     const plain = what.trim() + files.map((f) => ("text" in f ? fileBlock(f.name, f.text) : "")).join("");
     // (The references go along only with what's sent from the box, not with a retry or a suggestion that was clicked.)
@@ -382,7 +400,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       return;
     }
     const research = deep && web && !code.on;
-    if (code.on) code.sent();
+    if (code.on && !talk.on) code.sent();
     busyNow.current = true;
     // (The first message of a new chat of a project: the chat is made now, where it was said to work.)
     if (inProject?.create && !id.current) {
@@ -392,14 +410,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     if (retryAt == null) { setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null); setFileNote(""); }
     setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
     // (A retry: the message stands as it is; its empty or failed answer becomes the one being written.)
-    setMessages((all) => (retryAt != null
+    setMessages((all) => (retryAt != null && !redo
       ? [...all.slice(0, retryAt + 1), { role: "assistant", parts: [], model, at: Date.now(), live: true }]
-      : [...all, { role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]));
+      : [...(redo ? all.slice(0, retryAt) : all), { role: "user", text: q, ...(images.length ? { images } : {}), ...(news ? { from: { chatId: news.taskId, title: news.title } } : {}), at: Date.now() }, { role: "assistant", parts: [], model, at: Date.now(), live: true }]));
     const ctrl = (stop.current = new AbortController());
     viaRun.current = false;
     following.current = { since: 0, round: roundNow.current, ctrl };
     let whole = true;
-    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body ? { code: code.body } : {}), ...(retryAt != null ? { retry: true } : {}) };
+    // (In conversation mode the conversation model answers, and the chat's own model does the tasks: talk.turn.)
+    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}) };
     try {
       // Where turns run on the server by themselves, this one is started there and watched; else it's streamed here.
       if (await runsLive()) {
@@ -426,6 +445,38 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
    *  last thing asked (a turn replaces the answer after the last message; an older failed answer stands with the chat
    *  that moved on past it). */
   const canRetry = (i: number) => i === messages.length - 2 && loaded && !busy && !(run && (run.state === "working" || run.state === "waiting")) && !messages[i]?.from && noAnswer(messages[i + 1]);
+  /** The actions on a message (Edit on theirs, "Continue in a new chat from here" on an answer): only in a saved chat
+   *  that is through, and never in one that keeps going (its rounds are its own). */
+  const still = loaded && !busy && !starting && !!id.current && !loop && !(run && (run.state === "working" || run.state === "waiting"));
+  const canEdit = (i: number) => still && !!model && messages[i]?.role === "user" && !messages[i].from;
+  const canFork = (i: number) => still && !side && messages[i]?.role === "assistant" && !messages[i].live && !noAnswer(messages[i]);
+  /** The message of theirs being changed in place (Edit), by its place in the chat. */
+  const [editing, setEditing] = useState<number | null>(null);
+  /** Edit's Send: the changed text takes the place of that message (with its pictures, files and references), what came
+   *  after it goes, and it's answered anew. */
+  const resend = (at: number, said: string) => {
+    const m = messages[at], rest = restOf(m?.text || "");
+    if (!m || !canEdit(at) || (!said.trim() && !rest.trim() && !m.images?.length)) return;
+    setEditing(null);
+    void send(said.trim() + rest, (m.images || []).map((p) => ({ name: "picture", picture: p })), at, true);
+  };
+  /** "Continue in a new chat from here": the chat up to and including this answer becomes a new chat (in the project,
+   *  when this one is in one), which is opened. */
+  const projectsHere = useContext(Projects), projectsNow = useRef(projectsHere);
+  projectsNow.current = projectsHere;
+  const [forking, setForking] = useState(false);
+  const forkAt = async (at: number) => {
+    if (!canFork(at) || forking) return;
+    setForking(true);
+    try {
+      const r = await post<{ chatId: string; project?: string }>(`/api/chats/${id.current}/fork`, { at });
+      onChanged();
+      // (A chat of a project is shown in its project, once the page's list of projects has it.)
+      if (r.project) { projectsNow.current.refresh(); for (let i = 0; i < 40 && !projectsNow.current.byChat.has(r.chatId); i++) await new Promise((ok) => setTimeout(ok, 150)); }
+      projectsNow.current.openChat(r.chatId);
+    } catch (e) { setFileNote(`It couldn't be continued in a new chat: ${(e as Error).message}`); }
+    setForking(false);
+  };
   /** One line of the answer as it comes: into the answer being written. */
   function onEvent(ev: ChatEvent) {
     if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }
@@ -555,6 +606,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   }
   /** The chat's helpers (code mode's Task tool), for the pill in the message box and the map it opens. */
   const helpers = useMemo(() => helpersOf(messages), [messages]);
+  /** Their map: opened from the pill, or at one helper from its card in an answer. */
+  const helperMap = useHelperMap(helpers);
   /** The ring shows Claude Code's own count while Code is on, the estimate otherwise. */
   const ring = code.on ? codeContext : context;
 
@@ -668,6 +721,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
         {voice.button}
+        {!side && talk.button}
         {sharp.button}
         {models.models.length
           ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
@@ -725,7 +779,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         <div className={`mark${inProject ? " pj-mark" : ""}`}>{inProject ? <><FolderOpen /> {inProject.name}</> : <><Mark /> {theme.brand}</>}</div>
         {inProject?.under}
         <p className="tagline">{inProject?.below ? "Say what should be done: it starts a new chat. The chats of this project are below." : inProject ? "A new chat in this project. Say what should be done; other chats of the project can work at the same time." : code.on ? "Works in a folder on this computer: it reads, changes and runs things there, and you see every step." : theme.tagline}</p>
-        {composer}
+        {talk.bar}{composer}
         {code.loop && !sharpenUsed() && <p className="loop-tip">Tip: Sharpen it first (the wand in the box). It turns a rough ask into a clear one that you can still change.</p>}
         {inProject?.below}
         <div className="suggest">
@@ -737,33 +791,41 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   );
 
   return code.wrap(
-    <div className={`chat${side ? " side" : ""}${art ? " with-art" : ""}${code.on ? " coding" : ""}`} hidden={hidden}>
-      <div className="chat-main">
+    <div className={`chat${side ? " side" : ""}${art ? " with-art" : ""}${code.on ? " coding" : ""}`} hidden={hidden} data-chat={id.current || undefined}>
+      <div className="chat-main"><HelperMapHost.Provider value={helperMap}>
         {quietChat && !loop && <button type="button" className={`icon-btn quiet-mark${loud ? "" : " on"}`} aria-pressed={!loud} title={loud ? "This chat is quiet, and you're shown everything it says all the same. Click to fold away what it says between its steps." : "Quiet: what it says between its steps is folded away here. Click to see everything."} onClick={toggleLoud}><VolumeX /></button>}
         <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
           <div className="chat-col">
-            {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} retry={canRetry(i) ? () => retry(i) : undefined} />) : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null} />))}
+            {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} retry={canRetry(i) ? () => retry(i) : undefined}
+              edit={canEdit(i) ? { on: editing === i, coding: code.on, start: () => setEditing(i), cancel: () => setEditing(null), send: (said) => resend(i, said) } : undefined} />)
+              : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null}
+                fork={canFork(i) ? { busy: forking, go: () => void forkAt(i) } : undefined} readKey={`${readKey}:${i}`} />))}
             {/* A question that waits for an answer is part of the conversation, at its end: the chat scrolls to it. */}
             {code.ask.dock}
           </div>
         </div>
-        <div className="chat-foot">{code.status}{queued}{notice}{composer}</div>
-      </div>
+        <div className="chat-foot">{code.status}{queued}{notice}{talk.bar}{composer}</div>
+      </HelperMapHost.Provider></div>
       {art && <aside className="art-panel" ref={setArtPanel}>{artFile && <FilePanel file={artFile} files={project.files} show={artShow} onFile={openFile} onPreviewed={sawPage} onClose={closeArt}
         zipName={zipNameOf(title.current)} />}</aside>}
     </div>, hidden,
   );
 }
 
+/** Changing a message of theirs in place (Edit): whether it's being changed, whether the chat works in a folder, and
+ *  what Edit, Escape and Send do. */
+type Editing = { on: boolean; coding: boolean; start: () => void; cancel: () => void; send: (said: string) => void };
+
 /** What they sent: the pictures, the text files as chips, and what they wrote. And, when the answer to it never came,
- *  a quiet Retry under it. */
-function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
+ *  a quiet Retry under it; Edit under it on the pointer. */
+function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editing }) {
   const { said: all, files, refs } = split(m.text || "");
   // A message another chat of the project sent: said so above it, in that chat's colour, and a click shows that chat.
   const projects = useContext(Projects), from = m.from, sender = from && projects.byChat.get(from.chatId);
   const said = from && all.startsWith(`Message from ${from.title}:`) ? all.slice(`Message from ${from.title}:`.length).trim() : all;
   const [reading, setReading] = useState<number | null>(null);
   const read = reading === null ? null : files[reading];
+  if (edit?.on) return <EditAsked said={said} edit={edit} />;
   return (
     <>
       <div className={`rc-msg me${from ? " from" : ""}`} >
@@ -783,16 +845,45 @@ function Asked({ m, retry }: { m: Shown; retry?: () => void }) {
         {said}
         {read && <TextReader title={read.name} text={read.text} onClose={() => setReading(null)} />}
       </div>
-      {retry && <button type="button" className="link-btn rc-retry" onClick={retry} title="Send your message again: the answer that never came is replaced by the new one."><RotateCcw /> Retry</button>}
+      {(retry || edit) && (
+        <div className={`rc-acts me${retry ? " shown" : ""}`}>
+          {edit && <button type="button" className="icon-btn" onClick={edit.start}
+            title={`Edit: change this message and send it again. What came after it is dropped, and it answers anew.${edit.coding ? " Files that the dropped steps changed stay as they are now." : ""}`}><Pencil /></button>}
+          {retry && <button type="button" className="link-btn rc-retry" onClick={retry} title="Send your message again: the answer that never came is replaced by the new one."><RotateCcw /> Retry</button>}
+        </div>
+      )}
     </>
+  );
+}
+
+/** A message of theirs being changed, in its place: Enter (or Send) sends it anew, Escape (or Cancel) leaves it as it was. */
+function EditAsked({ said, edit }: { said: string; edit: Editing }) {
+  const [now, setNow] = useState(said);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.min(320, el.scrollHeight + 2)}px`; } }, [now]);
+  useEffect(() => { const el = box.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, []);
+  return (
+    <form className="rc-msg me editing" onSubmit={(e) => { e.preventDefault(); edit.send(now); }}>
+      <textarea ref={box} rows={1} value={now} maxLength={MOST_TYPED} aria-label="Your message, to change and send again" onChange={(e) => setNow(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); edit.cancel(); } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); edit.send(now); } }} />
+      <div className="rc-edit-foot">
+        {edit.coding && <span className="muted">Files changed after this message stay as they are.</span>}
+        <span className="fill" />
+        <button type="button" className="btn small" title="Leave the message as it was (Esc)" onClick={edit.cancel}>Cancel</button>
+        <button type="submit" className="btn small primary" disabled={!now.trim() && !!said} title="Send it changed (Enter): what came after it is dropped, and it answers anew">Send</button>
+      </div>
+    </form>
   );
 }
 
 type Host = Omit<CardHost, "partId" | "app"> | null;
 /** What the chat knows about its artifacts; each text part adds its own text to it (see ArtifactHost). */
 type Arts = Omit<ArtifactHost, "part" | "source" | "live"> | null;
-function Answer({ m, at, apps, arts, host, quiet }: { m: Shown; at: number; apps: AppInfo[]; arts: Arts; host: Host; /** Only its steps and the last thing it said show. */ quiet?: boolean }) {
+function Answer({ m, at, apps, arts, host, quiet, fork, readKey }: { m: Shown; at: number; apps: AppInfo[]; arts: Arts; host: Host; /** Only its steps and the last thing it said show. */ quiet?: boolean;
+  /** "Continue in a new chat from here" under it, on the pointer (and whether that's being done). */ fork?: { busy: boolean; go: () => void };
+  /** What it's known by for reading aloud (Read aloud under it). */ readKey: string }) {
   const parts = m.parts || [];
+  const aloud = useReadAloudShown(readKey, m);
   const lastText = quiet ? parts.map((p) => p.type).lastIndexOf("text") : -1;
   // Deep research: its sources number the report's citations, and are all listed under it.
   const research = parts.find((p): p is Research => p.type === "research");
@@ -814,14 +905,24 @@ function Answer({ m, at, apps, arts, host, quiet }: { m: Shown; at: number; apps
   });
   trail();
   return (
-    <div className="rc-msg ai">
-      {shown}
-      {m.live && !parts.length && <span className="muted dots">Thinking</span>}
-      {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
-      {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>Cut off: Archmarshal's server stopped while this was being written. Send your message again.</span></div>}
-      {research && <Sources r={research} />}
-      {!m.live && <StepsFiles parts={parts} />}
-    </div>
+    <>
+      <div className="rc-msg ai">
+        {shown}
+        {m.live && !parts.length && <span className="muted dots">Thinking</span>}
+        {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
+        {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>Cut off: Archmarshal's server stopped while this was being written. Send your message again.</span></div>}
+        {research && <Sources r={research} />}
+        {!m.live && <StepsFiles parts={parts} />}
+        {!m.live && host && <TestsLine chatId={host.chatId} at={m.at} onSay={host.onSay} />}
+      </div>
+      {(fork || aloud) && (
+        <div className={`rc-acts ai${fork?.busy ? " shown" : ""}`}>
+          {aloud && <ReadAloudButton readKey={readKey} markdown={m.live ? "" : answerText(m)} />}
+          {fork && <button type="button" className="icon-btn" disabled={fork.busy} onClick={fork.go}
+            title="Continue in a new chat from here: a new chat with the conversation up to this answer, to go another way without changing this one">{fork.busy ? <LoaderCircle className="spin" /> : <Split />}</button>}
+        </div>
+      )}
+    </>
   );
 }
 

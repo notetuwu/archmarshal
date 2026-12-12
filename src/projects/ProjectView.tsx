@@ -10,7 +10,7 @@
 // reload, a restart, from another address) lands exactly there.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronRight, Columns2, Ellipsis, Files, Folder, FolderPlus, House, LoaderCircle, Lock, Pencil, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Columns2, Ellipsis, Files, FlaskConical, Folder, FolderPlus, House, LoaderCircle, Lock, Pencil, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
 import type { CodeAllow } from "../../shared/code";
 import { DEFAULT_HIDE, type Project, type ProjectLayout, type ProjectSummary } from "../../shared/projects";
 import type { CodeInfo } from "../../shared/code";
@@ -33,6 +33,8 @@ import { loopRun, useLoops } from "../loop/loop";
 import { LoopPanel } from "../loop/LoopPanel";
 import { codeOf, flushLayout, knownLayout, loadLayout, restoreCode, saveLayout } from "./keep";
 import { agoWords, deleteChat, Overview, OverviewHead } from "./Overview";
+import { runTests, TestsButton, TestsDialog } from "./tests";
+import type { ProjectTests } from "../../shared/tests";
 import "./project.css";
 
 type PChat = ProjectSummary["chats"][number];
@@ -159,7 +161,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const defaults = detail?.defaults || null, folders = detail?.folders || project.folders || [], hide = detail ? detail.hide ?? DEFAULT_HIDE : DEFAULT_HIDE;
   const [note, setNote] = useState("");
   /** Changes the project (its other folders, what's kept from the model). */
-  const change = async (what: { folders?: Project["folders"]; hide?: string[] | null }) => {
+  const change = async (what: { folders?: Project["folders"]; hide?: string[] | null; tests?: ProjectTests | null }) => {
     setNote("");
     try { setDetail(await api<Project>(`/api/projects/${project.id}`, { method: "PATCH", body: JSON.stringify(what) })); refresh(); return true; }
     catch (e) { setNote((e as Error).message); window.setTimeout(() => setNote(""), 9000); return false; }
@@ -168,6 +170,12 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const addFolder = () => { api<CodeInfo>("/api/code").then((i) => setPicking(i.recent || []), () => setPicking([])); };
   const dropFolder = (path: string) => change({ folders: folders.filter((f) => f.path !== path) });
   const [keeping, setKeeping] = useState(false);
+  // The project's tests (tests.tsx): their settings' dialog, and the head's pop-up opened by the palette's command.
+  const tests = detail?.tests?.command ? detail.tests : null;
+  const [testing, setTesting] = useState(false), [showTests, setShowTests] = useState(0);
+  // (The page's element, pjEl below: the command is there while this project's page is shown.)
+  const testsEl = useMemo(() => ({ get current() { return pjEl.current; } }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useCommands(testsEl, tests ? { "project.tests": () => { runTests(project.id).catch(() => {}); setShowTests((n) => n + 1); } } : {});
   const [menu, setMenu] = useState(false), menuEl = useAway(menu, () => setMenu(false));
   // Each chat has its own model: the one it was started with, until another is picked for it here.
   const [picked, setPicked] = useState<Record<string, string>>(() => kept<Record<string, string>>(`portal-pj-models:${project.id}`) || {});
@@ -398,14 +406,16 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
         <span className="fill" />
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
         <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat under the others (a tile of its own, below)" : "Open a second chat in this tile first: then one of them can go under the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>
+        {tests && <TestsButton project={project.id} tests={tests} show={showTests} onSettings={() => setTesting(true)} />}
         <div className="menu-wrap pj-head-more" ref={menuEl}>
-          <button type="button" className={`icon-btn${menu ? " on" : ""}`} title="The project's folders, and what's kept from the model" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
+          <button type="button" className={`icon-btn${menu ? " on" : ""}`} title="The project's folders, its tests, and what's kept from the model" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
           {menu && (
             <div className="menu down pj-pop right" role="menu">
               <div className="menu-head"><span>Folders</span></div>
               <div className="menu-item pj-pop-folder" title={project.folder}><Folder /><span className="grow">{folderName(project.folder)}</span></div>
               {folders.map((f) => <div key={f.path} className="menu-item pj-pop-folder" title={f.path}><Folder /><span className="grow">{f.name || folderName(f.path)}</span><button type="button" className="icon-btn" title="Take this folder out of the project (nothing in it is deleted)" onClick={() => dropFolder(f.path)}><X /></button></div>)}
               <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); addFolder(); }}><FolderPlus /><span className="grow">Add a folder…</span></button>
+              <button type="button" role="menuitem" className="menu-item" title="A command that runs the project's tests, by hand or after a turn that changed files" onClick={() => { setMenu(false); setTesting(true); }}><FlaskConical /><span className="grow">Tests…</span></button>
               <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setKeeping(true); }}><Lock /><span className="grow">Files kept from the model…</span></button>
             </div>
           )}
@@ -436,6 +446,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
         <button type="button" className="icon-btn" title="Keep it (it stays in the project's overview)" onClick={() => { window.clearTimeout(closedTimer.current); setClosed(null); }}><X /></button>
       </div></div>}
       {picking && <FolderPicker recent={picking} onPick={(path) => { setPicking(null); change({ folders: [...folders, { path }] }); }} onClose={() => setPicking(null)} />}
+      {testing && <TestsDialog tests={detail?.tests} error={note} onSave={async (t) => { if (await change({ tests: t })) setTesting(false); }} onClose={() => setTesting(false)} />}
       {keeping && <Kept hide={detail?.hide} onSave={async (list) => { if (await change({ hide: list })) setKeeping(false); }} error={note} onClose={() => setKeeping(false)} />}
     </div>
   );

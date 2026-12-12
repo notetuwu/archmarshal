@@ -17,6 +17,7 @@ import type { ChatEvent } from "../shared/types";
 import type { CodeAllow } from "../shared/code";
 import { runTurn, type TurnRequest } from "./chat";
 import { readChat } from "./store";
+import { talkOf } from "./talk";
 
 type Request = TurnRequest & { from?: { chatId: string; title: string } };
 
@@ -179,7 +180,7 @@ export async function startRun(req: Request, waiting: Queued[] = []): Promise<st
     tell(id, { queue: undefined });
     if (rest.length) {
       const chat = readChat(id), code = run.req.code && chat?.code ? { folder: chat.code.folder, allow: chat.code.allow } : run.req.code;
-      const { from: _from, focus: _focus, research: _research, retry: _retry, ...base } = run.req;
+      const { from: _from, focus: _focus, research: _research, retry: _retry, redo: _redo, ...base } = run.req;
       return void startRun({ ...base, chatId: id, text: rest[0].text, images: rest[0].images || [], ...(code ? { code } : {}) }, rest.slice(1)).catch((e) => tell(id, { state: "error", since: Date.now(), doing: String((e as Error).message || e).slice(0, 300) }));
     }
     // A message from another chat that came meanwhile: its turn starts now.
@@ -257,7 +258,10 @@ export function turnOf(b: any): TurnRequest | string {
     // ("loop", Keep going's own way of working: only for a chat that has a loop.)
     ? { folder: path.resolve(b.code.folder), allow: (["ask", "edits", "all", "plan"].includes(b.code.allow) || (b.code.allow === "loop" && typeof b.chatId === "string" && readChat(b.chatId)?.loop) ? b.code.allow : "ask") as CodeAllow } : undefined;
   if (b.code && !code) return "Pick a folder to work in first (its full path).";
-  return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(b.retry === true ? { retry: true } : {}), ...(code ? { code } : {}) };
+  // Conversation mode (talk.ts): the conversation model answers, and never works in the folder itself.
+  const talk = talkOf(b);
+  if (talk) return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: true, talk };
+  return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(b.retry === true ? { retry: true } : {}), ...(Number.isInteger(b.redo) && b.redo >= 0 ? { redo: b.redo as number } : {}), ...(code ? { code } : {}) };
 }
 
 /** /api/runs and below. False: not one of them. */

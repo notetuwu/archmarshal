@@ -60,8 +60,10 @@
 .act-ring .lucide { width: 14px; height: 14px; }
 .shell.narrow .nav .act-ring { display: grid; position: absolute; top: 1px; right: 1px; width: 13px; height: 13px; border-radius: 50%; background: var(--sidebar); }
 .page.island-on { padding-top: 38px; }
-.island { position: absolute; top: 6px; left: 50%; translate: -50% 0; z-index: 30; display: grid; min-width: 220px; max-width: min(460px, calc(100% - 32px)); padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 35%, #000); color: var(--ink); border: 1px solid var(--line-strong); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); animation: island-in .35s cubic-bezier(.2, .9, .3, 1.2); transition: border-radius .2s, padding .2s; }
+.islands { position: absolute; top: 6px; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100% - 32px); z-index: 30; display: flex; align-items: flex-start; justify-content: center; gap: 8px; }
+.island { display: grid; min-width: 220px; max-width: min(460px, calc(100% - 32px)); padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 35%, #000); color: var(--ink); border: 1px solid var(--line-strong); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); animation: island-in .35s cubic-bezier(.2, .9, .3, 1.2); transition: border-radius .2s, padding .2s; }
 .island.wide { border-radius: 18px; padding: 5px; gap: 2px; }
+:root[data-scheme="light"] .island { background: var(--panel); box-shadow: var(--shadow-pop); }
 .island.done { border-color: color-mix(in srgb, var(--ok) 50%, var(--line-strong)); }
 .island.error { border-color: color-mix(in srgb, var(--warn) 50%, var(--line-strong)); }
 @keyframes island-in { from { opacity: 0; scale: .6 .8; } }
@@ -79,6 +81,32 @@
 .island.done .island-pct { color: var(--ok); }
 .island.error .island-pct { color: var(--warn); }
 .island-more { font-size: .76em; font-weight: 700; color: var(--muted); padding: 0 2px; }
+/* The chats' island (ChatIsland.tsx): which chat out of sight finished, needs you or failed; over the page, not
+   pushing it down. Several: the newest, and a count that opens a menu of all. */
+.ci-wrap { position: relative; min-width: 0; max-width: 100%; }
+.chat-island { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 460px; animation: ci-in .22s ease-out; }
+.chat-island.leaving { animation: ci-out .2s ease-in forwards; pointer-events: none; }
+@keyframes ci-in { from { opacity: 0; translate: 0 -6px; scale: .96; } }
+@keyframes ci-out { to { opacity: 0; translate: 0 -6px; scale: .96; } }
+.chat-island .island-main { flex: 1; min-height: 28px; height: auto; padding: 2px 8px 2px 3px; }
+.chat-island .island-text small { font-size: .74em; }
+.chat-island.ask { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
+.chat-island.done .island-icon { background: var(--ok-soft); color: var(--ok); }
+.chat-island.error .island-icon { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.chat-island .ci-more { flex: none; gap: 2px; height: 24px; padding: 0 6px; font-size: .76em; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chat-island .ci-more .lucide { width: 12px; height: 12px; }
+.chat-island .ci-more.on { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.chat-island .ci-x { flex: none; justify-content: center; width: 24px; height: 24px; color: var(--muted); }
+.chat-island .ci-x:hover { color: var(--ink); }
+.chat-island .ci-x .lucide { width: 13px; height: 13px; }
+.ci-menu { left: 50%; translate: -50% 0; width: 340px; }
+.ci-item .grow b { font-weight: 600; }
+.ci-item .grow small { margin-left: 8px; color: var(--muted); font-size: .86em; }
+.ci-item > .lucide { width: 15px; height: 15px; flex: none; color: var(--accent); }
+.ci-item.done > .lucide { color: var(--ok); }
+.ci-item.error > .lucide { color: var(--warn); }
+.ci-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .chat-island, .chat-island.leaving { animation: none; } }
 .view { flex: 1; min-height: 0; overflow: auto; }
 .view.padded { padding: calc(28px * var(--pad)) clamp(18px, 4vw, 48px) 60px; }
 .view.padded > .inner { max-width: 860px; margin: 0 auto; }
@@ -594,6 +622,11 @@ dialog.dialog, .menu, .toast, .games, .compose, .island, .mail-suggest, .mail-me
 /* Settings: a window over the page (Settings.tsx). Its places are down the left, as in an app; the place shown
    scrolls by itself under its title. */
 dialog.dialog.settings { width: min(1060px, calc(100vw - 40px)); height: min(790px, calc(100vh - 40px)); max-height: none; background: var(--bg); }
+/* (Strata's context: a size of one's own, typed beside the buttons.) */
+.ctx-own { gap: 6px; color: var(--muted); font-size: .92em; flex-wrap: nowrap; }
+.ctx-own input { width: 64px; }
+/* (Under it: what Strata's plan says of the chosen size.) */
+.ctx-plan { display: block; margin-top: -4px; }
 .set-win { display: grid; grid-template-columns: 218px minmax(0, 1fr); height: 100%; }
 .set-nav { background: var(--sidebar); border-right: 1px solid var(--line); padding: 12px 10px; align-items: stretch; }
 .set-nav .menu-head { padding: 14px 10px 5px; }
@@ -762,6 +795,26 @@ dialog.dialog.reader { width: min(820px, calc(100vw - 32px)); }
 .chat.side .skill-notice { width: 100%; padding-left: 12px; }
 @keyframes notice-up { from { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .skill-notice { animation: none; } }
+/* Conversation mode (voice/Talk.tsx): a quiet bar that rises out of the message box's top edge, as the skill's notice
+   does: what it's doing (listening, thinking, speaking), the background tasks as pills, and Leave. */
+.talk-bar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; width: min(820px, 100%); margin: 0 auto calc(-1 * var(--box-r, var(--radius-box))); padding: 7px 8px calc(var(--box-r, var(--radius-box)) + 7px) 14px; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--box-r, var(--radius-box)) var(--box-r, var(--radius-box)) 0 0; background: var(--panel); font-size: .9em; animation: notice-up .24s ease-out; }
+.talk-bar + .cp-box { position: relative; }
+.talk-bar .fill { flex: 1; }
+.talk-now { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); }
+.talk-now .lucide { flex: none; color: var(--accent); }
+.talk-now.rec { color: var(--ink); }
+.talk-tasks { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.talk-task { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; height: 24px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); color: var(--ink); font: inherit; font-size: .92em; cursor: pointer; }
+.talk-task:hover { background: var(--hover); }
+.talk-task span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-task .lucide { flex: none; color: var(--muted); }
+.talk-task.waiting { border-color: var(--accent); }
+.talk-task.waiting .lucide { color: var(--accent); }
+.talk-task.idle .lucide { color: var(--ok); }
+.talk-task.error .lucide { color: var(--warn); }
+.talk-mute { font-size: .92em; }
+.chat.side .talk-bar { width: 100%; padding-left: 12px; }
+@media (prefers-reduced-motion: reduce) { .talk-bar { animation: none; } }
 
 /* Chat: the trail. What an answer did before and between its texts, a step to a line, the markers joined by a line. */
 .trail { --dot: 1.75em; display: flex; flex-direction: column; font-size: .9em; color: var(--muted); }
@@ -1677,8 +1730,19 @@ dialog.dialog.pj-changes { width: min(900px, calc(100vw - 32px)); }
 .from-chat i { display: none; }
 .from-chat b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .from-chat:hover b { text-decoration: underline; }
-/* Retry under a message whose answer never came: quiet, at the side of its bubble. */
-.rc-retry { align-self: flex-end; margin-top: calc(-10px * var(--pad)); }
+/* The actions under a message (Edit under theirs, "Continue in a new chat from here" under an answer): shown on the
+   pointer; Retry under a message whose answer never came always, at the side of its bubble. */
+.rc-acts { display: flex; align-items: center; gap: 8px; height: 24px; margin-top: calc(-14px * var(--pad)); opacity: 0; transition: opacity .12s; }
+.rc-acts.me { align-self: flex-end; }
+.rc-acts.ai { align-self: flex-start; margin-left: -4px; }
+.rc-acts .icon-btn { width: 24px; height: 24px; font-size: 14px; }
+.rc-msg:hover + .rc-acts, .rc-acts:hover, .rc-acts:focus-within, .rc-acts.shown { opacity: 1; }
+@media (hover: none) { .rc-acts { opacity: 1; } }
+/* Changing a message of theirs in place (Edit): its bubble holds the text to change, and Cancel and Send under it. */
+.rc-msg.me.editing { width: 92%; display: flex; flex-direction: column; gap: 8px; white-space: normal; }
+.rc-msg.me.editing textarea { width: 100%; min-height: 40px; resize: none; line-height: 1.55; }
+.rc-edit-foot { display: flex; align-items: center; gap: 8px; }
+.rc-edit-foot .muted { font-size: .86em; }
 .trail-body button.steps-chat { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font); }
 .steps-chat .lucide { flex: none; width: 11px; height: 11px; color: var(--muted); }
 /* On a code chat's folder row: it can become a project. */
@@ -2114,6 +2178,14 @@ dialog.dialog.term-dlg { width: min(520px, calc(100vw - 32px)); }
 /* Settings → Voice input (src/VoiceSettings.tsx): each model with its download. */
 .voice-model { display: grid; gap: 8px; }
 .voice-model + .voice-model { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+/* Settings → Voice → Reading aloud (src/SpeechSettings.tsx): a voice's entry picks it, its icon button lets you hear it. */
+.menu-item.speech-voice { padding: 0 4px 0 0; }
+.speech-voice-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 9px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.speech-voice .icon-btn { width: 26px; height: 26px; }
+/* Read aloud under an answer (src/voice/ReadAloud.tsx): Stop, in the accent, stays in sight while it reads that answer,
+   and so does what went wrong. */
+.rc-acts .icon-btn.reading { color: var(--accent); }
+.rc-acts:has(.reading, .msg-error) { opacity: 1; }
 
 /* The command palette (Ctrl+Shift+P, CommandPalette.tsx): a find field and the commands, near the top of the window,
    in the model menu's look; it also lists places to pick one of (references). */
@@ -2239,4 +2311,24 @@ button.hp-node:hover, button.hp-node:focus-visible { border-color: var(--line-st
 .hp-more > summary:hover { color: var(--ink); }
 .hp-more > pre { margin: 8px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); font: .86em/1.55 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hp-more > .trail { margin-top: 8px; }
+/* A helper in the answer (HelperStep): its name, what it was told folded to two lines, and a line that follows it. */
+.steps-trail .trail-step.hp-step:not(.one) { padding-bottom: 10px; }
+.steps-trail .trail-step.hp-step:last-child { padding-bottom: 0; }
+.hp-head { gap: 8px; }
+.trail-body .hp-kind { flex: none; color: var(--ink); font-weight: 600; }
+.trail-body .hp-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--ink) 88%, var(--muted)); font: .92em ui-monospace, Consolas, monospace; }
+.trail-body small.hp-facts { flex-shrink: 100; }
+.hp-told { flex-direction: row; align-items: flex-start; gap: 10px; margin: 2px 0 4px; padding: 7px 11px; cursor: pointer; transition: border-color .12s; }
+.hp-told:hover { border-color: var(--line-strong); }
+.hp-told:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hp-in { flex: none; padding-top: .15em; color: var(--muted); font-size: .78em; font-weight: 600; letter-spacing: .06em; line-height: 1.55; user-select: none; }
+.hp-told pre { flex: 1; min-width: 0; margin: 0; max-height: 3em; overflow: hidden; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); font: .9em/1.55 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; mask-image: linear-gradient(to bottom, black 35%, transparent); }
+.hp-told.all { cursor: auto; }
+.hp-told.all pre { max-height: 16em; overflow: auto; mask-image: none; cursor: text; }
+.hp-status { display: flex; align-items: center; gap: 8px; min-width: 0; line-height: 1.5; }
+.hp-status-line { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-status-what { color: var(--ink); }
+.hp-status.warn .hp-status-line { color: var(--warn); }
+.trail-body .hp-open { flex: none; margin-left: auto; color: var(--accent); font-size: .94em; font-weight: 600; }
+.trail-body .hp-open:hover { color: var(--accent); text-decoration: underline; }
 @media (max-width: 620px) { .hp-map { grid-template-columns: minmax(0, 1fr); row-gap: 14px; } .hp-main::after, .hp-list::before, .hp-list .hp-node::before { display: none; } }

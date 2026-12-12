@@ -10,9 +10,12 @@ export const DATA = path.resolve(process.env.PORTAL_DATA || path.join(process.cw
 const SETTINGS_FILE = path.join(DATA, "settings.json");
 const CHATS = path.join(DATA, "chats");
 
-/** The contexts a Strata model can be started with (Settings → Local models → Strata). 256k is the most Qwen4 was
- *  trained on. */
-export const STRATA_CTX = [32768, 65536, 131072, 262144];
+/** The contexts a Strata model can be started with (Settings → Local models → Strata). These are the
+ *  ones offered as buttons; any size between the two limits below can be typed. Qwen4-35B-A3B is made for 1,048,576
+ *  by its model card; Strata 0.2.29 takes 256k as what it was trained on and adds rope scaling past that (which of
+ *  the two is right isn't settled), and people report it getting vaguer past 256k. */
+export const STRATA_CTX = [32768, 65536, 131072, 262144, 524288, 1048576];
+const STRATA_CTX_MIN = 4096, STRATA_CTX_MAX = 8388608;
 const DEFAULTS: Settings = {
   ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, localHelpers: 1, instructions: "", geminiProject: "" },
   // The trip planner at its usual address, with what it had before apps were a list. Others are added in Settings.
@@ -59,7 +62,7 @@ function clean(s: any): Settings {
       ollamaUrl: url(ai.ollamaUrl ?? old.find((p) => p?.kind === "ollama")?.baseUrl, DEFAULTS.ai.ollamaUrl),
       strataUrl: url(ai.strataUrl, DEFAULTS.ai.strataUrl),
       strataModel: /^[\w.\-]{0,60}\/[\w.\-]{1,60}$/.test(str(ai.strataModel)) ? str(ai.strataModel) : "",
-      strataCtx: STRATA_CTX.includes(Number(ai.strataCtx)) ? Number(ai.strataCtx) : DEFAULTS.ai.strataCtx,
+      strataCtx: Number(ai.strataCtx) >= STRATA_CTX_MIN && Number(ai.strataCtx) <= STRATA_CTX_MAX ? Math.round(Number(ai.strataCtx)) : DEFAULTS.ai.strataCtx,
       strataEffort: STRATA_EFFORTS.includes(ai.strataEffort) ? ai.strataEffort : DEFAULTS.ai.strataEffort,
       // (Whole minutes, a day at most. Settings offers a few; any number is kept, which is how it's tried out with 1.)
       strataIdle: Math.max(0, Math.min(1440, Math.round(Number(ai.strataIdle)) || 0)),

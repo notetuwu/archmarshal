@@ -2,29 +2,34 @@
 // usage, how the chat answers, web search, apps, accounts, the look). Shared by every app: one opened inside uses these
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
 import { AppsTab } from "./AppsTab";
+import { ChatAlertsSetting } from "./ChatIsland";
 import { KeysTab } from "./KeysTab";
 import { AiSettings } from "./code/settings/AiSettings";
+import { GitSettings } from "./code/settings/GitSettings";
 import { CodeThemeSettings } from "./code/settings/CodeThemeSettings";
 import { SnippetSettings } from "./code/settings/SnippetSettings";
 import { SaveSettings } from "./code/settings/SaveSettings";
+import { BreadcrumbsSetting } from "./code/Breadcrumbs";
 import { LspTab } from "./LspTab";
 import { LimitsPanel } from "./LimitsPanel";
 import { OllamaPanel } from "./OllamaPanel";
 import { SearxngPanel } from "./SearxngPanel";
 import { SkillsTab } from "./SkillsTab";
-import { StrataPanel, kTokens } from "./StrataPanel";
+import { ContextPlan, StrataPanel, kTokens } from "./StrataPanel";
 import { ThemePage } from "./ThemePage";
 import { UpdatesPage } from "./UpdatesPage";
 import { VoiceSettings } from "./VoiceSettings";
+import { SpeechSettings } from "./SpeechSettings";
+import { TalkSettings } from "./voice/Talk";
 import { put } from "./api";
 import { setSuggestOn, suggestOn } from "./Suggest";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -33,8 +38,9 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
   { group: "Models", id: "local", name: "Local models", icon: Cpu, about: "Models that run on this computer: free and private." },
   { group: "Models", id: "cloud", name: "Online models", icon: Cloud, about: "Models over the internet: your Claude plan, API keys, other servers." },
   { group: "Models", id: "usage", name: "Usage and limits", icon: Gauge, about: "How much of each connected AI is left." },
-  { group: "Models", id: "chat", name: "How it answers", icon: SlidersHorizontal, about: "The model a chat starts with, and what it should always know." },
-  { group: "Models", id: "voice", name: "Voice input", icon: Mic, about: "What turns your speech into text: Whisper, or Parakeet as a download." },
+  { group: "Models", id: "chat", name: "How it answers", icon: SlidersHorizontal, about: "The model a chat starts with, what it should always know, and how you're told when a chat needs you." },
+  { group: "Models", id: "voice", name: "Voice", icon: Mic, about: "Speaking instead of typing (Whisper or Parakeet), and answers read aloud (Supertonic): each a download." },
+  { group: "Models", id: "talk", name: "Conversation mode", icon: AudioLines, about: "Talking with a chat while it has the work done in the background: the model you talk with, and listening on by itself." },
   { group: "Connections", id: "search", name: "Web search", icon: Globe, about: "A search engine on this computer, for the chat and the apps." },
   { group: "Connections", id: "apps", name: "Apps", icon: LayoutGrid, about: "The apps the chat can use, and what each may have." },
   { group: "Connections", id: "skills", name: "Skills", icon: BookOpen, about: "Instructions for particular kinds of task, which the chat reads when a request fits." },
@@ -46,9 +52,11 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
   { group: "About", id: "updates", name: "Updates", icon: RotateCw, about: "The version that runs, a newer one, and what changed in each." },
 ];
 /** What the search field finds: a setting's name, where it is, and other words for it. */
+/** Strata's context sizes offered as buttons; any other is typed beside them. */
+const CTX_SIZES = [32768, 65536, 131072, 262144, 524288, 1048576];
 const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "local", local: "ollama" }, title: "Ollama", words: "install models download library recommended graphics card start by itself address" },
-  { at: { place: "local", local: "strata" }, title: "Strata's context size", words: "context tokens 32k 64k 128k 256k memory" },
+  { at: { place: "local", local: "strata" }, title: "Strata's context size", words: "context tokens 32k 64k 128k 256k 512k 1M memory" },
   { at: { place: "local", local: "strata" }, title: "Keep Strata's model loaded", words: "idle unload stop unused minutes hours graphics memory free keep alive" },
   { at: { place: "local", local: "strata" }, title: "Strata", words: "qwen4 install run stop model download start by itself address" },
   { at: { place: "local", local: "other" }, title: "Other local servers", words: "lm studio llama.cpp jan koboldcpp vllm look for ports" },
@@ -60,7 +68,12 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "chat" }, title: "Context for Ollama models", words: "tokens num_ctx memory" },
   { at: { place: "chat" }, title: "Suggest what I might write next", words: "suggestion next prompt tab predict placeholder ghost" },
   { at: { place: "chat" }, title: "Anything it should always know or do", words: "instructions system prompt language" },
+  { at: { place: "chat" }, title: "Tell me when a chat needs me", words: "notifications notify alerts island desktop finished done approval ok question failed" },
   { at: { place: "voice" }, title: "Voice input", words: "speech dictation microphone whisper parakeet transcription download" },
+  { at: { place: "voice" }, title: "Reading aloud", words: "read aloud text to speech tts speak voices supertonic download listen" },
+  { at: { place: "voice" }, title: "Reading voice and speed", words: "voice female male hear it speed rate faster slower" },
+  { at: { place: "voice" }, title: "Read answers aloud by themselves", words: "auto read automatically speak answers tts" },
+  { at: { place: "talk" }, title: "Conversation mode", words: "talk voice conversation jarvis speak spoken replies background tasks model for conversation keep listening hands-free" },
   { at: { place: "search" }, title: "SearXNG", words: "web search docker deep research" },
   { at: { place: "apps" }, title: "Apps the chat can use", words: "trip planner finance grants tools start restart remove" },
   { at: { place: "apps" }, title: "Add or install an app", words: "address catalog github look for running" },
@@ -69,6 +82,7 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "editor" }, title: "Code colours", words: "syntax highlighting theme atom one dark monokai dracula" },
   { at: { place: "editor" }, title: "Suggestions from a model as you type", words: "inline ai completion copilot ghost text autocomplete" },
   { at: { place: "editor" }, title: "Saving files by themselves", words: "auto save autosave delay focus ctrl s" },
+  { at: { place: "editor" }, title: "Blame and reviewing changes", words: "git blame gitlens author who changed line review commit model source control" },
   { at: { place: "editor" }, title: "Snippets", words: "templates shortcuts tab stops" },
   { at: { place: "keys" }, title: "Keyboard shortcuts", words: "keys keybindings hotkeys command palette ctrl shift" },
   { at: { place: "lsp" }, title: "Language servers", words: "lsp typescript python pyright rust gopls clangd completion intellisense errors definition rename" },
@@ -128,6 +142,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
     if (Object.keys(patch).length) void send(patch);
   }, [send]);
   /** A setting changed: shown at once, saved now (a switch, a menu) or shortly (typing). */
+  // (A context that isn't one of the buttons was typed: it shows in the field.)
+  const [ownCtx, setOwnCtx] = useState(() => (CTX_SIZES.includes(settings.ai.strataCtx) ? "" : String(Math.round(settings.ai.strataCtx / 1024))));
   const change = (patch: Partial<typeof ai>, typing = false) => {
     setAi((a) => ({ ...a, ...patch }));
     Object.assign(waiting.current, patch);
@@ -205,12 +221,14 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             {place === "local" && local === "strata" && <StrataPanel onChanged={onModels} idle={ai.strataIdle}>
               <label className="check" title="When this app starts and Strata serves nothing, it starts the model it ran last. That model then fills the graphics memory until you stop it, so models from Ollama have less room. Off: a model only runs when you press Run."><input type="checkbox" checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} /> Start Strata's last model by itself{settings.ai.strataModel ? ` (${settings.ai.strataModel.split("/")[1]})` : ""}</label>
               <div className="row">
-                <span title="How much the model can read and write at once: the conversation, files, tool results and its answer together. Bigger takes more memory and makes a long conversation slower to read. 256k is the most Qwen4 was trained on.">Context</span>
+                <span title="How much the model can read and write at once: the conversation, files, tool results and its answer together. Bigger takes more memory and makes a long conversation slower to read. Qwen4's own description says it's made for up to 1M; Strata treats 256k as its limit and stretches it past that, and people report vaguer answers there. Any other size can be typed, in thousands of tokens.">Context</span>
                 <div className="seg">
-                  {[32768, 65536, 131072, 262144].map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => change({ strataCtx: n })}>{kTokens(n)}</button>)}
+                  {CTX_SIZES.map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => { setOwnCtx(""); change({ strataCtx: n }); }}>{kTokens(n)}</button>)}
                 </div>
+                <label className="row ctx-own" title="Another size, in thousands of tokens (4 to 8192)">or <input value={ownCtx} inputMode="numeric" placeholder="other" aria-label="Another context size, in thousands of tokens" onChange={(e) => { const t = e.target.value.replace(/[^\d]/g, "").slice(0, 4); setOwnCtx(t); const k = Number(t); if (k >= 4 && k <= 8192) change({ strataCtx: k * 1024 }, true); }} /> k</label>
                 <span className="muted small">Used when a model is next started.</span>
               </div>
+              <ContextPlan context={ai.strataCtx} />
               <div className="row">
                 <span title="How long Qwen4 thinks before each answer and each step. Less thinking goes quicker and keeps a code chat from going round in circles; more can help a hard question. Off answers at once. For every chat that uses Strata.">Thinking</span>
                 <div className="seg">
@@ -333,6 +351,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                 <label className="field">Anything it should always know or do
                   <textarea rows={5} value={ai.instructions} onChange={(e) => change({ instructions: e.target.value }, true)} placeholder="e.g. Answer in German. I live in Dresden, so trips start there unless I say otherwise." />
                 </label>
+                <ChatAlertsSetting onNote={setNote} />
               </div>
             </>}
 
@@ -347,7 +366,13 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
               </div>
             </>}
 
-            {place === "voice" && <VoiceSettings brand={brand} />}
+            {place === "voice" && <>
+              <h2>Voice input</h2>
+              <VoiceSettings brand={brand} />
+              <h2>Reading aloud</h2>
+              <SpeechSettings />
+            </>}
+            {place === "talk" && <TalkSettings onNote={setNote} />}
 
             {place === "apps" && <AppsTab brand={brand} apps={apps} entries={settings.apps} onSaved={onSaved} onRestarted={onRestarted} />}
             {place === "skills" && <SkillsTab brand={brand} onChanged={() => saved.current(settings)} />}
@@ -356,10 +381,14 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
               <p className="lead">{here.about}</p>
               <h2>Saving</h2>
               <SaveSettings />
+              <h2>Breadcrumbs</h2>
+              <BreadcrumbsSetting />
               <h2>Code colours</h2>
               <CodeThemeSettings />
               <h2>Suggestions as you type</h2>
               <AiSettings />
+              <h2>Source control</h2>
+              <GitSettings defaultModel={settings.ai.defaultModel} />
               <h2>Snippets</h2>
               <SnippetSettings />
             </>}

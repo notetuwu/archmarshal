@@ -1,7 +1,7 @@
 // What "Keep going" lets through unasked, and what it asks (server/code/policy.ts). Run: npx tsx tests/policy.test.ts
 // Each line: the shell ("b": the Bash tool, "p": the PowerShell tool), the command, and whether it has to be asked.
 import path from "node:path";
-import { judge, judgeCommand, type PolicyCtx } from "../server/code/policy";
+import { endsOthers, judge, judgeCommand, type PolicyCtx } from "../server/code/policy";
 
 const WIN = process.platform === "win32";
 const top = WIN ? "C:\\work" : "/work";
@@ -415,5 +415,41 @@ if ("ask" in judgeCommand("frobnicate --all", "bash", trusted)) { failed++; cons
 if (!("ask" in judgeCommand("frobnicate ../../x", "bash", trusted))) { failed++; console.log("WRONG: a trusted program with a path outside should still ask"); }
 if ("program" in judgeCommand("git push", "bash", ctx)) { failed++; console.log("WRONG: git push isn't asked for being unknown"); }
 
-console.log(failed ? `${failed} wrong of ${cases.length + tools.length + 4}` : `All ${cases.length + tools.length + 4} right (${cases.filter((c) => !c[2]).length} commands allowed, ${cases.filter((c) => c[2]).length} asked).`);
+// Ending programs it can't know it started (refused for a model on this computer in every mode, Bypass too): by name,
+// through wrappers and shells inside the command. By a process id is fine, also one worked out when it runs.
+const REFUSE = true, FINE = false;
+const ends: ["bash" | "ps", string, boolean][] = [
+  ["bash", "taskkill //IM msedge.exe //F", REFUSE],
+  ["bash", "taskkill /IM node.exe /F", REFUSE],
+  ["bash", `taskkill //FI "IMAGENAME eq chrome.exe" //F`, REFUSE],
+  ["bash", "sleep 2; taskkill //IM msedge.exe //F 2>&1 | tail -1", REFUSE],
+  ["bash", `cmd //c "taskkill /IM msedge.exe /F"`, REFUSE],
+  ["bash", `powershell -NoProfile -Command "Stop-Process -Name msedge -Force"`, REFUSE],
+  ["bash", `powershell -NoProfile -Command "Get-Process msedge | Stop-Process -Force"`, REFUSE],
+  ["bash", "pkill -f vite", REFUSE],
+  ["bash", "killall node", REFUSE],
+  ["bash", "kill $(pgrep node)", REFUSE],
+  ["bash", "kill -9 -1", REFUSE],
+  ["bash", "wmic process where name='msedge.exe' delete", REFUSE],
+  ["ps", "Stop-Process -Name node", REFUSE],
+  ["ps", "Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force", REFUSE],
+  ["ps", "Get-Process msedge | ForEach-Object { $_.Kill() }", REFUSE],
+  ["bash", "taskkill //PID 25860 //T //F 2>&1; sleep 2", FINE],
+  ["bash", "taskkill /PID 4242 /F", FINE],
+  ["bash", "kill 4242", FINE],
+  ["bash", "kill -9 $!", FINE],
+  ["bash", "kill %1", FINE],
+  ["ps", "Stop-Process -Id 4242 -Force", FINE],
+  ["ps", "Stop-Process -Id (Get-NetTCPConnection -LocalPort 5173 -State Listen).OwningProcess -Force", FINE],
+  ["bash", "tasklist | grep -i msedge", FINE],
+  ["bash", "npm run dev", FINE],
+  ["bash", "npx tsc --noEmit 2>&1 | head -20", FINE],
+  ["bash", `grep -rn "taskkill" docs`, FINE],
+];
+for (const [sh, command, refuse] of ends) {
+  const why = endsOthers(command, sh);
+  if (!!why !== refuse) { failed++; console.log(`WRONG (${refuse ? "should refuse" : "should let through"}) ${sh}: ${command}${why ? `\n      → ${why}` : ""}`); }
+}
+
+console.log(failed ? `${failed} wrong of ${cases.length + tools.length + 4 + ends.length}` : `All ${cases.length + tools.length + 4 + ends.length} right (${cases.filter((c) => !c[2]).length} commands allowed, ${cases.filter((c) => c[2]).length} asked, ${ends.filter((c) => c[2]).length} ending others refused).`);
 process.exit(failed ? 1 : 0);

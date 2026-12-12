@@ -9,6 +9,9 @@
 //   POST commit {message, amend}      what's staged; with nothing staged, every change (smart commit)
 //   POST push, pull, fetch, sync      with the person's own credentials; git never asks (it can't be answered here)
 //   POST message {model}              a message for what would be committed, written by that model → {message}
+//   POST review {id, model}, review-stop {id}   that model reviews what would be committed → GitReview
+//   POST blame {path, text}           who last changed each line of the file, whose text is `text` now → GitBlame
+//   POST stagechange {path, head, text} stages one change of a file: `text` is `head` (the last commit's) with it
 //   POST stash, pop                   POST checkout {branch | commit}, branch {name, from}, rename {name},
 //   POST delete {name, force}, merge {name}, abort, revert {id}
 // Git runs hidden, in the folder, with no shell, and every path is checked to stay inside the folder (also through
@@ -16,10 +19,12 @@
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { askModel, findModel } from "../ai";
+import { readSettings } from "../store";
 import { keptAway } from "./ask";
-import type { GitBranch, GitBranches, GitFile, GitGraph, GitRef, GitStatus, GraphCommit } from "../../src/code/git-types";
+import type { BlameCommit, GitBlame, GitBranch, GitBranches, GitFile, GitGraph, GitRef, GitReview, GitStatus, GraphCommit, ReviewFinding } from "../../src/code/git-types";
 
 type Reply = (status: number, body: unknown) => void;
 class Bad extends Error { constructor(public status: number, message: string, public code = "") { super(message); } }
@@ -287,6 +292,64 @@ async function files(root: string, q: URLSearchParams) {
   return { id, merge: parents.length > 1, changes: changes.filter((c) => c.path.startsWith(prefix)).map((c) => ({ ...c, path: c.path.slice(prefix.length) })) };
 }
 
+const BOM = "﻿";
+/** Text with its line ends as "\n" and without a byte-order mark (as the editor holds it). */
+const lf = (s: string) => (s.startsWith(BOM) ? s.slice(1) : s).replace(/\r\n?/g, "\n");
+const ZERO = /^0{40}$/;
+
+/** Who last changed each line of a file, as `git blame --porcelain` says, for the file's text as the editor has it
+ *  now (saved or not: lines not saved yet are "not committed yet"). Its lines are given the line ends and byte-order
+ *  mark of the file on disk, so they compare with what git has. */
+async function blame(root: string, b: any): Promise<GitBlame> {
+  await repoOf(root);
+  const { full, rel } = at(root, b?.path);
+  if (typeof b?.text !== "string") throw new Bad(400, "Say what the file holds now.");
+  if (b.text.length > 6_000_000) throw new Bad(413, "That file is too big to say who changed each line.");
+  let disk = "";
+  try { const buf = fs.readFileSync(full); disk = buf.subarray(0, 65536).toString("utf8"); } catch { /* not on disk (yet): as git has it */ }
+  let text = lf(b.text);
+  if (/\r\n/.test(disk)) text = text.replace(/\n/g, "\r\n");
+  if (disk.startsWith(BOM)) text = BOM + text;
+  const r = await git(root, ["blame", "--porcelain", "--contents", "-", "--", rel], { input: text, read: true, timeout: 30_000 });
+  if (!r.ok) {
+    if (/no such path|does not have any commits|bad revision|no such ref|unknown revision|not have any commits/i.test(r.err)) return { commits: [], lines: [], none: true };
+    throw why(r, "Reading who changed each line");
+  }
+  const commits: BlameCommit[] = [], index = new Map<string, number>(), lines: number[] = [];
+  let cur = -1, final = 0;
+  for (const l of r.out.split("\n")) {
+    if (l.startsWith("\t")) { if (final > 0) lines[final - 1] = cur; continue; }
+    const h = /^([0-9a-f]{40}) \d+ (\d+)/.exec(l);
+    if (h) {
+      final = Number(h[2]);
+      if (ZERO.test(h[1])) { cur = -1; continue; }
+      let i = index.get(h[1]);
+      if (i === undefined) { i = commits.length; index.set(h[1], i); commits.push({ id: h[1], author: "", email: "", at: 0, subject: "", message: "" }); }
+      cur = i;
+      continue;
+    }
+    if (cur < 0) continue;
+    const sp = l.indexOf(" "), key = sp > 0 ? l.slice(0, sp) : l, val = sp > 0 ? l.slice(sp + 1).replace(/\r$/, "") : "";
+    const c = commits[cur];
+    if (key === "author") c.author = val;
+    else if (key === "author-mail") c.email = val.replace(/^<|>$/g, "");
+    else if (key === "author-time") c.at = Number(val) * 1000;
+    else if (key === "summary") c.subject = val;
+  }
+  for (let i = 0; i < lines.length; i++) if (lines[i] === undefined) lines[i] = -1;
+  // The whole message of each commit (the hover shows it), and who "you" are.
+  const ids = commits.slice(0, 600).map((c) => c.id);
+  const [msgs, me] = await Promise.all([
+    ids.length ? git(root, ["show", "-s", "--format=%x1e%H%x1f%B", ...ids], { read: true, timeout: 20_000 }) : Promise.resolve({ ok: true, out: "", err: "" } as Ran),
+    git(root, ["config", "user.name"], { read: true, timeout: 5000 }),
+  ]);
+  const body = new Map<string, string>();
+  for (const block of msgs.out.split("\x1e").slice(1)) { const at = block.indexOf("\x1f"); body.set(block.slice(0, at), block.slice(at + 1).trim()); }
+  const name = me.out.trim();
+  for (const c of commits) { const m = body.get(c.id) || c.subject; c.message = m.length > 3000 ? `${m.slice(0, 3000)}…` : m; if (name && c.author === name) c.mine = true; }
+  return { commits, lines };
+}
+
 // ---- Doing ------------------------------------------------------------------------------------------------------------
 
 /** The files a request names, checked (and for a moved file, where it came from too). */
@@ -317,6 +380,42 @@ async function unstage(root: string, b: any) {
   // (reset says "Unstaged changes after reset" and answers 1 on some versions: that's not a failure.)
   if (!r.ok && r.err.trim()) throw why(r, "Unstaging");
   return { ok: true };
+}
+
+/** Stages one change of a file (VS Code's "Stage change" in the editor's gutter): `text` is the file as the last
+ *  commit has it (`head`, as the page had it) with that one change made. When nothing of the file is staged yet, that
+ *  is what's staged; when something is, the change goes in beside it (a three-way merge of the staged version, the
+ *  last commit, and `text`), and an overlap is refused. The file's line ends and byte-order mark are git's. */
+async function stageChange(root: string, b: any) {
+  await repoOf(root);
+  const { rel } = at(root, b?.path);
+  if (typeof b?.head !== "string" || typeof b?.text !== "string") throw new Bad(400, "Say which change to stage.");
+  const head = await git(root, ["show", `HEAD:./${rel}`], { read: true, timeout: 10_000 });
+  if (!head.ok) throw new Bad(400, "The last commit doesn't have this file, so there is no change of it to stage on its own. Stage the whole file.");
+  if (head.out.includes("\0") || head.out.includes("�")) throw new Bad(400, "This file isn't plain UTF-8 text, so one change of it can't be staged from here. Stage the whole file.");
+  if (lf(head.out) !== lf(b.head)) throw new Bad(409, "The last commit changed meanwhile. Look at the change again, then stage it.");
+  const entry = (await git(root, ["ls-files", "--stage", "--", rel], { read: true, timeout: 5000 })).out.split("\n").filter(Boolean);
+  if (entry.length !== 1 || !/^\d{6} [0-9a-f]+ 0\t/.test(entry[0])) throw new Bad(400, entry.length ? "This file is in the middle of a merge. Settle it first." : "What's staged has this file as deleted. Unstage that first.");
+  const mode = entry[0].slice(0, 6);
+  const eol = /\r\n/.test(head.out) ? "\r\n" : "\n", bom = head.out.startsWith(BOM) ? BOM : "";
+  let next = bom + lf(b.text).replace(/\n/g, eol);
+  const staged = await git(root, ["show", `:./${rel}`], { read: true, timeout: 10_000 });
+  if (staged.ok && staged.out !== head.out) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "am-stage-"));
+    try {
+      const f = (n: string, t: string) => { const p = path.join(dir, n); fs.writeFileSync(p, t); return p; };
+      const r = await git(root, ["merge-file", "-p", "--quiet", f("staged", staged.out), f("head", head.out), f("change", next)], { read: true, timeout: 10_000 });
+      if (!r.ok) throw new Bad(409, "Some of this file is staged already, and it overlaps this change, so the change can't be staged on its own. Stage the whole file, or unstage it first.");
+      next = r.out;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  const top = (await git(root, ["rev-parse", "--show-toplevel"], { read: true, timeout: 5000 })).out.trim();
+  const { prefix } = await repoOf(root);
+  const h = await git(root, ["hash-object", "-w", "--stdin", "--no-filters"], { input: next, timeout: 10_000 });
+  if (!h.ok || !top) throw why(h, "Staging the change");
+  const u = await git(top, ["update-index", "--cacheinfo", `${mode},${h.out.trim()},${prefix}${rel}`], { timeout: 10_000 });
+  if (!u.ok) throw why(u, "Staging the change");
+  return { ok: true, said: `Staged that change of "${path.basename(rel)}".` };
 }
 
 /** Moves files to the Recycle Bin (Windows), without a window or a question; false when that didn't work. */
@@ -639,10 +738,140 @@ async function message(root: string, b: any): Promise<{ message: string }> {
   return { message: text.slice(0, 4000) };
 }
 
+// ---- A review of the changes, by a model ------------------------------------------------------------------------------
+
+/** What's shown to the model at most (characters of the numbered diff); files past it are left out whole. */
+const MAX_REVIEW = 60_000, MAX_REVIEW_NEW = 12_000;
+/** The reviews under way, by the page's id: stopping one ends the model's answer. */
+const reviews = new Map<string, AbortController>();
+
+const REVIEW_SYSTEM = `You review code changes before they are committed, as a careful senior engineer would. Look for real problems: bugs, wrong logic, crashes, unhandled errors, security holes, data loss, race conditions, broken edge cases, leftover debugging code, and clear mistakes in names or text. Don't comment on style or formatting, don't praise, and don't describe what the change does.
+
+Each line of the changes starts with its line number in the new version of the file (blank for a removed line), then "+" for an added line, "-" for a removed one, or a space for an unchanged one.
+
+Answer with JSON only: no code fence, no words before or after it. Exactly this form:
+{"findings":[{"file":"src/app.ts","line":12,"severity":"high","issue":"What is wrong and why, in one or two sentences."}]}
+"file" is the file's path exactly as given after "File:". "line" is the line number in the new version where the problem is. "severity" is "high" (it will break something or lose data), "medium" (it is wrong in some cases) or "low" (worth a second look). Report each problem once, most serious first, at most 20. With nothing worth reporting, answer {"findings":[]}.`;
+
+/** A unified diff with every line numbered as it is in the new version (removed lines unnumbered), per file. */
+function numbered(diff: string): { file: string; text: string }[] {
+  const out: { file: string; text: string }[] = [];
+  let cur: { file: string; lines: string[] } | null = null, n = 0;
+  const done = () => { if (cur) out.push({ file: cur.file, text: cur.lines.join("\n") }); };
+  for (const raw of diff.split("\n")) {
+    const l = raw.replace(/\r$/, "");
+    if (l.startsWith("diff --git ")) { done(); cur = { file: "", lines: [] }; continue; }
+    if (!cur) continue;
+    if (l.startsWith("+++ ")) { const p = l.slice(4).replace(/\t$/, ""); if (p !== "/dev/null") cur.file = p.replace(/^b\//, ""); cur.lines.unshift(`File: ${cur.file}`); continue; }
+    if (l.startsWith("--- ")) { const p = l.slice(4).replace(/\t$/, ""); if (p === "/dev/null") cur.lines.push("(a new file)"); else cur.file ||= p.replace(/^a\//, ""); continue; }
+    if (/^(index |new file mode|deleted file mode|old mode|new mode|similarity index|rename from|rename to)/.test(l)) { if (l.startsWith("deleted file")) cur.lines.push("(the file is deleted)"); continue; }
+    if (l.startsWith("Binary files")) { cur.lines.push("(a binary file: not shown)"); continue; }
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(l);
+    if (h) { n = Number(h[1]); cur.lines.push(`@@${h[2] ? ` ${h[2].trim()}` : ""}`); continue; }
+    if (l.startsWith("+")) cur.lines.push(`${String(n++).padStart(5)} +${l.slice(1)}`);
+    else if (l.startsWith("-")) cur.lines.push(`      -${l.slice(1)}`);
+    else if (l.startsWith(" ")) cur.lines.push(`${String(n++).padStart(5)}  ${l.slice(1)}`);
+    else if (l.startsWith("\\")) continue;
+  }
+  done();
+  // (A file whose head named no "+++" line, deleted or binary, takes its name from the "diff --git" line's.)
+  return out.filter((f) => f.file);
+}
+
+const SEVERITY: Record<string, ReviewFinding["severity"]> = { high: "high", critical: "high", blocker: "high", error: "high", major: "high", bug: "high", medium: "medium", moderate: "medium", warning: "medium", low: "low", minor: "low", info: "low", nit: "low", suggestion: "low", note: "low" };
+/** The findings in a model's answer, when it gave the JSON asked for (in a fence, or with words around it, it's still
+ *  found); null when there's none to read. */
+function findingsOf(answer: string): ReviewFinding[] | null {
+  const t = answer.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const tries = [t, t.replace(/^```[\w-]*\s*\n?/, "").replace(/\n?```\s*$/, "")];
+  const a = t.indexOf("{"), z = t.lastIndexOf("}"); if (a >= 0 && z > a) tries.push(t.slice(a, z + 1));
+  const a2 = t.indexOf("["), z2 = t.lastIndexOf("]"); if (a2 >= 0 && z2 > a2) tries.push(t.slice(a2, z2 + 1));
+  for (const s of tries) {
+    let v: any;
+    try { v = JSON.parse(s); } catch { continue; }
+    const list = Array.isArray(v) ? v : Array.isArray(v?.findings) ? v.findings : Array.isArray(v?.issues) ? v.issues : null;
+    if (!list) continue;
+    const out: ReviewFinding[] = [];
+    for (const f of list.slice(0, 50)) {
+      if (!f || typeof f !== "object") continue;
+      const issue = String(f.issue ?? f.message ?? f.problem ?? f.description ?? "").trim();
+      if (!issue) continue;
+      const line = Math.floor(Number(f.line ?? f.lineNumber ?? 0));
+      out.push({
+        file: String(f.file ?? f.path ?? "").trim().replace(/^[ab]\//, "").replace(/^\.\//, ""),
+        line: Number.isFinite(line) && line > 0 ? line : 0,
+        severity: SEVERITY[String(f.severity ?? "").toLowerCase().trim()] || "medium",
+        issue: issue.slice(0, 800),
+      });
+    }
+    const rank = { high: 0, medium: 1, low: 2 };
+    return out.sort((x, y) => rank[x.severity] - rank[y.severity]);
+  }
+  return null;
+}
+
+/** Has a model review what Commit would commit now (what's staged; with nothing staged, every change): it's shown
+ *  the diff with the new lines numbered, and answers in JSON with the file, the line, how serious, and what's wrong.
+ *  The model is the one the page names, else the one new chats start with. Files the project keeps from the model
+ *  are left out; a diff too big is cut (whole files), and the answer says which were left out. */
+async function review(root: string, b: any): Promise<GitReview> {
+  const id = typeof b?.id === "string" ? b.id.slice(0, 80) : "";
+  const asked = String(b?.model || "") || readSettings().ai.defaultModel || "";
+  const found = findModel(asked);
+  if (!found) throw new Bad(400, asked ? `${asked.slice(asked.indexOf("::") + 2)} isn't among the models here. Pick another for reviews in Settings → Code editor → Source control.` : "Pick a model for reviews first: Settings → Code editor → Source control (or a model new chats start with, in Settings → Chat).");
+  await repoOf(root);
+  const st = await status(root), staged = st.staged.length > 0;
+  const all = staged ? st.staged : st.changes;
+  if (!all.length) throw new Bad(400, "There are no changes to review.");
+  const shown = all.filter((f) => !keptAway(root, f.path)).slice(0, 400);
+  if (!shown.length) throw new Bad(400, "Every changed file is kept from the model (the project's settings), so there's nothing it may look at.");
+  const tracked = shown.filter((f) => staged || f.x !== "U"), fresh = staged ? [] : shown.filter((f) => f.x === "U");
+  const paths = tracked.flatMap((f) => (f.from ? [f.from, f.path] : [f.path]));
+  const diff = tracked.length ? await git(root, ["diff", ...(staged ? ["--cached"] : st.unborn ? [] : ["HEAD"]), "--relative", "--no-color", "--no-ext-diff", "-U3", "--", ...paths], { read: true, loose: true, timeout: 30_000 }) : null;
+  if (diff && !diff.ok) throw why(diff, "Reading the changes");
+  const parts = diff ? numbered(diff.out) : [];
+  // (A file git doesn't know yet has no diff: all of it is new.)
+  for (const f of fresh) {
+    let text = "";
+    try { const full = path.join(root, f.path), size = fs.statSync(full).size; if (size < 2_000_000) { const raw = fs.readFileSync(full); if (!raw.subarray(0, 8000).includes(0)) text = lf(raw.toString("utf8")).slice(0, MAX_REVIEW_NEW); } } catch { /* a folder, or gone */ }
+    if (!text) continue;
+    const lines = text.split("\n");
+    parts.push({ file: f.path, text: `File: ${f.path}\n(a new file)\n@@\n${lines.map((l, i) => `${String(i + 1).padStart(5)} +${l}`).join("\n")}${text.length >= MAX_REVIEW_NEW ? "\n(the rest of the file is left out)" : ""}` });
+  }
+  if (!parts.length) throw new Bad(400, "None of the changes has text to review (only binary files, or files that are empty now).");
+  let used = 0, cutChars = 0;
+  const sent: typeof parts = [], left: string[] = [];
+  for (const p of parts) {
+    if (used + p.text.length <= MAX_REVIEW || !sent.length) { const t = p.text.length > MAX_REVIEW ? `${p.text.slice(0, MAX_REVIEW)}\n(the rest of this file's changes is left out)` : p.text; sent.push({ file: p.file, text: t }); used += t.length; cutChars += Math.max(0, p.text.length - t.length); }
+    else { left.push(p.file); cutChars += p.text.length; }
+  }
+  const ctrl = new AbortController();
+  if (id) { reviews.get(id)?.abort(); reviews.set(id, ctrl); }
+  let answer;
+  try {
+    answer = await askModel({
+      ...found, signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(300_000)]), tools: [], onText: () => {}, onThinking: () => {},
+      messages: [
+        { role: "system", content: REVIEW_SYSTEM },
+        { role: "user", content: `The ${staged ? "staged changes" : "changes"} to review:\n\n${sent.map((p) => p.text).join("\n\n")}${left.length ? `\n\n(${left.length} more changed file${left.length === 1 ? " is" : "s are"} not shown.)` : ""}\n\nAnswer with the JSON only.` },
+      ],
+    });
+  } catch (e) {
+    const msg = String((e as Error)?.message || e);
+    if (ctrl.signal.aborted) throw new Bad(499, "The review was stopped.");
+    throw new Bad(502, /abort|timeout/i.test(msg) ? `${found.provider.name} took too long to answer. Try again, or pick another model.` : /fetch failed|ECONNREFUSED/i.test(msg) ? `${found.provider.name} isn't answering (is it running?).` : `The review didn't work: ${msg.slice(0, 300)}`);
+  } finally { if (id && reviews.get(id) === ctrl) reviews.delete(id); }
+  const findings = findingsOf(answer.text);
+  return {
+    staged, model: found.model, files: sent.map((p) => p.file), findings, left, cutChars, keptAway: all.length - all.filter((f) => !keptAway(root, f.path)).length,
+    ...(findings ? {} : { said: answer.text.trim().slice(0, 6000) }),
+  };
+}
+
 // ---- The routes -------------------------------------------------------------------------------------------------------
 
 const DOES: Record<string, (root: string, b: any) => Promise<unknown>> = {
-  stage, unstage, discard, commit, checkout, branch: newBranch, rename, delete: remove, merge, revert, stash,
+  stage, unstage, stagechange: stageChange, discard, commit, checkout, branch: newBranch, rename, delete: remove, merge, revert, stash,
   pop: (root) => pop(root), abort: (root) => abort(root), fetch: (root) => fetchAll(root), sync: (root) => sync(root),
   push: async (root) => { await repoOf(root); return push(root); },
   pull: async (root) => { await repoOf(root); return pull(root); },
@@ -662,9 +891,15 @@ export async function handle(method: string, rest: string, query: URLSearchParam
     return true;
   }
   // (It only reads: it doesn't hold up git's doings in the repository, and those don't hold it up.)
-  if (method === "POST" && what === "message") {
-    try { reply(200, await message(rootOf(body?.root), body)); }
+  if (method === "POST" && (what === "message" || what === "review" || what === "blame")) {
+    try { reply(200, await (what === "message" ? message : what === "review" ? review : blame)(rootOf(body?.root), body)); }
     catch (e) { reply(e instanceof Bad ? e.status : 502, { error: (e as Error).message }); }
+    return true;
+  }
+  if (method === "POST" && what === "review-stop") {
+    const id = typeof body?.id === "string" ? body.id : "";
+    reviews.get(id)?.abort();
+    reply(200, { ok: true });
     return true;
   }
   if (method !== "POST" || !DOES[what]) return false;

@@ -19,7 +19,7 @@ import { languages } from "@codemirror/language-data";
 import { classHighlighter } from "@lezer/highlight";
 import { setEditorCommands, setFindView } from "../commands";
 import { changeMarks, setHead } from "./cm-changes";
-import { createLsp, type LspInfo, type Problem } from "./lsp";
+import { createLsp, type LspInfo, type LspReach, type Problem } from "./lsp";
 import { fileOf, hostOf } from "./ext/shared";
 import { errorLens } from "./ext/errorLens";
 import { links } from "./ext/links";
@@ -31,6 +31,8 @@ import { peek } from "./ext/peek";
 import { scrollbar } from "./ext/scrollbar";
 import { indentGuides } from "./ext/indentGuides";
 import { inlineAsk } from "./ext/inlineAsk";
+import { kindGlyph } from "./ext/completion";
+import { blame } from "./ext/blame";
 
 export interface EditorHooks {
   /** The file now differs from what was saved, or is the same again. */
@@ -56,7 +58,11 @@ export interface EditorHooks {
   say: (text: string, ok?: boolean) => void;
   /** Whether a file is kept from the model (the project's patterns). */
   hidden: (path: string) => boolean;
+  /** The cursor jumped in a file (to a definition, or more than 10 lines): where it was (navHistory.ts). */
+  onJump?: (path: string, from: { line: number; col: number }) => void;
 }
+/** How many lines the cursor has to move for the move to be remembered as a place to go back to (as VS Code). */
+const JUMP_LINES = 10;
 
 /** Replace: a find field opens with the field to replace in. */
 const openReplace: Command = (view) => {
@@ -152,6 +158,12 @@ export function createEditors(hooks: EditorHooks) {
     }
     if (u.focusChanged && u.view.hasFocus) hooks.onFocus(path);
     if (u.docChanged || u.selectionSet || (u.focusChanged && u.view.hasFocus)) cursor(u.view);
+    // Going back and forward: a jump (to a definition, or far) is remembered from where it left; typing never is.
+    if (u.selectionSet && !u.docChanged && hooks.onJump) {
+      const a = u.startState.selection.main.head, b = u.state.selection.main.head, la = u.startState.doc.lineAt(a), lb = u.state.doc.lineAt(b).number;
+      const toDefinition = u.transactions.some((t) => t.isUserEvent("select.definition"));
+      if (Math.abs(lb - la.number) > JUMP_LINES || (toDefinition && a !== b)) hooks.onJump(path, { line: la.number, col: a - la.from + 1 });
+    }
   });
   const extensions: Extension = [
     lineNumbers(), changeMarks, highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(),
@@ -165,7 +177,7 @@ export function createEditors(hooks: EditorHooks) {
     flashField, langPart.of([]), diffPart.of([]), lspPart.of([]), listener,
     // The editor's parts, each a file of its own in ext/ (they find the file and the code view through ext/shared.ts).
     hostOf.of({ locate: (path) => hooks.locate(path), say: (text, ok) => hooks.say(text, ok), open: (path, at) => hooks.openAt(path, at), hidden: (path) => hooks.hidden(path) }),
-    errorLens, links, contextMenu, snippets, inlineAi, codeTheme, peek, scrollbar, indentGuides, inlineAsk,
+    errorLens, links, contextMenu, snippets, inlineAi, codeTheme, peek, scrollbar, indentGuides, inlineAsk, blame,
   ];
   const blank = () => EditorState.create({ doc: "", extensions: [EditorState.readOnly.of(true)] });
 
@@ -350,14 +362,25 @@ export function createEditors(hooks: EditorHooks) {
     edit(path: string, changes: { from: number; to: number; insert: string }[]): boolean { const s = stateOf(path); if (!s || s.readOnly) return false; apply(path, { changes }); return true; },
     /** The view a file is shown in (null: it isn't shown). */
     viewOf: (path: string): EditorView | null => bufs.get(path)?.at?.view ?? null,
-    /** The problems the language servers found in the open files. */
+    /** The problems the language servers found: in the open files, and in the others they report on. */
     problems: (): Problem[] => lsp.problems(),
+    /** The view's files for the Problems tab (null: not wanted any more), what the problems cover, and the kinds of
+     *  file a language server is there for. */
+    lspProject: (paths: string[] | null) => lsp.project(paths),
+    lspReach: (): { servers: LspReach[]; rest: { n: number; exts: string[] } } => lsp.reach(),
+    lspExts: (): string[] => lsp.exts(),
     /** What a file's language server is doing, for the status bar (null: there's none for its kind). */
     lspInfo: (path: string): LspInfo | null => lsp.info(path),
+    /** The names the file defines, from its language server (null: none running for it). */
+    symbols: (path: string) => lsp.symbols(path),
+    /** The completion list's glyph for a kind of name (it's in this part of the page, which is loaded when needed). */
+    glyph: kindGlyph,
+    /** Where the cursor is in a file, shown or not (lines and columns from 1; null: it isn't open). */
+    place(path: string): { line: number; col: number } | null { const s = stateOf(path); if (!s) return null; const h = s.selection.main.head, l = s.doc.lineAt(h); return { line: l.number, col: h - l.from + 1 }; },
     /** Installs the language server a file needs, and starts it. */
     lspInstall: (path: string) => lsp.install(path),
-    /** Files of the folder changed on disk: the language servers look again. */
-    lspTouched: () => lsp.touched(),
+    /** Files of the folder changed on disk (which, when known): the language servers look again. */
+    lspTouched: (changes?: { path: string; kind: "add" | "change" | "remove" }[]) => lsp.touched(changes),
     /** Starts a file's language server again (all of them without a file). */
     lspRestart: (path?: string) => lsp.restart(path),
     /** Ends this editor's language servers (the code view is gone). */

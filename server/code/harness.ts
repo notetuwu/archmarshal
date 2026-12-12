@@ -29,9 +29,11 @@ import type { Queued } from "../../shared/projects";
 import { mcpFor } from "./mcp";
 import { commandNamesHidden, denySettings, hidden, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
 import { judge } from "./policy";
+import { afterTurn } from "./tests";
 import { readProject } from "../projects";
 import { readChat, writeChat } from "../store";
 import { strataReady } from "../strata";
+import { circles, type Nudge } from "./circles";
 
 export interface CodeRun {
   /** What the person sends while the turn works (runs.ts): handed to the harness as it comes, which reads it at its
@@ -60,8 +62,71 @@ const NOT_LOCAL = ["NotebookEdit"];
  *  is worth it for its fresh context: a self-contained piece of work that would otherwise fill this conversation.
  *  Asked to split work among many ("swarm"), it divides the work and hands the pieces out one after another. */
 const helpersLocal = (n: number) => ` You can start helpers (the Task tool). They are this same model on this computer${n > 1 ? `, which is set up to work on ${n} things at once: have at most ${n} helpers at work at the same time (start them in one message so they run side by side), and wait for their reports before starting more` : ", which works on one thing at a time, so start one helper, wait for what it reports, then start the next: several at once are no faster and only wait for each other"}. A helper is worth it when a piece of the work stands by itself and would otherwise fill your own context (searching a large codebase, reading many files to answer one question, a side task with its own checks): tell it everything it needs, since it knows nothing of this conversation, and what to report back. When the user asks you to split work among several helpers or to swarm it, do exactly that${n > 1 ? "" : " in turn"}: write down the pieces as a to-do list first, hand them to helpers ${n > 1 ? `${n} at a time` : "one after another"}, check what each reports, and put the results together yourself. Small things you simply do yourself.`;
-/** For a model on this computer: it thinks fast but shallow, so it's asked to aim before it works and to check once. */
-const LOCAL = " Before you change anything, say in one sentence what is wrong and what will show that it's fixed; when the user sent a picture, say first what in the picture is wrong. Then take the fewest steps that get there and check once, with the tools you have (browser_inspect for an exact colour, style or blur) rather than writing your own scripts to measure. If two tries at the same thing fail, stop and say what you found instead of trying a third way.";
+/** For a model on this computer: it thinks fast but shallow, so it's asked to aim before it works, to keep to what was
+ *  asked, and to stop once it can answer. Short on purpose: long instructions hurt a small model. (Measured on
+ *  2026-12-12, code/circles.ts: without "do only what was asked" it went off fixing a failing test and rebuilding a
+ *  bundle it had not been asked about; it searched with ls and find in the shell where Glob and Grep would do.) */
+const LOCAL = `
+
+How to work here, in few steps:
+- Before your first tool call, say in one sentence what you need to find out and where it most likely is.
+- Find files with Glob and Grep and read them with Read, not with ls, find, grep, cat or sed in the shell. Make the calls that don't depend on each other in one message.
+- Do only what was asked. Leave other problems you notice (a failing test, an old build) as they are and mention them at the end.
+- Before you change anything, say in one sentence what is wrong and what you will change. If two tries at the same thing fail, stop and say what you found.
+- As soon as you can answer, stop calling tools and answer.`;
+/** For a model on this computer, outside Keep going and plan mode: who checks its work. Measured on 2026-12-12 on a
+ *  copy of Archmarshal itself (code/circles.ts): after a right edit it went on to prove it worked, as the project's
+ *  CLAUDE.md says to (type-check, install, start the app, open the browser, end processes by name), up to 49 calls for
+ *  a change of 4. So it's told whether the app runs the project's check after its turn (shared/tests.ts) or there is
+ *  none, and that this comes before what the project's own files say. Outside a project there is none. */
+function checkWords(chat: Chat): string {
+  const tests = chat.project ? readProject(chat.project)?.tests : undefined, command = tests?.command?.trim();
+  const how = command && tests?.afterTurn
+    ? `The app runs the project's check (${command}) by itself after your turn when you changed files, and sends you what fails. So don't check, build or run anything yourself: once your change is made, answer.`
+    : command ? `The project's check is: ${command}. Once your change is made you may run it once; then answer, with what it said.`
+    : "Once your change is made, read the lines you changed back once. Then, if the project has a quick check that runs as it is (a type-check, a lint or its tests: package.json's scripts or the project's notes name it), run that one command once. If it can't run here (nothing is installed, or it needs setting up), don't set it up: leave it. Then answer, and say plainly what was checked and what wasn't. Don't say it works when nothing was run: say the change is made and not yet checked.";
+  return `\n\nChecking your work (this rule of the app comes before anything the project's own files, CLAUDE.md and the like, say about checking, building or running): ${how} Don't install packages, start servers or the app, open the browser, or end processes unless the user's message asks for that. Never end programs by their name: only what you started, by its process id.`;
+}
+/** The browser, for a model on this computer outside Keep going: when it's asked for (see checkWords). */
+const LOOKS_LOCAL = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console, browser_inspect): use it when the user asks you to look at a page or to check something in the browser.";
+
+/** For a model on this computer, with the first message of a session: the folder's files, so it doesn't spend its
+ *  first steps listing them with ls and find (measured on 2026-12-12: it did that in nearly every task, two steps on
+ *  average). Git's list when the folder is a repository (what .gitignore leaves out isn't in it), else the folder
+ *  walked without node_modules and the like. A longer list gives each folder on a line with its files' names (on a copy
+ *  of Archmarshal, 302 files: 48 searches in five tasks three times instead of 61 with only the folders' counts, 31
+ *  calls instead of 38); a very long one only its folders with how many files each holds. */
+function folderMap(folder: string): string {
+  let files: string[] = [];
+  const git = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: folder, encoding: "utf8", windowsHide: true, timeout: 4000, maxBuffer: 16 << 20 });
+  if (git.status === 0 && git.stdout.trim()) files = git.stdout.split(/\r?\n/).filter(Boolean);
+  else {
+    const skip = /^(node_modules|\.git|\.venv|venv|__pycache__|\.next|\.cache|target)$/;
+    const walk = (dir: string, rel: string) => {
+      let names: fs.Dirent[] = [];
+      try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const n of names) {
+        if (files.length >= 5000) return;
+        if (n.isDirectory()) { if (!skip.test(n.name)) walk(path.join(dir, n.name), `${rel}${n.name}/`); } else files.push(`${rel}${n.name}`);
+      }
+    };
+    walk(folder, "");
+  }
+  if (!files.length) return "";
+  files.sort();
+  const MAX = 150;
+  if (files.length <= MAX) return `(From the app: the files in this folder now, so you needn't list them.)\n${files.join("\n")}\n\n`;
+  // (More: each folder on a line with its files' names, while that stays short enough.)
+  const byDir = new Map<string, string[]>();
+  for (const f of files) { const at = f.lastIndexOf("/"), dir = at < 0 ? "" : f.slice(0, at + 1); byDir.set(dir, [...(byDir.get(dir) || []), f.slice(at + 1)]); }
+  const grouped = [...byDir].map(([dir, names]) => `${dir || "./"}: ${names.join(", ")}`).join("\n");
+  if (grouped.length <= 12_000) return `(From the app: the files in this folder now, ${files.length.toLocaleString("en")} in all, each folder with its files, so you needn't list them.)\n${grouped}\n\n`;
+  // (Too many to list: the folders two deep, with their counts, and the files at the top.)
+  const counts = new Map<string, number>();
+  for (const f of files) { const parts = f.split("/"); const key = parts.length > 1 ? `${parts.slice(0, Math.min(2, parts.length - 1)).join("/")}/` : f; counts.set(key, (counts.get(key) || 0) + 1); }
+  const rows = [...counts].slice(0, MAX).map(([k, n]) => (k.endsWith("/") ? `${k} (${n} file${n === 1 ? "" : "s"})` : k));
+  return `(From the app: what this folder holds now, ${files.length.toLocaleString("en")} files in all, so you needn't list it; find files in it with Glob.)\n${rows.join("\n")}${counts.size > MAX ? `\n… and ${counts.size - MAX} more` : ""}\n\n`;
+}
 
 const SYSTEM = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left.";
 /** (Not in Keep going: nobody is there to answer.) */
@@ -108,6 +173,10 @@ function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args: strin
   const names = { ANTHROPIC_MODEL: found.model, ANTHROPIC_SMALL_FAST_MODEL: found.model, ANTHROPIC_DEFAULT_SONNET_MODEL: found.model, ANTHROPIC_DEFAULT_OPUS_MODEL: found.model, ANTHROPIC_DEFAULT_HAIKU_MODEL: found.model };
   if (how === "anthropic") { env.ANTHROPIC_API_KEY = found.provider.apiKey; return { env, args: ["--model", found.model] }; }
   if (how === "openrouter") Object.assign(env, names, { ANTHROPIC_BASE_URL: "https://openrouter.ai/api", ANTHROPIC_AUTH_TOKEN: found.provider.apiKey, ANTHROPIC_API_KEY: "" });
+  // (A model on this computer goes without the harness's own memory of the folder: its instructions are about 600
+  // tokens of every request, read again and again by a model that is slow to read, and it rarely wrote one. Measured
+  // on 2026-12-12, code/circles.ts. The tools it never used were left in: taking them out saved only 200 more.)
+  if (how === "strata" || how === "ollama") env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
   if (how === "strata") Object.assign(env, names, { ANTHROPIC_BASE_URL: ai.strataUrl, ANTHROPIC_AUTH_TOKEN: "strata-local", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.strataCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
   if (how === "ollama") Object.assign(env, names, { ANTHROPIC_BASE_URL: ai.ollamaUrl, ANTHROPIC_AUTH_TOKEN: "ollama", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.numCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
   return { env, args: [] };
@@ -444,8 +513,10 @@ function plainError(msg: string, found: CodeRun["found"]): string {
  *  its own service does: without it every helper is refused, so there are none.) */
 const toolsFor = (allow: CodeAllow, first: boolean, local: boolean) =>
   [...TOOLS, ...(first ? ["WebSearch"] : [])].filter((t) => first || allow !== "plan" || t !== "Task").filter((t) => !local || !NOT_LOCAL.includes(t)).filter((t) => allow !== "loop" || (t !== "AskUserQuestion" && t !== "ExitPlanMode")).join(",");
+/** Whether the work is checked as a person at the chat wants it (not in Keep going, which checks its own). */
+const attendedLocal = (chat: Chat, allow: CodeAllow, local: boolean) => local && allow !== "loop" && !chat.loop;
 const systemFor = (chat: Chat, allow: CodeAllow, mcp: boolean, local: boolean, scope: Scope) =>
-  SYSTEM + (allow === "loop" ? "" : ASKS) + (mcp ? LOOKS : "") + (local ? LOCAL + (allow === "plan" ? "" : helpersLocal(readSettings().ai.localHelpers)) : "") + inProject(chat) + scopeWords(scope, chat.place?.kind === "worktree") + (allow === "loop" || chat.loop ? LOOP : "") + (chat.quiet ? QUIET : "");
+  SYSTEM + (allow === "loop" ? "" : ASKS) + (mcp ? (attendedLocal(chat, allow, local) ? LOOKS_LOCAL : LOOKS) : "") + (local ? LOCAL + (attendedLocal(chat, allow, local) && allow !== "plan" ? checkWords(chat) : "") + (allow === "plan" ? "" : `\n\n${helpersLocal(readSettings().ai.localHelpers).trim()}`) : "") + inProject(chat) + scopeWords(scope, chat.place?.kind === "worktree") + (allow === "loop" || chat.loop ? LOOP : "") + (chat.quiet ? QUIET : "");
 
 // ---- How full its context is ---------------------------------------------------------------------------------------
 
@@ -518,7 +589,9 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       // every helper is refused, so there are none.)
       "--tools", toolsFor(r.allow, first, local),
       "--append-system-prompt", systemFor(r.chat, r.allow, !!mcp, local, scope), ...modelArgs, ...(mcpFile ? ["--mcp-config", mcpFile] : []),
-      ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(settingsFile ? ["--settings", settingsFile] : []), ...(resume ? ["--resume", resume] : [])];
+      ...scope.extras.flatMap((e) => ["--add-dir", e.path]), ...(settingsFile ? ["--settings", settingsFile] : []), ...(resume ? ["--resume", resume] : []),
+      // (A copy of the session, cut after an earlier answer: an earlier message sent anew, a chat continued in a new one.)
+      ...(resume && r.chat.code?.fork ? ["--fork-session", ...(r.chat.code.fork.at ? ["--resume-session-at", r.chat.code.fork.at] : [])] : [])];
     let child: ChildProcessWithoutNullStreams;
     const forget = () => { mcp?.done(); if (mcpFile) fs.rm(mcpFile, () => {}); if (settingsFile) fs.rm(settingsFile, () => {}); };
     try { child = spawn(bin, args, { cwd: r.folder, windowsHide: true, env, detached: process.platform !== "win32" }); }
@@ -570,6 +643,10 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // waits any more: otherwise the harness goes straight on with what does, and so does the answer.
     const sent = new Map<string, Queued | null>(), untaken = new Set<string>(), asks = new Map<string, (r: any) => void>();
     let closing = false, idle = false, interrupted = false, lastUsed = 0, countedAt = 0, counting = false, misses = 0, again: NodeJS.Timeout | undefined;
+    // A model on this computer is watched for going round in circles (code/circles.ts), through the harness's hooks:
+    // what it was told, by the tool call it was told at; and why its turn was stopped, when it was.
+    const watch = local ? circles(r.text, attendedLocal(r.chat, r.allow, local)) : null, nudged = new Map<string, Nudge>();
+    let circled = "";
     const say = (content: object[], q: Queued | null) => { const uuid = crypto.randomUUID(); sent.set(uuid, q); untaken.add(uuid); write({ type: "user", message: { role: "user", content }, uuid }); };
     const pictures = (images: { type: string; data: string }[] | undefined) => (images || []).map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } }));
     /** Asks the harness something about itself; its answer, or null when none comes. */
@@ -778,6 +855,10 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         if (block.is_error && /denied by your permission settings/i.test(text) && scope.hide.length) { step.status = "denied"; step.note = "Kept from the model (the project's settings)"; }
         else if (block.is_error && interrupted) step.note = "Stopped";
         else if (block.is_error) step.note = short(text.replace(/^Error:\s*/i, "").split("\n").find((l) => l.trim()) || "", 200); else delete step.note;
+        // (Refused, or followed by a word, for going round in circles: said on the step.)
+        const told = nudged.get(id);
+        // (A step that failed keeps what went wrong before it.)
+        if (told) { step.note = !told.deny && step.status === "error" && step.note ? `${step.note.replace(/[.\s]+$/, "")}. ${told.note}` : told.note; if (told.deny) { step.status = "denied"; step.circled = true; delete step.output; } }
         // What the harness itself says of it: where a read began, where an edit landed.
         if (extra && typeof extra === "object") {
           if (step.kind === "read" && extra.file?.startLine > 0) step.line = extra.file.startLine;
@@ -806,6 +887,23 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       step.ms = ms;
       show(step); r.save();
     };
+    /** The harness's hooks, asked before and after each tool call (set up below for a model on this computer): a call
+     *  that goes round in circles is refused, or followed by a word to the model; past the last word, the turn ends. */
+    const hook = (ev: any) => {
+      const i = ev.request?.input || {}, event = String(i.hook_event_name || ""), tool = String(i.tool_name || ""), id = String(i.tool_use_id || ev.request?.tool_use_id || "");
+      // (A helper's calls are watched apart from the main conversation's.)
+      const who = String(i.agent_id || "");
+      const told = !watch || settled ? null : event === "PreToolUse" ? watch.before(tool, i.tool_input, who) : event === "PostToolUse" || event === "PostToolUseFailure" ? watch.after(tool, i.tool_input, event === "PostToolUseFailure", who) : null;
+      const answer = !told ? {} : event === "PreToolUse" ? (told.deny ? { hookSpecificOutput: { hookEventName: event, permissionDecision: "deny", permissionDecisionReason: told.say } } : {}) : { hookSpecificOutput: { hookEventName: event, additionalContext: told.say } };
+      write({ type: "control_response", response: { subtype: "success", request_id: ev.request_id, response: answer } });
+      if (!told) return;
+      if (id) nudged.set(id, told);
+      if (told.stop && !circled) {
+        circled = "It kept going round in circles after being told to answer with what it had, so its turn was stopped. What it did is above; send a message to go on, or say more precisely what you need.";
+        void control({ subtype: "interrupt" });
+      }
+    };
+
     const line = (text: string) => {
       let ev: any;
       try { ev = JSON.parse(text); } catch { return; }
@@ -832,6 +930,9 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       } else if (ev.type === "assistant") {
         // How much it read for this answer: the ring fills while it works (the parts are counted when the turn ends).
         const use = ev.message?.usage, was = r.chat.code?.context;
+        // (Where this answer is in the session, so the conversation can go on from it later: CodeState.fork.)
+        const reply = r.chat.messages.at(-1);
+        if (!ev.parent_tool_use_id && typeof ev.uuid === "string" && r.chat.code?.session && reply?.role === "assistant") reply.resume = { session: r.chat.code.session, at: ev.uuid };
         if (use && was && !ev.parent_tool_use_id && ev.message?.model !== "<synthetic>") {
           const used = (Number(use.input_tokens) || 0) + (Number(use.cache_read_input_tokens) || 0) + (Number(use.cache_creation_input_tokens) || 0) + (Number(use.output_tokens) || 0);
           if (used > 0 && Math.abs(used - lastUsed) > was.budget / 200) { lastUsed = used; r.send({ type: "context", context: { ...was, used } }); }
@@ -857,6 +958,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         if (results.length && !ev.parent_tool_use_id) recount();
       } else if (ev.type === "control_request") {
         if (ev.request?.subtype === "can_use_tool") void ask(ev);
+        else if (ev.request?.subtype === "hook_callback" && watch) hook(ev);
         else write({ type: "control_response", response: { subtype: "error", request_id: ev.request_id, error: "Not supported here." } });
       } else if (ev.type === "result") {
         result = ev; result.cut = interrupted;
@@ -884,7 +986,9 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       if (buf.trim() && !settled) line(buf);
       const said = stderr.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("[claude-code:")).pop() || "";
       // (The session to go on with isn't there: said on its way out, or as the turn's result, depending on the version.)
-      if (resume && !steps.size && /No conversation found/i.test(`${stderr} ${result?.is_error ? JSON.stringify(result.errors || result.result || "") : ""}`)) return finish(new NoSession());
+      if (resume && !steps.size && /No conversation found|No message found with message\.uuid/i.test(`${stderr} ${result?.is_error ? JSON.stringify(result.errors || result.result || "") : ""}`)) return finish(new NoSession());
+      // (Stopped for going round in circles: said so, whatever the harness said of its end.)
+      if (circled) return finish(new Error(circled));
       if (!result) {
         return finish(new Error(plainError(`Claude Code stopped without finishing (${code})${said ? `: ${said}` : how === "plan" ? ": is it signed in? Run “claude” in a terminal once." : "."}`, r.found)));
       }
@@ -900,7 +1004,15 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
 
     // The message: the person's words (after what was said before, for a session that starts fresh), and their pictures.
     const mine = r.chat.history.at(-1), images = mine?.role === "user" ? mine.images || [] : [];
-    say([...pictures(images), { type: "text", text: (resume || /^\/[\w:.-]+(\s|$)/.test(r.text) ? "" : earlier(r.chat)) + r.text }], null);
+    // (A model on this computer, in a session that starts: the folder's files go before it, folderMap.)
+    const fresh = !resume && !/^\/[\w:.-]+(\s|$)/.test(r.text);
+    const begin = () => say([...pictures(images), { type: "text", text: (fresh && local ? folderMap(r.folder) : "") + (fresh ? earlier(r.chat) : "") + r.text }], null);
+    // (A model on this computer: the hooks that watch it are set up first, as the editor extensions set theirs up. A
+    // harness that doesn't answer gets the message all the same, unwatched.)
+    if (watch) {
+      const all = [{ matcher: "*", hookCallbackIds: ["circles"] }];
+      void control({ subtype: "initialize", hooks: { PreToolUse: all, PostToolUse: all, PostToolUseFailure: all } }, 15_000).then(() => { if (!settled) begin(); });
+    } else begin();
   });
 }
 
@@ -937,7 +1049,9 @@ export async function runCode(r: CodeRun): Promise<void> {
     try { dir = fs.statSync(r.folder).isDirectory(); } catch { /* not there */ }
     if (!dir) throw new Error(`The folder ${r.folder} isn't there (any more). Pick another one for this chat.`);
     const session = r.chat.code && path.resolve(r.chat.code.folder) === path.resolve(r.folder) ? r.chat.code.session : undefined;
-    r.chat.code = { folder: r.folder, allow: r.allow, ...(session ? { session, ...(r.chat.code?.context ? { context: r.chat.code.context } : {}) } : {}) };
+    // (Going on in a copy of the session, from an earlier answer: see CodeState.fork.)
+    const fork = session ? r.chat.code?.fork : undefined;
+    r.chat.code = { folder: r.folder, allow: r.allow, ...(session ? { session, ...(fork ? { fork } : {}), ...(r.chat.code?.context ? { context: r.chat.code.context } : {}) } : {}) };
     r.save();
     usedFolder(r.folder);
     await reach(r.found, r.signal);
@@ -945,10 +1059,10 @@ export async function runCode(r: CodeRun): Promise<void> {
     try { await once(r, bin, session, pickedUp); }
     catch (e) {
       if (!(e instanceof NoSession)) throw e;
-      delete r.chat.code.session;
+      delete r.chat.code.session; delete r.chat.code.fork;
       await once(r, bin, undefined, pickedUp);
     }
-  } finally { record(false); }
+  } finally { record(false); afterTurn(r); }
 }
 
 // ---- Summarizing now, and the harness's own commands -----------------------------------------------------------------

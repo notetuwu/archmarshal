@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COMMANDS, available, keysOf, label, onPending, onPick, recent, run, useCommands, useKeysVersion, type CommandDef, type PickItem } from "./commands";
 
-type Req = { placeholder: string; items: PickItem[]; resolve: (i: PickItem | null) => void };
+type Req = { placeholder: string; items: PickItem[]; resolve: (i: PickItem | null) => void; find?: (query: string) => PickItem[] };
 
 /** How well a query fits a name: the words of the query each found in it, in order, the earlier the better; -1 when
  *  one isn't there. */
@@ -36,7 +36,9 @@ export function CommandPalette() {
     setQuery(""); setAt(0);
   };
   useCommands(null, { palette: () => show({ kind: "commands" }) });
-  useEffect(() => { onPick((r) => show({ kind: "pick", ...r })); onPending(setPending); }, []);
+  /** A number that changes when the asker's list for what's typed does (`repick`). */
+  const [again, setAgain] = useState(0);
+  useEffect(() => { onPick((r) => show({ kind: "pick", ...r }), () => setAgain((n) => n + 1)); onPending(setPending); }, []);
   useEffect(() => {
     const d = dlg.current;
     if (!d) return;
@@ -58,8 +60,9 @@ export function CommandPalette() {
   const picks = useMemo(() => {
     if (open?.kind !== "pick") return [];
     const q = query.trim();
+    if (open.find) return open.find(q);
     return q ? open.items.map((it) => ({ it, s: score(q, `${it.label} ${it.description || ""}`) })).filter((x) => x.s >= 0).sort((a, b) => a.s - b.s).map((x) => x.it) : open.items;
-  }, [open, query]);
+  }, [open, query, again]);
   const count = open?.kind === "pick" ? picks.length : commands.length;
   useEffect(() => { list.current?.querySelector(".menu-item.on")?.scrollIntoView({ block: "nearest" }); }, [at, open]);
 
@@ -101,9 +104,11 @@ export function CommandPalette() {
                 );
               })}
               {open.kind === "pick" && picks.map((it, i) => (
-                <button type="button" key={i} role="option" aria-selected={i === at} className={`menu-item${it.plain ? "" : " palette-pick"}${i === at ? " on" : ""}`} onMouseMove={() => setAt(i)} onClick={() => choose(i)}>
+                <button type="button" key={it.value ?? i} role="option" aria-selected={i === at} className={`menu-item${it.plain ? "" : " palette-pick"}${i === at ? " on" : ""}`} onMouseMove={() => setAt(i)} onClick={() => choose(i)}>
+                  {it.icon}
                   <span className="grow">{it.label}</span>
                   {it.description && <span className="palette-note">{it.description}</span>}
+                  {it.note && <span className="palette-note">{it.note}</span>}
                 </button>
               ))}
               {!count && <div className="menu-empty">{open.kind === "pick" ? "Nothing fits that." : query.trim() ? "No command fits that." : "No commands can be run here."}</div>}

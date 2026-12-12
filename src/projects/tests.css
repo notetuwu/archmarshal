@@ -1,0 +1,32 @@
+/* A project's tests (tests.tsx): a run is a step of the trail (the code mode's classes), under an answer or in the
+   head's pop-up; the head's button; the settings' dialog. */
+.pj-tests-line { margin-top: 2px; }
+.pj-tests-line .steps-step.passed .trail-dot { color: var(--ok); }
+.pj-tests-line .steps-step.error .steps-head { color: color-mix(in srgb, var(--warn) 70%, var(--ink)); }
+.pj-tests-line .steps-line { flex-wrap: wrap; row-gap: 2px; }
+.pj-tests-line .trail-body .steps-head { flex: none; max-width: 100%; }
+.pj-tests-line small.pj-tests-note { display: block; line-height: 1.45; margin: -2px 0 2px; }
+.trail-body .steps-btn.pj-tests-send { flex: none; height: 24px; padding: 0 8px; gap: 5px; font-size: .95em; }
+.pj-tests-send .lucide { width: 1em; height: 1em; }
+.pj-tests-line .steps-more .steps-card { max-width: 100%; }
+
+/* The head's button: its icon in the colour of how they went last. */
+.pj-tests-btn.ok .lucide { color: var(--ok); }
+.pj-tests-btn.warn .lucide { color: var(--warn); }
+.menu.pj-pop.pj-tests-pop { width: min(520px, calc(100vw - 24px)); gap: 8px; padding: 6px 10px 10px; }
+.pj-tests-pop .menu-head { padding-left: 0; padding-right: 0; }
+.pj-tests-pop .menu-head small { font-family: ui-monospace, Consolas, monospace; }
+.pj-tests-pop .steps-out { max-height: min(46vh, 420px); }
+.pj-tests-none { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: .9em; }
+.pj-tests-none.warn { color: var(--warn); }
+.pj-tests-none .lucide { flex: none; width: 1em; height: 1em; }
+.pj-tests-foot { display: flex; align-items: center; gap: 6px; }
+.pj-tests-foot .fill { flex: 1; }
+
+/* The settings. */
+.dialog.pj-tests-set .dialog-in { display: grid; gap: 12px; }
+.pj-tests-say { margin: 0; font-size: .9em; }
+.pj-tests-set input.pj-tests-cmd { font-family: ui-monospace, Consolas, monospace; }
+.pj-tests-back, .pj-tests-limit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pj-tests-back.off { opacity: .55; }
+.pj-tests-back .seg button, .pj-tests-limit .seg button { height: calc(var(--control-h) - 8px); }

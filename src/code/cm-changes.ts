@@ -2,10 +2,13 @@
 // a thin bar beside the numbers of every line that differs from git's last commit (new lines green, changed ones blue,
 // a small red corner where lines were taken out), the same as ticks along the scrollbar (ext/scrollbar.ts draws them),
 // and, on a click on a mark, that one change shown right under the line: what was there and what is there now, with
-// buttons to go to the change before or after, to take the change back, and to close (Esc closes too).
+// buttons to go to the change before or after, to revert the change (one step to undo), to stage only this change
+// (server/code/gitdo.ts: stagechange), and to close (Esc closes too).
 import { RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap } from "@codemirror/view";
 import { Chunk } from "@codemirror/merge";
+import { fileOf, hostOf } from "./ext/shared";
+import { gitDo } from "./git-types";
 
 const CONF = { scanLimit: 800, timeout: 150 };
 /** The file as the last commit has it (null: no marks). */
@@ -84,7 +87,7 @@ export function changeTicks(state: EditorState): readonly { from: number; to: nu
 
 const ICONS = {
   up: '<path d="m18 15-6-6-6 6"/>', down: '<path d="m6 9 6 6 6-6"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>', plus: '<path d="M5 12h14"/><path d="M12 5v14"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 const button = (icon: keyof typeof ICONS, title: string, run: () => void, off = false) => {
   const b = document.createElement("button");
@@ -96,8 +99,8 @@ const button = (icon: keyof typeof ICONS, title: string, run: () => void, off = 
 };
 /** One change, opened under its line: the lines that were there, and the lines that are there now. */
 class Peek extends WidgetType {
-  constructor(readonly at: number, readonly n: number, readonly of: number, readonly was: string[], readonly is: string[], readonly canRevert: boolean) { super(); }
-  eq(o: Peek) { return o.n === this.n && o.of === this.of && o.canRevert === this.canRevert && o.was.join("\n") === this.was.join("\n") && o.is.join("\n") === this.is.join("\n"); }
+  constructor(readonly at: number, readonly n: number, readonly of: number, readonly was: string[], readonly is: string[], readonly canRevert: boolean, readonly canStage: boolean) { super(); }
+  eq(o: Peek) { return o.n === this.n && o.of === this.of && o.canRevert === this.canRevert && o.canStage === this.canStage && o.was.join("\n") === this.was.join("\n") && o.is.join("\n") === this.is.join("\n"); }
   toDOM(view: EditorView) {
     const box = document.createElement("div"), head = box.appendChild(document.createElement("div")), body = box.appendChild(document.createElement("div"));
     box.className = "cs-peek"; head.className = "cs-peek-head"; body.className = "cs-peek-body";
@@ -112,7 +115,8 @@ class Peek extends WidgetType {
     head.append(
       button("up", "The change before this one", () => go(-1), this.of < 2),
       button("down", "The change after this one", () => go(1), this.of < 2),
-      button("undo", "Take this change back: the lines are as the last commit has them again", () => revert(view, this.at), !this.canRevert),
+      button("undo", "Revert this change: the lines are as the last commit has them again (one step to undo, Ctrl+Z)", () => revert(view, this.at), !this.canRevert),
+      button("plus", this.canStage ? "Stage this change: only these lines go into the next commit, the file's other changes stay out" : "Only a change of a file the last commit has can be staged on its own", () => void stage(view, this.at), !this.canStage),
       button("x", "Close (Esc)", () => view.dispatch({ effects: setPeek.of(null) })),
     );
     const row = (cls: string, sign: string, text: string) => { const d = body.appendChild(document.createElement("div")); d.className = cls; d.dataset.sign = sign; d.textContent = text || " "; };
@@ -130,6 +134,21 @@ function revert(view: EditorView, pos: number) {
   if (c.fromA !== c.toA && c.toB <= state.doc.length) insert += state.lineBreak;
   view.dispatch({ changes: { from: c.fromB, to: Math.min(state.doc.length, c.toB), insert }, effects: setPeek.of(null), userEvent: "revert" });
 }
+/** Stages only this change: the last commit's text with it made is what goes into the next commit for this file (what
+ *  else of the file is staged already stays). Says what happened in a toast. */
+async function stage(view: EditorView, pos: number) {
+  const { state } = view, { orig } = state.field(changes), c = chunkAt(state, pos);
+  const host = state.facet(hostOf), at = host?.locate(state.facet(fileOf));
+  if (!c || !orig || !host || !at) return;
+  let insert = state.doc.sliceString(c.fromB, Math.max(c.fromB, c.toB - 1));
+  if (c.fromB !== c.toB && c.toA <= orig.length) insert += "\n";
+  const text = orig.sliceString(0, c.fromA) + insert + orig.sliceString(Math.min(c.toA, orig.length));
+  try {
+    const r = await gitDo(at.root, "stagechange", { path: at.rel, head: orig.toString(), text });
+    host.say(r.said || "Staged that change.", true);
+    if (view.state.field(peek) != null) view.dispatch({ effects: setPeek.of(null) });
+  } catch (e) { host.say((e as Error).message); }
+}
 const peek = StateField.define<number | null>({
   create: () => null,
   update(v, tr) {
@@ -143,7 +162,7 @@ const peekShown = EditorView.decorations.compute([peek, changes], (state) => {
   const c = chunkAt(state, at);
   if (!c) return Decoration.none;
   const doc = state.doc, lines = (t: Text, from: number, to: number, end: number) => (to > from ? t.sliceString(from, Math.min(t.length, end)).split("\n") : []);
-  const widget = new Peek(at, chunks.indexOf(c) + 1, chunks.length, lines(orig, c.fromA, c.toA, c.endA).slice(0, 200), lines(doc, c.fromB, c.toB, c.endB).slice(0, 200), !state.readOnly);
+  const widget = new Peek(at, chunks.indexOf(c) + 1, chunks.length, lines(orig, c.fromA, c.toA, c.endA).slice(0, 200), lines(doc, c.fromB, c.toB, c.endB).slice(0, 200), !state.readOnly, orig.length > 0 && !state.readOnly && !!state.facet(hostOf)?.locate(state.facet(fileOf)));
   const [, last] = linesOf(c, doc), gone = c.fromB >= c.toB, past = c.fromB > doc.length;
   // Under the change's last line; a change that only took lines out: where they were (above the line after them).
   return Decoration.set(gone && !past ? Decoration.widget({ widget, block: true, side: -1 }).range(doc.line(last).from) : Decoration.widget({ widget, block: true, side: 1 }).range(doc.line(last).to));

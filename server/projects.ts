@@ -11,6 +11,7 @@
 //   POST   /api/projects/:id/chats/:chatId/merge         its work into the project's folder; the worktree goes
 //   POST   /api/projects/:id/chats/:chatId/discard       the worktree and its work go
 //   GET    /api/projects/:id/view   PUT (ProjectLayout)  how the person left the project's page
+//   /api/projects/:id/tests…                             the project's tests (code/tests.ts, shared/tests.ts)
 //
 // Git is only ever run in the project's folder and in data/worktrees, and nothing outside those is changed.
 import fs from "node:fs";
@@ -20,6 +21,7 @@ import { spawn } from "node:child_process";
 import { DATA, deleteChat, newChat, readChat, readSettings, writeChat } from "./store";
 import { runStates, startRun } from "./runs";
 import { usedFolder } from "./code/workspace";
+import { handleTests, testsOf } from "./code/tests";
 import type { ChatPlace, ChatRun, Project, ProjectLayout, ProjectSummary } from "../shared/projects";
 import type { CodeAllow } from "../shared/code";
 import type { Chat } from "../shared/types";
@@ -395,8 +397,15 @@ function create(b: any): Project {
   return p;
 }
 
-function patch(id: string, b: any): Project {
+function patch(id: string, b: any, page = false): Project {
   const p = need(id);
+  // The project's tests: a command run as the person, so it's taken only from the project's page (code/tests.ts).
+  if (b?.tests !== undefined) {
+    if (!page) throw new Bad(403, "The test command is set on the project's page only.");
+    const t = testsOf(b.tests);
+    if (typeof t === "string") throw new Bad(400, t);
+    if (t) p.tests = t; else delete p.tests;
+  }
   if (typeof b?.name === "string" && b.name.trim()) p.name = b.name.trim().slice(0, 80);
   if (b?.defaults && typeof b.defaults === "object") {
     if (typeof b.defaults.model === "string") p.defaults.model = b.defaults.model.slice(0, 200);
@@ -447,7 +456,7 @@ function remove(id: string) {
 // ---- The routes --------------------------------------------------------------------------------------------------------
 
 /** /api/projects and below. False: not one of them. */
-export async function handleProjects(method: string, p: string, body: any, reply: Reply): Promise<boolean> {
+export async function handleProjects(method: string, p: string, body: any, reply: Reply, from: { page?: boolean; query?: URLSearchParams } = {}): Promise<boolean> {
   const parts = p.slice("/api/projects".length).split("/").filter(Boolean), [id, sub, chatId, what] = parts;
   try {
     if (!parts.length) {
@@ -456,14 +465,15 @@ export async function handleProjects(method: string, p: string, body: any, reply
       else return false;
     } else if (parts.length === 1) {
       if (method === "GET") { const x = need(id); reply(200, { ...x, chatIds: x.chats, ...summary(x) }); }
-      else if (method === "PATCH") reply(200, patch(id, body));
+      else if (method === "PATCH") reply(200, patch(id, body, from.page));
       else if (method === "DELETE") reply(200, remove(id));
       else return false;
     } else if (sub === "view" && parts.length === 2) {
       if (method === "GET") { need(id); reply(200, readLayout(id)); }
       else if (method === "PUT") reply(200, writeLayout(need(id), body));
       else return false;
-    } else if (sub !== "chats") return false;
+    } else if (sub === "tests") { if (!handleTests(method, need(id), parts.slice(2), from.query || null, reply)) return false; }
+    else if (sub !== "chats") return false;
     else if (parts.length === 2 && method === "POST") reply(200, await postChat(id, body));
     else if (parts.length === 4 && what === "diff" && method === "GET") reply(200, await diff(need(id), chatId));
     else if (parts.length === 4 && what === "merge" && method === "POST") reply(200, await merge(need(id), chatId));

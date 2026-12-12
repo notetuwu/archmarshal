@@ -13,7 +13,10 @@ export type CodeAllow = "ask" | "edits" | "all" | "plan" | "loop";
 
 /** What a chat in code mode keeps: the folder it works in, the harness's session (so the next message goes on where
  *  the last ended), and how much is allowed. */
-export interface CodeState { folder: string; session?: string; allow: CodeAllow; /** How full the harness's context was when it last said (shared/types.ts). */ context?: import("./types").ContextUse }
+export interface CodeState { folder: string; session?: string; allow: CodeAllow; /** How full the harness's context was when it last said (shared/types.ts). */ context?: import("./types").ContextUse;
+  /** The next turn goes on in a copy of `session` (a new session id), cut after its message `at` when given: a message
+   *  was sent anew, or the chat was continued in a new one. Gone once the harness has started on it. */
+  fork?: { at?: string } }
 
 /** One thing the harness did in an answer (a part of it, shown as a step that opens). */
 export interface CodeStep {
@@ -47,6 +50,9 @@ export interface CodeStep {
    *  the page shows it in the message box with its answers to pick from; `answers` once answered (by question text). */
   questions?: CodeQuestion[];
   answers?: Record<string, string>;
+  /** "denied" by the app, not the person: a model on this computer was going round in circles (server/code/circles.ts),
+   *  and `note` says what it was told instead. */
+  circled?: true;
   /** Plan mode: the plan it wants to carry out (Markdown), shown for approval while the step is "asking". Approving
    *  it (`allow: true`) lets it start, in the mode `CodeApproval.then` names; denying keeps it planning. */
   plan?: string;

@@ -3,7 +3,8 @@
 // still to push (outgoing) or to pull (incoming). Pages of commits are read as the list is scrolled. A commit unfolds
 // to its files (a click on one shows what the commit changed in it); pointing at one shows its whole message; a right
 // click (or its ⋯) offers copying, a branch from it, checking it out and reverting it. A switch in the head shows the
-// open file's own history instead (the timeline), as it was before.
+// open file's own history instead (the timeline), as it was before. A commit asked for elsewhere (a click on a line's
+// blame note, ../git-prefs.ts: showCommit) is found in the graph, scrolled to and unfolded.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -17,6 +18,7 @@ import { BranchPicker, type PickMode, type Run } from "./git-branches";
 import { freshLanes, layout, type Lanes, type Row } from "./git-graph";
 import { Item, Pop, under, type Place } from "./git-menu";
 import { gitFiles, gitGraph, type GitCommitFiles, type GitStatus, type GraphCommit } from "./git-types";
+import { commitWanted, onGitPrefs } from "./git-prefs";
 
 type Mark = "M" | "A" | "D";
 /** A row's height and a lane's width, in pixels: the lines of one row meet those of the next. */
@@ -92,6 +94,9 @@ export function GitHistory(p: HistoryProps) {
   const [own, setOwn] = useState(() => kept.get("code-graph-file", false));
   const fileMode = own && !!file;
   const locate = useRef<(() => void) | null>(null), again = useRef<(() => void) | null>(null);
+  // A commit asked to be shown: the repository's graph, not the file's timeline.
+  const wantedN = useRef(0);
+  useEffect(() => onGitPrefs(() => { const w = commitWanted(); if (w && w.n !== wantedN.current && w.root === root && Date.now() - w.at < 1000) { wantedN.current = w.n; setOwn(false); } }), [root]);
   const head = (
     <div className={`gt-head gt-hhead${p.onFold ? " folds" : ""}`}>
       {p.onFold
@@ -194,11 +199,35 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
     }
   };
 
-  const unfold = (c: GraphCommit) => {
-    if (open === c.id) return setOpen("");
+  const unfold = (c: GraphCommit, keep = false) => {
+    if (open === c.id) { if (!keep) setOpen(""); return; }
     setOpen(c.id); setInfo(null);
     gitFiles(root, c.id).then((i) => setInfo((was) => (was?.id === c.id ? was : i))).catch(() => setOpen(""));
   };
+  /** Goes to a commit asked for (read on page by page until it's there), unfolds it and points at it. */
+  const goTo = useRef<(id: string) => Promise<boolean>>(async () => false);
+  goTo.current = async (id: string) => {
+    for (let n = 0; n < 40; n++) {
+      const row = st.current.rows?.find((r) => r.c.id === id);
+      if (row) {
+        unfold(row.c, true);
+        requestAnimationFrame(() => requestAnimationFrame(() => { list.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: "center" }); }));
+        setFlash(id); window.setTimeout(() => setFlash((f) => (f === id ? "" : f)), 1600);
+        return true;
+      }
+      if (!st.current.rows || !(await older())) return false;
+    }
+    return false;
+  };
+  const wantedNow = useCallback(() => {
+    const w = commitWanted();
+    if (!w || w.done || w.root !== root || Date.now() - w.at > 5000 || !st.current.rows) return;
+    w.done = true;
+    void goTo.current(w.id);
+  }, [root]);
+  useEffect(() => onGitPrefs(wantedNow), [wantedNow]);
+  // (Asked before the history was read, or while it was folded: as soon as it's there.)
+  useEffect(() => { if (rows) wantedNow(); }, [rows, wantedNow]);
   const asCommit = (c: GraphCommit): GitCommit => ({ id: c.id, short: c.id.slice(0, 7), subject: c.subject, author: c.author, at: c.at });
   const copy = (text: string) => { navigator.clipboard?.writeText(text).catch(() => { /* not allowed */ }); };
   const point = (c: GraphCommit, el: HTMLElement) => {

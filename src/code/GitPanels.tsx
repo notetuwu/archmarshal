@@ -8,6 +8,8 @@
 //   open the file, throw its changes away (asking first), stage (+) or unstage (−), and the same for the whole group.
 //   A click on a row shows what changed. A commit takes what's staged, or every change when nothing is (smart commit).
 // - Under them, the history (git-history.tsx): the commit graph, its height dragged at its upper edge and kept.
+// - Review changes (ScanEye, in the bar and the commit menu): a model reads what a commit would take and lists what
+//   looks wrong, each a way to its line; it can be stopped while it works (server/code/gitdo.ts: review).
 // What git does is the server's (server/code/gitdo.ts); what it changes comes back by itself through the folder's
 // watcher (gitN), and is read again right after each doing too. What worked is said in a toast, what failed under the
 // message box in git's own words.
@@ -15,14 +17,15 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Archive, ArchiveRestore, ArrowDownToLine, ArrowDownUp, ArrowUpFromLine, Check, ChevronDown, ChevronRight, CloudDownload, CloudUpload,
-  Ellipsis, FileInput, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Minus, OctagonX, Pencil, Plus, RefreshCw, Sparkles, Trash2, TriangleAlert, Undo2, X,
+  Ellipsis, FileInput, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Minus, OctagonX, Pencil, Plus, RefreshCw, ScanEye, Sparkles, Square, Trash2, TriangleAlert, Undo2, X,
 } from "lucide-react";
 import type { GitCommit, GitState } from "../../shared/code";
 import { baseName, dirName, fileKind, kept } from "./files";
 import { BranchPicker, type PickMode, type Run } from "./git-branches";
 import { GitHistory } from "./git-history";
 import { Item, Pop, under, type Place } from "./git-menu";
-import { gitDo, gitStatus, type GitFile, type GitStatus } from "./git-types";
+import { gitDo, gitReview, gitStatus, type GitFile, type GitReview, type GitStatus } from "./git-types";
+import { commitWanted, gitPrefs, onGitPrefs } from "./git-prefs";
 
 type Mark = "M" | "A" | "D";
 /** How the older parts of the view name a change (what onChange shows). */
@@ -71,6 +74,8 @@ interface Props {
   onCommitFile: (file: string, commit: GitCommit) => void;
   /** Opens a file to edit (a changed file's "open" button; without it there is none). */
   onOpen?: (path: string) => void;
+  /** Opens a file at a line (what a review found; without it, the file is opened as `onOpen` does). */
+  onOpenAt?: (path: string, line: number) => void;
   /** It has the side bar's Source control tab to itself: the whole view, filling the pane. Without it, the two parts
    *  that fold (another folder of a project, under its tree). */
   pane?: boolean;
@@ -80,7 +85,7 @@ interface Props {
   unsaved?: string[];
 }
 
-export function GitPanels({ root, git, gitN, file, onChange, onCommitFile, onOpen, pane, say, unsaved }: Props) {
+export function GitPanels({ root, git, gitN, file, onChange, onCommitFile, onOpen, onOpenAt, pane, say, unsaved }: Props) {
   const [st, setSt] = useState<GitStatus | null>(null);
   const [stErr, setStErr] = useState("");
   /** What's under way ("Pushing"…), what failed (git's words), and what worked when there's no toast to say it. */
@@ -113,7 +118,7 @@ export function GitPanels({ root, git, gitN, file, onChange, onCommitFile, onOpe
     } finally { busyNow.current = ""; setBusy(""); if (at.current === from) look(); }
   }, [root, say, tell, look]);
 
-  const top = st?.repo ? <Changes root={root} st={st} look={look} onChange={onChange} onOpen={onOpen} run={run} busy={busy} tell={tell} unsaved={unsaved} error={error} setError={setError} done={done} /> : null;
+  const top = st?.repo ? <Changes root={root} st={st} look={look} onChange={onChange} onOpen={onOpen} onOpenAt={onOpenAt} run={run} busy={busy} tell={tell} unsaved={unsaved} error={error} setError={setError} done={done} /> : null;
   const history = (o: { open?: boolean; onFold?: () => void }) => st?.repo ? <GitHistory root={root} status={st} gitN={gitN} file={file} onChange={onChange} onCommitFile={onCommitFile} run={run} busy={busy} {...o} /> : null;
 
   if (!pane) {
@@ -128,12 +133,15 @@ export function GitPanels({ root, git, gitN, file, onChange, onCommitFile, onOpe
   if (!git || (git.repo && !st && !stErr)) return <div className="cs-note"><LoaderCircle className="spin" /><span>Asking git about this folder…</span></div>;
   if (!git.repo || (st && !st.repo)) return <div className="gt-none">This folder isn't a git repository, so there are no changes to commit and no history to show. To make it one, run <code>git init</code> in a terminal here.</div>;
   if (!st) return <div className="cs-note warn"><TriangleAlert /><span>{stErr}</span></div>;
-  return <Pane top={top} history={history} />;
+  return <Pane root={root} top={top} history={history} />;
 }
 
 /** The tab's layout: the changes, then the history, whose upper edge is dragged (its height is kept) and which folds. */
-function Pane({ top, history }: { top: ReactNode; history: (o: { open?: boolean; onFold?: () => void }) => ReactNode }) {
+function Pane({ root, top, history }: { root: string; top: ReactNode; history: (o: { open?: boolean; onFold?: () => void }) => ReactNode }) {
   const [open, setOpen] = useState(() => kept.get("code-graph-open", true));
+  // A commit asked to be shown (a click on a line's blame note): the history unfolds to show it.
+  const wantedN = useRef(0);
+  useEffect(() => onGitPrefs(() => { const w = commitWanted(); if (w && w.n !== wantedN.current && w.root === root && Date.now() - w.at < 1000) { wantedN.current = w.n; setOpen(true); kept.set("code-graph-open", true); } }), [root]);
   const [h, setH] = useState(() => kept.get("code-graph-h", 300));
   const box = useRef<HTMLDivElement>(null);
   const drag = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -159,8 +167,8 @@ function Pane({ top, history }: { top: ReactNode; history: (o: { open?: boolean;
 }
 
 /** The branch, the message and Commit, and the changed files in their groups. */
-function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, error, setError, done }: {
-  root: string; st: GitStatus; look: () => void; onChange: Props["onChange"]; onOpen?: Props["onOpen"]; run: Run; busy: string; tell: (t: string) => void;
+function Changes({ root, st, look, onChange, onOpen, onOpenAt, run, busy, tell, unsaved, error, setError, done }: {
+  root: string; st: GitStatus; look: () => void; onChange: Props["onChange"]; onOpen?: Props["onOpen"]; onOpenAt?: Props["onOpenAt"]; run: Run; busy: string; tell: (t: string) => void;
   unsaved?: string[]; error: string; setError: (t: string) => void; done: string;
 }) {
   const [message, setMessage] = useState(() => kept.get(`code-commit-msg:${root}`, ""));
@@ -184,6 +192,24 @@ function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, e
     if (writingN.current === n) setWriting(false);
   };
   const write = (text: string) => { setMessage(text); kept.set(`code-commit-msg:${root}`, text); if (error) setError(""); };
+  /** The review of the changes by a model: under way, or what it found (or why it couldn't). */
+  const [rev, setRev] = useState<Rev | null>(null);
+  const revCtl = useRef<AbortController | null>(null);
+  useEffect(() => { revCtl.current?.abort(); revCtl.current = null; setRev(null); }, [root]);
+  useEffect(() => () => revCtl.current?.abort(), []);
+  const reviewIt = async () => {
+    if (rev?.working) { revCtl.current?.abort(); return; }
+    const ctl = new AbortController(), staged = st.staged.length > 0;
+    revCtl.current = ctl;
+    setRev({ working: true, staged });
+    try {
+      const r = await gitReview(root, gitPrefs().reviewModel, ctl.signal);
+      if (revCtl.current === ctl) setRev({ working: false, staged: r.staged, r });
+    } catch (e) {
+      if (revCtl.current === ctl) setRev(ctl.signal.aborted ? { working: false, staged, stopped: true } : { working: false, staged, error: (e as Error).message });
+    }
+  };
+  const closeReview = () => { revCtl.current?.abort(); revCtl.current = null; setRev(null); };
 
   const any = st.staged.length + st.changes.length + st.conflicts.length > 0;
   const merging = st.doing === "merge";
@@ -247,6 +273,10 @@ function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, e
         </button>
         {syncs && <button type="button" className="gt-abtn" disabled={!!busy} onClick={() => void run("sync", {}, "Syncing")} title={`${st.behind ? `${commits(st.behind)} to pull from ${st.upstream}` : ""}${st.behind && st.ahead ? ", " : ""}${st.ahead ? `${commits(st.ahead)} to push` : ""}. Click to sync.`}>{ab}</button>}
         <span className="fill" />
+        <button type="button" className={`icon-btn${rev?.working ? " on" : ""}`} disabled={!rev?.working && !any} onClick={() => void reviewIt()}
+          title={rev?.working ? "A model is reviewing the changes. Click to stop it." : !any ? "Review changes: there are none to review" : `Review changes: a model reads ${st.staged.length ? "what's staged" : "every change"} before you commit, and lists what looks wrong, each with its line. The model is set in Settings → Code editor → Source control.`}>
+          {rev?.working ? <LoaderCircle className="spin" /> : <ScanEye />}
+        </button>
         <button type="button" className={`icon-btn${more ? " on" : ""}`} title="More: pull, push, fetch, stash, branches" aria-haspopup="menu" onClick={(e) => setMenu(more ? null : { at: under(e.currentTarget, true), which: "more" })}><Ellipsis /></button>
       </div>
       <div className="gt-top">
@@ -276,6 +306,7 @@ function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, e
         {error && !(st.doing && /stopped at conflicts/.test(error)) && <div className="gt-say warn" role="alert"><TriangleAlert /><span>{error}</span><button type="button" className="icon-btn gt-x" title="Hide this" onClick={() => setError("")}><X /></button></div>}
         {done && !error && <div className="gt-say" role="status"><Check /><span>{done}</span></div>}
       </div>
+      {rev && <Review rev={rev} files={files} onAgain={() => void reviewIt()} onClose={closeReview} onGo={(f) => (onOpenAt ? onOpenAt(f.file, f.line) : onOpen?.(f.file))} />}
       <div className="gt-changes">
         {st.conflicts.length > 0 && <Group id="merge" title="Merge changes" list={st.conflicts} busy={busy} onChange={onChange} onOpen={onOpen}
           tools={<button type="button" className="icon-btn" disabled={!!busy} title="Stage every conflicted file as it is now (marks them settled)" onClick={() => void stage(st.conflicts)}><Plus /></button>}
@@ -325,10 +356,64 @@ function Changes({ root, st, look, onChange, onOpen, run, busy, tell, unsaved, e
             onClick={() => { close(); void commit("amend"); }} />
           <Item icon={ArrowUpFromLine} label="Commit & Push" disabled={!toCommit || !hasMsg || !canPush} title="Commit, then push the branch (publish it when the remote doesn't have it yet)" onClick={() => { close(); void commit("push"); }} />
           <Item icon={ArrowDownUp} label="Commit & Sync" disabled={!toCommit || !hasMsg || !canPush} title="Commit, then pull and push" onClick={() => { close(); void commit("sync"); }} />
+          <hr />
+          <Item icon={ScanEye} label={rev?.working ? "Stop the review" : "Review changes"} disabled={!rev?.working && !any} title="A model reads what would be committed and lists what looks wrong, before you commit" onClick={() => { close(); void reviewIt(); }} />
         </Pop>
       )}
       {pick && <BranchPicker root={root} status={st} at={pick.at} mode={pick.mode} onClose={() => setPick(null)} run={run} />}
     </>
+  );
+}
+
+interface Rev { working: boolean; staged: boolean; r?: GitReview; error?: string; stopped?: boolean }
+const SEV = { high: "High", medium: "Medium", low: "Low" };
+const SEV_TITLE = { high: "High: it will likely break something or lose data", medium: "Medium: wrong in some cases", low: "Low: worth a second look" };
+
+/** What a review found, under the message box: a head (what was reviewed, with which model; Stop while it works,
+ *  Review again and Close after), then a row per finding (how serious, the file and line, what's wrong), each a way to
+ *  its line, and notes on what the model wasn't shown. */
+function Review({ rev, files, onAgain, onClose, onGo }: { rev: Rev; files: (n: number) => string; onAgain: () => void; onClose: () => void; onGo: (f: { file: string; line: number }) => void }) {
+  const { r } = rev, what = rev.staged ? "the staged changes" : "all changes";
+  const known = new Set(r?.files || []);
+  return (
+    <div className="gt-review" role="region" aria-label="Review of the changes">
+      <div className="gt-ghead gt-rhead">
+        <span className="gt-rtitle">{rev.working ? <LoaderCircle className="spin" /> : <ScanEye />}<span>Review</span></span>
+        <small title={r ? `${r.files.length === 1 ? "1 file" : `${r.files.length} files`} reviewed by ${r.model}` : undefined}>{rev.working ? `Reading ${what}…` : r ? `${rev.staged ? "Staged changes" : "All changes"} · ${r.model}` : rev.staged ? "Staged changes" : "All changes"}</small>
+        <span className="gt-tools">
+          {rev.working
+            ? <button type="button" className="icon-btn" title="Stop the review" onClick={onClose}><Square /></button>
+            : <button type="button" className="icon-btn" title="Review again: the changes as they are now" onClick={onAgain}><RefreshCw /></button>}
+          {!rev.working && <button type="button" className="icon-btn" title="Close the review" onClick={onClose}><X /></button>}
+        </span>
+        {r?.findings && <b className="gt-count" title={`${r.findings.length === 1 ? "1 finding" : `${r.findings.length} findings`}`}>{r.findings.length}</b>}
+      </div>
+      <div className="gt-rbody">
+        {rev.working && <div className="gt-say"><span>The model reads {what} and looks for what's wrong. This can take a minute.</span></div>}
+        {rev.error && <div className="gt-say warn" role="alert"><TriangleAlert /><span>{rev.error}</span></div>}
+        {rev.stopped && <div className="gt-say"><span>Stopped.</span></div>}
+        {r?.findings?.map((f, i) => {
+          const can = known.has(f.file);
+          return (
+            <div key={i} role="button" tabIndex={can ? 0 : -1} aria-disabled={!can} className={`gt-rf${can ? "" : " off"}`}
+              title={can ? `${f.file}${f.line ? `, line ${f.line}` : ""}\nClick to go there.` : `${f.file || "No file named"}: the model named a file that isn't among the changes it was shown.`}
+              onClick={() => { if (can) onGo(f); }} onKeyDown={(e) => { if (can && e.key === "Enter") onGo(f); }}>
+              <span className={`gt-sev ${f.severity}`} title={SEV_TITLE[f.severity]}>{SEV[f.severity]}</span>
+              <span className="gt-rwhere">{baseName(f.file) || "?"}{f.line ? `:${f.line}` : ""}</span>
+              <span className="gt-rissue">{f.issue}</span>
+            </div>
+          );
+        })}
+        {r?.findings && !r.findings.length && <div className="gt-say"><Check /><span>Nothing worth pointing out in {files(r.files.length)}.</span></div>}
+        {r && !r.findings && <>
+          <div className="gt-say warn"><TriangleAlert /><span>The model didn't answer in the form asked for, so what it found can't be listed. What it said:</span></div>
+          <pre className="gt-rsaid">{r.said || "(nothing)"}</pre>
+        </>}
+        {r && r.left.length > 0 && <div className="gt-say"><TriangleAlert /><span>The changes were too big to show whole: {files(r.left.length)} {r.left.length === 1 ? "was" : "were"} left out ({r.left.slice(0, 4).map(baseName).join(", ")}{r.left.length > 4 ? ", …" : ""}). Stage fewer files and review again to have {r.left.length === 1 ? "it" : "them"} read.</span></div>}
+        {r && !r.left.length && r.cutChars > 0 && <div className="gt-say"><TriangleAlert /><span>A file's changes were too long to show whole: the end of them was left out.</span></div>}
+        {r && r.keptAway > 0 && <div className="gt-say"><span>{files(r.keptAway)} {r.keptAway === 1 ? "is" : "are"} kept from the model (the project's settings) and {r.keptAway === 1 ? "wasn't" : "weren't"} shown to it.</span></div>}
+      </div>
+    </div>
   );
 }
 

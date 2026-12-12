@@ -156,7 +156,8 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
     }
     for (const path of live.keys()) if (!paths.includes(path) || (disk && !disk.known.has(path) && !disk.byPath.has(path))) { next ||= new Map(live); next.delete(path); }
     if (next) { now.current.live = next; setLive(next); }
-    const list = editors.problems(), key = list.map((p) => `${p.path}:${p.line}:${p.col}:${p.severity}:${p.message}`).join("\n");
+    // (The language servers' problems have a tab of their own, Problems: none are listed here any more.)
+    const list: ReturnType<typeof editors.problems> = [], key = list.map((p) => `${p.path}:${p.line}:${p.col}:${p.severity}:${p.message}`).join("\n");
     if (key !== problemsKey.current) {
       problemsKey.current = key;
       setProblems(list.map((p) => ({ path: p.path, line: p.line, col: p.col, endCol: p.endCol, kind: p.severity === "hint" ? "info" : p.severity, text: p.message.split("\n")[0] + (p.source ? ` (${p.source})` : "") })));
@@ -471,7 +472,7 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
           : !drawn.length && !nothing
             ? <div className="cs-note"><span>{q ? `Nothing here matches “${query.trim()}”.` : "Everything that was found is of a kind that's switched off above."}</span></div>
             : (
-              <div ref={listEl} className="cs-tree td-tree" role="tree" tabIndex={0} aria-label="To-dos and problems" onKeyDown={keys} onClick={() => listEl.current?.focus({ preventScroll: true })} onFocus={(e) => { if (!sel && drawn[0] && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) setSel(drawn[0].id); }}>
+              <div ref={listEl} className="cs-tree td-tree" role="tree" tabIndex={0} aria-label="To-dos" onKeyDown={keys} onClick={() => listEl.current?.focus({ preventScroll: true })} onFocus={(e) => { if (!sel && drawn[0] && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) setSel(drawn[0].id); }}>
                 {drawn.map(draw)}
                 {rows.length > MAX_ROWS && <div className="cs-row note"><span className="cs-label">…and {(rows.length - MAX_ROWS).toLocaleString()} more rows. Filter, or fold some files, to get to them.</span></div>}
                 {disk?.more && <div className="cs-row note" title="The folder has more files or more to-dos than are read in one go"><span className="cs-label">The folder has more than is listed here.</span></div>}

@@ -55,6 +55,8 @@ const GLYPHS: Record<string, string> = {
   reference: '<path d="M3 13 12.5 3.5M6.5 3.5h6v6"/>',
 };
 GLYPHS.unit = GLYPHS.value;
+/** A kind's glyph (the inside of a 16 by 16 SVG) and its name, for the other lists of names (the breadcrumbs). */
+export const kindGlyph = (kind: string) => ({ svg: GLYPHS[kind] || GLYPHS.text, name: KIND_NAMES[kind] || "" });
 
 // ---- What the list knows about an entry beyond what CodeMirror shows ----
 interface Meta {

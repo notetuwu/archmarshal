@@ -1,6 +1,7 @@
 // One turn of the chat: the model answers, calling the apps' tools as it needs them, and everything streams to the
 // page as it happens. The chat is saved after every step, so a turn that's cancelled keeps what it had.
 import fs from "node:fs";
+import path from "node:path";
 import type { CodeAllow } from "../shared/code";
 import type { FromChat } from "../shared/projects";
 import type { ActionRef, ActionResult, Chat, ChatEvent, ChatMessage, ContextUse, Focus, ModelMessage, Part, Picture, Provider } from "../shared/types";
@@ -9,6 +10,7 @@ import type { LiveApp, LiveTool, RunContext } from "./apps/app";
 import { liveApps } from "./apps/registry";
 import { runCode } from "./code/harness";
 import { runResearch } from "./research";
+import { talkApp, talkSystem, type TalkTurn } from "./talk";
 import type { Inbox } from "./runs";
 import { allChats, newChat, readChat, readSettings, writeChat } from "./store";
 
@@ -127,6 +129,12 @@ export interface TurnRequest {
   /** The turn is sent again because its answer never came (the page's Retry): the question and its empty or failed
    *  answer are replaced by this one, not added to. */
   retry?: boolean;
+  /** The person's message at this place in the chat is sent anew, changed (the page's Edit): it and everything after it
+   *  are replaced by this turn. */
+  redo?: number;
+  /** Conversation mode (server/talk.ts): answered by the conversation model, which hands the work to background tasks
+   *  run by `talk.work`. */
+  talk?: TalkTurn;
 }
 
 /** An answer that got nothing of it: empty (no text and no steps), cut off by the server stopping, or stopped part
@@ -137,6 +145,61 @@ function gotNothing(m: ChatMessage): boolean {
   const parts = m.parts || [];
   if (!parts.some((p) => p.type === "text" || p.type === "thinking" || p.type === "tool" || p.type === "research" || p.type === "code")) return true;
   return parts.some((p) => "note" in p && (p.note === "Stopped" || p.note === "Cancelled" || p.note === "Cut off"));
+}
+
+/** How the model was told the person's message (one from another chat says who wrote it). */
+const toldOf = (m: ChatMessage) => (m.from?.chatId ? `Message from ${m.from.title} (chat ${m.from.chatId}): ${m.text || ""}` : m.text || "");
+
+/** Where the message at `at` (one of the person's) begins in the model's history: found by walking both in order, as
+ *  the history holds more of theirs (what was picked up while it worked, buttons pressed on cards). -1: not found. */
+function historyAt(chat: Chat, at: number): number {
+  let h = 0;
+  for (let i = 0; i <= at; i++) {
+    if (chat.messages[i].role !== "user") continue;
+    const told = toldOf(chat.messages[i]);
+    while (h < chat.history.length && !(chat.history[h].role === "user" && chat.history[h].content === told)) h++;
+    if (h >= chat.history.length) return -1;
+    if (i === at) return h;
+    h++;
+  }
+  return -1;
+}
+
+/** The chat's first `keep` messages, as a chat of its own would hold them: the model's history up to there (made again
+ *  from the messages when it can't be matched), the summary while it holds nothing of what's left out, and in code mode
+ *  where the harness's session goes on from: a copy of it, cut after the last answer kept. Without that answer's place
+ *  in the session the harness starts afresh, told what was said (code/harness.ts). */
+function upTo(chat: Chat, keep: number): Pick<Chat, "messages" | "history" | "summary" | "summarized" | "code"> {
+  const messages = chat.messages.slice(0, keep), left = chat.messages.slice(keep), last = messages.at(-1);
+  const h = left.length ? (left[0].role === "user" ? historyAt(chat, keep) : -1) : chat.history.length;
+  const history = h >= 0 ? chat.history.slice(0, h) : messages.map((m): ModelMessage => (m.role === "user"
+    ? { role: "user", content: toldOf(m), ...(m.images?.length ? { images: m.images } : {}) }
+    : { role: "assistant", content: (m.parts || []).flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n").trim() || "(no answer)" }));
+  const summed = !!chat.summary && h >= 0 && (chat.summarized || 0) <= h && !left.some((m) => m.parts?.some((p) => p.type === "summary"));
+  const session = !chat.code || !keep ? undefined
+    : !left.length && chat.code.session ? { session: chat.code.session, fork: {} }
+    : last?.role === "assistant" && last.resume ? { session: last.resume.session, fork: { at: last.resume.at } } : undefined;
+  return {
+    messages, history, summary: summed ? chat.summary : undefined, summarized: summed ? chat.summarized : undefined,
+    code: chat.code && { folder: chat.code.folder, allow: chat.code.allow, ...session },
+  };
+}
+
+/** A new chat holding this one up to and including its message at `at` (the page's "Continue in a new chat from
+ *  here"), named "<name> (fork)". `into`: the chat to fill (a new chat of the chat's project), else a new one. A chat
+ *  that works elsewhere than this one did (a project's folder, for a chat in a separate copy) starts its session
+ *  afresh. */
+export function forkChat(chat: Chat, at: number, into = newChat()): Chat {
+  if (!chat.messages[at] || chat.loop) throw new Error("That message isn't in the chat (any more).");
+  const copy = structuredClone(upTo(chat, at + 1));
+  const same = !!copy.code && (!into.code || path.resolve(into.code.folder) === path.resolve(copy.code.folder));
+  Object.assign(into, copy, {
+    title: `${chat.title.slice(0, 73)} (fork)`, updatedAt: Date.now(),
+    code: into.code ? { ...into.code, ...(same && copy.code?.session ? { session: copy.code.session, fork: copy.code.fork } : {}) } : copy.code,
+    ...(chat.focus ? { focus: chat.focus } : {}), ...(chat.quiet ? { quiet: true } : {}),
+  });
+  for (const m of into.messages) delete m.writing;
+  return into;
 }
 
 /** Answers that were being written when the server stopped (a restart while developing, a crash, the computer going
@@ -175,11 +238,22 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
       if (from >= 0) chat.history.length = from;
     }
   }
+  // One of the person's earlier messages, changed and sent anew: it and everything after it go (in code mode the
+  // harness goes on from the answer before it), and this turn takes their place. (Files the dropped steps changed stay.)
+  if (req.redo != null) {
+    const m = chat.messages[req.redo];
+    if (!m || m.role !== "user" || m.from || chat.loop) throw new Error("That message can't be changed and sent again.");
+    Object.assign(chat, upTo(chat, req.redo));
+  }
   send({ type: "chat", id: chat.id, title: chat.title });
+  // Conversation mode: news of a task is marked as coming from it; the conductor's tools are the tasks' (talk.ts).
+  // (Its news is said once: a turn started again from this request, for what was sent meanwhile, is the person's.)
+  const talk = req.talk;
+  if (talk?.news) { const task = readChat(talk.news); req.from = { chatId: talk.news, title: task?.title || "A task" }; req.talk = { work: talk.work }; }
 
   // Which apps can help right now: switched on, running, and for this model (mail isn't shown to a model over the
   // internet unless that's allowed).
-  const apps = req.tools && !req.code ? (await liveApps()).filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider))) : [];
+  const apps = talk ? [talkApp(chat.id, talk)] : req.tools && !req.code ? (await liveApps()).filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider))) : [];
   // (Tools that are only for buttons on cards are never offered to the model.)
   let tools: LiveTool[] = apps.flatMap((a) => a.tools.filter((t) => !t.hidden));
   const appOf = (tool: string) => apps.find((a) => a.tools.some((t) => t.name === tool));
@@ -244,7 +318,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     else for (let round = 0; round < MAX_ROUNDS; round++) {
       const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
       const about = picked ? `\n\nThe user picked "${chat.focus!.label}" in ${picked.name} to talk about: questions are about that unless they name something else. Use ${picked.name}'s tools to read it rather than guessing; they know which one is meant.` : "";
-      const system = systemPrompt(apps) + about + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
+      const system = (talk ? talkSystem(chat, talk) : systemPrompt(apps) + about) + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
       const messages: ModelMessage[] = [{ role: "system", content: system }, ...chat.history.slice(chat.summarized || 0)];
       const ask = (defs: ToolDef[]) => askModel({
         ...found, messages, signal,

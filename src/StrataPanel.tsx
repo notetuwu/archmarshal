@@ -25,7 +25,41 @@ interface Info {
   stopsAt: number; idle: number;
 }
 /** A context size as people say it: 131072 is "128k". */
-export const kTokens = (n: number) => `${Math.round(n / 1024)}k`;
+export const kTokens = (n: number) => (n >= 1048576 && n % 1048576 === 0 ? `${n / 1048576}M` : `${Math.round(n / 1024)}k`);
+
+/** What Strata's plan says of a context size (server/strata.ts, contextPlan): only its warnings, as it gives no memory figures. */
+interface CtxPlan { model: string; context: number; warnings: string[] }
+const ctxPlans = new Map<number, CtxPlan | null>();
+/** Whether Strata answered with a plan before (undefined: not asked yet). Without one (not installed, too old to plan)
+ *  the line isn't there, not even "Asking…" for a moment. */
+let ctxPlanning: boolean | undefined;
+/** The line under the Context row: what Strata says of the chosen size before a model is started with it, asked a
+ *  moment after the size last changed (a typed one is not asked on each key). Not there when Strata can't say. */
+export function ContextPlan({ context }: { context: number }) {
+  const [plan, setPlan] = useState<CtxPlan | null | "asking">(() => ctxPlans.get(context) ?? null);
+  useEffect(() => {
+    if (ctxPlans.has(context)) { setPlan(ctxPlans.get(context)!); return; }
+    setPlan(ctxPlanning ? "asking" : null);
+    let gone = false, slow: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(() => {
+      // (The first time it's not known whether Strata can plan: "Asking…" only once it takes a moment.)
+      slow = setTimeout(() => { if (!gone && ctxPlanning !== false) setPlan("asking"); }, 300);
+      post<{ plan: CtxPlan | null }>("/api/strata/context-plan", { context }).then((r) => {
+        ctxPlans.set(context, r.plan);
+        ctxPlanning = !!r.plan;
+        if (!gone) { clearTimeout(slow); setPlan(r.plan); }
+      }, () => { if (!gone) { clearTimeout(slow); setPlan(null); } });
+    }, 600);
+    return () => { gone = true; clearTimeout(timer); clearTimeout(slow); };
+  }, [context]);
+  if (!plan) return null;
+  if (plan === "asking") return <span className="muted small ctx-plan">Asking Strata about {kTokens(context)}…</span>;
+  const size = kTokens(plan.context), w = plan.warnings[0];
+  if (!w) return <span className="muted small ctx-plan" title="Strata's plan (strata launch … --plan) says nothing of the card's memory, the RAM or the speed for this model; its start shows them.">{size} with {plan.model}: Strata sees no problem. It doesn't say before a start how much memory that takes.</span>;
+  // (Past what the model was trained on, said short with what to pick instead; Strata's own words are in the tooltip.)
+  const trained = /trained on \((\d+)K\)/i.exec(w)?.[1];
+  return <span className="warn small ctx-plan" title={`Strata's plan says:\n${plan.warnings.join("\n")}`}>{size}: {trained ? `more than ${plan.model} was trained on (${trained}k), so Strata stretches it and answers may get less reliable. Pick ${trained}k or less.` : w}{plan.warnings.length > 1 ? ` (and ${plan.warnings.length - 1} more)` : ""}</span>;
+}
 const gbs = (n: number) => (n / 1e9).toFixed(n >= 1e10 ? 1 : 2);
 const left = (secs: number) => (secs >= 5400 ? `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min` : secs >= 90 ? `${Math.round(secs / 60)} min` : "about a minute");
 /** The graphics card a model's description says it is made for, in GB: "for a 12 to 16 GB graphics card", "for a card

@@ -198,7 +198,7 @@ const VOICE = path.join(DATA, "voice");
 const ENGINE_DIR = path.join(VOICE, "engine");
 /** Which engine this version was built with ("transformers-…-ort-…"), and how big its download is. */
 const ENGINE_ID = typeof __VOICE_ENGINE__ === "string" ? __VOICE_ENGINE__ : "";
-const ENGINE_SIZE = typeof __VOICE_ENGINE_SIZE__ === "number" ? __VOICE_ENGINE_SIZE__ : 0;
+export const ENGINE_SIZE = typeof __VOICE_ENGINE_SIZE__ === "number" ? __VOICE_ENGINE_SIZE__ : 0;
 const WIN = process.platform === "win32";
 /** The engine's asset in this version's release (ARCHMARSHAL_VOICE_URL: from elsewhere, to try it). */
 const engineUrl = () => {
@@ -206,7 +206,11 @@ const engineUrl = () => {
   return process.env.ARCHMARSHAL_VOICE_URL || `https://github.com/${REPO}/releases/download/v${VERSION}/Archmarshal-${VERSION}-${plat}-${arch}-voice.${WIN ? "zip" : "tar.gz"}`;
 };
 const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
-const engineHere = () => !PACKAGED || (!!ENGINE_ID && readJson(path.join(ENGINE_DIR, "engine.json"))?.id === ENGINE_ID);
+export const engineHere = () => !PACKAGED || (!!ENGINE_ID && readJson(path.join(ENGINE_DIR, "engine.json"))?.id === ENGINE_ID);
+/** Others that run on the engine (reading aloud, speak.ts): the engine stays while one of them has its files, their
+ *  threads are let go before it's replaced, and only one fetches it at a time. */
+export const engineUsers: { here: () => boolean; letGo: () => void; fetchingEngine: () => boolean }[] = [];
+export const fetchingEngine = () => (download?.stage === "engine" && !download.error) || engineUsers.some((u) => u.fetchingEngine());
 
 /** A model's files and their sizes (the size shows before the download, and says a file is whole). */
 interface Model { dir: string; url: string; files: [string, number][] }
@@ -232,13 +236,13 @@ const engine = (): VoiceEngine | null => {
   const c = chosen(), other: VoiceEngine = c === "parakeet" ? "whisper" : "parakeet";
   return here(c) ? c : here(other) ? other : null;
 };
-const NOT_SET_UP = "Voice input needs a download first: pick Whisper or Parakeet under Settings → Voice input.";
+const NOT_SET_UP = "Voice input needs a download first: pick Whisper or Parakeet under Settings → Voice.";
 
 /** The download under way (one at a time): for which model, and whether it's at the engine or the model's files. */
 let download: { model: VoiceEngine; stage: "engine" | "model"; received: number; total: number; error?: string; stop?: AbortController } | null = null;
 
 /** Writes a response's body to a file, counting what came. */
-async function save(res: Response, file: string, count: (n: number) => void) {
+export async function save(res: Response, file: string, count: (n: number) => void) {
   const out = fs.createWriteStream(file);
   try {
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
@@ -249,7 +253,7 @@ async function save(res: Response, file: string, count: (n: number) => void) {
 }
 
 /** The engine: its archive, unpacked beside where it goes, then put in place of the one there was. */
-async function fetchEngine(d: NonNullable<typeof download>, signal: AbortSignal) {
+export async function fetchEngine(d: { stage: string; received: number; total: number }, signal: AbortSignal) {
   Object.assign(d, { stage: "engine", received: 0, total: ENGINE_SIZE });
   const res = await fetch(engineUrl(), { redirect: "follow", signal });
   if (!res.ok || !res.body) throw new Error(res.status === 404 ? `This version's voice engine isn't on GitHub (${VERSION}).` : `GitHub answered HTTP ${res.status} for the voice engine.`);
@@ -269,6 +273,7 @@ async function fetchEngine(d: NonNullable<typeof download>, signal: AbortSignal)
     const unpacked = path.join(fresh, "voice");
     if (readJson(path.join(unpacked, "engine.json"))?.id !== ENGINE_ID) throw new Error("The voice engine that came isn't the one this version needs.");
     letGo();
+    for (const u of engineUsers) u.letGo();
     fs.rmSync(ENGINE_DIR, { recursive: true, force: true });
     fs.renameSync(unpacked, ENGINE_DIR);
   } finally {
@@ -317,7 +322,11 @@ function remove(m: VoiceEngine) {
   if (download?.model === m) { download.stop?.abort(); download = null; }
   if (engine() === m || !engine()) letGo();
   if (!sessions.size || threadEngine !== m) fs.rmSync(MODELS[m].dir, { recursive: true, force: true });
-  if (PACKAGED && !here("whisper") && !here("parakeet") && !sessions.size) { letGo(); fs.rmSync(ENGINE_DIR, { recursive: true, force: true }); }
+  engineUnused();
+}
+/** With nothing that runs on it downloaded any more (no model of voice input's, nor reading aloud's), the engine goes too. */
+export function engineUnused() {
+  if (PACKAGED && !here("whisper") && !here("parakeet") && !sessions.size && !engineUsers.some((u) => u.here())) { letGo(); fs.rmSync(ENGINE_DIR, { recursive: true, force: true }); }
 }
 
 /** What Settings → Voice input shows. */
@@ -337,7 +346,7 @@ const asked = new Map<number, { done: (r: { text: string; language: string; ms: 
 
 /** Where the engine's two libraries are: the downloaded engine's (its small modules that hand them on), or this
  *  folder's node_modules for a copy run from its folder. */
-const lib = (name: "transformers" | "ort") => (PACKAGED
+export const lib = (name: "transformers" | "ort") => (PACKAGED
   ? pathToFileURL(path.join(ENGINE_DIR, `${name}.mjs`)).href
   : import.meta.resolve(name === "ort" ? "onnxruntime-node" : "@huggingface/transformers"));
 
@@ -370,7 +379,7 @@ function model(): Worker {
     else if (m.type === "ready") { const fetched = loading !== null; ready = true; loading = null; for (const s of sessions.values()) { if (fetched) tell(s, { loading: 1 }); void pass(s); } }
     else if (m.type === "text") { asked.get(m.id)?.done(m); asked.delete(m.id); }
     else if (m.type === "error" && m.id !== undefined) { asked.get(m.id)?.fail(new Error(m.error)); asked.delete(m.id); }
-    else if (m.type === "error") lost(`The speech model couldn't be loaded: ${m.error}. Downloading it again under Settings → Voice input may help.`);
+    else if (m.type === "error") lost(`The speech model couldn't be loaded: ${m.error}. Downloading it again under Settings → Voice may help.`);
   });
   w.on("error", (e: Error) => lost(`The speech model stopped: ${e.message}`));
   w.on("exit", () => lost("The speech model stopped."));
@@ -535,7 +544,7 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     req.resume();
     const m: VoiceEngine = rest[0];
     if (method === "POST") {
-      if (download && !download.error && download.model !== m) { json(409, { error: "Another download is under way: wait for it, or stop it." }); return true; }
+      if ((download && !download.error && download.model !== m) || engineUsers.some((u) => u.fetchingEngine())) { json(409, { error: "Another download is under way: wait for it, or stop it." }); return true; }
       if (!download || download.error) void fetchVoice(m);
       json(200, engines());
       return true;

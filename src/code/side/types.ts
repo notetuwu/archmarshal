@@ -16,6 +16,8 @@ export interface SideProps {
   /** The editor, once a file was opened (null before): the open files' text, the problems the language servers found,
    *  the selection (see cm.ts). */
   editors: Editors | null;
+  /** Loads the editor while there's none yet (its language servers are what the Problems tab lists). */
+  wake?(): void;
   /** A short note for the person (a toast; `ok`: news that something was done, not a warning). */
   say(text: string, ok?: boolean): void;
   /** A number that changes a moment after files of the folder changed on disk (look again then). */

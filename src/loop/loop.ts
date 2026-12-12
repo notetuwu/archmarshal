@@ -6,6 +6,7 @@ import { LOOP_DEFAULTS, type LoopItem, type LoopStart, type LoopState, type Loop
 import type { ChatRun } from "../../shared/projects";
 import type { ModelList } from "../../shared/types";
 import { api, post } from "../api";
+import { chatAlerts } from "../chatAlerts";
 
 // ---- The loops, by chat ----
 let all: Record<string, LoopState> = {};
@@ -187,7 +188,7 @@ export function useLoopAlerts(names: (chatId: string) => { project: string; titl
       // (In front of them already: the chat's own panel says it.)
       const panel = document.querySelector<HTMLElement>(`[data-loop-chat="${CSS.escape(chatId)}"]`);
       if (document.hasFocus() && panel && panel.offsetParent !== null) return;
-      if (alertsState() !== "on") return;
+      if (alertsState() !== "on" || chatAlerts() === "off") return;
       const who = now.current.names(chatId), { words, why } = loopWords(l);
       const body = l.status === "done" ? "Done: everything on its list is met. Review what it built and bring it into the project."
         : loopLikely(l) ? "It looks finished: the last rounds changed almost nothing. Review what it built."

@@ -5,6 +5,7 @@ import { BookOpen, Brain, ChevronRight, LoaderCircle, Search, Telescope, Triangl
 import type { CodeStep } from "../shared/code";
 import type { AppInfo, Part } from "../shared/types";
 import { StepsCode, stepStays, StepsSummary } from "./code/StepsCode";
+import { helperCard, HelperStep } from "./code/Helpers";
 import { AppIcon } from "./icons";
 
 /** The parts of an answer that are steps. (Its texts, its cards and a summary of older messages are not.) */
@@ -39,11 +40,14 @@ export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; app
 
 /** In code mode an answer does dozens of things in a row. While it's written, the last of them show under "12 earlier
  *  steps"; once it's whole, the run is one line that says what was done ("Read 9 files, edited 2 files, ran 6
- *  commands") and opens to all of it. A step that waits for the person, or that didn't work, is never folded away. */
-const CODE_LAST = 6, CODE_MOST = 4;
+ *  commands") and opens to all of it. A step that waits for the person, or that didn't work, is never folded away.
+ *  A helper is a card (code/Helpers.tsx), not folded away while it works; with more than HELPERS_OPEN of them the
+ *  finished ones are a line each, and once the answer is whole all of them are (a click opens one again). */
+const CODE_LAST = 6, CODE_MOST = 4, HELPERS_OPEN = 4;
 function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: boolean; apps: AppInfo[]; all: boolean; setAll: (all: boolean) => void }) {
-  const stays = (s: Step) => s.p.type === "code" && stepStays(s.p);
-  const view = (s: Step) => <StepView key={s.at} s={s} fresh={live} apps={apps} />;
+  const stays = (s: Step) => s.p.type === "code" && (stepStays(s.p) || (helperCard(s.p) && s.p.status === "running"));
+  const many = steps.filter((s) => s.p.type === "code" && helperCard(s.p)).length > HELPERS_OPEN;
+  const view = (s: Step) => <StepView key={s.at} s={s} fresh={live} apps={apps} compact={!live || (many && !(s.p.type === "code" && s.p.status === "running"))} />;
   if (live) {
     const early = all || steps.length <= CODE_LAST + 1 ? [] : steps.slice(0, -CODE_LAST), kept = early.filter(stays), hidden = early.length - kept.length;
     return (
@@ -72,9 +76,9 @@ function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: bo
   );
 }
 
-function StepView({ s: { p, now }, fresh, apps }: { s: Step; fresh: boolean; apps: AppInfo[] }) {
+function StepView({ s: { p, now }, fresh, apps, compact = false }: { s: Step; fresh: boolean; apps: AppInfo[]; /** A helper's card is one line. */ compact?: boolean }) {
   const cls = `trail-step${now ? " now" : ""}${fresh ? " fresh" : ""}`;
-  if (p.type === "code") return <StepsCode step={p} fresh={fresh} />;
+  if (p.type === "code") return helperCard(p) ? <HelperStep step={p} fresh={fresh} compact={compact} /> : <StepsCode step={p} fresh={fresh} />;
   if (p.type === "thinking") return (
     <div className={cls}>
       <span className="trail-dot">{now ? <LoaderCircle className="spin" /> : <Brain />}</span>

@@ -6,8 +6,10 @@
 // a port of its own, through Node's own WebSocket: nothing is installed for it. Only pages on this computer are
 // opened (localhost, 127.0.0.1, a file in the chat's folders); a page that leads elsewhere is left again.
 // Every call waits for the page to settle (nothing loading for a moment, five seconds at most) and none can hang:
-// each step to the browser has its own time limit.
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+// each step to the browser has its own time limit. Each start gets a new folder (its profile) and a port the browser
+// picks itself, so other browsers and other copies of Archmarshal can't get in its way; when it can't be started, the
+// model is told plainly that it's not its fault and not to try again (start).
+import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -26,7 +28,9 @@ const LONGEST = 1568, TALLEST = 4000, HEAVY = 1_500_000;
 export class BrowserSays extends Error {}
 
 interface Browser {
-  chatId: string; child: ChildProcess; dir: string; ws: WebSocket;
+  /** `pid`: the browser's own process, which isn't always the one started (Edge can start itself anew and end the
+   *  first, see start). */
+  chatId: string; child: ChildProcess; pid: number; dir: string; ws: WebSocket;
   next: number; asks: Map<number, { done: (r: any) => void; fail: (e: Error) => void; timer: NodeJS.Timeout }>;
   /** Since the page opened: what its console said was wrong, and the requests that failed. */
   errors: string[]; failed: string[];
@@ -64,14 +68,33 @@ function findBrowser(): string {
   return at.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || "";
 }
 
-function killTree(child: ChildProcess, sync = false) {
-  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+/** Ends a browser and its own processes, by its process id (never by name: other browsers run on this computer). */
+function killTree(pid: number, sync = false) {
+  if (!pid) return;
+  try { process.kill(pid, 0); } catch { return; }
   try {
     if (process.platform === "win32") {
-      if (sync) spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true, stdio: "ignore", timeout: 4000 });
-      else spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true, stdio: "ignore" }).on("error", () => child.kill());
-    } else process.kill(-child.pid, "SIGTERM");
-  } catch { try { child.kill(); } catch { /* gone */ } }
+      if (sync) spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { windowsHide: true, stdio: "ignore", timeout: 4000 });
+      else spawn("taskkill", ["/T", "/F", "/PID", String(pid)], { windowsHide: true, stdio: "ignore" }).on("error", () => { try { process.kill(pid); } catch { /* gone */ } });
+    } else { try { process.kill(-pid, "SIGTERM"); } catch { process.kill(pid, "SIGTERM"); } }
+  } catch { /* gone */ }
+}
+
+/** The browsers (their main process, not its helpers) that run with one of these folders as their own: what started
+ *  them may have lost them (see start). Only on Windows, where that happens; slow (a second or two), so only when
+ *  something went wrong. The folders are this server's own, so these browsers are too. */
+async function holdersOf(dirs: string[]): Promise<number[]> {
+  if (process.platform !== "win32" || !dirs.length) return [];
+  const want = dirs.map((d) => path.resolve(d).toLowerCase());
+  const out = await new Promise<string>((done) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }"],
+  { windowsHide: true, encoding: "utf8", timeout: 15_000, maxBuffer: 8 << 20 }, (_e, stdout) => done(String(stdout || ""))));
+  const pids: number[] = [];
+  for (const line of out.split(/\r?\n/)) {
+    const [pid, cmd = ""] = line.split("\t"), low = cmd.toLowerCase();
+    if (Number(pid) && want.some((d) => [`${d}"`, `${d} `].some((at) => low.includes(`--user-data-dir=${at}`) || low.includes(`--user-data-dir="${at}`)) || low.endsWith(`--user-data-dir=${d}`))) pids.push(Number(pid));
+  }
+  return pids;
 }
 /** A browser's own folder (its profile), taken away once the browser has let go of it. */
 function clear(dir: string, tries = 5) {
@@ -86,7 +109,7 @@ function end(b: Browser, sync = false) {
   for (const a of b.asks.values()) { clearTimeout(a.timer); a.fail(new BrowserSays("The browser was closed.")); }
   b.asks.clear();
   try { b.ws.close(); } catch { /* gone */ }
-  killTree(b.child, sync);
+  killTree(b.pid, sync);
   if (!sync) setTimeout(() => clear(b.dir), 800).unref();
 }
 // With the server: none is left behind (the harness's own children are ended the same way, code/harness.ts).
@@ -97,14 +120,18 @@ process.once("exit", () => { for (const b of [...browsers.values()]) end(b, true
 let swept: Promise<void> | null = null;
 function sweep(): Promise<void> {
   return (swept ||= (async () => {
-    let dirs: string[] = [];
-    try { dirs = fs.readdirSync(HOME); } catch { return; }
-    await Promise.all(dirs.map(async (name) => {
-      const dir = path.join(HOME, name);
+    let names: string[] = [];
+    try { names = fs.readdirSync(HOME); } catch { return; }
+    const left = names.map((name) => path.join(HOME, name)).filter((dir) => {
       try {
         const owner = Number(fs.readFileSync(path.join(dir, "owner"), "utf8"));
-        if (owner && owner !== process.pid) { try { process.kill(owner, 0); return; } catch { /* that server is gone */ } }
+        if (owner && owner !== process.pid) { try { process.kill(owner, 0); return false; } catch { /* that server is gone */ } }
       } catch { /* no owner written: left over */ }
+      return true;
+    });
+    // (One that never said its port, or lost the server that started it, is ended by its process id.)
+    if (left.length) for (const pid of await holdersOf(left)) killTree(pid);
+    await Promise.all(left.map(async (dir) => {
       try {
         const port = Number(fs.readFileSync(path.join(dir, "DevToolsActivePort"), "utf8").split("\n")[0]);
         const v: any = port ? await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json()) : null;
@@ -120,48 +147,95 @@ function sweep(): Promise<void> {
   })());
 }
 
+/** Why the browser couldn't be started lately, and when: for a while after, a call is told so at once instead of
+ *  waiting for it to fail again. */
+let broken: { why: string; at: number } | null = null;
+const BROKEN_FOR = 5 * 60_000;
+/** What the model is told when there's no browser: plainly not its fault, and not to fight it. */
+const cannot = (why: string) => new BrowserSays(`The browser can't be started here: ${why.replace(/^The /, "the ")} This is a fault on Archmarshal's side, not in your page or its server. Don't try again: another browser_open won't help, and don't end browser processes or delete their folders either. Check your work another way (fetch the page with curl and read its HTML, or run the project's build or tests), and tell the user that Archmarshal's browser didn't start.`);
+
 async function start(chatId: string): Promise<Browser> {
   const bin = findBrowser();
-  if (!bin) throw new BrowserSays("There is no browser to look with: neither Microsoft Edge nor Google Chrome was found on this computer.");
+  if (!bin) throw cannot("neither Microsoft Edge nor Google Chrome was found on this computer.");
+  if (broken && Date.now() - broken.at < BROKEN_FOR) throw cannot(`${broken.why} (That was at ${new Date(broken.at).toLocaleTimeString("en-GB")}; it's tried again from ${new Date(broken.at + BROKEN_FOR).toLocaleTimeString("en-GB")}.)`);
   await sweep();
-  const dir = path.join(HOME, chatId.replace(/[^\w-]/g, "_"));
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "owner"), String(process.pid));
-  const child = spawn(bin, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${dir}`, `--window-size=${WIDTH},${HEIGHT}`, "--no-first-run", "--no-default-browser-check",
-    "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--mute-audio", "--disable-features=Translate,msEdgeFirstRunExperience,OptimizationHints", "about:blank"],
-  { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
-  let said = "", dead = false;
-  child.stderr?.on("data", (c) => { said = (said + c).slice(-4000); });
-  child.once("error", () => { dead = true; });
-  child.once("exit", () => { dead = true; });
+  // (Twice, each time in a folder of its own: what went wrong the first time may not the second.)
+  let why = "";
+  for (let i = 0; i < 2; i++) {
+    try { const b = await launch(chatId, bin); broken = null; return b; } catch (e) { why = (e as Error).message; }
+  }
+  broken = { why, at: Date.now() };
+  throw cannot(why);
+}
+
+/** Starts the browser and connects to its page. Throws why it couldn't, as one plain sentence. */
+async function launch(chatId: string, bin: string): Promise<Browser> {
+  const name = /msedge|microsoft.edge/i.test(bin) ? "Microsoft Edge" : /chrome/i.test(bin) ? "Google Chrome" : `The browser (${bin})`;
+  // A folder of its own for each start: one a browser that was lost still holds can't stand in the way.
+  const dir = path.join(HOME, `${chatId.replace(/[^\w-]/g, "_")}-${Date.now().toString(36)}`);
   try {
-    // The port it chose: written into its folder once it listens (and said on its error output).
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "owner"), String(process.pid));
+  } catch (e) { throw new Error(`its folder (${dir}) couldn't be made: ${(e as Error).message}.`); }
+  // (Edge may start itself anew, to leave a compatibility layer of Windows behind, and end the process started here at
+  // once: the browser then runs on without anyone knowing it. Told not to; and if it does all the same, it's found by
+  // its folder, below.)
+  const child = spawn(bin, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${dir}`, `--window-size=${WIDTH},${HEIGHT}`, "--no-first-run", "--no-default-browser-check",
+    "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update", "--mute-audio", "--disable-features=Translate,msEdgeFirstRunExperience,OptimizationHints",
+    ...(name === "Microsoft Edge" ? ["--edge-skip-compat-layer-relaunch"] : []), "about:blank"],
+  { windowsHide: true, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
+  let said = "", failed = "", pid = 0, ended = 0;
+  child.stderr?.on("data", (c) => { said = (said + c).slice(-4000); });
+  child.once("error", (e) => { failed = `${name} couldn't be run (${e.message}).`; });
+  child.once("exit", (code) => { ended = Date.now(); if (code) failed = `${name} ended as soon as it started (exit code ${code})`; });
+  const lastSaid = () => { const l = said.trim().split("\n").filter((x) => !/DevTools listening/.test(x)).pop(); return l ? `: “${short(l, 200)}”` : ""; };
+  try {
+    // The port it chose: written into its folder once it listens (and said on its error output). (Ended without a
+    // fault: it started itself anew, and that one writes the port all the same.)
     let port = 0;
-    for (let i = 0; i < 150 && !port && !dead; i++) {
+    for (let i = 0; i < 150 && !port && !failed && !(ended && Date.now() - ended > 10_000); i++) {
       await sleep(100);
       try { port = Number(fs.readFileSync(path.join(dir, "DevToolsActivePort"), "utf8").split("\n")[0]) || 0; } catch { /* not yet */ }
       if (!port) port = Number(/DevTools listening on ws:\/\/[^:]+:(\d+)\//.exec(said)?.[1]) || 0;
     }
-    if (!port) throw new BrowserSays(`The browser didn't start${dead ? "" : " in time"}${said.trim() ? `: ${short(said.trim().split("\n").pop() || "", 200)}` : "."}`);
+    if (failed) throw new Error(`${failed.replace(/\.$/, "")}${lastSaid()}.`);
+    if (!port) throw new Error(`${name} didn't open its port for being driven within 15 seconds${lastSaid()}.`);
+    // Its own process (the one started here, or the one it started in its place), so it can be ended.
+    const v: any = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json(), () => null);
+    if (!v?.webSocketDebuggerUrl) throw new Error(`${name} started but doesn't answer on its port (${port}).`);
+    pid = await new Promise<number>((done) => {
+      const ws = new WebSocket(v.webSocketDebuggerUrl), quit = (n: number) => { clearTimeout(t); try { ws.close(); } catch { /* gone */ } done(n); };
+      const t = setTimeout(() => quit(0), 3000);
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "SystemInfo.getProcessInfo" }));
+      ws.onmessage = (m) => { try { quit(Number(JSON.parse(String(m.data)).result?.processInfo?.find((p: any) => p.type === "browser")?.id) || 0); } catch { quit(0); } };
+      ws.onerror = () => quit(0);
+    }) || (child.exitCode === null ? child.pid || 0 : 0);
     let target: any = null;
     for (let i = 0; i < 40 && !target; i++) {
       const list: any = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) }).then((r) => r.json(), () => null);
       target = Array.isArray(list) ? list.find((t) => t.type === "page" && t.webSocketDebuggerUrl) : null;
       if (!target) await sleep(150);
     }
-    if (!target) throw new BrowserSays("The browser started but has no page to show.");
+    if (!target) throw new Error(`${name} started but has no page to show.`);
     const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise<void>((ok, no) => { const t = setTimeout(() => no(new BrowserSays("The browser didn't answer.")), 8000); ws.onopen = () => { clearTimeout(t); ok(); }; ws.onerror = () => { clearTimeout(t); no(new BrowserSays("The browser couldn't be reached.")); }; });
-    const b: Browser = { chatId, child, dir, ws, next: 0, asks: new Map(), errors: [], failed: [], loading: new Map(), lastNet: Date.now(), doc: "", status: 0, url: "about:blank", frame: String(target.id || ""), onLoad: null, dialogs: [], width: WIDTH, height: HEIGHT, gone: false, line: Promise.resolve() };
+    await new Promise<void>((ok, no) => { const t = setTimeout(() => no(new Error(`${name} started but its page didn't answer.`)), 8000); ws.onopen = () => { clearTimeout(t); ok(); }; ws.onerror = () => { clearTimeout(t); no(new Error(`${name} started but its page couldn't be reached.`)); }; });
+    const b: Browser = { chatId, child, pid, dir, ws, next: 0, asks: new Map(), errors: [], failed: [], loading: new Map(), lastNet: Date.now(), doc: "", status: 0, url: "about:blank", frame: String(target.id || ""), onLoad: null, dialogs: [], width: WIDTH, height: HEIGHT, gone: false, line: Promise.resolve() };
     ws.onmessage = (m) => { let d: any; try { d = JSON.parse(String(m.data)); } catch { return; } if (d.id) { const a = b.asks.get(d.id); if (a) { b.asks.delete(d.id); clearTimeout(a.timer); if (d.error) a.fail(new Error(String(d.error.message || "The browser refused."))); else a.done(d.result || {}); } } else if (d.method) heard(b, d.method, d.params || {}); };
     ws.onclose = () => end(b);
-    child.once("exit", () => end(b));
-    for (const domain of ["Page", "Runtime", "Network", "Log"]) await send(b, `${domain}.enable`);
-    await send(b, "Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+    if (pid === child.pid) child.once("exit", () => end(b));
+    try {
+      for (const domain of ["Page", "Runtime", "Network", "Log"]) await send(b, `${domain}.enable`);
+      await send(b, "Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+    } catch (e) { end(b); throw new Error(`${name} started but didn't take its settings (${(e as Error).message}).`); }
     browsers.set(chatId, b);
     return b;
-  } catch (e) { killTree(child); setTimeout(() => clear(dir), 800).unref(); throw e; }
+  } catch (e) {
+    killTree(pid); killTree(child.pid || 0);
+    // (One that started itself anew and was never heard from: found by its folder, which is this start's alone.)
+    if (!pid) for (const lost of await holdersOf([dir])) killTree(lost);
+    setTimeout(() => clear(dir), 800).unref();
+    throw e;
+  }
 }
 
 /** One step to the browser; its answer, or an error when none comes in time. */
@@ -229,6 +303,7 @@ async function settle(b: Browser, max = 5000) {
 async function get(chatId: string, make: boolean): Promise<Browser> {
   let b = browsers.get(chatId);
   if (!b || b.gone) {
+    if (!make && broken && Date.now() - broken.at < BROKEN_FOR) throw cannot(broken.why);
     if (!make) throw new BrowserSays("No page is open yet. Open one first with browser_open (for example browser_open {\"url\": \"http://localhost:3000\"}).");
     let s = starting.get(chatId);
     if (!s) { s = start(chatId).finally(() => starting.delete(chatId)); starting.set(chatId, s); }

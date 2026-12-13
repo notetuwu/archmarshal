@@ -4,8 +4,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n/format";
 import { ArrowLeft, ArrowRight, ExternalLink, LoaderCircle, Minus, Moon, Plus, RefreshCw, Sun, TriangleAlert } from "lucide-react";
-import { getSite, rawUrl } from "./files";
+import { friendly, getSite, rawUrl } from "./files";
 
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16];
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -14,6 +16,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
  *  pinch too), dragging moves it about, a double click goes between fitting and its real size; and it can be put on a
  *  light or a dark ground. */
 function Canvas({ src, alt, onSize, onError, ground }: { src: string; alt: string; onSize?: (w: number, h: number) => void; onError?: () => void; /** Offer the light/dark ground switch (for pictures that may be see-through). */ ground?: boolean }) {
+  const { t } = useTranslation("code");
   const box = useRef<HTMLDivElement>(null);
   /** Where the picture is: null while it's made to fit (in the middle); else its zoom and where its top left corner
    *  is in the box. */
@@ -105,24 +108,24 @@ function Canvas({ src, alt, onSize, onError, ground }: { src: string; alt: strin
   return (
     <div className={`cs-canvas${back ? ` ${back}` : ""}`} tabIndex={0} onKeyDown={keys}>
       <div className={`cs-canvas-in${dragging ? " dragging" : canMove ? " movable" : ""}`} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={twice}
-        title="The wheel zooms where the pointer is · drag to move · double click for its real size">
+        title={t("previews.canvasTip")}>
         <img src={src} alt={alt} draggable={false}
           style={size ? { width: w, height: h, transform: `translate(${Math.round(now.x)}px, ${Math.round(now.y)}px)`, imageRendering: now.z >= 3 ? "pixelated" : undefined } : { visibility: "hidden" }}
           onLoad={(e) => { const iw = e.currentTarget.naturalWidth || 300, ih = e.currentTarget.naturalHeight || 150; setSize({ w: iw, h: ih }); onSize?.(iw, ih); }} onError={onError} />
       </div>
       <div className="cs-canvas-tools">
         {ground && <>
-          <button type="button" className={`icon-btn${back === "light" ? " on" : ""}`} aria-pressed={back === "light"} title="On a light ground (again: back to the squares)" onClick={() => setBack(back === "light" ? "" : "light")}><Sun /></button>
-          <button type="button" className={`icon-btn${back === "dark" ? " on" : ""}`} aria-pressed={back === "dark"} title="On a dark ground (again: back to the squares)" onClick={() => setBack(back === "dark" ? "" : "dark")}><Moon /></button>
+          <button type="button" className={`icon-btn${back === "light" ? " on" : ""}`} aria-pressed={back === "light"} title={t("previews.lightTip")} onClick={() => setBack(back === "light" ? "" : "light")}><Sun /></button>
+          <button type="button" className={`icon-btn${back === "dark" ? " on" : ""}`} aria-pressed={back === "dark"} title={t("previews.darkTip")} onClick={() => setBack(back === "dark" ? "" : "dark")}><Moon /></button>
           <i />
         </>}
         <div className="seg">
-          <button type="button" className={view == null ? "on" : ""} title="As big as fits, in the middle (0)" onClick={() => setView(null)}>Fit</button>
-          <button type="button" className={view && Math.abs(view.z - 1) < 0.001 ? "on" : ""} title="Its real size, a dot of the picture for a dot of the screen (1)" onClick={() => zoomTo(1)}>1:1</button>
+          <button type="button" className={view == null ? "on" : ""} title={t("previews.fitTip")} onClick={() => setView(null)}>{t("previews.fit")}</button>
+          <button type="button" className={view && Math.abs(view.z - 1) < 0.001 ? "on" : ""} title={t("previews.actualTip")} onClick={() => zoomTo(1)}>1:1</button>
         </div>
-        <button type="button" className="icon-btn" title="Smaller (−, or the wheel)" disabled={now.z <= ZOOMS[0]} onClick={() => step(-1)}><Minus /></button>
-        <span className="cs-zoom" title="How big it's shown">{Math.round(now.z * 100)}%</span>
-        <button type="button" className="icon-btn" title="Bigger (+, or the wheel)" disabled={now.z >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}><Plus /></button>
+        <button type="button" className="icon-btn" title={t("previews.zoomOutTip")} disabled={now.z <= ZOOMS[0]} onClick={() => step(-1)}><Minus /></button>
+        <span className="cs-zoom" title={t("previews.zoomTip")}>{formatNumber(Math.round(now.z * 100) / 100, { style: "percent" })}</span>
+        <button type="button" className="icon-btn" title={t("previews.zoomInTip")} disabled={now.z >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}><Plus /></button>
       </div>
     </div>
   );
@@ -130,14 +133,16 @@ function Canvas({ src, alt, onSize, onError, ground }: { src: string; alt: strin
 
 /** A picture file (png, jpg, gif, webp…), shown as the picture. `v`: a number that changes when the file does. */
 export function ImageView({ root, path, v, onSize }: { root: string; path: string; v: number; onSize: (w: number, h: number) => void }) {
+  const { t } = useTranslation("code");
   const [bad, setBad] = useState(0);
-  if (bad === v) return <div className="cs-none warn"><TriangleAlert /><span>This picture can't be shown. It may be damaged, or the server isn't answering.</span><button type="button" className="btn small" onClick={() => setBad(-1)}><RefreshCw /> Try again</button></div>;
+  if (bad === v) return <div className="cs-none warn"><TriangleAlert /><span>{t("previews.imageError")}</span><button type="button" className="btn small" onClick={() => setBad(-1)}><RefreshCw /> {t("common:actions.tryAgain")}</button></div>;
   return <Canvas key={bad} src={rawUrl(root, path, v)} alt={path} onSize={onSize} onError={() => setBad(v)} />;
 }
 
 /** The picture an SVG's text draws, beside the text. It's given to an <img> as an address made of the text, never put
  *  into the page, so nothing in it runs. While the text is being typed and isn't a picture, the last one that was stays. */
 export function SvgSide({ text, name }: { text: string; name: string }) {
+  const { t } = useTranslation("code");
   const src = useMemo(() => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`, [text]);
   const [good, setGood] = useState(src);
   const [bad, setBad] = useState(false);
@@ -153,7 +158,7 @@ export function SvgSide({ text, name }: { text: string; name: string }) {
   return (
     <div className="cs-sideview">
       <Canvas src={good} alt={name} ground />
-      {bad && <div className="cs-sideview-note"><TriangleAlert /> This isn't a picture as it stands (the last one that was is shown).</div>}
+      {bad && <div className="cs-sideview-note"><TriangleAlert /> {t("previews.svgInvalid")}</div>}
     </div>
   );
 }
@@ -190,6 +195,7 @@ function withHelper(html: string, site: string, page: string): string {
  *  reload and an address field. What the page links by relative paths comes from the folder. `n`: a number that changes
  *  when files of the folder changed; the page is then loaded again, and scrolled to where it was. */
 export function WebView({ root, path, n, onPath }: { root: string; /** The page, relative to the folder. */ path: string; n: number; onPath: (path: string) => void }) {
+  const { t } = useTranslation("code");
   const frame = useRef<HTMLIFrameElement>(null);
   /** The page that is shown: the frame's content (`doc`: its text with the helper; else `src`, for what isn't a page). */
   const [page, setPage] = useState<{ n: number; doc?: string; src: string } | null>(null);
@@ -209,13 +215,13 @@ export function WebView({ root, path, n, onPath }: { root: string; /** The page,
       const src = `${base}${file.split("/").map(encodeURIComponent).join("/")}${tail || rest}`;
       const res = await fetch(src.split("#")[0]);
       if (mine !== seq.current) return;
-      if (!res.ok) throw new Error(res.status === 404 ? `There is no "${file}" in the folder.` : (await res.json().catch(() => null))?.error || `${res.status} ${res.statusText}`);
+      if (!res.ok) throw new Error(res.status === 404 ? t("previews.web.notFound", { file }) : (await res.json().catch(() => null))?.error || `${res.status} ${res.statusText}`);
       const html = /html/i.test(res.headers.get("content-type") || "") ? await res.text() : null;
       if (mine !== seq.current) return;
       const site = new URL(base, location.href).href, full = new URL(src, location.href).href;
       setPage({ n: mine, src, doc: html == null ? undefined : withHelper(html, site, full) });
-    } catch (e) { if (mine === seq.current) { setBusy(false); setError(/failed to fetch/i.test((e as Error).message) ? "The server isn't answering. It may be starting again." : (e as Error).message || "The preview couldn't be shown."); } }
-  }, [root]);
+    } catch (e) { if (mine === seq.current) { setBusy(false); setError(friendly(e) || t("previews.web.error")); } }
+  }, [root, t]);
   const go = useCallback((to: string) => {
     const next = to.trim().replace(/\\/g, "/").replace(/^\.?\/+/, "") || "index.html";
     setTrail((t) => (t.list[t.at] === next ? t : { list: [...t.list.slice(0, t.at + 1), next], at: t.at + 1 }));
@@ -243,17 +249,17 @@ export function WebView({ root, path, n, onPath }: { root: string; /** The page,
   return (
     <div className="cs-web">
       <div className="cs-web-bar">
-        <button type="button" className="icon-btn" title="The page before" disabled={trail.at < 1} onClick={() => step(-1)}><ArrowLeft /></button>
-        <button type="button" className="icon-btn" title="The page after" disabled={trail.at >= trail.list.length - 1} onClick={() => step(1)}><ArrowRight /></button>
-        <button type="button" className="icon-btn" title="Load the page again (it does by itself when files change)" onClick={() => load(shown)}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
-        <input className="cs-web-at" spellCheck={false} aria-label="The page shown, by its path in the folder" title="The page shown, by its path in the folder. Type another and press Enter." value={typed ?? shown}
+        <button type="button" className="icon-btn" title={t("common:actions.back")} disabled={trail.at < 1} onClick={() => step(-1)}><ArrowLeft /></button>
+        <button type="button" className="icon-btn" title={t("common:actions.forward")} disabled={trail.at >= trail.list.length - 1} onClick={() => step(1)}><ArrowRight /></button>
+        <button type="button" className="icon-btn" title={t("previews.web.reload")} onClick={() => load(shown)}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
+        <input className="cs-web-at" spellCheck={false} aria-label={t("previews.web.pathAria")} value={typed ?? shown}
           onChange={(e) => setTyped(e.target.value)} onFocus={(e) => e.currentTarget.select()} onBlur={() => setTyped(null)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(e.currentTarget.value); setTyped(null); e.currentTarget.blur(); } if (e.key === "Escape") { setTyped(null); e.currentTarget.blur(); } }} />
-        <a className="icon-btn" title="Open the page in a browser tab" href={page?.src || undefined} target="_blank" rel="noreferrer" aria-disabled={!page}><ExternalLink /></a>
+        <a className="icon-btn" title={t("previews.web.openTip")} href={page?.src || undefined} target="_blank" rel="noreferrer" aria-disabled={!page}><ExternalLink /></a>
       </div>
-      {error ? <div className="cs-none warn"><TriangleAlert /><span>{error}</span><button type="button" className="btn small" onClick={() => load(shown)}><RefreshCw /> Try again</button></div>
-        : !page ? <div className="cs-none"><LoaderCircle className="spin" /> Starting the preview…</div>
-        : <iframe key={page.n} ref={frame} className="cs-web-frame" title={`Preview of ${shown}`} sandbox="allow-scripts allow-forms allow-popups" onLoad={loaded} {...(page.doc != null ? { srcDoc: page.doc } : { src: page.src })} />}
+      {error ? <div className="cs-none warn"><TriangleAlert /><span>{error}</span><button type="button" className="btn small" onClick={() => load(shown)}><RefreshCw /> {t("common:actions.tryAgain")}</button></div>
+        : !page ? <div className="cs-none"><LoaderCircle className="spin" /> {t("previews.web.starting")}</div>
+        : <iframe key={page.n} ref={frame} className="cs-web-frame" title={t("previews.web.frame", { path: shown })} sandbox="allow-scripts allow-forms allow-popups" onLoad={loaded} {...(page.doc != null ? { srcDoc: page.doc } : { src: page.src })} />}
     </div>
   );
 }

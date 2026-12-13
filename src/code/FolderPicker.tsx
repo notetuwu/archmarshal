@@ -5,6 +5,8 @@
 // path's empty part turns it into a field to type or paste a path into. "New folder" makes one where you are.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { formatWhen } from "../i18n/format";
 import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Clock, Cloud, CornerLeftUp, Download, File, FileText, Folder, FolderGit2, HardDrive, House, Images, Monitor, Plus, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import type { FolderList, Place } from "../../shared/code";
 import { post } from "../api";
@@ -16,14 +18,10 @@ const placeIcon = (p: Place): LucideIcon => (p.kind === "home" ? House : p.kind 
   : /^desktop$/i.test(p.name) ? Monitor : /^documents$/i.test(p.name) ? FileText : /^(pictures|photos)$/i.test(p.name) ? Images : /^downloads$/i.test(p.name) ? Download
   : /onedrive|dropbox|icloud|google drive/i.test(p.name) ? Cloud : Folder);
 const same = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
-const when = (ms?: number) => {
-  if (!ms) return "";
-  const d = new Date(ms), now = new Date();
-  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
-};
+const when = (ms?: number) => (ms ? formatWhen(ms) : "");
 
 export function FolderPicker({ start, recent, onPick, onClose }: { /** Where it opens (the folder in use), if anywhere. */ start?: string | null; recent: string[]; onPick: (folder: string) => void; onClose: () => void }) {
+  const { t } = useTranslation("code");
   const dialog = useRef<HTMLDialogElement>(null), listRef = useRef<HTMLDivElement>(null), pathRef = useRef<HTMLDivElement>(null), seq = useRef(0);
   const [places, setPlaces] = useState<Place[]>([]);
   /** The folder we're in ("": the list of places; null: not known yet), and where we were before (for Back). */
@@ -72,7 +70,7 @@ export function FolderPicker({ start, recent, onPick, onClose }: { /** Where it 
     const path = text.trim().replace(/^"|"$/g, "");
     if (!path) return setTyping(null);
     setTypeError("");
-    read(path).then(() => go(path)).catch((e) => setTypeError((e as Error).message || "That folder isn't there."));
+    read(path).then(() => go(path)).catch((e) => setTypeError((e as Error).message || t("folderPicker.notFound")));
   };
   const paste = async () => {
     let text = "";
@@ -83,7 +81,7 @@ export function FolderPicker({ start, recent, onPick, onClose }: { /** Where it 
     setNaming(false);
     if (!name.trim() || !at) return;
     try { const made = await post<{ path: string }>("/api/code/mkdir", { path: at, name: name.trim() }); const r = await read(at); setList(r); setSelected(made.path); requestAnimationFrame(() => listRef.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" })); }
-    catch (e) { setError(`"${name.trim()}" wasn't made: ${(e as Error).message}`); }
+    catch (e) { setError(t("fileTree.newFolder.error", { name: name.trim(), error: (e as Error).message })); }
     listRef.current?.focus();
   };
   const keys = (e: React.KeyboardEvent) => {
@@ -100,48 +98,48 @@ export function FolderPicker({ start, recent, onPick, onClose }: { /** Where it 
   return createPortal(
     <dialog ref={dialog} className="dialog cs-dp" onClose={onClose} onClick={(e) => { e.stopPropagation(); if (e.target === dialog.current) dialog.current?.close(); }}>
       <div className="dp-head">
-        <div><h3>Open a folder</h3><p>The folder this chat works in. Its files show beside the chat, and what's done to them as it happens.</p></div>
-        <button type="button" className="icon-btn" title="Close (Esc)" onClick={() => dialog.current?.close()}><X /></button>
+        <div><h3>{t("folderPicker.title")}</h3><p>{t("folderPicker.lead")}</p></div>
+        <button type="button" className="icon-btn" title={t("common:actions.closeEscTip")} onClick={() => dialog.current?.close()}><X /></button>
       </div>
       <div className="dp-main">
         <nav className="dp-places">
-          <div className="dp-group"><Monitor /> This computer</div>
+          <div className="dp-group"><Monitor /> {t("folderPicker.computer")}</div>
           {places.map((p) => { const Icon = placeIcon(p); return <button type="button" key={p.path} className={p.path === lit ? "on" : ""} title={p.path} onClick={() => go(p.path)}><Icon /><span>{p.name}</span></button>; })}
-          {recent.length > 0 && <div className="dp-group"><Clock /> Used lately</div>}
+          {recent.length > 0 && <div className="dp-group"><Clock /> {t("folderPicker.recent")}</div>}
           {recent.slice(0, 8).map((r) => <button type="button" key={r} className={at && same(at, r) ? "on" : ""} title={r} onClick={() => go(r)}><Folder /><span>{baseName(r)}</span></button>)}
         </nav>
         <div className="dp-pane">
           <div className="dp-bar">
-            <button type="button" className="icon-btn" title="Back" disabled={!back.length} onClick={goBack}><ArrowLeft /></button>
-            <button type="button" className="icon-btn" title="Up one folder" disabled={!at} onClick={up}><CornerLeftUp /></button>
+            <button type="button" className="icon-btn" title={t("common:actions.back")} disabled={!back.length} onClick={goBack}><ArrowLeft /></button>
+            <button type="button" className="icon-btn" title={t("folderPicker.up")} disabled={!at} onClick={up}><CornerLeftUp /></button>
             {typing != null ? (
-              <input className={`dp-path dp-type${typeError ? " bad" : ""}`} autoFocus spellCheck={false} aria-label="A folder's path" placeholder="A folder's path, like C:\Users\me\project" value={typing}
+              <input className={`dp-path dp-type${typeError ? " bad" : ""}`} autoFocus spellCheck={false} aria-label={t("folderPicker.pathAria")} placeholder={t("folderPicker.pathPlaceholder")} value={typing}
                 onChange={(e) => { setTyping(e.target.value); setTypeError(""); }} onFocus={(e) => e.currentTarget.select()} onBlur={() => { if (!typeError) setTyping(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); goTyped(typing); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTyping(null); setTypeError(""); listRef.current?.focus(); } }} />
             ) : (
-              <div className="dp-path" ref={pathRef} title="Click the empty part to type or paste a path" onClick={(e) => { if (e.target === e.currentTarget) setTyping(at || ""); }}>
-                <button type="button" className={at ? "" : "on"} onClick={() => { if (at) go(""); }}><Monitor />This computer</button>
+              <div className="dp-path" ref={pathRef} title={t("folderPicker.pathTip")} onClick={(e) => { if (e.target === e.currentTarget) setTyping(at || ""); }}>
+                <button type="button" className={at ? "" : "on"} onClick={() => { if (at) go(""); }}><Monitor />{t("folderPicker.computer")}</button>
                 {crumbs.map((c, i) => <span key={c.path}><span className="dp-sep">›</span><button type="button" className={i === crumbs.length - 1 ? "on" : ""} title={c.path} onClick={() => { if (i < crumbs.length - 1) go(c.path); }}>{c.name}</button></span>)}
               </div>
             )}
-            <button type="button" className="btn" title="Go to the path that was copied (a folder's path from the file explorer)" onClick={paste}><ClipboardPaste /> Paste</button>
-            <button type="button" className="btn" title="Make a new folder here" disabled={!at || !list} onClick={() => { setNaming(true); listRef.current?.scrollTo({ top: 0 }); }}><Plus /> New folder</button>
+            <button type="button" className="btn" title={t("folderPicker.pasteTip")} onClick={paste}><ClipboardPaste /> {t("folderPicker.paste")}</button>
+            <button type="button" className="btn" disabled={!at || !list} onClick={() => { setNaming(true); listRef.current?.scrollTo({ top: 0 }); }}><Plus /> {t("folderPicker.newFolder")}</button>
           </div>
           {typeError && <div className="dp-type-error"><TriangleAlert /> {typeError}</div>}
-          <div className="dp-cols"><span>Name</span><span>Modified</span><span>Size</span></div>
-          <div className="dp-list" ref={listRef} tabIndex={0} role="listbox" aria-label="Folders" onKeyDown={keys}>
-            {naming && <div className="dp-row"><span className="dp-name"><Folder /><input className="dp-new" autoFocus spellCheck={false} aria-label="The new folder's name" placeholder="New folder"
+          <div className="dp-cols"><span>{t("folderPicker.cols.name")}</span><span>{t("folderPicker.cols.modified")}</span><span>{t("folderPicker.cols.size")}</span></div>
+          <div className="dp-list" ref={listRef} tabIndex={0} role="listbox" aria-label={t("folderPicker.listAria")} onKeyDown={keys}>
+            {naming && <div className="dp-row"><span className="dp-name"><Folder /><input className="dp-new" autoFocus spellCheck={false} aria-label={t("folderPicker.newNameAria")} placeholder={t("folderPicker.newFolder")}
               onBlur={(e) => makeFolder(e.currentTarget.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } if (e.key === "Escape") { e.preventDefault(); e.currentTarget.value = ""; e.currentTarget.blur(); } }} /></span><span /><span /></div>}
             {error ? <p className="dp-msg warn"><TriangleAlert /> {error}</p>
-              : at === null || (at !== "" && !list) ? <p className="dp-msg">Loading…</p>
-              : !folders.length && !files.length && !naming ? <p className="dp-msg">{at ? "This folder is empty." : "Nothing here."}</p>
+              : at === null || (at !== "" && !list) ? <p className="dp-msg">{t("folderPicker.loading")}</p>
+              : !folders.length && !files.length && !naming ? <p className="dp-msg">{at ? t("folderPicker.empty") : t("folderPicker.noPlaces")}</p>
               : <>
                 {folders.map((f) => { const Icon = f.place ? placeIcon(f.place) : Folder; return (
                   <div key={f.path} role="option" aria-selected={f.path === selected} className={`dp-row${f.path === selected ? " sel" : ""}`} title={f.path}
                     onClick={() => setSelected(f.path)} onDoubleClick={() => go(f.path)}>
                     <span className="dp-name"><Icon /><span>{f.name}</span></span>
                     <span>{when(f.modified)}</span>
-                    <span><button type="button" className="dp-go" tabIndex={-1} title={`Open “${f.name}”`} onClick={(e) => { e.stopPropagation(); go(f.path); }}><ChevronRight /></button></span>
+                    <span><button type="button" className="dp-go" tabIndex={-1} title={t("folderPicker.openTip", { name: f.name })} onClick={(e) => { e.stopPropagation(); go(f.path); }}><ChevronRight /></button></span>
                   </div>
                 ); })}
                 {files.map((f) => <div key={f.path} className="dp-row file" title={f.path}><span className="dp-name"><File /><span>{f.name}</span></span><span>{when(f.modified)}</span><span>{f.size != null ? fmtSize(f.size) : ""}</span></div>)}
@@ -151,12 +149,12 @@ export function FolderPicker({ start, recent, onPick, onClose }: { /** Where it 
       </div>
       <div className="dp-foot">
         <span className="dp-sel">
-          {target ? <><Folder /><span className="dp-sel-name" title={target}>{target}</span>{!selected && list?.git && <span className="dp-tag" title="This folder is a git repository: what changes in it can be shown"><FolderGit2 /> git</span>}</>
-            : <span className="dp-hint">Select a folder, or open one and choose it.</span>}
+          {target ? <><Folder /><span className="dp-sel-name" title={target}>{target}</span>{!selected && list?.git && <span className="dp-tag" title={t("folderPicker.gitTip")}><FolderGit2 /> git</span>}</>
+            : <span className="dp-hint">{t("folderPicker.hint")}</span>}
         </span>
         <span className="dp-acts">
-          <button type="button" className="btn" onClick={() => dialog.current?.close()}>Cancel</button>
-          <button type="button" className="btn primary" disabled={!target} onClick={choose}><Check /> Open this folder</button>
+          <button type="button" className="btn" onClick={() => dialog.current?.close()}>{t("common:actions.cancel")}</button>
+          <button type="button" className="btn primary" disabled={!target} onClick={choose}><Check /> {t("folderPicker.open")}</button>
         </span>
       </div>
     </dialog>,

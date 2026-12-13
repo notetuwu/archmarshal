@@ -3,6 +3,7 @@
 // time. The status bar's "Ln, Col (n selected)" is a small component of its own that follows every change; what costs
 // more to follow (the chat's reference chip, chatRef.tsx) gets the cursor a moment after it settles.
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
 
 export interface CursorAt { path: string; line: number; col: number; sel: number }
 
@@ -32,7 +33,8 @@ export function useSettledCursor(store: CursorStore, ms = 150): CursorAt {
 
 /** "Ln 12, Col 5 (40 selected)" for the status bar, while the file in front is `path`. */
 export function CursorPos({ store, path }: { store: CursorStore; path: string | null }) {
+  const { t } = useTranslation("code");
   const c = useSyncExternalStore(store.sub, store.get);
   if (c.path !== path) return null;
-  return <span title="Line and column of the cursor">Ln {c.line}, Col {c.col}{c.sel ? ` (${c.sel} selected)` : ""}</span>;
+  return <span title={t("cursorPos.tip")}>{c.sel ? t("cursorPos.selected", { line: c.line, col: c.col, count: c.sel }) : t("cursorPos.at", { line: c.line, col: c.col })}</span>;
 }

@@ -10,6 +10,8 @@
 // reload, a restart, from another address) lands exactly there.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import i18n from "i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Columns2, Ellipsis, Files, FlaskConical, Folder, FolderPlus, House, LoaderCircle, Lock, Pencil, Rows2, Trash2, TriangleAlert, X } from "lucide-react";
 import type { CodeAllow } from "../../shared/code";
 import { DEFAULT_HIDE, type Project, type ProjectLayout, type ProjectSummary } from "../../shared/projects";
@@ -22,7 +24,6 @@ import { ChatView } from "../ChatView";
 import { CodeSpace, type CodeSpaceProps } from "../code/CodeSpace";
 import { baseName, callFolder, folderName } from "../code/files";
 import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, groupOf, groupsOf, keptOf, mapGroups, moveTab, pane, removeTab, resize, tabsOf, type Space } from "../code/space";
-import { count } from "../code/StepsDiff";
 import { ChatTiles, type TilesCtx } from "./ChatTiles";
 import { RenameField } from "./Rename";
 import { helpersOf, RunMark, shortAgo } from "./parts";
@@ -70,6 +71,7 @@ function useAway(open: boolean, close: () => void) {
 
 /** The page, once it's known how it was left (at once when this page knew it already). */
 export function ProjectView(props: Props) {
+  const { t } = useTranslation("projects");
   const { project } = props;
   const [layout, setLayout] = useState<ProjectLayout | null>(() => knownLayout(project.id));
   useEffect(() => {
@@ -79,15 +81,16 @@ export function ProjectView(props: Props) {
     loadLayout(project.id).then((l) => { if (over) return; restoreCode(project.folder, l); setLayout(l); });
     return () => { over = true; };
   }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!layout) return <div className="pj" hidden={props.hidden}><div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div></div>;
+  if (!layout) return <div className="pj" hidden={props.hidden}><div className="empty frame-wait"><LoaderCircle className="spin" /> {t("page.opening")}</div></div>;
   return <ProjectPage {...props} layout={layout} />;
 }
 
 function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpenApp, onOpenSettings, onAppChanged, onChatsChanged, layout }: Props & { layout: ProjectLayout }) {
+  const { t, i18n: lang } = useTranslation("projects");
   const { runs: said, refresh } = useContext(Projects);
   // (What a chat is doing, its loop counted in: one that keeps going is at work between its turns too.)
   const loops = useLoops();
-  const runs = useMemo(() => { const all = { ...said }; for (const [id, l] of Object.entries(loops)) { const r = loopRun(id, said[id], l); if (r) all[id] = r; } return all; }, [said, loops]);
+  const runs = useMemo(() => { const all = { ...said }; for (const [id, l] of Object.entries(loops)) { const r = loopRun(id, said[id], l); if (r) all[id] = r; } return all; }, [said, loops, lang.language]); // eslint-disable-line react-hooks/exhaustive-deps
   const chats = project.chats, byId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
   const family = useMemo(() => helpersOf(project), [project]);
   // A tab's key is its chat's id; a new chat's tab has a key of its own ("new-3") until it's made with its first
@@ -145,7 +148,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     // (Not one that's still at work: stopping it comes first.)
     if (!c || working(c.id)) return;
     window.clearTimeout(closedTimer.current);
-    setClosed({ id: c.id, title: c.title || "New chat", copy: c.place.kind === "worktree" && !c.place.ended });
+    setClosed({ id: c.id, title: c.title || t("page.newChat"), copy: c.place.kind === "worktree" && !c.place.ended });
     closedTimer.current = window.setTimeout(() => setClosed(null), 10_000);
   };
   const deleteClosed = async () => {
@@ -197,7 +200,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const working = (id?: string) => { const s = id ? runs[id]?.state : undefined; return s === "working" || s === "waiting"; };
   const apartOf = (c?: PChat) => !!c && c.place.kind === "worktree" && !c.place.ended;
   // (The files' side shows a separate copy under the project's name, not under its folder's.)
-  for (const c of project.chats) if (apartOf(c)) callFolder(c.place.path, `${baseName(project.folder)} (copy)`);
+  for (const c of project.chats) if (apartOf(c)) callFolder(c.place.path, t("page.copyFolder", { name: baseName(project.folder) }));
   const at = activeOf(space) || HOME, atKey = at === HOME ? homeDraft : at, here = byId.get(chatOf(atKey));
   const folder = apartOf(here) ? here!.place.path : project.folder;
   const othersBusy = chats.some((c) => runs[c.id]?.state === "working");
@@ -297,16 +300,18 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     window.addEventListener("pagehide", away);
     return () => { window.removeEventListener("pagehide", away); away(); };
   }, [project.id]);
-  const titleOf = (key: string) => (key === HOME ? "Overview" : byId.get(chatOf(key))?.title || "New chat");
+  const titleOf = (key: string) => (key === HOME ? t("page.overview") : byId.get(chatOf(key))?.title || t("page.newChat"));
+  // (What the model is told stays English.)
+  const frontTitle = (key: string) => (key === HOME ? "Overview" : byId.get(chatOf(key))?.title || "New chat");
   // What's in front, for what a turn tells the model of where the person is (appViews.ts): the chat in the focused
   // tile (its Overview, or a new chat not sent yet) and the file in front in the code view.
   const frontFile = useRef(""), tellFront = useRef(() => {});
   tellFront.current = () => {
     if (hidden) return;
     const id = at === HOME ? "" : chatOf(atKey), file = frontFile.current;
-    setProjectFront({ id: project.id, chat: { id, title: titleOf(at) }, ...(file ? { file: file.startsWith(project.folder) ? file.slice(project.folder.length).replace(/^[\\/]+/, "") : file } : {}) });
+    setProjectFront({ id: project.id, chat: { id, title: frontTitle(at) }, ...(file ? { file: file.startsWith(project.folder) ? file.slice(project.folder.length).replace(/^[\\/]+/, "") : file } : {}) });
   };
-  useEffect(() => tellFront.current(), [hidden, at, atKey, titleOf(at)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => tellFront.current(), [hidden, at, atKey, frontTitle(at)]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A chat's new title (a double click on its tab or in the head). The list and the tabs follow once it's saved. */
   const renameOf = (key: string) => {
     const id = key === HOME ? "" : chatOf(key);
@@ -320,21 +325,21 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const standOf = (c?: PChat) => {
     const r = c ? runs[c.id] : undefined, s = r?.state || "idle";
     if (!c) return { rank: 2, kind: "", word: "" };
-    if (s === "waiting") return { rank: 0, kind: "waiting", word: "waits for you" };
-    if (s === "error") return { rank: 0, kind: "error", word: "error" };
-    if (s === "working") return { rank: 1, kind: "working", word: "working" };
-    if (c.last?.cut) return { rank: 0, kind: "cut", word: "cut off" };
+    if (s === "waiting") return { rank: 0, kind: "waiting", word: t("standing.waiting") };
+    if (s === "error") return { rank: 0, kind: "error", word: t("standing.error") };
+    if (s === "working") return { rank: 1, kind: "working", word: t("standing.working") };
+    if (c.last?.cut) return { rank: 0, kind: "cut", word: t("standing.cut") };
     const seen = seenAt[c.id] ?? leftAt;
-    if (r && seen && r.since > seen && !sight.includes(c.id)) return { rank: 2, kind: "new", word: "not seen yet" };
+    if (r && seen && r.since > seen && !sight.includes(c.id)) return { rank: 2, kind: "new", word: t("standing.new") };
     return { rank: 2, kind: "", word: "" };
   };
   const entryOf = (key: string): ChatEntry => {
-    if (key === HOME) return { key, title: "Overview", mark: <House className="pj-switch-home" />, hint: "", front: key === at };
+    if (key === HOME) return { key, title: t("page.overview"), mark: <House className="pj-switch-home" />, hint: "", front: key === at };
     const c = byId.get(chatOf(key)), st = standOf(c), run = c ? runs[c.id] : undefined;
     return {
       key, title: titleOf(key), mark: <RunMark run={run} unread={st.kind === "new"} />, kind: st.kind, front: key === at,
-      hint: st.word || (c ? shortAgo(activeAt(c)) : "not started"),
-      hintTitle: st.word ? (run?.doing || undefined) : c ? `It last did something ${agoWords(activeAt(c))}` : "A new chat: nothing sent yet",
+      hint: st.word || (c ? shortAgo(activeAt(c)) : t("standing.notStarted")),
+      hintTitle: st.word ? (run?.doing || undefined) : c ? t("standing.activeTip", { when: agoWords(activeAt(c)) }) : t("standing.notStartedTip"),
     };
   };
   /** The chats open as tabs, in any tile (what waits for the person first, then what works, then the last active), and
@@ -359,18 +364,18 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     requestAnimationFrame(put);
   };
   const switchGroups = (): ChatGroup[] => [
-    { name: "Open", note: String(openSorted.length), entries: openSorted.map(entryOf) },
-    { name: "Other chats", note: String(others.length), entries: others.map((c) => entryOf(c.id)), cap: 12 },
+    { name: t("head.open"), note: String(openSorted.length), entries: openSorted.map(entryOf) },
+    { name: t("head.others"), note: String(others.length), entries: others.map((c) => entryOf(c.id)), cap: 12 },
   ];
   const [switching, setSwitching] = useState<HTMLElement | null>(null);
   const goKey = keysOf("project.goToChat")[0];
   const pjEl = useRef<HTMLDivElement>(null);
   useCommands(pjEl, {
     "project.goToChat": () => {
-      const list = [...openSorted.map((k) => { const e = entryOf(k); return { key: k, label: e.title, description: `open${k === at ? ", in front" : ""} · ${e.hint}` }; }),
+      const list = [...openSorted.map((k) => { const e = entryOf(k); return { key: k, label: e.title, description: k === at ? t("goTo.openFront", { hint: e.hint }) : t("goTo.open", { hint: e.hint }) }; }),
         ...others.map((c) => { const e = entryOf(c.id); return { key: c.id, label: e.title, description: e.hint }; })];
       const items: PickItem[] = list.map((x) => ({ label: x.label, description: x.description, plain: true }));
-      void pickOne(list.length ? "Go to a chat of this project: type a part of its name" : "This project has no chats yet", items).then((got) => { const i = got ? items.indexOf(got) : -1; if (i >= 0) goTo(list[i].key); });
+      void pickOne(list.length ? t("goTo.placeholder") : t("goTo.empty"), items).then((got) => { const i = got ? items.indexOf(got) : -1; if (i >= 0) goTo(list[i].key); });
     },
   });
 
@@ -399,37 +404,37 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   return (
     <div className="pj" hidden={hidden} ref={pjEl}>
       <div className="pj-head">
-        <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={`${project.name}: back to the project's overview (where you left off, what needs you, all its chats)\n${project.folder}`} onClick={goHome}><House /><b>{project.name}</b></button>
+        <button type="button" className={`pj-head-name${at === HOME ? " on" : ""}`} title={t("head.overviewTip", { folder: project.folder })} onClick={goHome}><House /><b>{project.name}</b></button>
         {at !== HOME && <><ChevronRight className="pj-head-sep" />
           {naming && renameOf(at) ? <span className="pj-head-chat"><RunMark run={runs[chatOf(at)]} /><RenameField title={titleOf(at)} onDone={(n) => { setNaming(false); if (n) renameOf(at)!(n); }} /></span>
             : <button type="button" className={`pj-head-chat pj-head-switch${switching ? " open" : ""}`} aria-haspopup="menu" aria-expanded={!!switching}
-                title={`${titleOf(at)}\nClick for the other open chats and the rest of the project's${goKey ? ` (${label(goKey)})` : ""}${renameOf(at) ? "\nDouble-click to rename" : ""}`}
+                title={[titleOf(at), goKey ? t("head.switchKeyTip", { key: label(goKey) }) : t("head.switchTip"), renameOf(at) ? t("head.renameHint") : ""].filter(Boolean).join("\n")}
                 onClick={(e) => { const b = e.currentTarget; setSwitching((w) => (w ? null : b)); }} onDoubleClick={() => { if (renameOf(at)) { setSwitching(null); setNaming(true); } }}>
                 <RunMark run={runs[chatOf(at)]} /><span className="pj-head-title">{titleOf(at)}</span><ChevronDown className="pj-head-down" /></button>}</>}
         {at === HOME && openKeys.length > 0 && (
           <button type="button" className={`pj-head-switch quiet${switching ? " open" : ""}`} aria-haspopup="menu" aria-expanded={!!switching}
-            title={`The chats open as tabs, and the rest of the project's: go to one${goKey ? ` (${label(goKey)})` : ""}`} onClick={(e) => { const b = e.currentTarget; setSwitching((w) => (w ? null : b)); }}>
-            <span className="pj-head-title">{openKeys.length} open {openKeys.length === 1 ? "chat" : "chats"}</span><ChevronDown className="pj-head-down" /></button>
+            title={goKey ? t("head.switchKeyTip", { key: label(goKey) }) : t("head.switchTip")} onClick={(e) => { const b = e.currentTarget; setSwitching((w) => (w ? null : b)); }}>
+            <span className="pj-head-title">{t("head.openChats", { count: openKeys.length })}</span><ChevronDown className="pj-head-down" /></button>
         )}
-        {switching && <ChatMenu anchor={switching} label="The project's chats" groups={switchGroups()} onPick={(e) => goTo(e.key)} onClose={() => setSwitching(null)}
+        {switching && <ChatMenu anchor={switching} label={t("head.menuAria")} groups={switchGroups()} onPick={(e) => goTo(e.key)} onClose={() => setSwitching(null)}
           foot={[
-            { icon: <House />, label: "All chats (the overview)", title: "The project's overview: where you left off, what needs you, all its chats", run: goHome },
-            ...(at !== HOME && renameOf(at) ? [{ icon: <Pencil />, label: "Rename this chat…", title: "Give the chat in front another title (or double-click its name)", run: () => setNaming(true) }] : []),
+            { icon: <House />, label: t("head.overview"), run: goHome },
+            ...(at !== HOME && renameOf(at) ? [{ icon: <Pencil />, label: t("head.renameChat"), run: () => setNaming(true) }] : []),
           ]} />}
         <span className="fill" />
-        <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat beside the others (a tile of its own, at the right)" : "Open a second chat in this tile first: then one of them can go beside the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
-        <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? "Put this chat under the others (a tile of its own, below)" : "Open a second chat in this tile first: then one of them can go under the other"} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>
+        <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? t("head.splitRight") : t("head.splitOffTip")} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "right", of: group.id }))}><Columns2 /></button>
+        <button type="button" className="icon-btn" disabled={!canTile} title={canTile ? t("head.splitDown") : t("head.splitOffTip")} onClick={() => group && setSpace((s) => moveTab(s, at, { edge: "down", of: group.id }))}><Rows2 /></button>
         {tests && <TestsButton project={project.id} tests={tests} show={showTests} onSettings={() => setTesting(true)} />}
         <div className="menu-wrap pj-head-more" ref={menuEl}>
-          <button type="button" className={`icon-btn${menu ? " on" : ""}`} title="The project's folders, its tests, and what's kept from the model" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
+          <button type="button" className={`icon-btn${menu ? " on" : ""}`} title={t("head.settingsTip")} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
           {menu && (
             <div className="menu down pj-pop right" role="menu">
-              <div className="menu-head"><span>Folders</span></div>
+              <div className="menu-head"><span>{t("head.folders")}</span></div>
               <div className="menu-item pj-pop-folder" title={project.folder}><Folder /><span className="grow">{folderName(project.folder)}</span></div>
-              {folders.map((f) => <div key={f.path} className="menu-item pj-pop-folder" title={f.path}><Folder /><span className="grow">{f.name || folderName(f.path)}</span><button type="button" className="icon-btn" title="Take this folder out of the project (nothing in it is deleted)" onClick={() => dropFolder(f.path)}><X /></button></div>)}
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); addFolder(); }}><FolderPlus /><span className="grow">Add a folder…</span></button>
-              <button type="button" role="menuitem" className="menu-item" title="A command that runs the project's tests, by hand or after a turn that changed files" onClick={() => { setMenu(false); setTesting(true); }}><FlaskConical /><span className="grow">Tests…</span></button>
-              <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setKeeping(true); }}><Lock /><span className="grow">Files kept from the model…</span></button>
+              {folders.map((f) => <div key={f.path} className="menu-item pj-pop-folder" title={f.path}><Folder /><span className="grow">{f.name || folderName(f.path)}</span><button type="button" className="icon-btn" title={t("head.removeFolderTip")} onClick={() => dropFolder(f.path)}><X /></button></div>)}
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); addFolder(); }}><FolderPlus /><span className="grow">{t("head.addFolder")}</span></button>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenu(false); setTesting(true); }}><FlaskConical /><span className="grow">{t("head.tests")}</span></button>
+              <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setKeeping(true); }}><Lock /><span className="grow">{t("head.private")}</span></button>
             </div>
           )}
         </div>
@@ -446,17 +451,17 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
           {c && <LoopPanel chatId={c.id} copy={c.place.kind !== "worktree" ? undefined : c.place.ended || "open"} />}
           <ChatView hidden={hidden || !inSight(key)} chatId={byId.has(key) && !made[key] ? key : null} theme={theme} models={models} model={modelOf(key)} onModel={(m) => pick(key, m)} apps={apps} run={chatOf(key) ? said[chatOf(key)] : undefined}
             project={{ id: project.id, name: project.name, folder: own ? c!.place.path : project.folder, ...told(key), allow: defaults?.allow,
-              ...(draft ? { create: create(key), started: started(key), apart: othersBusy ? "Another chat of this project is working right now." : undefined } : {}),
+              ...(draft ? { create: create(key), started: started(key), apart: othersBusy } : {}),
               ...(isHome ? { under: head, below: home } : {}) }}
             onChat={() => {}} onChanged={refresh} onOpenApp={onOpenApp} onOpenSettings={onOpenSettings} onAppChanged={onAppChanged} />
         </>;
         return createPortal(col, host(key), key);
       })}
       {closed && <div className="toasts"><div className={`toast${closed.error ? " warn" : ""}`}>
-        {closed.error ? <><TriangleAlert /><span>It wasn't deleted: {closed.error}</span></>
-          : <span>Closed “{closed.title}”. Delete it{closed.copy ? ", with its copy and the work in it," : " and its data"} too?</span>}
-        {!closed.error && <button type="button" className="btn small" disabled={closed.deleting} title={`Delete the chat for good: its conversation${closed.copy ? ", its copy (work not brought into the project is lost)" : ""}, Keep going's pictures and its browser's data`} onClick={deleteClosed}>{closed.deleting ? <LoaderCircle className="spin" /> : <Trash2 />} Delete</button>}
-        <button type="button" className="icon-btn" title="Keep it (it stays in the project's overview)" onClick={() => { window.clearTimeout(closedTimer.current); setClosed(null); }}><X /></button>
+        {closed.error ? <><TriangleAlert /><span>{t("closed.error", { error: closed.error })}</span></>
+          : <span>{closed.copy ? t("closed.questionCopy", { title: closed.title }) : t("closed.question", { title: closed.title })}</span>}
+        {!closed.error && <button type="button" className="btn small" disabled={closed.deleting} title={closed.copy ? t("closed.deleteCopyTip") : t("closed.deleteTip")} onClick={deleteClosed}>{closed.deleting ? <LoaderCircle className="spin" /> : <Trash2 />} {t("common:actions.delete")}</button>}
+        <button type="button" className="icon-btn" title={t("closed.keepTip")} onClick={() => { window.clearTimeout(closedTimer.current); setClosed(null); }}><X /></button>
       </div></div>}
       {picking && <FolderPicker recent={picking} onPick={(path) => { setPicking(null); change({ folders: [...folders, { path }] }); }} onClose={() => setPicking(null)} />}
       {testing && <TestsDialog tests={detail?.tests} error={note} onSave={async (t) => { if (await change({ tests: t })) setTesting(false); }} onClose={() => setTesting(false)} />}
@@ -476,6 +481,7 @@ function filesIn(k: unknown, front = false): string[] {
 /** Which files the model can't read or change: the patterns, one to a line, to change; and the way back to the usual
  *  ones (keys, passwords, databases, backups). */
 function Kept({ hide, error, onSave, onClose }: { hide?: string[]; error: string; onSave: (hide: string[] | null) => void; onClose: () => void }) {
+  const { t } = useTranslation("projects");
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
   const [text, setText] = useState((hide ?? DEFAULT_HIDE).join("\n"));
@@ -483,17 +489,17 @@ function Kept({ hide, error, onSave, onClose }: { hide?: string[]; error: string
   return (
     <dialog ref={dialog} className="dialog pj-kept" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form className="dialog-in" onSubmit={(e) => { e.preventDefault(); onSave(usual ? null : list); }}>
-        <div className="dialog-head"><h3>Files kept from the model</h3><button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button></div>
-        <p className="muted pj-kept-say">The chats of this project can't read or change these files, in any of its folders. You still see them here, with a small lock. The usual ones are keys and passwords (<code>.env</code>, <code>*.pem</code>, <code>*.key</code>, <code>id_rsa</code>), databases (<code>*.db</code>, <code>*.sqlite</code>) and backups.</p>
-        <label className="field"><span>One to a line. <code>*</code> stands for any part of a name, <code>**</code> for any folders.</span>
+        <div className="dialog-head"><h3>{t("kept.title")}</h3><button type="button" className="icon-btn" title={t("common:actions.close")} onClick={onClose}><X /></button></div>
+        <p className="muted pj-kept-say">{t("kept.hint")}</p>
+        <label className="field"><span><Trans t={t} i18nKey="kept.patterns" components={{ code: <code /> }} /></span>
           <textarea value={text} rows={Math.min(14, Math.max(6, list.length + 1))} spellCheck={false} onChange={(e) => setText(e.target.value)} /></label>
-        {!list.length && <div className="msg-error"><TriangleAlert /> <span>With nothing here, the model can read and change every file of the project, keys and passwords too.</span></div>}
+        {!list.length && <div className="msg-error"><TriangleAlert /> <span>{t("kept.emptyWarning")}</span></div>}
         {error && <div className="msg-error"><TriangleAlert /> <span>{error}</span></div>}
         <div className="dialog-foot">
-          <button type="button" className="btn" disabled={usual} title="The usual ones again: keys, passwords, databases, backups" onClick={() => setText(DEFAULT_HIDE.join("\n"))}>Back to the usual</button>
+          <button type="button" className="btn" disabled={usual} onClick={() => setText(DEFAULT_HIDE.join("\n"))}>{t("kept.restore")}</button>
           <span className="fill" />
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary">Save</button>
+          <button type="button" className="btn" onClick={onClose}>{t("common:actions.cancel")}</button>
+          <button type="submit" className="btn primary">{t("common:actions.save")}</button>
         </div>
       </form>
     </dialog>
@@ -506,6 +512,7 @@ interface Diff { files: { path: string; git: "M" | "A" | "D"; added: number; rem
  *  the way to look at that and to bring it into the project. Once it's brought over, the line says so until the
  *  project is opened again. */
 function Apart({ project, chat, busy, onChanged }: { project: string; chat: PChat; busy: boolean; onChanged: () => void }) {
+  const { t } = useTranslation("projects");
   const at = `/api/projects/${project}/chats/${chat.id}`, ended = chat.place.ended;
   const [diff, setDiff] = useState<Diff | null>(null);
   const [review, setReview] = useState(false);
@@ -523,37 +530,37 @@ function Apart({ project, chat, busy, onChanged }: { project: string; chat: PCha
     try {
       const res = await fetch(`${at}/merge`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), r = await res.json().catch(() => null);
       if (res.ok) { setJust("merged"); setReview(false); onChanged(); }
-      else setNote(r?.conflicts?.length ? { text: "These files were also changed in the project meanwhile, so nothing was brought over. Ask the chat to redo its changes to them on the latest version, then try again.", files: r.conflicts } : { text: r?.error || "It couldn't be brought into the project." });
+      else setNote(r?.conflicts?.length ? { text: t("apart.conflict"), files: r.conflicts } : { text: r?.error || t("apart.error") });
     } catch (e) { setNote({ text: (e as Error).message }); }
     setDoing("");
   };
   const discard = async () => {
     setMenu(false);
-    if (doing || !confirm(`Throw away everything "${chat.title}" changed in its separate copy? The copy is removed. This can't be undone.`)) return;
+    if (doing || !confirm(t("apart.discardConfirm", { title: chat.title }))) return;
     setDoing("discard"); setNote(null);
     try { await post(`${at}/discard`, {}); setJust("discarded"); setReview(false); onChanged(); } catch (e) { setNote({ text: (e as Error).message }); }
     setDoing("");
   };
   if (ended && !just) return null;
-  if (ended || just) return <div className="pj-apart done"><Files /><span className="pj-apart-what">{(just || ended) === "merged" ? "Brought into the project" : "Its separate copy was thrown away"}</span></div>;
+  if (ended || just) return <div className="pj-apart done"><Files /><span className="pj-apart-what">{(just || ended) === "merged" ? t("apart.merged") : t("apart.discarded")}</span></div>;
   const n = diff?.files.length || 0;
   return (
     <div className={`pj-apart${note ? " warn" : ""}`}>
       <div className="pj-apart-line">
         <Files />
-        <span className="pj-apart-what" title="This chat works on its own copy of the project, so it can't disturb other chats. Bring its changes into the project when it's done.">
-          Working in a separate copy{diff && <> · {n ? `${count(n, "file")} changed` : "nothing changed yet"}</>}
+        <span className="pj-apart-what" title={t("apart.workingTip")}>
+          {t("apart.working")}{diff && <> · {n ? t("apart.changed", { count: n }) : t("apart.nothingYet")}</>}
         </span>
-        <button type="button" className="btn small" disabled={!n} title="Look at what this chat changed" onClick={() => setReview(true)}>Review changes</button>
-        <button type="button" className="btn small primary" disabled={!n || busy || !!doing} title={busy ? "It's still working: bring its changes over when it's done" : "Its changes go into the project's folder, and the separate copy is removed"} onClick={bring}>
-          {doing === "merge" && <LoaderCircle className="spin" />} Bring into the project
+        <button type="button" className="btn small" disabled={!n} onClick={() => setReview(true)}>{t("apart.review")}</button>
+        <button type="button" className="btn small primary" disabled={!n || busy || !!doing} title={busy ? t("apart.mergeBusyTip") : t("apart.mergeTip")} onClick={bring}>
+          {doing === "merge" && <LoaderCircle className="spin" />} {t("apart.merge")}
         </button>
         <div className="menu-wrap" ref={menuEl}>
-          <button type="button" className="icon-btn" title="More" aria-haspopup="menu" onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
-          {menu && <div className="menu down pj-pop right" role="menu"><button type="button" role="menuitem" className="menu-item" disabled={busy} onClick={discard}><Trash2 /><span className="grow">Discard its changes…</span></button></div>}
+          <button type="button" className="icon-btn" title={t("common:actions.more")} aria-haspopup="menu" onClick={() => setMenu((m) => !m)}><Ellipsis /></button>
+          {menu && <div className="menu down pj-pop right" role="menu"><button type="button" role="menuitem" className="menu-item" disabled={busy} onClick={discard}><Trash2 /><span className="grow">{t("apart.discard")}</span></button></div>}
         </div>
       </div>
-      {note && <div className="pj-apart-note"><TriangleAlert /><span>{note.text}{note.files && <> {note.files.map((f) => <code key={f}>{f}</code>)}</>}</span><button type="button" className="icon-btn" title="Close" onClick={() => setNote(null)}><X /></button></div>}
+      {note && <div className="pj-apart-note"><TriangleAlert /><span>{note.text}{note.files && <> {note.files.map((f) => <code key={f}>{f}</code>)}</>}</span><button type="button" className="icon-btn" title={t("common:actions.close")} onClick={() => setNote(null)}><X /></button></div>}
       {review && diff && <Changes title={chat.title} diff={diff} busy={busy || !!doing} onBring={bring} onDiscard={discard} onClose={() => setReview(false)} />}
     </div>
   );
@@ -569,7 +576,7 @@ function filesOf(patch: string) {
     if (!cur) continue;
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line);
     if (hunk) { o = +hunk[1]; n = +hunk[2]; if (cur.rows.length) cur.rows.push({ kind: "skip", text: hunk[3].trim(), no: "" }); continue; }
-    if (/^(---|\+\+\+|index |new file|deleted file|similarity|rename |old mode|new mode|Binary |\\ )/.test(line)) { if (line.startsWith("Binary ")) cur.rows.push({ kind: "skip", text: "Not text: not shown", no: "" }); continue; }
+    if (/^(---|\+\+\+|index |new file|deleted file|similarity|rename |old mode|new mode|Binary |\\ )/.test(line)) { if (line.startsWith("Binary ")) cur.rows.push({ kind: "skip", text: i18n.t("projects:changes.binary"), no: "" }); continue; }
     if (line.startsWith("+")) cur.rows.push({ kind: "add", text: line.slice(1), no: String(n++) });
     else if (line.startsWith("-")) cur.rows.push({ kind: "del", text: line.slice(1), no: String(o++) });
     else if (line.startsWith(" ")) { cur.rows.push({ kind: "same", text: line.slice(1), no: String(n++) }); o++; }
@@ -579,29 +586,30 @@ function filesOf(patch: string) {
 
 /** What a chat changed in its separate copy: every file as a card, like an edit's in the chat; and what to do with it. */
 function Changes({ title, diff, busy, onBring, onDiscard, onClose }: { title: string; diff: Diff; busy: boolean; onBring: () => void; onDiscard: () => void; onClose: () => void }) {
+  const { t, i18n: lang } = useTranslation("projects");
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
-  const files = useMemo(() => filesOf(diff.patch || ""), [diff.patch]);
+  const files = useMemo(() => filesOf(diff.patch || ""), [diff.patch, lang.language]); // eslint-disable-line react-hooks/exhaustive-deps
   const added = diff.files.reduce((n, f) => n + f.added, 0), removed = diff.files.reduce((n, f) => n + f.removed, 0);
   return (
     <dialog ref={dialog} className="dialog wide pj-changes" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog-in">
-        <div className="dialog-head"><h3>What {title} changed</h3><button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button></div>
-        <div className="pj-changes-sum">{count(diff.files.length, "file")} <span className="steps-delta"><b className="add">+{added}</b><b className="del">−{removed}</b></span> · in its separate copy, not in the project yet</div>
+        <div className="dialog-head"><h3>{t("changes.title", { title })}</h3><button type="button" className="icon-btn" title={t("common:actions.close")} onClick={onClose}><X /></button></div>
+        <div className="pj-changes-sum">{t("changes.files", { count: diff.files.length })} <span className="steps-delta"><b className="add">+{added}</b><b className="del">−{removed}</b></span> · {t("changes.notMerged")}</div>
         <div className="pj-changes-list">
           {diff.files.map((f) => {
             const rows = files.find((x) => x.path === f.path)?.rows || [];
             return (
               <div key={f.path} className="steps-card steps-diff">
                 <div className="steps-card-head"><Files /><span className="steps-card-name">{f.path}</span>
-                  <span className="pj-git" data-git={f.git}>{f.git === "A" ? "new" : f.git === "D" ? "removed" : "changed"}</span>
+                  <span className="pj-git" data-git={f.git}>{f.git === "A" ? t("changes.added") : f.git === "D" ? t("changes.deleted") : t("changes.modified")}</span>
                   <span className="steps-delta">{!!f.added && <b className="add">+{f.added}</b>}{!!f.removed && <b className="del">−{f.removed}</b>}</span></div>
                 {rows.length > 0 && (
                   <div className="steps-diff-in"><div className="steps-hunk nums">
                     {rows.slice(0, 600).map((r, i) => (r.kind === "skip"
                       ? <div key={i} className="steps-dl skip"><span className="steps-no" /><span className="steps-sign" /><span>{r.text}</span></div>
                       : <div key={i} className={`steps-dl ${r.kind}`}><span className="steps-no">{r.no}</span><span className="steps-sign">{r.kind === "add" ? "+" : r.kind === "del" ? "−" : ""}</span><code>{r.text || " "}</code></div>))}
-                    {rows.length > 600 && <div className="steps-dl skip"><span className="steps-no" /><span className="steps-sign" /><span>{count(rows.length - 600, "more line")} not shown</span></div>}
+                    {rows.length > 600 && <div className="steps-dl skip"><span className="steps-no" /><span className="steps-sign" /><span>{t("changes.moreLines", { count: rows.length - 600 })}</span></div>}
                   </div></div>
                 )}
               </div>
@@ -609,10 +617,10 @@ function Changes({ title, diff, busy, onBring, onDiscard, onClose }: { title: st
           })}
         </div>
         <div className="dialog-foot">
-          <button type="button" className="btn pj-discard" disabled={busy} title="Throw its changes away: the separate copy is removed" onClick={onDiscard}><Trash2 /> Discard</button>
+          <button type="button" className="btn pj-discard" disabled={busy} title={t("changes.discardTip")} onClick={onDiscard}><Trash2 /> {t("changes.discard")}</button>
           <span className="fill" />
-          <button type="button" className="btn" onClick={onClose}>Close</button>
-          <button type="button" className="btn primary" disabled={busy} title="Its changes go into the project's folder, and the separate copy is removed" onClick={onBring}>Bring into the project</button>
+          <button type="button" className="btn" onClick={onClose}>{t("common:actions.close")}</button>
+          <button type="button" className="btn primary" disabled={busy} title={t("apart.mergeTip")} onClick={onBring}>{t("apart.merge")}</button>
         </div>
       </div>
     </dialog>

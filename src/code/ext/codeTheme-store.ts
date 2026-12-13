@@ -4,6 +4,7 @@
 // it (codeTheme-match.ts); this file turns them into the page's styles: a class per colour the code uses, the
 // editor's own colours as variables, and the colours of the code blocks in the chat (CodeBlock.tsx) and of the steps'
 // diffs, which follow the chosen theme too. The editor's side is codeTheme.ts.
+import i18n from "i18next";
 import { useSyncExternalStore } from "react";
 import { kept } from "../files";
 import { matcher, type Look, type Matcher, type ThemeData } from "./codeTheme-match";
@@ -32,8 +33,8 @@ export const ownThemes = () => own;
 /** Whether one of the person's own is a dark theme: by its background, its own or the one it started from. */
 const ownKind = (t: OwnTheme): "dark" | "light" => (t.ui.bg ? (isDark(t.ui.bg) ? "dark" : "light") : CODE_THEMES.find((x) => x.id === t.base)?.kind || "dark");
 /** Every theme there is to choose: the ones that come with the app, then the person's own. */
-export const allThemes = (): { id: string; name: string; kind: "dark" | "light"; own?: true }[] => [...CODE_THEMES, ...own.map((t) => ({ id: t.id, name: t.name.trim() || "A theme without a name", kind: ownKind(t), own: true as const }))];
-export const themeName = (id: string) => allThemes().find((t) => t.id === id)?.name || "the app's theme";
+export const allThemes = (): { id: string; name: string; kind: "dark" | "light"; own?: true }[] => [...CODE_THEMES, ...own.map((t) => ({ id: t.id, name: t.name.trim() || i18n.t("codeTools:themes.unnamed"), kind: ownKind(t), own: true as const }))];
+export const themeName = (id: string) => allThemes().find((t) => t.id === id)?.name || i18n.t("codeTools:themes.app");
 
 const KEY = "code-theme";
 const clean = (v: Partial<CodeThemeChoice> | null): CodeThemeChoice => ({
@@ -81,7 +82,7 @@ export function saveOwn(t: OwnTheme) {
 /** A new theme of the person's own that starts as a copy of `from` (a theme of the app's, or one of their own). */
 export function newOwn(from: string, name?: string): OwnTheme {
   const was = own.find((x) => x.id === from), base = was?.base || (CODE_THEMES.some((x) => x.id === from) ? from : "one-dark");
-  const names = new Set(allThemes().map((x) => x.name)), stem = name || `${was ? was.name : themeName(base)} (mine)`;
+  const names = new Set(allThemes().map((x) => x.name)), stem = name || i18n.t("codeTools:themes.copyName", { name: was ? was.name : themeName(base) });
   let called = stem;
   for (let n = 2; names.has(called); n++) called = `${stem} ${n}`;
   const t: OwnTheme = { id: `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: called.slice(0, 40), base, kinds: structuredClone(was?.kinds || {}), ui: { ...(was?.ui || {}) } };

@@ -78,7 +78,7 @@ export interface Settings {
   start: StartSettings;
 }
 
-/** What shows when Archmarshal is opened on its bare address (Settings → When it opens; src/start.ts): a new chat,
+/** What shows when Archmarshal is opened on its bare address (Settings → Start page; src/start.ts): a new chat,
  *  where this browser left off, a project, or an app (by id; "mail" for Mail). An address that names a place, and a
  *  reload, come first. */
 export interface StartSettings { show: "new" | "last" | "project" | "app"; project: string; app: string }

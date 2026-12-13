@@ -246,9 +246,10 @@
 
 .mail-read { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .mail-read > .empty { margin: auto; line-height: 1.9; }
-.mail-head { display: flex; align-items: center; gap: 12px; padding: 4px 14px 8px 18px; min-height: 44px; }
-.mail-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mail-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+/* The subject keeps room of its own: when the tools leave it less than that, they go to a line under it. */
+.mail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 4px 14px 8px 18px; min-height: 44px; }
+.mail-head h1 { flex: 1 1 18em; min-width: 0; margin: 0; font-size: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-tools { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
 .mail-tools .icon-btn { width: 32px; height: 32px; font-size: 16px; text-decoration: none; }
 .mail-tools .icon-btn.on { color: var(--accent); }
 .mail-tools .icon-btn:disabled { opacity: .4; cursor: default; }
@@ -820,19 +821,23 @@ dialog.dialog.reader { width: min(820px, calc(100vw - 32px)); }
 @media (prefers-reduced-motion: reduce) { .skill-notice { animation: none; } }
 /* Conversation mode (voice/Talk.tsx): a quiet bar that rises out of the message box's top edge, as the skill's notice
    does: what it's doing (listening, thinking, speaking), the background tasks as pills, and Leave. */
-.talk-bar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; width: min(820px, 100%); margin: 0 auto calc(-1 * var(--box-r, var(--radius-box))); padding: 7px 8px calc(var(--box-r, var(--radius-box)) + 7px) 14px; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--box-r, var(--radius-box)) var(--box-r, var(--radius-box)) 0 0; background: var(--panel); font-size: .9em; animation: notice-up .24s ease-out; }
+/* One line: what it hears or what's wrong gives way (a warning wraps inside its own space), the buttons don't. */
+.talk-bar { position: relative; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px 10px; width: min(820px, 100%); margin: 0 auto calc(-1 * var(--box-r, var(--radius-box))); padding: 7px 8px calc(var(--box-r, var(--radius-box)) + 7px) 14px; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--box-r, var(--radius-box)) var(--box-r, var(--radius-box)) 0 0; background: var(--panel); font-size: .9em; animation: notice-up .24s ease-out; }
 .talk-bar + .cp-box { position: relative; }
 .talk-bar .fill { flex: 1; }
 .talk-with { position: relative; }
-.talk-with > .menu { left: 0; max-height: min(420px, 60vh); overflow-y: auto; }
-.talk-now { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); }
+.talk-with > .menu { left: var(--menu-left, 0px); max-height: min(420px, 60vh, var(--menu-room, 100vh)); overflow-y: auto; }
+.talk-callme { width: min(240px, 100%); }
+.talk-now { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 7px; min-width: 0; color: var(--muted); }
+.talk-bar > button, .talk-bar > .talk-with { flex: none; white-space: nowrap; }
 .talk-now .lucide { flex: none; color: var(--accent); }
 .talk-now.rec { color: var(--ink); }
 .talk-now.warn { color: var(--ink); }
+.talk-now.warn .talk-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.3; }
 .talk-now.warn .lucide { color: var(--warn); }
 .talk-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .talk-bar .icon-btn.on { color: var(--warn); }
-.talk-tasks { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.talk-tasks { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .talk-task { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; height: 24px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); color: var(--ink); font: inherit; font-size: .92em; cursor: pointer; }
 .talk-task:hover { background: var(--hover); }
 .talk-task span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -842,7 +847,7 @@ dialog.dialog.reader { width: min(820px, calc(100vw - 32px)); }
 .talk-task.idle .lucide { color: var(--ok); }
 .talk-task.error .lucide { color: var(--warn); }
 .talk-mute { font-size: .92em; }
-.chat.side .talk-bar { width: 100%; padding-left: 12px; }
+.chat.side .talk-bar { width: 100%; padding-left: 12px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .talk-bar { animation: none; } }
 
 /* Chat: the trail. What an answer did before and between its texts, a step to a line, the markers joined by a line. */
@@ -2352,7 +2357,7 @@ button.hp-node:hover, button.hp-node:focus-visible { border-color: var(--line-st
 .hp-told { flex-direction: row; align-items: flex-start; gap: 10px; margin: 2px 0 4px; padding: 7px 11px; cursor: pointer; transition: border-color .12s; }
 .hp-told:hover { border-color: var(--line-strong); }
 .hp-told:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.hp-in { flex: none; padding-top: .15em; color: var(--muted); font-size: .78em; font-weight: 600; letter-spacing: .06em; line-height: 1.55; user-select: none; }
+.hp-in { flex: none; padding-top: .15em; color: var(--muted); font-size: .78em; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; line-height: 1.55; user-select: none; }
 .hp-told pre { flex: 1; min-width: 0; margin: 0; max-height: 3em; overflow: hidden; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); font: .9em/1.55 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; mask-image: linear-gradient(to bottom, black 35%, transparent); }
 .hp-told.all { cursor: auto; }
 .hp-told.all pre { max-height: 16em; overflow: auto; mask-image: none; cursor: text; }

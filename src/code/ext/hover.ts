@@ -12,6 +12,7 @@
 // "Show what's under the cursor" (Ctrl+K Ctrl+I) shows the same at the cursor, for the keyboard; pressed again, it
 // goes into the box (to scroll it, or − and + by their keys).
 // The parameters of a call are in hover-signature.ts, the Markdown in hover-md.ts, the look in ../css/hover.css.
+import i18n from "i18next";
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { EditorView, hoverTooltip, keymap, showTooltip, type Command, type Tooltip } from "@codemirror/view";
 import { forEachDiagnostic, linter, type Diagnostic } from "@codemirror/lint";
@@ -142,9 +143,9 @@ function button(paths: string[], title: string, run: () => void, disabled = fals
 function copy(view: EditorView, b: HTMLButtonElement, text: string) {
   void navigator.clipboard.writeText(text).then(() => {
     b.replaceChildren(icon(...CHECK));
-    b.title = "Copied";
-    setTimeout(() => { b.replaceChildren(icon(...COPY)); b.title = "Copies this declaration"; }, 1500);
-  }, (e) => view.state.facet(hostOf)?.say(`The declaration couldn't be copied: ${e?.message || e}`));
+    b.title = i18n.t("common:actions.copied");
+    setTimeout(() => { b.replaceChildren(icon(...COPY)); b.title = i18n.t("codeTools:hover.copy"); }, 1500);
+  }, (e) => view.state.facet(hostOf)?.say(i18n.t("codeTools:hover.copyError", { error: e?.message || String(e) })));
 }
 
 /** The server's part of the box; empty when it said nothing worth showing. */
@@ -157,13 +158,13 @@ function answer(view: EditorView, hover: Hover, levels?: Levels): HTMLElement[] 
     if (levels && (levels.more || levels.level > 0)) {
       const side = sig.appendChild(el("div", "cs-hover-levels"));
       side.append(
-        button(MORE, "Spells out the types in this further (+)", () => levels.change(1), !levels.more),
-        button(LESS, "Writes the types in this shorter again (−)", () => levels.change(-1), levels.level <= 0),
+        button(MORE, i18n.t("codeTools:hover.expandTypes"), () => levels.change(1), !levels.more),
+        button(LESS, i18n.t("codeTools:hover.collapseTypes"), () => levels.change(-1), levels.level <= 0),
       );
     }
     const code = sig.appendChild(el("div", "cs-hover-decl"));
     for (const c of p.code) code.appendChild(declaration(view, c.text, c.lang));
-    const b: HTMLButtonElement = sig.appendChild(button(COPY, "Copies this declaration", () => copy(view, b, p.code.map((c) => c.text).join("\n\n"))));
+    const b: HTMLButtonElement = sig.appendChild(button(COPY, i18n.t("codeTools:hover.copy"), () => copy(view, b, p.code.map((c) => c.text).join("\n\n"))));
     b.classList.add("cs-hover-copy");
     out.push(sig);
   }
@@ -285,20 +286,20 @@ const pinned = StateField.define<Tooltip | null>({
 });
 const showHover: Command = (view) => {
   const say = (text: string) => view.state.facet(hostOf)?.say(text);
-  if (view.state.field(pinned, false) === undefined) { say("This file has no language server running, so there's nothing to show."); return true; }
+  if (view.state.field(pinned, false) === undefined) { say(i18n.t("codeTools:hover.noServer")); return true; }
   // Pressed again while the box shows: the keyboard goes into it.
   const open = view.state.field(pinned, false) && view.dom.querySelector<HTMLElement>(".cs-hover-pinned");
   if (open) { open.focus(); return true; }
   const head = view.state.selection.main.head, doc = view.state.doc;
   void boxAt(view, head, 1).then((t) => {
     if (view.state.doc !== doc || view.state.selection.main.head !== head) return;
-    if (!t) return say("There's nothing to say about what's under the cursor.");
+    if (!t) return say(i18n.t("codeTools:hover.nothing"));
     const create = t.create;
     // (The box can be scrolled with the keyboard once Tab has gone into it.)
     view.dispatch({ effects: setPinned.of({ ...t, create: (v) => {
       const made = create(v);
       made.dom.classList.add("cs-hover-pinned"); made.dom.tabIndex = 0;
-      made.dom.setAttribute("aria-label", "What's under the cursor (Escape closes it)");
+      made.dom.setAttribute("aria-label", i18n.t("codeTools:hover.aria"));
       // (Escape inside the box: it goes, and the keyboard is back in the text.)
       made.dom.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); v.dispatch({ effects: setPinned.of(null) }); v.focus(); } });
       return made;

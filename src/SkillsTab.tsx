@@ -3,7 +3,9 @@
 // (server/skills.ts). The chat reads a skill when a request fits it (Agent mode).
 import { useCallback, useEffect, useState } from "react";
 import { Download, ExternalLink, LoaderCircle, Plus, RefreshCw, Trash2, TriangleAlert, X } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, post } from "./api";
+import { formatNumber } from "./i18n/format";
 import { SkillReader, type SkillRef } from "./SkillReader";
 import { SkillsBrowse } from "./SkillsBrowse";
 
@@ -11,10 +13,10 @@ interface Skill { id: string; name: string; description: string; license: string
 interface View { skills: Skill[]; sources: string[]; defaultSource: string }
 interface Offered { source: string; path: string; id: string; name: string; description: string; license: string; files: number; bytes: number; scripts: boolean; installed: boolean }
 
-const size = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} kB`);
-const SCRIPTS = "It comes with scripts for a model that can run code. The chat here can't run anything: it follows the instructions and reads the scripts, so steps that need them may not work.";
+const size = (bytes: number) => (bytes >= 1e6 ? formatNumber(bytes / 1e6, { style: "unit", unit: "megabyte", maximumFractionDigits: 1, minimumFractionDigits: 1 }) : formatNumber(Math.max(1, Math.round(bytes / 1000)), { style: "unit", unit: "kilobyte" }));
 
-export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () => void }) {
+export function SkillsTab({ onChanged }: { brand: string; onChanged: () => void }) {
+  const { t } = useTranslation("settings");
   const [view, setView] = useState<View | null>(null);
   const [tab, setTab] = useState<"have" | "browse" | "get">("have");
   const [source, setSource] = useState("");
@@ -34,7 +36,7 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
   }, []);
   useEffect(() => { if (tab === "get" && source) look(source); }, [tab, source, look]);
 
-  if (!view) return <p className="muted">{note || "Looking for skills…"}</p>;
+  if (!view) return <p className="muted">{note || t("skills.loading")}</p>;
   const act = async (work: () => Promise<View>) => { setNote(""); try { took(await work()); return true; } catch (e) { setNote((e as Error).message); return false; } };
   const install = async (s: Offered) => {
     setGetting(s.path || s.id);
@@ -44,7 +46,7 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
   const addSource = async () => {
     const typed = adding.trim();
     if (!typed) return;
-    setNote(`Looking at ${typed}…`);
+    setNote(t("skills.checking", { source: typed }));
     try {
       const v = await post<View>("/api/skills/sources", { add: typed });
       took(v); setAdding(""); setNote("");
@@ -54,30 +56,30 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
   };
 
   return <>
-    <p className="lead">A skill is a set of instructions for one kind of task (writing a document a certain way, designing a page, building a spreadsheet). In Agent mode the chat reads the one that fits what you ask before it starts.</p>
+    <p className="lead">{t("skills.lead")}</p>
     <div className="tabs">
-      <button className={tab === "have" ? "on" : ""} onClick={() => setTab("have")}>Your skills <b className="tab-n">{view.skills.length}</b></button>
-      <button className={tab === "browse" ? "on" : ""} onClick={() => setTab("browse")}>Browse</button>
-      <button className={tab === "get" ? "on" : ""} onClick={() => setTab("get")}>From a repository</button>
+      <button className={tab === "have" ? "on" : ""} onClick={() => setTab("have")}>{t("skills.tabs.have")} <b className="tab-n">{view.skills.length}</b></button>
+      <button className={tab === "browse" ? "on" : ""} onClick={() => setTab("browse")}>{t("skills.tabs.browse")}</button>
+      <button className={tab === "get" ? "on" : ""} onClick={() => setTab("get")}>{t("skills.tabs.repo")}</button>
     </div>
 
     {tab === "have" && <div className="box">
       <div className="rows">
         {view.skills.map((s) => (
           <div className="src" key={s.id}>
-            <b><button className="skill-name" title={`Read ${s.name}`} onClick={() => setReading({ name: s.name, id: s.id })}>{s.name}</button>{s.scripts && <span className="chip warn" title={SCRIPTS} style={{ marginLeft: 8, fontWeight: 500 }}>instructions only</span>}</b>
+            <b><button className="skill-name" title={t("skills.readTip", { name: s.name })} onClick={() => setReading({ name: s.name, id: s.id })}>{s.name}</button>{s.scripts && <span className="chip warn" title={t("skills.scriptsTip")} style={{ marginLeft: 8, fontWeight: 500 }}>{t("skills.scripts")}</span>}</b>
             <span className="row end">
-              <label className="check muted" title={s.enabled ? `The chat may use ${s.name}. Untick to keep it here but unused.` : `Switched off: the chat doesn't know about ${s.name}.`}>
-                <input type="checkbox" checked={s.enabled} onChange={(e) => act(() => post<View>("/api/skills/enable", { id: s.id, on: e.target.checked }))} /> On</label>
-              <button className="icon-btn" title={`Delete ${s.name} from this computer (you can get it again)`} onClick={() => { if (confirm(`Delete the skill ${s.name}? You can get it again.`)) act(() => post<View>("/api/skills/remove", { id: s.id })); }}><Trash2 /></button>
+              <label className="check muted" title={s.enabled ? t("onTip", { name: s.name }) : t("offTip", { name: s.name })}>
+                <input type="checkbox" checked={s.enabled} onChange={(e) => act(() => post<View>("/api/skills/enable", { id: s.id, on: e.target.checked }))} /> {t("on")}</label>
+              <button className="icon-btn" title={t("deleteNameTip", { name: s.name })} onClick={() => { if (confirm(t("skills.deleteConfirm", { name: s.name }))) act(() => post<View>("/api/skills/remove", { id: s.id })); }}><Trash2 /></button>
             </span>
-            <small title={s.description}>{s.description || "It doesn't say what it is for."}</small>
-            <small>{[s.source ? `from ${s.source}` : "put into data/skills by hand", `${s.files} file${s.files === 1 ? "" : "s"}`, size(s.bytes)].join(" · ")}</small>
+            <small title={s.description}>{s.description || t("skills.noDescription")}</small>
+            <small>{[s.source ? t("skills.from", { source: s.source }) : t("skills.byHand"), t("skills.files", { count: s.files }), size(s.bytes)].join(" · ")}</small>
           </div>
         ))}
-        {!view.skills.length && <div className="src"><span className="muted">None yet.</span><button className="btn small" onClick={() => setTab("browse")}><Download /> Browse skills</button></div>}
+        {!view.skills.length && <div className="src"><span className="muted">{t("noneYet")}</span><button className="btn small" onClick={() => setTab("browse")}><Download /> {t("skills.browse")}</button></div>}
       </div>
-      {view.skills.length > 0 && <span className="muted small">Only the names and descriptions of the skills that are on are given to the model with every message; a skill's full text is read when it's used. Many skills switched on make every message a little longer.</span>}
+      {view.skills.length > 0 && <span className="muted small">{t("skills.cost")}</span>}
     </div>}
 
     {reading && <SkillReader skill={reading} onClose={() => setReading(null)} />}
@@ -86,38 +88,38 @@ export function SkillsTab({ brand, onChanged }: { brand: string; onChanged: () =
     {tab === "get" && <>
       <div className="box">
         <div className="row">
-          <span className="muted small">From</span>
+          <span className="muted small">{t("skills.repo.from")}</span>
           <div className="seg">
-            {view.sources.map((s) => <button key={s} className={source === s ? "on" : ""} onClick={() => setSource(s)} title={`The skills in github.com/${s}`}>{s}</button>)}
+            {view.sources.map((s) => <button key={s} className={source === s ? "on" : ""} onClick={() => setSource(s)}>{s}</button>)}
           </div>
-          <a className="link-btn" href={`https://github.com/${source}`} target="_blank" rel="noreferrer" title="Look at this repository on GitHub">GitHub <ExternalLink /></a>
+          <a className="link-btn" href={`https://github.com/${source}`} target="_blank" rel="noreferrer" title={t("skills.repo.openTip")}>GitHub <ExternalLink /></a>
           <span className="fill" />
-          {source !== view.defaultSource && <button className="icon-btn" title={`Take ${source} off this list (its installed skills stay)`} onClick={() => act(() => post<View>("/api/skills/sources", { remove: source })).then(() => setSource(view.defaultSource))}><X /></button>}
-          <button className="icon-btn" title="Ask GitHub for the list again" disabled={offered === "loading"} onClick={() => look(source, true)}><RefreshCw className={offered === "loading" ? "spin" : ""} /></button>
+          {source !== view.defaultSource && <button className="icon-btn" title={t("skills.repo.removeTip", { source })} onClick={() => act(() => post<View>("/api/skills/sources", { remove: source })).then(() => setSource(view.defaultSource))}><X /></button>}
+          <button className="icon-btn" title={t("common:actions.refresh")} disabled={offered === "loading"} onClick={() => look(source, true)}><RefreshCw className={offered === "loading" ? "spin" : ""} /></button>
         </div>
         <div className="rows">
-          {offered === "loading" && <div className="src"><span className="muted"><LoaderCircle className="spin" /> Asking GitHub what {source} offers…</span></div>}
+          {offered === "loading" && <div className="src"><span className="muted"><LoaderCircle className="spin" /> {t("skills.repo.loading", { source })}</span></div>}
           {Array.isArray(offered) && offered.map((s) => (
             <div className="src" key={s.path || s.id}>
-              <b><button className="skill-name" title={`Read ${s.name} before installing it`} onClick={() => setReading({ name: s.name, source: s.source, path: s.path })}>{s.name}</button>{s.scripts && <span className="chip warn" title={SCRIPTS} style={{ marginLeft: 8, fontWeight: 500 }}>instructions only</span>}</b>
-              {s.installed ? <span className="state up">installed</span>
-                : <button className="btn small" disabled={!!getting} onClick={() => install(s)}>{getting === (s.path || s.id) ? <><LoaderCircle className="spin" /> Getting…</> : <><Download /> Install</>}</button>}
-              <small title={s.description}>{s.description || "It doesn't say what it is for."}</small>
-              <small>{[`${s.files} file${s.files === 1 ? "" : "s"}`, size(s.bytes), /license/i.test(s.license) && s.license.length > 20 ? "its licence comes with it" : s.license].filter(Boolean).join(" · ")}</small>
+              <b><button className="skill-name" title={t("skills.readTip", { name: s.name })} onClick={() => setReading({ name: s.name, source: s.source, path: s.path })}>{s.name}</button>{s.scripts && <span className="chip warn" title={t("skills.scriptsTip")} style={{ marginLeft: 8, fontWeight: 500 }}>{t("skills.scripts")}</span>}</b>
+              {s.installed ? <span className="state up">{t("installed")}</span>
+                : <button className="btn small" disabled={!!getting} onClick={() => install(s)}>{getting === (s.path || s.id) ? <><LoaderCircle className="spin" /> {t("installing")}</> : <><Download /> {t("common:actions.install")}</>}</button>}
+              <small title={s.description}>{s.description || t("skills.noDescription")}</small>
+              <small>{[t("skills.files", { count: s.files }), size(s.bytes), /license/i.test(s.license) && s.license.length > 20 ? t("skills.licence") : s.license].filter(Boolean).join(" · ")}</small>
             </div>
           ))}
-          {Array.isArray(offered) && !offered.length && <div className="src"><span className="muted">This repository has no skills.</span></div>}
+          {Array.isArray(offered) && !offered.length && <div className="src"><span className="muted">{t("skills.repo.empty")}</span></div>}
         </div>
       </div>
 
-      <h2>Another place</h2>
+      <h2>{t("skills.repo.addTitle")}</h2>
       <div className="box">
-        <span className="muted">Any public GitHub repository that holds skills (folders with a <code>SKILL.md</code>). A skill is text the model follows, so only add places you trust.</span>
+        <span className="muted">{t("skills.repo.addAbout")}</span>
         <form className="row" onSubmit={(e) => { e.preventDefault(); addSource(); }}>
-          <input style={{ flex: 1, minWidth: 220 }} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="owner/name, or the repository's address" spellCheck={false} />
-          <button className="btn" disabled={!adding.trim()}><Plus /> Add</button>
+          <input style={{ flex: 1, minWidth: 220 }} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={t("skills.repo.addPlaceholder")} spellCheck={false} />
+          <button className="btn" disabled={!adding.trim()}><Plus /> {t("common:actions.add")}</button>
         </form>
-        <span className="muted small">A skill of your own works too: put its folder into {brand}'s <code>data/skills</code> folder.</span>
+        <span className="muted small"><Trans t={t} i18nKey="skills.repo.own" components={{ code: <code /> }} /></span>
       </div>
     </>}
     {note && <p className="warn" style={{ marginTop: 12 }}><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {note}</p>}

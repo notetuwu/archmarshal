@@ -9,5 +9,5 @@ export function FileThumb({ root, path, v, onClick }: { root: string; /** Relati
   const [bad, setBad] = useState(false);
   if (bad || !canThumb(path)) return null;
   const img = <img src={rawUrl(root, path, v)} alt={path} loading="lazy" draggable={false} onError={() => setBad(true)} />;
-  return onClick ? <button type="button" className="cs-thumb" title={`${path}\nClick to open it`} onClick={onClick}>{img}</button> : <span className="cs-thumb" title={path}>{img}</span>;
+  return onClick ? <button type="button" className="cs-thumb" title={path} onClick={onClick}>{img}</button> : <span className="cs-thumb" title={path}>{img}</span>;
 }

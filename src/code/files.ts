@@ -2,7 +2,9 @@
 // a file gets, and what the page remembers in the browser (widths, open tabs, opened folders).
 import { Database, File, FileArchive, FileCode, FileCog, FileJson, FileLock, FileSpreadsheet, FileTerminal, FileText, FileType, Image, type LucideIcon } from "lucide-react";
 import type { CodeInfo, FileText as FileData, FolderList, GitCommitInfo, GitLog, GitShow, GitState, Place, TreeList } from "../../shared/code";
+import i18n from "i18next";
 import { api, post } from "../api";
+import { formatNumber } from "../i18n/format";
 
 const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
 export const getInfo = () => api<CodeInfo>("/api/code");
@@ -83,7 +85,14 @@ export function hiddenBy(patterns: string[]) {
   return (path: string) => res.some((r) => r.test(path));
 }
 
-export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+export const fmtSize = (n: number) => (n < 1024 ? formatNumber(n, { style: "unit", unit: "byte" })
+  : n < 1024 * 1024 ? formatNumber(n / 1024, { style: "unit", unit: "kilobyte", maximumFractionDigits: n < 10240 ? 1 : 0 })
+  : formatNumber(n / 1024 / 1024, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }));
+
+/** Whether an error is the server not answering at all (the request didn't get through). */
+export const unreachable = (e: unknown) => /failed to fetch|networkerror|load failed/i.test((e as Error)?.message || String(e));
+/** An error as it's shown: the server's own message, or that the server can't be reached. */
+export const friendly = (e: unknown) => (unreachable(e) ? i18n.t("code:files.serverDown") : (e as Error)?.message || String(e));
 
 // Which icon a file gets, and which of the code colours (the --code-* data colours) tints it.
 const KINDS: [RegExp, LucideIcon, string][] = [

@@ -3,6 +3,7 @@
 // rules, and in a line: `code`, bold, italic, struck, links. It builds elements and text only (never HTML from the
 // text), so whatever a package wrote in its comments can't put anything of its own into the page: HTML tags show as
 // what was typed. Small on purpose: this is what doc comments use, not all of Markdown.
+import i18n from "i18next";
 import { language, highlightingFor, LanguageDescription, type Language } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightCode } from "@lezer/highlight";
@@ -111,12 +112,12 @@ const INLINE = new RegExp([
 function link(host: MdHost, href: string, title: string): HTMLElement {
   if (/^(https?|mailto):/i.test(href)) {
     const a = el("a", "cs-md-link");
-    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = `Opens ${href} in a new tab`;
+    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = i18n.t("codeTools:hover.openLinkTip", { href });
     return a;
   }
   if (/^file:\/\//i.test(href)) {
     const a = el("a", "cs-md-link");
-    a.href = "#"; a.title = title || "Opens where this is written";
+    a.href = "#"; a.title = title || i18n.t("codeTools:hover.openSourceTip");
     a.addEventListener("click", (e) => { e.preventDefault(); host.openFile(href); });
     return a;
   }

@@ -2,6 +2,7 @@
 // in the person's theme. Nothing in this file knows any particular app.
 import { useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
+import { useTranslation } from "react-i18next";
 import { ArrowRight, Download, MessageCircleQuestion, TriangleAlert } from "lucide-react";
 import type { Action, Card, CardMap, Chip, Row } from "../shared/protocol";
 import type { ActionResult, AppInfo, Focus } from "../shared/types";
@@ -68,17 +69,18 @@ function MapView({ map }: { map: CardMap }) {
 const Chips = ({ chips }: { chips?: Chip[] }) => (chips?.length ? <>{chips.map((c, i) => <span key={i} className={`chip${c.tone ? ` ${c.tone}` : ""}`}>{c.text}</span>)}</> : null);
 
 export function CardView({ card: first, host }: { card: Card; host: CardHost }) {
+  const { t } = useTranslation("chat");
   const [card, setCard] = useState(first);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const { app } = host;
   // (A card saved before cards were described as data.)
-  if (!card?.title) return <div className="card"><div className="card-head"><p>This card was made by an earlier version and can't be shown any more. Ask again to get it afresh.</p></div></div>;
+  if (!card?.title) return <div className="card"><div className="card-head"><p>{t("card.old")}</p></div></div>;
 
   const press = async (a: Action, key: string, row?: number, index = 0) => {
     setError("");
-    if (!app) return setError("The app this card is from isn't added any more.");
+    if (!app) return setError(t("card.noApp"));
     if (act(a, { appId: app.id, proxy: app.proxy, title: card.title, host })) return;
     if (a.do !== "call" || (a.confirm && !confirm(a.confirm))) return;
     setBusy(key);
@@ -94,7 +96,7 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
     const key = `${row ?? "c"}-${i}`, small = row != null;
     return (
       <button key={i} className={small ? "link-btn" : `btn${a.primary ? " primary" : ""}`} disabled={!!busy} onClick={() => press(a, key, row, i)}>
-        {a.do === "download" && <Download />}{a.do === "ask" && <MessageCircleQuestion />}{busy === key ? "Working…" : a.label}{(a.do === "open" || (a.do === "call" && a.primary)) && <ArrowRight />}
+        {a.do === "download" && <Download />}{a.do === "ask" && <MessageCircleQuestion />}{busy === key ? t("card.working") : a.label}{(a.do === "open" || (a.do === "call" && a.primary)) && <ArrowRight />}
       </button>
     );
   })}</> : null);
@@ -142,7 +144,7 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
       {(card.note || card.status || card.actions?.length || rows.length > limit || error) && (
         <div className="card-foot">
           {card.status && <span className={`chip${card.status.tone ? ` ${card.status.tone}` : ""}`}>{card.status.text}</span>}
-          {rows.length > limit && <button className="link-btn" onClick={() => setAll((a) => !a)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
+          {rows.length > limit && <button className="link-btn" onClick={() => setAll((a) => !a)}>{all ? t("card.showFewer") : t("card.showAll", { count: rows.length })}</button>}
           {card.note && <small>{card.note}</small>}
           {error && <small className="warn"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {error}</small>}
           <span className="fill" />

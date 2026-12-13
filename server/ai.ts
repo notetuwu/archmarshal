@@ -186,7 +186,7 @@ async function askOllama(a: Ask): Promise<Answer> {
     // It stopped because its context was full, before a word of the answer: it thought the room away (seen with a
     // skill's text in a 16,384-token context). Said, not shown as an empty answer.
     if (d.done && d.done_reason === "length" && !out.text.trim() && !out.toolCalls.length) {
-      throw new Error(`${a.model} used up its room (${readSettings().ai.numCtx.toLocaleString()} tokens of context) thinking and never got to the answer. Give it more under Settings → How it answers → Context for Ollama models, then ask again.`);
+      throw new Error(`${a.model} used up its room (${readSettings().ai.numCtx.toLocaleString()} tokens of context) thinking and never got to the answer. Give it more under Settings → Chat → Context for Ollama models, then ask again.`);
     }
   }
   return out;

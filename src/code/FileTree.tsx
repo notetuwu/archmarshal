@@ -9,14 +9,16 @@
 // done can be undone from the toast. Copying, replacing and bringing files in go through server/code/move.ts.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import i18n from "i18next";
+import { formatNumber } from "../i18n/format";
 import { Check, ChevronRight, ChevronsDownUp, ClipboardPaste, Copy, ExternalLink, FileDiff, FilePlus, Folder, FolderOpen, FolderPlus, LoaderCircle, Lock, MessageSquarePlus, Pencil, RefreshCw, Scissors, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
 import type { TreeEntry } from "../../shared/code";
-import { baseName, deleteEntry, dirName, fileKind, fmtSize, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry, revealInExplorer } from "./files";
+import { baseName, deleteEntry, dirName, fileKind, fmtSize, friendly, fuzzy, getTree, joinPath, kept, newEntry, parentsOf, renameEntry, revealInExplorer } from "./files";
 
 export type GitMark = "M" | "A" | "D";
 export interface TreeDir { entries?: TreeEntry[]; loading?: boolean; error?: string; /** The listing was cut (a folder with thousands of entries). */ more?: boolean }
 const under = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
-const friendly = (e: unknown) => { const m = (e as Error).message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? "The server isn't answering. It may be starting again." : m; };
 
 // ---- Moving, copying and bringing in ----
 /** The kind of data a dragged row carries (its own, so the editor's tabs and the chat's box don't take it). */
@@ -34,14 +36,14 @@ const MAX_DROP_FILE = 25 * 1024 * 1024, MAX_DROP_FILES = 2000, MAX_DROP_ALL = 20
 const moveApi = async <T,>(what: string, body: unknown): Promise<T> => {
   const res = await fetch(`/api/code/x/move/${what}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error || (res.status === 413 ? "That's too big to bring in this way." : `${res.status} ${res.statusText}`));
+  if (!res.ok) throw new Error(data?.error || (res.status === 413 ? i18n.t("code:fileTree.drop.tooBigServer") : `${res.status} ${res.statusText}`));
   return data as T;
 };
 const takenIn = (root: string, dir: string, names: string[]) => moveApi<{ taken: { name: string; free: string }[] }>("check", { root, dir, names }).then((r) => r.taken);
 const base64 = (file: File) => new Promise<string>((done, fail) => {
   const r = new FileReader();
   r.onload = () => { const s = String(r.result); done(s.slice(s.indexOf(",") + 1)); };
-  r.onerror = () => fail(new Error(`"${file.name}" couldn't be read.`));
+  r.onerror = () => fail(new Error(i18n.t("code:fileTree.drop.readFileError", { name: file.name })));
   r.readAsDataURL(file);
 });
 interface Dropped { files: { path: string; file: File }[]; dirs: string[] }
@@ -66,7 +68,6 @@ async function filesOf(got: { entries: any[]; plain: File[] }): Promise<Dropped>
   for (const en of got.entries) await walk(en, "");
   return out;
 }
-const many = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
 type Taken = "replace" | "both";
 
 /** The folder's listings, which folders are open (remembered per folder), and what changed a moment ago. */
@@ -148,6 +149,7 @@ interface Props {
 type Row = { e: TreeEntry; depth: number } | { make: "file" | "folder"; dir: string; depth: number } | { note: "loading" | "empty" | "error" | "more"; text?: string; dir: string; depth: number };
 
 export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRenamed, onDeleted, onError, locked }: Props) {
+  const { t } = useTranslation("code");
   const { dirs, expanded } = tree;
   const box = useRef<HTMLDivElement>(null);
   /** The row the keyboard is on. */
@@ -199,7 +201,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     if (!m || !name.trim()) return box.current?.focus();
     const path = joinPath(m.dir, name.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""));
     try { await newEntry(root, path, m.kind === "folder"); await tree.load(m.dir, true); setSel(path); if (m.kind === "file") onOpen(path, { pin: true }); else tree.toggle(path, true); }
-    catch (e) { onError(`"${name.trim()}" wasn't made: ${friendly(e)}`); }
+    catch (e) { onError(t(m.kind === "folder" ? "fileTree.newFolder.error" : "fileTree.newFile.error", { name: name.trim(), error: friendly(e) })); }
     box.current?.focus();
   };
   const rename = async (e: TreeEntry, name: string) => {
@@ -208,12 +210,12 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     const to = joinPath(dirName(e.path), name.trim());
     if (!name.trim() || to === e.path) return;
     try { await renameEntry(root, e.path, to); hands.current.onRenamed(e.path, to); await tree.load(dirName(e.path), true); setSel(to); }
-    catch (err) { onError(`"${e.name}" wasn't renamed: ${friendly(err)}`); }
+    catch (err) { onError(t("fileTree.rename.error", { name: e.name, error: friendly(err) })); }
   };
   const remove = async (e: TreeEntry) => {
-    if (!confirm(e.dir ? `Delete the folder "${e.name}" and everything in it? (It goes to the Recycle Bin where there is one.)` : `Delete "${e.name}"? (It goes to the Recycle Bin where there is one.)`)) return;
+    if (!confirm(e.dir ? t("fileTree.delete.folderConfirm", { name: e.name }) : t("fileTree.delete.fileConfirm", { name: e.name }))) return;
     try { await deleteEntry(root, e.path); hands.current.onDeleted(e.path); await tree.load(dirName(e.path), true); }
-    catch (err) { onError(`"${e.name}" wasn't deleted: ${friendly(err)}`); }
+    catch (err) { onError(t("fileTree.delete.error", { name: e.name, error: friendly(err) })); }
     box.current?.focus();
   };
   const act = (e: TreeEntry, pin: boolean) => { setSel(e.path); if (e.dir) tree.toggle(e.path); else onOpen(e.path, { pin }); };
@@ -234,7 +236,13 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   /** Something went wrong: said in the code view's note, and an earlier "Moved" goes (the two would lie on each other). */
   const fail = (text: string) => { setDone(null); hands.current.onError(text); };
   const asking = (title: string, text: string, noReplace = false) => new Promise<Taken | null>((answer) => setAsk({ title, text, noReplace, answer }));
-  const where = (dir: string) => (dir ? `"${baseName(dir)}"` : "the top folder");
+  /** "Moved "a.ts" to "src"", in the words for moving or copying, into the top folder or another, under its own name or a new one. */
+  const placed = (copy: boolean, name: string, dir: string, as: string | null) => {
+    const folder = baseName(dir);
+    if (copy) return dir ? (as ? t("fileTree.placed.copiedAs", { name, folder, as }) : t("fileTree.placed.copied", { name, folder })) : (as ? t("fileTree.placed.copiedTopAs", { name, as }) : t("fileTree.placed.copiedTop", { name }));
+    return dir ? (as ? t("fileTree.placed.movedAs", { name, folder, as }) : t("fileTree.placed.moved", { name, folder })) : (as ? t("fileTree.placed.movedTopAs", { name, as }) : t("fileTree.placed.movedTop", { name }));
+  };
+  const takenTitle = (name: string, dir: string) => (dir ? t("fileTree.taken.title", { name, folder: baseName(dir) }) : t("fileTree.taken.titleTop", { name }));
   /** A file or folder is somewhere else now: the open tabs follow, and so do the folders that were open in it. */
   const follow = (from: string, to: string, dir: boolean) => {
     const open = dir ? [...openDirs.current].filter((p) => under(p, from)) : [];
@@ -246,10 +254,8 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
    *  project's other folder, `item.root`). A name that's taken there is asked about. */
   const place = async (item: { path: string; dir: boolean; root?: string }, dir: string, copy: boolean) => {
     const from = item.path, name = baseName(from), other = item.root && item.root !== root ? item.root : "", was = other ? null : dirName(from);
-    if (!other && item.dir && under(dir, from)) return fail(`A folder can't be ${copy ? "copied" : "moved"} into itself.`);
+    if (!other && item.dir && under(dir, from)) return fail(copy ? t("fileTree.place.copyIntoItself") : t("fileTree.place.moveIntoItself"));
     if (!copy && dir === was) return;
-    /** The folder it comes from, by name (said when that's another one). */
-    const fromWhere = other ? ` from "${other.split(/[\\/]/).filter(Boolean).pop() || other}"` : "";
     let to = joinPath(dir, name), heldId = "";
     try {
       const [hit] = await takenIn(root, dir, [name]);
@@ -257,20 +263,20 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
         // (A copy dropped where the thing itself is: a second one beside it, and nothing to ask.)
         // (The folder there holds what's moved: it can't be replaced by its own inside, only kept beside.)
         const inIt = !other && under(from, to);
-        const how = copy && dir === was ? "both" : await asking(`"${name}" is already in ${where(dir)}`, inIt ? `The "${name}" there is the folder it's in, so it can't be replaced. Keep both? The new one would be named "${hit.free}".` : `Replace the one there with the one being ${copy ? "copied" : "moved"}, or keep both? Keeping both names the new one "${hit.free}".`, inIt);
+        const how = copy && dir === was ? "both" : await asking(takenTitle(name, dir), inIt ? t("fileTree.taken.inItText", { free: hit.free }) : t("fileTree.taken.text", { free: hit.free }), inIt);
         if (!how) return;
         if (how === "both") to = joinPath(dir, hit.free);
         else { heldId = (await moveApi<{ id: string }>("hold", { root, path: to })).id; hands.current.onDeleted(to); }
       }
       try { if (copy) await moveApi("copy", { root, from, to, ...(other ? { fromRoot: other } : {}) }); else if (other) await moveApi("move", { root, fromRoot: other, from, to }); else await renameEntry(root, from, to); }
       catch (e) { if (heldId) await moveApi("restore", { root, id: heldId }).catch(() => { /* it stays kept for a while */ }); throw e; }
-    } catch (e) { fail(`"${name}" wasn't ${copy ? "copied" : "moved"}: ${friendly(e)}`); tree.load(dir, true); return; }
+    } catch (e) { fail(copy ? t("fileTree.place.copyError", { name, error: friendly(e) }) : t("fileTree.place.moveError", { name, error: friendly(e) })); tree.load(dir, true); return; }
     if (copy || other) tree.changed(to, "add", item.dir); else follow(from, to, item.dir);
     if (other && !copy) left(other, from, item.dir);
     if (dir) tree.toggle(dir, true);
     await Promise.all([tree.load(dir, true), ...(was === null ? [] : [tree.load(was, true)])]);
     setSel(to);
-    tell(`${copy ? "Copied" : "Moved"} "${name}"${fromWhere} to ${where(dir)}${baseName(to) !== name ? `, as "${baseName(to)}"` : ""}${heldId ? ", in place of the one there" : ""}.`, async () => {
+    tell(placed(copy, name, dir, baseName(to) !== name ? baseName(to) : null), async () => {
       if (copy) { await deleteEntry(root, to); hands.current.onDeleted(to); }
       // (Back to the folder it came from: this tree lets go of it, that one reads the folder it was in again.)
       else if (other) { await moveApi("move", { root: other, fromRoot: root, from: to, to: from }); hands.current.onDeleted(to); tree.changed(to, "remove", item.dir); left(other, dirName(from), true, true); }
@@ -283,18 +289,18 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   /** Files (and folders) dropped in from the computer's file manager are copied into a folder. */
   const bringIn = async (got: ReturnType<typeof grab>, dir: string) => {
     let all: Dropped;
-    try { all = await filesOf(got); } catch { return fail("What was dropped couldn't be read."); }
+    try { all = await filesOf(got); } catch { return fail(t("fileTree.drop.readError")); }
     if (!all.files.length && !all.dirs.length) return;
     const big = all.files.find((f) => f.file.size > MAX_DROP_FILE), total = all.files.reduce((n, f) => n + f.file.size, 0);
-    if (all.files.length > MAX_DROP_FILES) return fail(`That's too many files to bring in at once (more than ${MAX_DROP_FILES.toLocaleString("en")}). Copy them in the file manager instead.`);
-    if (big) return fail(`"${big.file.name}" is too big to bring in this way (${fmtSize(big.file.size)}; the most is 25 MB). Copy it in the file manager instead.`);
-    if (total > MAX_DROP_ALL) return fail(`That's too much to bring in at once (${fmtSize(total)}; the most is 200 MB). Copy it in the file manager instead.`);
+    if (all.files.length > MAX_DROP_FILES) return fail(t("fileTree.drop.tooMany", { limit: formatNumber(MAX_DROP_FILES) }));
+    if (big) return fail(t("fileTree.drop.tooBigFile", { name: big.file.name, size: fmtSize(big.file.size), limit: fmtSize(MAX_DROP_FILE) }));
+    if (total > MAX_DROP_ALL) return fail(t("fileTree.drop.tooBigAll", { size: fmtSize(total), limit: fmtSize(MAX_DROP_ALL) }));
     const tops = [...new Set([...all.dirs, ...all.files.map((f) => f.path)].map((p) => p.split("/")[0]))];
     const renamed = new Map<string, string>(), heldIds: string[] = [];
     const named = (p: string) => { const i = p.indexOf("/"), top = i < 0 ? p : p.slice(0, i); return (renamed.get(top) || top) + (i < 0 ? "" : p.slice(i)); };
     /** Takes back what was brought in, and puts back what it replaced. */
     const undo = async () => {
-      for (const t of tops) { const p = joinPath(dir, named(t)); await deleteEntry(root, p).then(() => hands.current.onDeleted(p), () => { /* it never got there */ }); }
+      for (const top of tops) { const p = joinPath(dir, named(top)); await deleteEntry(root, p).then(() => hands.current.onDeleted(p), () => { /* it never got there */ }); }
       for (const id of heldIds) await moveApi("restore", { root, id });
       await tree.load(dir, true);
     };
@@ -303,16 +309,16 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
       const taken = await takenIn(root, dir, tops);
       if (taken.length) {
         const one = taken.length === 1 ? taken[0] : null;
-        const how = await asking(one ? `"${one.name}" is already in ${where(dir)}` : `${taken.length} of these names are already in ${where(dir)}`,
-          one ? `Replace the one there with the one being brought in, or keep both? Keeping both names the new one "${one.free}".` : "Replace the ones there with the ones being brought in, or keep both? Keeping both gives each new one a name of its own (“… copy”).");
+        const how = await asking(one ? takenTitle(one.name, dir) : dir ? t("fileTree.taken.manyTitle", { count: taken.length, folder: baseName(dir) }) : t("fileTree.taken.manyTitleTop", { count: taken.length }),
+          one ? t("fileTree.taken.text", { free: one.free }) : t("fileTree.taken.manyText"));
         if (!how) return;
-        for (const t of taken) {
-          if (how === "both") renamed.set(t.name, t.free);
-          else { const p = joinPath(dir, t.name); heldIds.push((await moveApi<{ id: string }>("hold", { root, path: p })).id); hands.current.onDeleted(p); }
+        for (const tk of taken) {
+          if (how === "both") renamed.set(tk.name, tk.free);
+          else { const p = joinPath(dir, tk.name); heldIds.push((await moveApi<{ id: string }>("hold", { root, path: p })).id); hands.current.onDeleted(p); }
         }
       }
       sending = true;
-      tell(`Bringing in ${many(all.files.length, "file")}…`, undefined, true);
+      tell(t("fileTree.drop.copying", { count: all.files.length }), undefined, true);
       const send = async (dirs: string[], files: { path: string; data: string }[]) => { skipped += (await moveApi<{ skipped: string[] }>("upload", { root, dir, dirs, files })).skipped.length; };
       for (let i = 0; i < all.dirs.length; i += 400) await send(all.dirs.slice(i, i + 400).map(named), []);
       let batch: { path: string; data: string }[] = [], size = 0;
@@ -328,21 +334,24 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
       else for (const id of heldIds) await moveApi("restore", { root, id }).catch(() => { /* it stays kept for a while */ });
       if (!sending && heldIds.length) await tree.load(dir, true);
       setDone(null);
-      fail(`Nothing was brought in: ${friendly(e)}`);
+      fail(t("fileTree.drop.error", { error: friendly(e) }));
       return;
     }
     if (dir) tree.toggle(dir, true);
     await tree.load(dir, true);
     const first = joinPath(dir, named(tops[0]));
     setSel(first);
-    const n = all.files.length, what = n ? many(n, "file") : many(all.dirs.length, "folder");
-    tell(`Copied ${tops.length === 1 ? `"${baseName(first)}"` : what} into ${where(dir)}${tops.length === 1 && all.dirs.length && n ? ` (${what})` : ""}${heldIds.length ? ", in place of what was there" : ""}${skipped ? `; ${many(skipped, "file")} already there ${skipped === 1 ? "was" : "were"} left as ${skipped === 1 ? "it is" : "they are"}` : ""}.`, undo);
+    const n = all.files.length, folder = baseName(dir);
+    const copied = tops.length === 1 ? placed(true, baseName(first), dir, null)
+      : n ? (dir ? t("fileTree.drop.copiedFiles", { count: n, folder }) : t("fileTree.drop.copiedFilesTop", { count: n }))
+      : (dir ? t("fileTree.drop.copiedFolders", { count: all.dirs.length, folder }) : t("fileTree.drop.copiedFoldersTop", { count: all.dirs.length }));
+    tell(skipped ? `${copied}. ${t("fileTree.drop.skipped", { count: skipped })}` : copied, undo);
   };
   const takeBack = async () => {
     const d = done;
     if (!d?.undo) return;
     setDone(null);
-    try { await d.undo(); } catch (e) { fail(`That couldn't be undone: ${friendly(e)}`); tree.refresh(); }
+    try { await d.undo(); } catch (e) { fail(t("fileTree.undo.error", { error: friendly(e) })); tree.refresh(); }
   };
   const paste = (near: TreeEntry | null | undefined) => {
     const c = clip;
@@ -453,7 +462,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     setMenu({ x: Math.min(ev.clientX, window.innerWidth - 224), y: Math.min(ev.clientY, window.innerHeight - (e ? 340 : clip ? 140 : 110)), e });
   };
   const copy = (text: string) => { navigator.clipboard?.writeText(text).catch(() => { /* not allowed */ }); };
-  const reveal = (e: TreeEntry) => { revealInExplorer(root, e.path).catch((err) => onError(`"${e.name}" couldn't be shown in the file manager: ${friendly(err)}`)); };
+  const reveal = (e: TreeEntry) => { revealInExplorer(root, e.path).catch((err) => onError(t("fileTree.reveal.error", { name: e.name, error: friendly(err) }))); };
   const item = (Icon: typeof Copy, label: string, run: () => void, hint = "") => (
     <button type="button" className="menu-item" onClick={() => { setMenu(null); run(); }}><Icon /><span className="grow">{label}</span>{hint && <span className="cap">{hint}</span>}</button>
   );
@@ -463,7 +472,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   const inDrop = (path: string) => (over && under(path, over) ? " drop-in" : "");
   const guides = (depth: number) => Array.from({ length: depth }, (_, i) => <i key={i} className="cs-guide" />);
   const nameBox = (was: string, done: (name: string) => void, cancel: () => void) => (
-    <input className="cs-name" autoFocus defaultValue={was} spellCheck={false} aria-label="Name"
+    <input className="cs-name" autoFocus defaultValue={was} spellCheck={false} aria-label={t("fileTree.nameAria")}
       onFocus={(e) => { const dot = was.lastIndexOf("."); e.currentTarget.setSelectionRange(0, dot > 0 ? dot : was.length); }}
       onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
       onBlur={(e) => done(e.currentTarget.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = ""; cancel(); } }} />
@@ -472,23 +481,23 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
   return (
     <>
       <div className="cs-tree-head">
-        <span>Files</span>
-        <button type="button" className="icon-btn" title="New file (in the folder that's selected)" onClick={() => startMaking("file", selEntry)}><FilePlus /></button>
-        <button type="button" className="icon-btn" title="New folder (in the folder that's selected)" onClick={() => startMaking("folder", selEntry)}><FolderPlus /></button>
-        <button type="button" className="icon-btn" title="Look at the folder again" onClick={tree.refresh}><RefreshCw /></button>
-        <button type="button" className="icon-btn" title="Close every folder in the tree" disabled={!expanded.size} onClick={tree.collapseAll}><ChevronsDownUp /></button>
+        <span>{t("fileTree.title")}</span>
+        <button type="button" className="icon-btn" title={t("fileTree.newFileTip")} onClick={() => startMaking("file", selEntry)}><FilePlus /></button>
+        <button type="button" className="icon-btn" title={t("fileTree.newFolderTip")} onClick={() => startMaking("folder", selEntry)}><FolderPlus /></button>
+        <button type="button" className="icon-btn" title={t("common:actions.refresh")} onClick={tree.refresh}><RefreshCw /></button>
+        <button type="button" className="icon-btn" title={t("fileTree.collapseAllTip")} disabled={!expanded.size} onClick={tree.collapseAll}><ChevronsDownUp /></button>
       </div>
-      <div className={`cs-tree${over === "" ? " drop" : ""}`} ref={box} tabIndex={0} role="tree" aria-label="Files" onKeyDown={keys} onContextMenu={(e) => openMenu(e, null)}
+      <div className={`cs-tree${over === "" ? " drop" : ""}`} ref={box} tabIndex={0} role="tree" aria-label={t("fileTree.title")} onKeyDown={keys} onContextMenu={(e) => openMenu(e, null)}
         onDragOver={dragOver} onDrop={drop} onDragLeave={(ev) => { if (!box.current?.contains(ev.relatedTarget as Node | null)) stopDrag(); }}>
-        {!top?.entries && top?.error && <div className="cs-note warn"><TriangleAlert /><span>{top.error}</span><button type="button" className="link-btn" onClick={() => tree.load("")}>Try again</button></div>}
-        {!top?.entries && !top?.error && <div className="cs-note"><LoaderCircle className="spin" /><span>Reading the folder…</span></div>}
-        {top?.entries && !top.entries.length && !making && <div className="cs-note"><span>This folder is empty. Make a file with the button above, or ask for one.</span></div>}
+        {!top?.entries && top?.error && <div className="cs-note warn"><TriangleAlert /><span>{top.error}</span><button type="button" className="link-btn" onClick={() => tree.load("")}>{t("common:actions.tryAgain")}</button></div>}
+        {!top?.entries && !top?.error && <div className="cs-note"><LoaderCircle className="spin" /><span>{t("fileTree.loading")}</span></div>}
+        {top?.entries && !top.entries.length && !making && <div className="cs-note"><span>{t("fileTree.emptyFolder")}</span></div>}
         {rows.map((r) => {
           if ("make" in r) return (
             <div key={`new:${r.dir}`} data-home={r.dir} className={`cs-row making${inDrop(r.dir)}`}>{guides(r.depth)}<span className="cs-chev" />{r.make === "folder" ? <Folder className="cs-ico dir" /> : <FilePlus className="cs-ico" />}{nameBox("", make, () => setMaking(null))}</div>
           );
           if ("note" in r) return (
-            <div key={`note:${r.note}:${r.dir}`} data-home={r.dir} className={`cs-row note${r.note === "error" ? " warn" : ""}${inDrop(r.dir)}`}>{guides(r.depth)}<span className="cs-chev" />{r.note === "loading" ? <><LoaderCircle className="cs-ico spin" /><span className="cs-label">Reading…</span></> : <span className="cs-label">{r.note === "empty" ? "Empty" : r.note === "more" ? "…and more (only the first 2,000 are listed)" : r.text}</span>}</div>
+            <div key={`note:${r.note}:${r.dir}`} data-home={r.dir} className={`cs-row note${r.note === "error" ? " warn" : ""}${inDrop(r.dir)}`}>{guides(r.depth)}<span className="cs-chev" />{r.note === "loading" ? <><LoaderCircle className="cs-ico spin" /><span className="cs-label">{t("fileTree.loading")}</span></> : <span className="cs-label">{r.note === "empty" ? t("fileTree.empty") : r.note === "more" ? t("fileTree.more", { count: 2000 }) : r.text}</span>}</div>
           );
           const { e, depth } = r, open = e.dir && expanded.has(e.path), mark = markOf(e), kind = e.dir ? null : fileKind(e.name);
           const fresh = tree.recent[e.path] || (e.dir && !open ? freshDirs.get(e.path) : 0);
@@ -505,33 +514,33 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
               {e.dir ? <ChevronRight className={`cs-chev${open ? " open" : ""}`} /> : <span className="cs-chev" />}
               <Icon className={`cs-ico${e.dir ? " dir" : kind!.tint ? ` t-${kind!.tint}` : ""}`} />
               {naming === e.path ? nameBox(e.name, (name) => rename(e, name), () => setNaming("")) : <span className="cs-label">{e.name}</span>}
-              {locked?.(e.path) && <span className="cs-lock" title="The model can't read or change this"><Lock /></span>}
-              {beating && <span className="cs-beat" title={live!.path === e.path ? live!.label : `${live!.label} (${live!.path})`} />}
-              {mark && !e.dir && <b className="cs-git" title={mark === "M" ? "Changed since the last commit" : mark === "A" ? "New: not in the last commit" : "Deleted since the last commit"}>{mark}</b>}
-              {mark && e.dir && <span className="cs-git-dot" title="Something in it changed since the last commit" />}
+              {locked?.(e.path) && <span className="cs-lock" title={t("fileTree.lockedTip")}><Lock /></span>}
+              {beating && <span className="cs-beat" title={live!.path === e.path ? live!.label : `${live!.path}\n${live!.label}`} />}
+              {mark && !e.dir && <b className="cs-git" title={mark === "M" ? t("fileTree.git.modified") : mark === "A" ? t("fileTree.git.added") : t("fileTree.git.deleted")}>{mark}</b>}
+              {mark && e.dir && <span className="cs-git-dot" title={t("fileTree.git.folderChanged")} />}
             </div>
           );
         })}
       </div>
       {menu && createPortal(
         <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
-          {menu.e && !menu.e.dir && item(FolderOpen, "Open", () => onOpen(menu.e!.path, { pin: true }), "Enter")}
-          {menu.e && !menu.e.dir && markOf(menu.e) && item(FileDiff, "Show what changed", () => onOpen(menu.e!.path, { pin: true, diff: true }))}
-          {menu.e && !menu.e.dir && item(MessageSquarePlus, "Add to the chat", () => box.current?.dispatchEvent(new CustomEvent("cs:chat-ref", { bubbles: true, detail: { root, path: menu.e!.path } })))}
-          {item(FilePlus, "New file…", () => startMaking("file", menu.e))}
-          {item(FolderPlus, "New folder…", () => startMaking("folder", menu.e))}
+          {menu.e && !menu.e.dir && item(FolderOpen, t("fileTree.menu.open"), () => onOpen(menu.e!.path, { pin: true }), "Enter")}
+          {menu.e && !menu.e.dir && markOf(menu.e) && item(FileDiff, t("fileTree.menu.changes"), () => onOpen(menu.e!.path, { pin: true, diff: true }))}
+          {menu.e && !menu.e.dir && item(MessageSquarePlus, t("fileTree.menu.addToChat"), () => box.current?.dispatchEvent(new CustomEvent("cs:chat-ref", { bubbles: true, detail: { root, path: menu.e!.path } })))}
+          {item(FilePlus, t("fileTree.menu.newFile"), () => startMaking("file", menu.e))}
+          {item(FolderPlus, t("fileTree.menu.newFolder"), () => startMaking("folder", menu.e))}
           {menu.e && <hr />}
-          {menu.e && item(Pencil, "Rename…", () => setNaming(menu.e!.path), "F2")}
-          {menu.e && item(Trash2, "Delete", () => remove(menu.e!), "Del")}
+          {menu.e && item(Pencil, t("fileTree.menu.rename"), () => setNaming(menu.e!.path), "F2")}
+          {menu.e && item(Trash2, t("common:actions.delete"), () => remove(menu.e!), "Del")}
           {menu.e && <hr />}
-          {menu.e && item(Scissors, "Cut", () => { setClip({ path: menu.e!.path, dir: menu.e!.dir, cut: true }); box.current?.focus(); }, "Ctrl+X")}
-          {menu.e && item(Copy, "Copy", () => { setClip({ path: menu.e!.path, dir: menu.e!.dir, cut: false }); box.current?.focus(); }, "Ctrl+C")}
-          {clip && item(ClipboardPaste, `Paste "${baseName(clip.path)}"`, () => paste(menu.e), "Ctrl+V")}
+          {menu.e && item(Scissors, t("fileTree.menu.cut"), () => { setClip({ path: menu.e!.path, dir: menu.e!.dir, cut: true }); box.current?.focus(); }, "Ctrl+X")}
+          {menu.e && item(Copy, t("fileTree.menu.copy"), () => { setClip({ path: menu.e!.path, dir: menu.e!.dir, cut: false }); box.current?.focus(); }, "Ctrl+C")}
+          {clip && item(ClipboardPaste, t("fileTree.menu.paste", { name: baseName(clip.path) }), () => paste(menu.e), "Ctrl+V")}
           {menu.e && <hr />}
-          {menu.e && item(Copy, "Copy its path", () => copy(`${root.replace(/[\\/]+$/, "")}${root.includes("\\") ? "\\" : "/"}${root.includes("\\") ? menu.e!.path.replace(/\//g, "\\") : menu.e!.path}`))}
-          {menu.e && item(Copy, "Copy its path in the folder", () => copy(menu.e!.path))}
-          {menu.e && item(ExternalLink, "Open in Explorer", () => reveal(menu.e!))}
-          {!menu.e && item(RefreshCw, "Look at the folder again", tree.refresh)}
+          {menu.e && item(Copy, t("fileTree.menu.copyPath"), () => copy(`${root.replace(/[\\/]+$/, "")}${root.includes("\\") ? "\\" : "/"}${root.includes("\\") ? menu.e!.path.replace(/\//g, "\\") : menu.e!.path}`))}
+          {menu.e && item(Copy, t("fileTree.menu.copyRelativePath"), () => copy(menu.e!.path))}
+          {menu.e && item(ExternalLink, t("fileTree.menu.reveal"), () => reveal(menu.e!))}
+          {!menu.e && item(RefreshCw, t("common:actions.refresh"), tree.refresh)}
         </div>,
         document.body,
       )}
@@ -543,6 +552,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
 
 /** A name is taken where something is going: replace what's there, keep both, or leave it. */
 function TakenDialog({ title, text, noReplace, onAnswer }: { title: string; text: string; noReplace?: boolean; onAnswer: (a: Taken | null) => void }) {
+  const { t } = useTranslation("code");
   const ref = useRef<HTMLDialogElement>(null), both = useRef<HTMLButtonElement>(null), said = useRef(false);
   const say = (a: Taken | null) => { if (said.current) return; said.current = true; onAnswer(a); };
   // (Enter keeps both: the answer that loses nothing.)
@@ -550,13 +560,13 @@ function TakenDialog({ title, text, noReplace, onAnswer }: { title: string; text
   return (
     <dialog className="dialog cs-taken" ref={ref} onClose={() => say(null)} onClick={(e) => { if (e.target === e.currentTarget) say(null); }}>
       <div className="dialog-in">
-        <div className="dialog-head"><h3>{title}</h3><button type="button" className="icon-btn" title="Leave it where it was (Esc)" onClick={() => say(null)}><X /></button></div>
+        <div className="dialog-head"><h3>{title}</h3><button type="button" className="icon-btn" title={t("common:actions.cancelEscTip")} onClick={() => say(null)}><X /></button></div>
         <p>{text}</p>
         <div className="dialog-foot">
           <span className="fill" />
-          <button type="button" className="btn" title="Nothing is moved or copied" onClick={() => say(null)}>Cancel</button>
-          {!noReplace && <button type="button" className="btn" title="The one there is taken away; Undo brings it back" onClick={() => say("replace")}>Replace</button>}
-          <button type="button" className="btn primary" ref={both} title="Both stay: the new one gets a name of its own" onClick={() => say("both")}>Keep both</button>
+          <button type="button" className="btn" onClick={() => say(null)}>{t("common:actions.cancel")}</button>
+          {!noReplace && <button type="button" className="btn" title={t("fileTree.taken.replaceTip")} onClick={() => say("replace")}>{t("fileTree.taken.replace")}</button>}
+          <button type="button" className="btn primary" ref={both} onClick={() => say("both")}>{t("fileTree.taken.keepBoth")}</button>
         </div>
       </div>
     </dialog>
@@ -565,6 +575,7 @@ function TakenDialog({ title, text, noReplace, onAnswer }: { title: string; text
 
 /** "Moved", with a way back: the kit's toast, over whatever is open. */
 function DoneToast({ text, busy, onUndo, onClose }: { text: string; busy?: boolean; onUndo?: () => void; onClose: () => void }) {
+  const { t } = useTranslation("code");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { try { ref.current?.showPopover(); } catch { /* an old browser: it shows as it is */ } }, []);
   return (
@@ -572,8 +583,8 @@ function DoneToast({ text, busy, onUndo, onClose }: { text: string; busy?: boole
       <div className="toast" role="status">
         {busy ? <LoaderCircle className="spin" /> : <Check />}
         <span>{text}</span>
-        {onUndo && <button type="button" className="btn small" title="Put it back the way it was" onClick={onUndo}><Undo2 /> Undo</button>}
-        {!busy && <button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button>}
+        {onUndo && <button type="button" className="btn small" onClick={onUndo}><Undo2 /> {t("common:actions.undo")}</button>}
+        {!busy && <button type="button" className="icon-btn" title={t("common:actions.close")} onClick={onClose}><X /></button>}
       </div>
     </div>
   );
@@ -612,11 +623,12 @@ export function useFileIndex(root: string | null, wanted: boolean, version: numb
 
 /** The files whose name has what's typed, best first. */
 export function FoundFiles({ query, hits, walking, at, onAt, onOpen }: { query: string; hits: string[]; walking: boolean; at: number; onAt: (i: number) => void; onOpen: (path: string) => void }) {
+  const { t } = useTranslation("code");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" }); }, [at]);
   return (
-    <div className="cs-tree cs-found" ref={box} role="listbox" aria-label="Files found">
-      {!hits.length && <div className="cs-note">{walking ? <><LoaderCircle className="spin" /><span>Looking through the folder…</span></> : <span>No file has “{query}” in its name.</span>}</div>}
+    <div className="cs-tree cs-found" ref={box} role="listbox" aria-label={t("fileTree.found.aria")}>
+      {!hits.length && <div className="cs-note">{walking ? <><LoaderCircle className="spin" /><span>{t("fileTree.found.searching")}</span></> : <span>{t("fileTree.found.empty", { query })}</span>}</div>}
       {hits.map((p, i) => {
         const { Icon, tint } = fileKind(baseName(p));
         return (
@@ -625,7 +637,7 @@ export function FoundFiles({ query, hits, walking, at, onAt, onOpen }: { query: 
           </div>
         );
       })}
-      {hits.length > 0 && walking && <div className="cs-note"><LoaderCircle className="spin" /><span>Still looking…</span></div>}
+      {hits.length > 0 && walking && <div className="cs-note"><LoaderCircle className="spin" /><span>{t("fileTree.found.searching")}</span></div>}
     </div>
   );
 }

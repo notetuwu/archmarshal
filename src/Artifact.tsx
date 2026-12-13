@@ -5,6 +5,7 @@
 // is stored for any of this: it is read out of the answers' Markdown each time they are drawn.
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Copy, Download, FileText, FolderDown, Pencil, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { CodeBlock, CodeLines, LINE, linesOf, textOf, useCopy, type CodeMarks, type Node } from "./CodeBlock";
 import { zip } from "./zip";
@@ -273,14 +274,14 @@ export function Fence({ node, children }: { node?: Node; children?: ReactNode })
   return <CodeBlock lang={f.lang} text={f.text} />;
 }
 
-const count = (n: number, what = "line") => `${n.toLocaleString("en")} ${what}${n === 1 ? "" : "s"}`;
 
 /** The artifact in the answer: a card that opens it beside the conversation. A project file is shown by the chat
  *  (it knows all of them); a block without a name draws the panel itself while it is the one shown, into the chat's
  *  element for it, so the panel always has the code as it is now. */
 function ArtifactCard({ host, id, lang, text, title: given, writing, file }: { host: ArtifactHost; id: string; lang: string; text: string; title: string; writing: boolean; file?: ProjectFile }) {
+  const { t } = useTranslation("chat");
   const known = NAMES[lang], kind = known?.[0] || lang, lines = linesOf(text);
-  const title = given || (kind ? `${kind} code` : "Code");
+  const title = given || (kind ? t("art.codeOf", { kind }) : t("art.code"));
   const shown = host.shown === id;
   /** The file was written again or edited further down: the panel has it as it is now. */
   const older = !!file && !writing && file.text !== text;
@@ -289,10 +290,10 @@ function ArtifactCard({ host, id, lang, text, title: given, writing, file }: { h
   useEffect(() => { if (writing) open(id, true); }, [writing, id, open]);
   return <>
     <button type="button" className={`art-card${shown ? " on" : ""}`} onClick={() => host.open(id)}
-      title={older ? "This file was changed further down: a click opens it as it is now" : shown ? "This is open beside the chat" : "Open this code beside the chat"}>
+      title={older ? t("art.olderTip") : shown ? undefined : t("art.openTip")}>
       <FileText />
       <b>{title}</b>
-      <small>{writing ? `Writing… ${count(lines)}` : [kind, count(lines), older && "changed further down"].filter(Boolean).join(" · ")}</small>
+      <small>{writing ? t("art.writingLines", { count: lines }) : [kind, t("art.lines", { count: lines }), older && t("art.older")].filter(Boolean).join(" · ")}</small>
     </button>
     {!file && shown && host.panel && createPortal(<ArtifactPanel title={title} lang={lang} text={text} writing={writing} onClose={host.close}
       saveAs={given ? baseOf(given) : `${lang === "html" || lang === "htm" ? "index" : lang === "svg" ? "image" : "code"}.${known?.[1] || "txt"}`} />, host.panel)}
@@ -302,6 +303,7 @@ function ArtifactCard({ host, id, lang, text, title: given, writing, file }: { h
 /** An edit in the answer: which file, how many changes, and whether they fitted. A click opens the file with the
  *  changed lines pointed out. */
 function EditCard({ host, name, writing, done }: { host: ArtifactHost; name: string; writing: boolean; done?: EditDone }) {
+  const { t } = useTranslation("chat");
   const id = fileKey(fileId(name)), file = host.files.find((f) => fileKey(f.id) === id);
   const total = done?.total || 0, failed = done?.failed || 0, shown = host.shown === id;
   const { open } = host, there = !!file;
@@ -309,12 +311,12 @@ function EditCard({ host, name, writing, done }: { host: ArtifactHost; name: str
   const wrong = !writing && (failed > 0 || !total);
   return (
     <button type="button" className={`art-card edit${shown ? " on" : ""}`} disabled={!file} onClick={() => host.open(id, false, { marks: done?.marks })}
-      title={failed ? "The text the model wanted to replace isn't in the file as it is now, so that change wasn't made. Ask it to make the change again." : !file ? "There is no such file in this chat" : "Open the file beside the chat, at what was changed"}>
+      title={failed ? t("art.edit.failedTip") : !file ? t("art.edit.noFileTip") : t("art.edit.tip")}>
       <Pencil />
       <b>{file?.name || name}</b>
-      {writing ? <small>Editing…{total ? ` ${count(total, "change")}` : ""}</small>
-        : wrong ? <small className="warn"><TriangleAlert /> {!total ? "No change in this edit" : total === 1 ? "The change didn't fit the file" : `${failed} of ${total} changes didn't fit the file`}</small>
-        : <small>Edited · {count(total, "change")}</small>}
+      {writing ? <small>{total ? t("art.edit.editingCount", { count: total }) : t("art.edit.editing")}</small>
+        : wrong ? <small className="warn"><TriangleAlert /> {!total ? t("art.edit.none") : total === 1 ? t("art.edit.oneFailed") : t("art.edit.someFailed", { count: total, failed })}</small>
+        : <small>{t("art.edit.done", { count: total })}</small>}
     </button>
   );
 }
@@ -495,20 +497,21 @@ function FileMenu({ files, value, onChange }: { files: ProjectFile[]; value: str
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc, true); window.addEventListener("blur", left);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc, true); window.removeEventListener("blur", left); };
   }, [open]);
+  const { t } = useTranslation("chat");
   const picked = files.find((f) => f.id === value);
   return (
     <div className="menu-wrap art-files" ref={wrap}>
-      <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={`${picked?.name || ""}: one of ${files.length} files in this chat. Click to open another.`} aria-haspopup="listbox" aria-expanded={open}>
+      <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={t("art.filesTip")} aria-haspopup="listbox" aria-expanded={open}>
         <FileText /><span>{picked?.name}</span><ChevronDown />
       </button>
       {open && (
         <div className="menu down" role="listbox">
           <div className="menu-list">
-            <div className="menu-head"><span>Files in this chat</span><small>{files.length}</small></div>
+            <div className="menu-head"><span>{t("art.files")}</span><small>{files.length}</small></div>
             {files.map((f) => (
               <button type="button" key={f.id} role="option" aria-selected={f.id === value} className={`menu-item${f.id === value ? " on" : ""}`} onClick={() => { onChange(f.id); setOpen(false); }}>
                 <span className="grow">{f.name}</span>
-                <span className="cap">{f.writing ? "Writing…" : count(linesOf(f.text))}</span>
+                <span className="cap">{f.writing ? t("art.writing") : t("art.lines", { count: linesOf(f.text) })}</span>
                 {f.id === value ? <Check className="tick" /> : <span className="tick" />}
               </button>
             ))}
@@ -532,6 +535,7 @@ function ArtifactPanel({ title, lang, text, writing, saveAs, onClose, project }:
   /** For a project file: which one it is, all of them, and how another is opened (see FilePanel for the rest). */
   project?: { id: string; files: ProjectFile[]; open: (id: string) => void; zipName: string; show: PanelShow | null; onPreviewed: (id: string) => void };
 }) {
+  const { t } = useTranslation("chat");
   /** HTML and SVG can be looked at, not only read. */
   const svg = isSvg({ lang, name: saveAs, text }), page = !svg && isPage({ lang, name: saveAs });
   const [preview, setPreview] = useState(false);
@@ -583,7 +587,7 @@ function ArtifactPanel({ title, lang, text, writing, saveAs, onClose, project }:
   // What the page in the preview says (FOLLOW; nothing else in the frame is listened to): that it is there, or that
   // a link was clicked. Something loaded in the frame that didn't say it's there isn't the page any more.
   const there = useRef(false);
-  const loaded = () => { if (page && !there.current) setNote({ text: "The page went somewhere by itself that the preview can't follow.", again: true }); there.current = false; };
+  const loaded = () => { if (page && !there.current) setNote({ text: t("art.preview.lost"), again: true }); there.current = false; };
   useEffect(() => {
     const said = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || !e.data || typeof e.data !== "object") return;
@@ -595,7 +599,7 @@ function ArtifactPanel({ title, lang, text, writing, saveAs, onClose, project }:
       if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return;
       const to = fileFor(href, here, files);
       if (to) go(to.id, href.includes("#") ? href.slice(href.indexOf("#") + 1) : "");
-      else setNote({ text: `${baseOf(href.split("#")[0].split("?")[0]) || href} isn't one of the files in this chat.` });
+      else setNote({ text: t("art.preview.noFile", { name: baseOf(href.split("#")[0].split("?")[0]) || href }) });
     };
     window.addEventListener("message", said);
     return () => window.removeEventListener("message", said);
@@ -603,35 +607,35 @@ function ArtifactPanel({ title, lang, text, writing, saveAs, onClose, project }:
 
   return <>
     <div className="art-head">
-      <button type="button" className="icon-btn art-back" title="Back to the chat" onClick={onClose}><ArrowLeft /></button>
+      <button type="button" className="icon-btn art-back" title={t("art.backToChat")} onClick={onClose}><ArrowLeft /></button>
       {many ? <FileMenu files={files} value={here} onChange={(id) => go(id)} /> : <b title={title}><FileText /> <span>{title}</span></b>}
-      {writing && <small className="dots">Writing</small>}
+      {writing && <small className="dots">{t("art.writingDots")}</small>}
       <span className="fill" />
       {many && preview && <>
-        <button type="button" className="icon-btn" title="Back" disabled={trail.at <= 0} onClick={() => step(-1)}><ArrowLeft /></button>
-        <button type="button" className="icon-btn" title="Forward" disabled={trail.at >= trail.list.length - 1} onClick={() => step(1)}><ArrowRight /></button>
+        <button type="button" className="icon-btn" title={t("common:actions.back")} disabled={trail.at <= 0} onClick={() => step(-1)}><ArrowLeft /></button>
+        <button type="button" className="icon-btn" title={t("common:actions.forward")} disabled={trail.at >= trail.list.length - 1} onClick={() => step(1)}><ArrowRight /></button>
       </>}
       {(page || svg) && (
         <div className="seg">
-          <button type="button" className={preview ? "" : "on"} onClick={() => setPreview(false)}>Code</button>
-          <button type="button" className={preview ? "on" : ""} title={page ? "Show the page this code makes; its links to other files of this chat work" : "Show the picture this code makes"} onClick={() => setPreview(true)}>Preview</button>
+          <button type="button" className={preview ? "" : "on"} onClick={() => setPreview(false)}>{t("art.code")}</button>
+          <button type="button" className={preview ? "on" : ""} onClick={() => setPreview(true)}>{t("art.preview.label")}</button>
         </div>
       )}
-      <button type="button" className="icon-btn" title={copied ? "Copied" : "Copy this code"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
-      <button type="button" className="icon-btn" title={`Download this code as ${saveAs}`} onClick={() => save(new Blob([text], { type: "text/plain;charset=utf-8" }), saveAs)}><Download /></button>
-      {many && <button type="button" className="icon-btn" title="Download all files of this chat as a zip" onClick={() => save(zip(files.map((f) => ({ name: f.name, text: f.text }))), `${project?.zipName || "files"}.zip`)}><FolderDown /></button>}
-      <button type="button" className="icon-btn art-close" title="Close this (it stays in the answer)" onClick={onClose}><X /></button>
+      <button type="button" className="icon-btn" title={copied ? t("common:actions.copied") : t("art.copyTip")} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
+      <button type="button" className="icon-btn" title={t("art.downloadTip", { name: saveAs })} onClick={() => save(new Blob([text], { type: "text/plain;charset=utf-8" }), saveAs)}><Download /></button>
+      {many && <button type="button" className="icon-btn" title={t("art.downloadAllTip")} onClick={() => save(zip(files.map((f) => ({ name: f.name, text: f.text }))), `${project?.zipName || "files"}.zip`)}><FolderDown /></button>}
+      <button type="button" className="icon-btn art-close" title={t("common:actions.close")} onClick={onClose}><X /></button>
     </div>
     {note && (
       <div className="art-note" role="status">
         <span>{note.text}</span>
-        {note.again && <button type="button" className="icon-btn" title="Show the page again" onClick={() => { setNote(null); setRound((n) => n + 1); }}><RefreshCw /></button>}
-        <button type="button" className="icon-btn" title="Dismiss" onClick={() => setNote(null)}><X /></button>
+        {note.again && <button type="button" className="icon-btn" title={t("art.preview.reloadTip")} onClick={() => { setNote(null); setRound((n) => n + 1); }}><RefreshCw /></button>}
+        <button type="button" className="icon-btn" title={t("common:actions.dismiss")} onClick={() => setNote(null)}><X /></button>
       </div>
     )}
     {seen
       // Scripts may run, but the page inside is a stranger to Archmarshal: no "allow-same-origin".
-      ? <iframe key={round} ref={frame} onLoad={loaded} className="art-frame" title={`Preview of ${title}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={doc} />
+      ? <iframe key={round} ref={frame} onLoad={loaded} className="art-frame" title={t("art.preview.frame", { name: title })} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={doc} />
       : <div className="art-body codeblock" ref={body} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}><CodeLines lang={lang} text={text} marks={marks} /></div>}
   </>;
 }

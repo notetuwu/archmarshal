@@ -1,6 +1,6 @@
 // What the person might write next: after an answer, the chat's model is asked for the most likely next message, and
 // the message box offers it in faded letters (Tab takes it). One short call with the end of the conversation only, so
-// it costs little; nothing is kept. Off in Settings → How it answers.
+// it costs little; nothing is kept. Off in Settings → Chat.
 import { askModel, findModel } from "./ai";
 import { strataRunning } from "./strata";
 import { readChat } from "./store";

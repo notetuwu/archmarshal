@@ -4,6 +4,7 @@
 // come one after another, and the answers go to the server together.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
 import type { CodeApproval, CodeQuestion, CodeStep } from "../../shared/code";
 import { post } from "../api";
 
@@ -36,6 +37,7 @@ function toEnd(el: HTMLElement) {
 /** The question's rows, appended to the end of the conversation. It stays for a moment after the question went, to
  *  shrink away. */
 function AskDock({ view }: { view: View | null }) {
+  const { t } = useTranslation("code");
   const dock = useRef<HTMLDivElement>(null);
   const kept = useRef<View | null>(view), was = useRef(false);
   const [, again] = useReducer((n: number) => n + 1, 0);
@@ -86,14 +88,14 @@ function AskDock({ view }: { view: View | null }) {
       else if (e.key === "Enter" && q.multi && chosen.length) { e.preventDefault(); shown.send(); }
     }}>
       <div className="cp-ask-head">
-        {shown.total > 1 && <span className="cp-ask-at">{shown.at + 1} of {shown.total}</span>}
+        {shown.total > 1 && <span className="cp-ask-at">{t("stepsAsk.progress", { at: shown.at + 1, count: shown.total })}</span>}
         <b className="cp-ask-q">{q.q}</b>
-        <span className="hint">{q.multi ? "Pick any" : "Pick one"}</span>
-        <button type="button" className="link-btn cp-ask-skip" title="Don't answer: it goes on without an answer from you" onClick={shown.skip}>Skip</button>
+        <span className="hint">{q.multi ? t("stepsAsk.pickAny") : t("stepsAsk.pickOne")}</span>
+        <button type="button" className="link-btn cp-ask-skip" title={t("stepsAsk.skipTip")} onClick={shown.skip}>{t("stepsAsk.skip")}</button>
       </div>
       <div className="cp-ask-list" role="group" aria-label={q.q}>
         {q.options.map((o, i) => row(i, <>{o.label}{o.description && <small>{o.description}</small>}</>, chosen.includes(o.label)))}
-        {row(n - 1, <>Other <span className="hint">write your own answer</span></>, other, true)}
+        {row(n - 1, <Trans t={t} i18nKey="stepsAsk.other" components={{ hint: <span className="hint" /> }} />, other, true)}
       </div>
       {shown.note && <div className="steps-note">{shown.note}</div>}
     </div>
@@ -105,6 +107,7 @@ function AskDock({ view }: { view: View | null }) {
  *  while a question is open (true: it was taken as the answer, so no new message is sent); `open`: a question is
  *  waiting. */
 export function useStepsAsk({ step, chatId, text, setText, box }: { step: CodeStep | null; chatId: string | null; text: string; setText: (t: string) => void; box: RefObject<HTMLTextAreaElement | null> }) {
+  const { t } = useTranslation("code");
   const [at, setAt] = useState(0);
   const [chosen, setChosen] = useState<string[]>([]);
   const [other, setOther] = useState(false);
@@ -120,12 +123,12 @@ export function useStepsAsk({ step, chatId, text, setText, box }: { step: CodeSt
 
   async function tell(said: Omit<CodeApproval, "chatId" | "stepId">) {
     if (!step) return;
-    if (!chatId) return setNote("This chat isn't saved yet, so there's nothing to answer. Send your message again.");
+    if (!chatId) return setNote(t("approval.unsaved"));
     setSent(step); setNote("");
     try {
       const r = await post<{ ok: boolean }>("/api/code/approve", { chatId, stepId: step.id, ...said } satisfies CodeApproval);
-      if (!r.ok) { setSent(null); setNote("Nothing is waiting for this answer any more (the answer was stopped, or the app restarted). Send your message again."); }
-    } catch (e) { setSent(null); setNote(`Your answer didn't get through (${(e as Error).message}). Try again.`); }
+      if (!r.ok) { setSent(null); setNote(t("approval.expired")); }
+    } catch (e) { setSent(null); setNote(t("approval.error", { error: (e as Error).message })); }
   }
   /** This question is answered: on to the next, or, after the last, all the answers are sent. */
   function finish(value: string) {
@@ -157,6 +160,7 @@ export function useStepsAsk({ step, chatId, text, setText, box }: { step: CodeSt
 
 /** In the trail, under a question's step: each question, and what was answered (or that it waits, or was skipped). */
 export function StepsAnswers({ step }: { step: CodeStep }) {
+  const { t } = useTranslation("code");
   return (
     <div className="steps-asked">
       {(step.questions || []).map((q, i) => {
@@ -165,7 +169,7 @@ export function StepsAnswers({ step }: { step: CodeStep }) {
           <div key={i} className="cp-ask-done">
             <span className="cp-ask-q">{q.q}</span>
             {a ? <span className="cp-ask-answer"><Check /> {a}</span>
-              : <span className="cp-ask-answer none">{step.status === "asking" ? "Waiting for your answer below" : step.status === "running" ? "Being asked…" : "Not answered"}</span>}
+              : <span className="cp-ask-answer none">{step.status === "asking" ? t("stepsAsk.waiting") : step.status === "running" ? t("stepsAsk.asking") : t("stepsAsk.notAnswered")}</span>}
           </div>
         );
       })}

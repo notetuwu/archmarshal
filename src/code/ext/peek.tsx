@@ -21,6 +21,8 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, closeHoverTooltips, key
 import { LanguageDescription, syntaxHighlighting, type LanguageSupport } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { classHighlighter } from "@lezer/highlight";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import { ChevronRight, LoaderCircle, X } from "lucide-react";
 import { codeTheme } from "./codeTheme";
 import { fileOf } from "./shared";
@@ -82,7 +84,7 @@ class Model {
     if (!this.live) return;
     if (typeof places === "string" || !places.length) {
       this.phase = "message";
-      this.message = typeof places === "string" ? places : `No ${this.what}s found here.`;
+      this.message = typeof places === "string" ? places : i18n.t(kindKeys(this.what).none, { ns: "codeTools" });
       return this.changed();
     }
     const byPath = new Map<string, Group>();
@@ -259,7 +261,18 @@ function centre(pv: EditorView, pos: number) {
 }
 
 // ---- The box ----
+/** What a peek is for (lsp.ts says "definition", "type definition", "implementation" or "reference"), as whole sentences:
+ *  the keys of the codeTools texts, written out. */
+const KIND_KEYS = {
+  definition: { finding: "peek.definition.finding", findingAll: "peek.definition.findingAll", title: "peek.definition.title", titleAll: "peek.definition.titleAll", count: "peek.definition.count", countAll: "peek.definition.countAll", none: "peek.definition.none" },
+  "type definition": { finding: "peek.typeDefinition.finding", findingAll: "peek.typeDefinition.findingAll", title: "peek.typeDefinition.title", titleAll: "peek.typeDefinition.titleAll", count: "peek.typeDefinition.count", countAll: "peek.typeDefinition.countAll", none: "peek.typeDefinition.none" },
+  implementation: { finding: "peek.implementation.finding", findingAll: "peek.implementation.findingAll", title: "peek.implementation.title", titleAll: "peek.implementation.titleAll", count: "peek.implementation.count", countAll: "peek.implementation.countAll", none: "peek.implementation.none" },
+  reference: { finding: "peek.reference.finding", findingAll: "peek.reference.findingAll", title: "peek.reference.title", titleAll: "peek.reference.titleAll", count: "peek.reference.count", countAll: "peek.reference.countAll", none: "peek.reference.none" },
+};
+const kindKeys = (what: string) => KIND_KEYS[what as keyof typeof KIND_KEYS] || KIND_KEYS.reference;
+
 function PeekBox({ m, dom }: { m: Model; dom: HTMLElement }) {
+  const { t } = useTranslation("codeTools");
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => m.sub(redraw), [m]);
   const box = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), code = useRef<HTMLDivElement>(null);
@@ -377,8 +390,8 @@ function PeekBox({ m, dom }: { m: Model; dom: HTMLElement }) {
     m.go(chosen, { line: line.number - 1, character: pos - line.from });
   };
 
-  const n = m.places.length, files = m.groups.length, plural = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
-  const of = m.word ? ` ${m.what === "reference" ? "to" : "of"} ${m.word}` : "";
+  const n = m.places.length, files = m.groups.length, k = kindKeys(m.what), name = m.word;
+  const count = name ? t(k.count, { count: n, name }) : t(k.countAll, { count: n });
   const g = shownPlace?.group;
   return (
     <div className="cs-pk-box" ref={box} tabIndex={0} onKeyDown={keyDown} onMouseDown={(e) => { if (e.target === box.current) e.preventDefault(); }}
@@ -386,27 +399,27 @@ function PeekBox({ m, dom }: { m: Model; dom: HTMLElement }) {
       <div className="cs-pk-head">
         {phase === "ready" && g ? (
           <span className="cs-pk-where" title={`${g.path}:${shownPlace!.from.line + 1}`}>
-            <b>{g.name}</b><span className="cs-pk-dl">{g.dir ? `${g.dir} · ` : ""}line {shownPlace!.from.line + 1}</span>
+            <b>{g.name}</b><span className="cs-pk-dl">{g.dir ? `${g.dir} · ` : ""}{t("peek.line", { line: shownPlace!.from.line + 1 })}</span>
           </span>
         ) : phase === "wait" ? (
-          <span className="cs-pk-where"><LoaderCircle className="spin" /><span>Looking for the {m.what}s{of}…</span></span>
-        ) : <span className="cs-pk-where"><span>{m.what[0].toUpperCase() + m.what.slice(1)}s{of}</span></span>}
-        {phase === "ready" && <span className="cs-pk-count">{plural(n, m.what)}{of}{files > 1 ? ` in ${files} files` : ""}</span>}
-        <button type="button" className="icon-btn" title={`Close the peek and go back to the text (Escape)`} onMouseDown={(e) => e.preventDefault()} onClick={() => m.close(true)}><X /></button>
+          <span className="cs-pk-where"><LoaderCircle className="spin" /><span>{name ? t(k.finding, { name }) : t(k.findingAll)}</span></span>
+        ) : <span className="cs-pk-where"><span>{name ? t(k.title, { name }) : t(k.titleAll)}</span></span>}
+        {phase === "ready" && <span className="cs-pk-count">{files > 1 ? `${count} · ${t("peek.files", { count: files })}` : count}</span>}
+        <button type="button" className="icon-btn" title={t("common:actions.closeEscTip")} onMouseDown={(e) => e.preventDefault()} onClick={() => m.close(true)}><X /></button>
       </div>
       {phase !== "ready" ? (
-        <div className="cs-pk-note">{phase === "wait" ? "Asking the language server…" : m.message}</div>
+        <div className="cs-pk-note">{phase === "wait" ? t("peek.waiting") : m.message}</div>
       ) : (
         <div className="cs-pk-body">
-          <div className="cs-pk-code" ref={code} onMouseDown={codeDown} onDoubleClick={codeDouble} title={g?.text == null ? undefined : `Double-click a line to go there in ${g.name}`}>
-            {g?.text == null && <div className="cs-pk-note">The code of {g?.name} can't be shown here: it couldn't be read, or it isn't in this view's folders.</div>}
+          <div className="cs-pk-code" ref={code} onMouseDown={codeDown} onDoubleClick={codeDouble} title={g?.text == null ? undefined : t("peek.codeTip")}>
+            {g?.text == null && <div className="cs-pk-note">{t("peek.unreadable", { file: g?.name })}</div>}
           </div>
-          <div className="cs-pk-list" ref={list} role="tree" aria-label={`${plural(n, m.what)}${of}`}>
+          <div className="cs-pk-list" ref={list} role="tree" aria-label={count}>
             {rows.map((r) => {
               const on = r.g === chosen?.g && r.p === chosen?.p;
               if (!r.p) return (
                 <div key={`f:${r.g.path}`} role="treeitem" aria-expanded={r.g.open} aria-selected={on} className={`cs-pk-row cs-pk-file${on ? " on" : ""}`}
-                  title={`${r.g.path}: ${r.g.open ? "click to fold" : "click to unfold"}`}
+                  title={r.g.path}
                   onMouseDown={(e) => { e.preventDefault(); box.current?.focus({ preventScroll: true }); r.g.open = !r.g.open; m.choose({ g: r.g, p: null }); }}>
                   <ChevronRight className={`cs-chev${r.g.open ? " open" : ""}`} />
                   <b>{r.g.name}</b><span className="cs-pk-dir">{r.g.dir}</span><span className="count">{r.g.places.length}</span>
@@ -415,7 +428,7 @@ function PeekBox({ m, dom }: { m: Model; dom: HTMLElement }) {
               const p = r.p;
               return (
                 <div key={`p:${p.path}:${p.from.line}:${p.from.character}:${p.to.line}:${p.to.character}`} role="treeitem" aria-selected={on} className={`cs-pk-row cs-pk-place${on ? " on" : ""}`}
-                  title={`Line ${p.from.line + 1}: double-click (or Enter) to go there`}
+                  title={t("peek.placeTip", { line: p.from.line + 1 })}
                   onMouseDown={(e) => { e.preventDefault(); box.current?.focus({ preventScroll: true }); if (e.detail >= 2) m.go(r); else m.choose(r); }}>
                   <LineText p={p} />
                   <span className="cs-pk-ln">{p.from.line + 1}</span>
@@ -425,7 +438,7 @@ function PeekBox({ m, dom }: { m: Model; dom: HTMLElement }) {
           </div>
         </div>
       )}
-      <div className="cs-pk-grip" title="Drag to make the peek taller or shorter" onPointerDown={drag} />
+      <div className="cs-pk-grip" title={t("git.resizeTip")} onPointerDown={drag} />
     </div>
   );
 }

@@ -32,10 +32,5 @@ export async function streamLines<T>(path: string, body: unknown, onEvent: (ev: 
   }
 }
 
-export const ago = (at: number) => {
-  const mins = Math.round((Date.now() - at) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: mins > 60 * 24 * 300 ? "numeric" : undefined });
-};
+/** "now", "5 min. ago", "3 hr. ago" within a day, then the date: in the language shown (src/i18n/format.ts). */
+export { formatAgo as ago } from "./i18n/format";

@@ -1,4 +1,5 @@
 // Snake: eat the dots, don't hit the walls or yourself. A little faster with every dot.
+import i18n from "i18next";
 import { box, gridLines, pick, type Colors, type Game } from "./game";
 
 const COLS = 15, ROWS = 18, CELL = 20;
@@ -10,8 +11,8 @@ const DIRS: Record<string, P> = {
 
 export class Snake implements Game {
   readonly id = "snake";
-  readonly title = "Snake";
-  readonly hint = "Arrows / WASD · Space";
+  get title() { return i18n.t("settings:games.snake.title"); }
+  get hint() { return i18n.t("settings:games.snake.hint"); }
   score = 0;
   over = false;
   private body: P[] = [];

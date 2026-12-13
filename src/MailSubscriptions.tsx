@@ -3,27 +3,30 @@
 // email are left from here; one that only has a web page gets a button that opens it. The work is subscriptions.ts.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, CheckCircle2, ExternalLink, MailMinus, MailX, RefreshCw, Search, TriangleAlert, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, post, streamLines } from "./api";
+import { formatDate, formatNumber } from "./i18n/format";
 import { Avatar } from "./Avatar";
 
 interface Sub { account: string; address: string; name: string; count: number; date: string; subject: string; unread: number; how: "oneclick" | "mailto" | "web"; web?: string; done?: { at: string; how: string; since: number } }
 interface Outcome { account: string; address: string; ok: boolean; how?: string; text: string; web?: string }
 
 const key = (s: { account: string; address: string }) => `${s.account}|${s.address}`;
+/** How a sender is left: the keys of its name and its tooltip. */
 const HOW: Record<Sub["how"], [string, string]> = {
-  oneclick: ["One click", "The sender takes you off its list straight away"],
-  mailto: ["By email", "An unsubscribe email is sent from your account to the address the sender gives for it"],
-  web: ["Web page", "This sender only offers a web page: open it to finish there"],
+  oneclick: ["subs.oneClick", "subs.oneClickTip"],
+  mailto: ["subs.byEmail", "subs.byEmailTip"],
+  web: ["subs.webPage", "subs.webPageTip"],
 };
 function when(iso: string) {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+  return Number.isNaN(d.getTime()) ? "" : formatDate(d);
 }
 
 interface Props { account: string; several: boolean; canWrite: (email: string) => boolean; onSearch: (q: string, account: string) => void }
 
 export function MailSubscriptions({ account, several, canWrite, onSearch }: Props) {
+  const { t } = useTranslation("mail");
   const [subs, setSubs] = useState<Sub[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +68,7 @@ export function MailSubscriptions({ account, several, canWrite, onSearch }: Prop
           setResults((was) => ({ ...was, [key(r)]: r }));
           if (r.ok) setPicked((was) => { const next = new Set(was); next.delete(key(r)); return next; });
         }
-        if (ev.type === "error") setError(ev.error || "That didn't work.");
+        if (ev.type === "error") setError(ev.error || t("subs.error"));
       }, ctrl.signal);
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
@@ -73,7 +76,7 @@ export function MailSubscriptions({ account, several, canWrite, onSearch }: Prop
   function openPage(s: Sub, link: string) {
     window.open(link, "_blank", "noopener,noreferrer");
     post("/api/mail/unsubscribe/opened", { account: s.account, address: s.address }).catch(() => {});
-    setResults((was) => ({ ...was, [key(s)]: { account: s.account, address: s.address, ok: true, how: "web", text: "Page opened: finish there." } }));
+    setResults((was) => ({ ...was, [key(s)]: { account: s.account, address: s.address, ok: true, how: "web", text: t("subs.pageOpened") } }));
   }
 
   const sums = Object.values(results), okN = sums.filter((r) => r.ok && r.how !== "web").length, badN = sums.filter((r) => !r.ok).length;
@@ -81,45 +84,45 @@ export function MailSubscriptions({ account, several, canWrite, onSearch }: Prop
   return (
     <div className="mail-subs">
       <div className="mail-list-head">
-        <b>Subscriptions</b>
-        {subs && <span>{subs.length} sender{subs.length === 1 ? "" : "s"} in the last 6 months{doneCount ? ` · ${doneCount} left` : ""}</span>}
+        <b>{t("subs.title")}</b>
+        {subs && <span>{doneCount ? t("subs.sendersLeft", { count: subs.length, left: formatNumber(doneCount) }) : t("subs.senders", { count: subs.length })}</span>}
         <span className="fill" />
-        <label className="subs-filter"><Search /><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" spellCheck={false} />{filter && <button className="icon-btn" title="Clear" onClick={() => setFilter("")}><X /></button>}</label>
-        <button className="icon-btn" title="Look through the mail again" disabled={loading || busy} onClick={() => load(true)}><RefreshCw className={loading ? "spin" : ""} /></button>
+        <label className="subs-filter"><Search /><input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("subs.filterPlaceholder")} spellCheck={false} />{filter && <button className="icon-btn" title={t("common:actions.clear")} onClick={() => setFilter("")}><X /></button>}</label>
+        <button className="icon-btn" title={t("subs.rescanTip")} disabled={loading || busy} onClick={() => load(true)}><RefreshCw className={loading ? "spin" : ""} /></button>
       </div>
 
       <div className="subs-bar">
-        <label className="check" title="Every sender shown that can be left from here"><input type="checkbox" checked={all} disabled={!pickable.length || busy} onChange={() => setPicked(all ? new Set() : new Set([...picked, ...pickable.map(key)]))} /> Select all</label>
-        <span className="muted">{chosen.length ? `${chosen.length} selected` : ""}</span>
+        <label className="check" title={t("subs.selectAllTip")}><input type="checkbox" checked={all} disabled={!pickable.length || busy} onChange={() => setPicked(all ? new Set() : new Set([...picked, ...pickable.map(key)]))} /> {t("subs.selectAll")}</label>
+        <span className="muted">{chosen.length ? t("subs.selected", { count: chosen.length }) : ""}</span>
         <span className="fill" />
-        {doneCount > 0 && <button type="button" className={`subs-opt${hideDone ? " on" : ""}`} role="switch" aria-checked={hideDone} onClick={() => setHideDone((h) => !h)}>Hide the ones I left<i /></button>}
-        <button type="button" className={`subs-opt${archive ? " on" : ""}`} role="switch" aria-checked={archive} disabled={busy} title="Also take their emails out of the inbox (they stay under All mail)" onClick={() => setArchive((a) => !a)}><Archive /> Archive their emails too<i /></button>
+        {doneCount > 0 && <button type="button" className={`subs-opt${hideDone ? " on" : ""}`} role="switch" aria-checked={hideDone} onClick={() => setHideDone((h) => !h)}>{t("subs.hideDone")}<i /></button>}
+        <button type="button" className={`subs-opt${archive ? " on" : ""}`} role="switch" aria-checked={archive} disabled={busy} onClick={() => setArchive((a) => !a)}><Archive /> {t("subs.archive")}<i /></button>
         {asking
-          ? <span className="subs-ask">Unsubscribe from {chosen.length}?{chosen.some((s) => s.how === "mailto") ? " Some get an email from your account." : ""}<button className="btn small primary" onClick={go}>Yes</button><button className="btn small" onClick={() => setAsking(false)}>Cancel</button></span>
-          : <button className="btn primary small" disabled={!chosen.length || busy} onClick={() => setAsking(true)}><MailMinus /> {busy ? "Unsubscribing…" : `Unsubscribe${chosen.length ? ` from ${chosen.length}` : ""}`}</button>}
+          ? <span className="subs-ask">{t("subs.confirm", { count: chosen.length })}{chosen.some((s) => s.how === "mailto") ? ` ${t("subs.confirmMail")}` : ""}<button className="btn small primary" onClick={go}>{t("subs.yes")}</button><button className="btn small" onClick={() => setAsking(false)}>{t("common:actions.cancel")}</button></span>
+          : <button className="btn primary small" disabled={!chosen.length || busy} onClick={() => setAsking(true)}><MailMinus /> {busy ? t("subs.unsubscribing") : chosen.length ? t("subs.unsubscribeCount", { count: chosen.length }) : t("subs.unsubscribe")}</button>}
       </div>
-      {(okN > 0 || badN > 0) && <div className="subs-sum">{okN > 0 && <span className="ok"><CheckCircle2 /> {okN} unsubscribed</span>}{badN > 0 && <span className="warn"><TriangleAlert /> {badN} couldn't be done here (see below)</span>}{busy && <span className="dots" />}</div>}
+      {(okN > 0 || badN > 0) && <div className="subs-sum">{okN > 0 && <span className="ok"><CheckCircle2 /> {t("subs.done", { count: okN })}</span>}{badN > 0 && <span className="warn"><TriangleAlert /> {t("subs.failed", { count: badN })}</span>}{busy && <span className="dots" />}</div>}
 
       <div className="mail-items subs-items">
         {error && <p className="warn mail-note"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {error}</p>}
-        {!subs && loading && <div className="empty">Looking through the last 6 months of mail for newsletters and lists…<br /><small className="muted">This takes a little while the first time.</small></div>}
-        {subs && !shown.length && !loading && <div className="empty">{filter ? "None match." : subs.length ? "You've left all of them." : "No subscriptions found."}</div>}
+        {!subs && loading && <div className="empty">{t("subs.loading")}<br /><small className="muted">{t("subs.loadingHint")}</small></div>}
+        {subs && !shown.length && !loading && <div className="empty">{filter ? t("subs.noMatches") : subs.length ? t("subs.allDone") : t("subs.empty")}</div>}
         {shown.map((s) => {
           const r = results[key(s)], can = leavable(s), link = r?.web || s.web;
           return (
             <div key={key(s)} className={`subs-row${picked.has(key(s)) && can ? " on" : ""}${(s.done && !s.done.since) || r?.ok ? " left" : ""}`} onClick={() => can && !busy && toggle(s)}>
-              <input type="checkbox" checked={picked.has(key(s)) && can} disabled={!can || busy} onChange={() => toggle(s)} onClick={(e) => e.stopPropagation()} aria-label={`Select ${s.name}`} />
+              <input type="checkbox" checked={picked.has(key(s)) && can} disabled={!can || busy} onChange={() => toggle(s)} onClick={(e) => e.stopPropagation()} aria-label={t("subs.selectAria", { name: s.name })} />
               <Avatar name={s.name} />
               <span className="who"><b>{s.name}</b><span className="muted">{s.address}</span>{several && <small className="muted">{s.account}</small>}</span>
               <span className="subj">{s.subject}</span>
-              <span className="n" title={`${s.count} email${s.count === 1 ? "" : "s"} in the last 6 months${s.unread ? `, ${s.unread} unread` : ""}; the newest on ${when(s.date)}`}><b>{s.count}</b> · {when(s.date)}{s.unread ? <i> · {s.unread} unread</i> : null}</span>
+              <span className="n" title={s.unread ? t("subs.countTipUnread", { count: s.count, unread: formatNumber(s.unread), date: when(s.date) }) : t("subs.countTip", { count: s.count, date: when(s.date) })}><b>{formatNumber(s.count)}</b> · {when(s.date)}{s.unread ? <i> · {t("subs.unread", { count: s.unread })}</i> : null}</span>
               <span className="state" onClick={(e) => e.stopPropagation()}>
                 {r ? <span className={r.ok ? "ok" : "warn"} title={r.text}>{r.ok ? <CheckCircle2 /> : <TriangleAlert />} {r.text}</span>
-                  : s.done ? (s.done.since ? <span className="warn" title={`Left on ${when(s.done.at)}, and they've written since`}><MailX /> Still sending</span> : <span className="ok"><CheckCircle2 /> Left {when(s.done.at)}</span>)
-                  : <span className="chip" title={HOW[s.how][1]}>{HOW[s.how][0]}</span>}
-                {link && (s.how === "web" || (r && !r.ok)) && <button className="btn small" onClick={() => openPage(s, link)}><ExternalLink /> Open page</button>}
-                {s.how === "mailto" && !canWrite(s.account) && !r && <span className="muted" title="Connect the account again in Settings → Accounts to send mail">read-only</span>}
-                <button className="icon-btn" title="See their emails" onClick={() => onSearch(`from:${s.address}`, s.account)}><Search /></button>
+                  : s.done ? (s.done.since ? <span className="warn" title={t("subs.stillSendingTip", { date: when(s.done.at) })}><MailX /> {t("subs.stillSending")}</span> : <span className="ok"><CheckCircle2 /> {t("subs.left", { date: when(s.done.at) })}</span>)
+                  : <span className="chip" title={t(HOW[s.how][1])}>{t(HOW[s.how][0])}</span>}
+                {link && (s.how === "web" || (r && !r.ok)) && <button className="btn small" onClick={() => openPage(s, link)}><ExternalLink /> {t("subs.openPage")}</button>}
+                {s.how === "mailto" && !canWrite(s.account) && !r && <span className="muted" title={t("subs.readOnlyTip")}>{t("subs.readOnly")}</span>}
+                <button className="icon-btn" title={t("subs.showEmailsTip")} onClick={() => onSearch(`from:${s.address}`, s.account)}><Search /></button>
               </span>
             </div>
           );

@@ -2,6 +2,7 @@
 // asked for in the terminal itself). Made and changed in a dialog of their own; the list is the sidebar's.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { FolderOpen, Pencil, Server, Terminal as TerminalIcon, Trash2, TriangleAlert, X } from "lucide-react";
 import type { SavedTerm, ShellInfo } from "../../shared/term";
 import { api, post } from "../api";
@@ -14,18 +15,19 @@ export function SavedList({ saved, live, onOpen, onEdit, onDelete }: {
   saved: SavedTerm[]; /** Which saved terminals have a session running (by their id). */ live: Record<string, boolean>;
   onOpen: (t: SavedTerm) => void; onEdit: (t: SavedTerm) => void; onDelete: (t: SavedTerm) => void;
 }) {
+  const { t } = useTranslation("common");
   return (
     <div className="side-list terms">
-      {!saved.length && <span className="nav row quiet"><span className="grow">None saved — the + keeps one here</span></span>}
-      {saved.map((t) => (
-        <div key={t.id} role="button" tabIndex={0} className="nav row" title={`${t.kind === "ssh" ? `SSH to ${t.user}@${t.host}${t.port && t.port !== 22 ? `, port ${t.port}` : ""}` : "A shell on this computer"}${t.folder ? `\n${t.folder}` : ""}${live[t.id] ? "\nA session of it is running" : ""}`}
-          onClick={() => onOpen(t)} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onOpen(t); }}>
-          {t.kind === "ssh" ? <Server /> : <TerminalIcon />}
-          <span className="grow">{t.name}</span>
-          <span className={`dot${live[t.id] ? " up" : ""}`} />
+      {!saved.length && <span className="nav row quiet"><span className="grow">{t("savedTerms.none")}</span></span>}
+      {saved.map((e) => (
+        <div key={e.id} role="button" tabIndex={0} className="nav row" title={[e.kind === "ssh" ? t(e.port && e.port !== 22 ? "savedTerms.sshPort" : "savedTerms.ssh", { user: e.user, host: e.host, port: e.port }) : t("savedTerms.shell"), e.folder, live[e.id] && t("savedTerms.running")].filter(Boolean).join("\n")}
+          onClick={() => onOpen(e)} onKeyDown={(k) => { if (k.target === k.currentTarget && k.key === "Enter") onOpen(e); }}>
+          {e.kind === "ssh" ? <Server /> : <TerminalIcon />}
+          <span className="grow">{e.name}</span>
+          <span className={`dot${live[e.id] ? " up" : ""}`} />
           <span className="row-acts">
-            <button className="icon-btn" title="Change this terminal" onClick={(e) => { e.stopPropagation(); onEdit(t); }}><Pencil /></button>
-            <button className="icon-btn" title="Remove it from the sidebar (a session it started keeps running)" onClick={(e) => { e.stopPropagation(); onDelete(t); }}><Trash2 /></button>
+            <button className="icon-btn" title={t("savedTerms.changeTip")} onClick={(k) => { k.stopPropagation(); onEdit(e); }}><Pencil /></button>
+            <button className="icon-btn" title={t("savedTerms.removeTip")} onClick={(k) => { k.stopPropagation(); onDelete(e); }}><Trash2 /></button>
           </span>
         </div>
       ))}
@@ -40,6 +42,7 @@ export function SavedDialog({ entry, tab, hasSecret, onSaved, onSecrets, onClose
   onSaved: (list: SavedTerm[]) => void; /** The ids of the terminals that keep a password, after a save or a forget. */ onSecrets?: (ids: string[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("projects");
   const dialog = useRef<HTMLDialogElement>(null);
   const [shells, setShells] = useState<ShellInfo[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
@@ -81,44 +84,44 @@ export function SavedDialog({ entry, tab, hasSecret, onSaved, onSecrets, onClose
   return createPortal(
     <dialog ref={dialog} className="dialog term-dlg" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form className="dialog-in" onSubmit={save}>
-        <div className="dialog-head"><h3>{entry ? `Change "${entry.name}"` : "A terminal to keep"}</h3><button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button></div>
-        <p className="muted term-dlg-say">Saved terminals sit in the sidebar and open with a click from any page — an SSH session with one click; its password is asked for in the terminal.</p>
-        <label className="field"><span>Name (empty: a name of its own)</span>
+        <div className="dialog-head"><h3>{entry ? t("projects:savedDialog.editTitle", { name: entry.name }) : t("projects:savedDialog.newTitle")}</h3><button type="button" className="icon-btn" title={t("common:actions.close")} onClick={onClose}><X /></button></div>
+        <p className="muted term-dlg-say">{t("projects:savedDialog.lead")}</p>
+        <label className="field"><span>{t("projects:savedDialog.name")}</span>
           <input value={name} maxLength={60} placeholder={kind === "ssh" ? "user@host" : "PowerShell"} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-        <div className="field term-dlg-kind"><span>It opens</span>
+        <div className="field term-dlg-kind"><span>{t("projects:savedDialog.type")}</span>
           <div className="seg">
-            <button type="button" className={kind === "local" ? "on" : ""} onClick={() => setKind("local")}><TerminalIcon /> A shell here</button>
-            <button type="button" className={kind === "ssh" ? "on" : ""} onClick={() => setKind("ssh")}><Server /> SSH to a computer</button>
+            <button type="button" className={kind === "local" ? "on" : ""} onClick={() => setKind("local")}><TerminalIcon /> {t("projects:savedDialog.local")}</button>
+            <button type="button" className={kind === "ssh" ? "on" : ""} onClick={() => setKind("ssh")}><Server /> {t("projects:savedDialog.ssh")}</button>
           </div>
         </div>
         {kind === "local" ? (
           <>
-            <label className="field"><span>Shell</span>
+            <label className="field"><span>{t("projects:savedDialog.shell")}</span>
               <select value={shell} onChange={(e) => setShell(e.target.value)}>
-                <option value="">The first found{shells.length ? ` (${shells[0].label})` : ""}</option>
+                <option value="">{shells.length ? t("projects:savedDialog.defaultShellNamed", { shell: shells[0].label }) : t("projects:savedDialog.defaultShell")}</option>
                 {shells.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </select></label>
-            <div className="field term-dlg-folder"><span>Folder it starts in (empty: home)</span>
+            <div className="field term-dlg-folder"><span>{t("projects:savedDialog.folder")}</span>
               <div className="term-dlg-row">
-                <input value={folder} spellCheck={false} placeholder="C:\Users\me\project" onChange={(e) => setFolder(e.target.value)} />
-                <button type="button" className="btn" title="Pick the folder" onClick={() => setPicking(true)}><FolderOpen /> Pick…</button>
+                <input value={folder} spellCheck={false} placeholder={t("projects:savedDialog.folderPlaceholder")} onChange={(e) => setFolder(e.target.value)} />
+                <button type="button" className="btn" onClick={() => setPicking(true)}><FolderOpen /> {t("projects:savedDialog.browse")}</button>
               </div>
             </div>
           </>
         ) : (
           <>
             <div className="term-dlg-ssh">
-              <label className="field"><span>Address (a name or an IP)</span>
+              <label className="field"><span>{t("projects:savedDialog.host")}</span>
                 <input value={host} spellCheck={false} placeholder="grace.example.com" onChange={(e) => setHost(e.target.value)} /></label>
-              <label className="field"><span>User</span>
+              <label className="field"><span>{t("projects:savedDialog.user")}</span>
                 <input value={user} spellCheck={false} placeholder="root" onChange={(e) => setUser(e.target.value)} /></label>
-              <label className="field term-dlg-port"><span>Port</span>
+              <label className="field term-dlg-port"><span>{t("projects:savedDialog.port")}</span>
                 <input value={port} inputMode="numeric" onChange={(e) => setPort(e.target.value.replace(/[^\d]/g, ""))} /></label>
             </div>
-            <label className="field"><span>{hasSecret ? "Password (one is kept — type a new one to change it)" : "Password (kept encrypted on this computer; Enter types it at the question)"}</span>
+            <label className="field"><span>{hasSecret ? t("projects:savedDialog.passwordSaved") : t("projects:savedDialog.password")}</span>
               <div className="term-dlg-row">
-                <input type="password" value={password} autoComplete="new-password" placeholder={hasSecret ? "••••••••" : "empty: none kept"} onChange={(e) => setPassword(e.target.value)} />
-                {hasSecret && <button type="button" className="btn" title="Forget the kept password (the terminal stays)" onClick={forget}><Trash2 /> Forget</button>}
+                <input type="password" value={password} autoComplete="new-password" placeholder={hasSecret ? "••••••••" : t("projects:savedDialog.passwordPlaceholder")} onChange={(e) => setPassword(e.target.value)} />
+                {hasSecret && <button type="button" className="btn" title={t("projects:savedDialog.deletePasswordTip")} onClick={forget}><Trash2 /> {t("common:actions.delete")}</button>}
               </div>
             </label>
           </>
@@ -126,8 +129,8 @@ export function SavedDialog({ entry, tab, hasSecret, onSaved, onSecrets, onClose
         {error && <div className="msg-error"><TriangleAlert /> <span>{error}</span></div>}
         <div className="dialog-foot">
           <span className="fill" />
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary">{entry ? "Save" : "Keep it"}</button>
+          <button type="button" className="btn" onClick={onClose}>{t("common:actions.cancel")}</button>
+          <button type="submit" className="btn primary">{t("common:actions.save")}</button>
         </div>
       </form>
       {picking && <FolderPicker start={folder || null} recent={recent} onPick={(f) => { setFolder(f); setPicking(false); }} onClose={() => setPicking(false)} />}

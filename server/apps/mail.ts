@@ -2,7 +2,7 @@
 // drive the Mail page (src/MailView.tsx), by voice or in a typed chat. The tools find mail and show it in Mail (the
 // list filtered, the search in Mail's search field), open one email in the reading view, go back to the list, open the
 // compose window and fill it in while the person watches (and types into it themselves), read the draft back, and send
-// it or archive and delete, which is always asked first: in a chat with the asking card (Deny, Allow), in conversation
+// it or archive and delete, which is always asked first (a mark as read or a star on a few is done at once): in a chat with the asking card (Deny, Allow), in conversation
 // mode aloud, confirmed only by the person's next message (server/own/tools.ts askFirst and change_confirm).
 //
 // The page is told through Mail's desk (server/mail-desk.ts): it does what it's told and says what it shows. Before a
@@ -366,9 +366,10 @@ export function mailApp(kind: Kind = "chat"): LiveApp {
   };
 
   const ACTIONS: Record<string, [string, string]> = { archive: ["Archive", "Archived"], trash: ["Move to the bin", "Moved to the bin"], read: ["Mark as read", "Marked as read"], unread: ["Mark as unread", "Marked as unread"], star: ["Star", "Starred"], unstar: ["Take the star off", "Took the star off"], inbox: ["Move to the inbox", "Moved to the inbox"] };
+  const LIGHT = ["read", "unread", "star", "unstar"];
   const organize: LiveTool = {
     name: "mail_organize", label: "Organising mail", saying: "One moment.", hidden: false,
-    description: "Archives, moves to the bin, marks as read or unread, stars or unstars conversations: the one open, or some of the list shown by their numbers. The user is always asked first. Only when the user asked for it.",
+    description: "Archives, moves to the bin, marks as read or unread, stars or unstars conversations: the one open, or some of the list shown by their numbers. Marking as read or unread and starring up to five is done at once (it's put back the same way); archiving, the bin, moving to the inbox and anything on more than five ask the user first. Only when the user asked for it.",
     parameters: { type: "object", properties: { action: { type: "string", enum: Object.keys(ACTIONS), description: "What to do." }, which: { type: "string", description: "\"open\" (default), numbers from the list (\"1, 3\"), or \"all\" for the whole list shown." } }, required: ["action"] },
     async run(args, ctx) {
       const action = text(args.action, 20);
@@ -383,13 +384,16 @@ export function mailApp(kind: Kind = "chat"): LiveApp {
         const bad = picked.find((t) => !writable().includes(t.account));
         if (bad) throw new OwnRefused(`${bad.account} can only be read: the user connects it again in Settings → Accounts to organise it.`);
         const names = picked.slice(0, 4).map((t) => `"${t.subject}"${t.from ? ` from ${t.from}` : ""}`).join(", ") + (picked.length > 4 ? ` and ${picked.length - 4} more` : "");
+        const go = async () => {
+          for (const t of picked) await moveThread(t.account, t.id, action);
+          await deskCommand({ do: "reload" }, false);
+          return { text: `${ACTIONS[action][1]}: ${picked.length === 1 ? names : plural(picked.length, "conversation")}.${action === "trash" ? " (Gmail empties the bin after 30 days; it can be taken out again until then.)" : ""}` };
+        };
+        // (A mark or a star on a few is put back the same way, so nobody is asked; what leaves the inbox is.)
+        if (LIGHT.includes(action) && picked.length <= 5) return go();
         return {
           ask: `${ACTIONS[action][0]}: ${picked.length === 1 ? names : `${plural(picked.length, "conversation")}: ${names}`}?`,
-          go: async () => {
-            for (const t of picked) await moveThread(t.account, t.id, action);
-            await deskCommand({ do: "reload" }, false);
-            return { text: `${ACTIONS[action][1]}: ${plural(picked.length, "conversation")}.${action === "trash" ? " (Gmail empties the bin after 30 days; it can be taken out again until then.)" : ""}` };
-          },
+          go,
         };
       }, ctx.ask);
       return { text: r.text };
@@ -397,8 +401,8 @@ export function mailApp(kind: Kind = "chat"): LiveApp {
   };
 
   const guide = kind === "talk"
-    ? "Mail (the user's Gmail): you drive it yourself, directly, never through a task. Mail is on the user's screen. mail_search finds mail and shows it in Mail; mail_open opens one by its number (\"the second one\"), next or previous; mail_back goes back to the list; mail_read reads one to answer from it. To write: mail_write opens the compose window (ask what it should say if they didn't tell you), mail_fill changes it as they speak (to, subject, the text, a paragraph more, a shorter version), mail_read_draft reads it back. mail_send and mail_organize are never done at once: they answer with the question; ask it aloud (who it goes to and the subject), and only after the user said yes in their own next message call change_confirm."
-    : "Mail (the user's Gmail): mail_search finds mail and shows it in Mail (its list and search field), mail_open opens one there by its number in the list, mail_back goes back to the list, mail_read reads one to answer from it. To write: mail_write opens Mail's compose window (a new email, a reply, a forward), mail_fill changes it as the user tells you, mail_read_draft reads it back. mail_send sends what the window shows and mail_organize archives or deletes: both ask the user first, every time.";
+    ? "Mail (the user's Gmail): you drive it yourself, directly, never through a task. Mail is on the user's screen. mail_search finds mail and shows it in Mail; mail_open opens one by its number (\"the second one\"), next or previous; mail_back goes back to the list; mail_read reads one to answer from it. To write: mail_write opens the compose window (ask what it should say if they didn't tell you), mail_fill changes it as they speak (to, subject, the text, a paragraph more, a shorter version), mail_read_draft reads it back. mail_organize marks as read or unread and stars a few at once. mail_send, and mail_organize when it archives, bins, moves or takes many, are never done at once: they answer with the question; ask it aloud (who it goes to and the subject), and only after the user said yes in their own next message call change_confirm."
+    : "Mail (the user's Gmail): mail_search finds mail and shows it in Mail (its list and search field), mail_open opens one there by its number in the list, mail_back goes back to the list, mail_read reads one to answer from it. To write: mail_write opens Mail's compose window (a new email, a reply, a forward), mail_fill changes it as the user tells you, mail_read_draft reads it back. mail_send sends what the window shows and always asks the user first; mail_organize marks as read or unread and stars a few at once, and asks first before it archives, bins, moves or takes more than five.";
   // (What Mail shows right now, when a window has it: what "that one" and "the second one" mean. Earlier answers about
   // Mail may be out of date: the person also uses it by hand.)
   const desk = deskPages() && deskState().at ? deskState() : null;

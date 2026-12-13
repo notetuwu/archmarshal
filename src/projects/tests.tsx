@@ -4,6 +4,8 @@
 // drawn as a step of the trail: it opens to the command and what it printed, and when they failed it offers to send
 // the end of that to the chat. The command and the rest are set in a dialog (TestsDialog), from the project's menu.
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import { ArrowUp, Check, ChevronRight, FlaskConical, LoaderCircle, Play, Settings, Square, TriangleAlert, X } from "lucide-react";
 import { failureText, SEND_BACK_MOST, TEST_MINUTES, type ProjectTests, type TestRun, type TestsState } from "../../shared/tests";
 import { api, post } from "../api";
@@ -56,15 +58,15 @@ export function useTests(project: string | undefined, chat?: string, nudge?: unk
 const MIN = (run: TestRun) => Math.round((run.ms || 0) / 60_000) || TEST_MINUTES;
 /** What a run says on its line. */
 function wordsOf(run: TestRun) {
-  const took = run.ms != null ? ` (${howLong(run.ms)})` : "";
+  const took = run.ms != null ? howLong(run.ms) : "";
   switch (run.state) {
-    case "running": return "Running the tests";
-    case "passed": return `Tests passed${took}`;
-    case "failed": return `Tests failed${took}`;
-    case "timeout": return `Tests stopped after ${MIN(run)} min: they took too long`;
-    case "stopped": return "Tests stopped";
-    case "replaced": return "Tests stopped: a newer run took their place";
-    default: return "The tests couldn't run";
+    case "running": return i18n.t("projects:tests.run.running");
+    case "passed": return took ? i18n.t("projects:tests.run.passedTook", { took }) : i18n.t("projects:tests.run.passed");
+    case "failed": return took ? i18n.t("projects:tests.run.failedTook", { took }) : i18n.t("projects:tests.run.failed");
+    case "timeout": return i18n.t("projects:tests.run.timeout", { count: MIN(run) });
+    case "stopped": return i18n.t("projects:tests.run.stopped");
+    case "replaced": return i18n.t("projects:tests.run.replaced");
+    default: return i18n.t("projects:tests.run.error");
   }
 }
 const failed = (run: TestRun) => run.state === "failed" || run.state === "timeout";
@@ -72,6 +74,7 @@ const failed = (run: TestRun) => run.state === "failed" || run.state === "timeou
 /** A run's line: how it went, opening to the command and what it printed. `onSend`: when they failed, the way to send
  *  the end of that to the chat. */
 export function TestRunLine({ run, open: openFirst = false, onSend }: { run: TestRun; open?: boolean; onSend?: (text: string) => void }) {
+  const { t } = useTranslation("projects");
   const [open, setOpen] = useState(openFirst);
   const [full, setFull] = useState<TestRun | null>(null);
   const [sending, setSending] = useState(false);
@@ -91,9 +94,11 @@ export function TestRunLine({ run, open: openFirst = false, onSend }: { run: Tes
     try { onSend(failureText(full?.id === run.id && full.output != null ? full : await api<TestRun>(`/api/projects/${run.project}/tests/${run.id}`))); } catch { /* not kept any more */ }
     setSending(false);
   };
-  const note = run.auto ? `sent to the chat by itself (${run.auto.n} of ${run.auto.of})`
-    : run.limit ? `not sent back again: it was sent by itself ${run.limit === 1 ? "once" : `${run.limit} times`} since your last message`
-    : run.state === "error" || run.note ? run.note || "" : "";
+  // (The server's own note, when it has one, is shown as it comes, as a sentence.)
+  const said = run.state === "error" || run.note ? run.note || "" : "";
+  const note = run.auto ? t("tests.run.auto", { n: run.auto.n, of: run.auto.of })
+    : run.limit ? t("tests.run.limit", { count: run.limit })
+    : said ? `${said[0].toUpperCase() + said.slice(1)}.` : "";
   const bad = failed(run) || run.state === "error";
   return (
     <div className="trail steps-trail pj-tests-line">
@@ -101,19 +106,19 @@ export function TestRunLine({ run, open: openFirst = false, onSend }: { run: Tes
         <span className="trail-dot">{running ? <LoaderCircle className="spin" /> : bad ? <TriangleAlert /> : run.state === "passed" ? <Check /> : <FlaskConical />}</span>
         <div className="trail-body steps-body">
           <div className={`steps-line can${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)}>
-            <button type="button" className="steps-head" aria-expanded={open} title={open ? "Fold this" : `Show the command (${run.command}) and what it printed`} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>
+            <button type="button" className="steps-head" aria-expanded={open} title={open ? t("tests.run.collapseTip") : t("tests.run.expandTip")} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>
               {running ? <span className="dots">{wordsOf(run)}</span> : wordsOf(run)}
             </button>
             <span className="steps-fill" />
             {onSend && failed(run) && !run.auto && (
-              <button type="button" className="steps-btn quiet pj-tests-send" disabled={sending} title="Send the end of what the tests printed to the chat, as your next message, so it can fix what broke"
-                onClick={(e) => { e.stopPropagation(); void send(); }}><ArrowUp /> Send the failures to the chat</button>
+              <button type="button" className="steps-btn quiet pj-tests-send" disabled={sending} title={t("tests.run.sendTip")}
+                onClick={(e) => { e.stopPropagation(); void send(); }}><ArrowUp /> {t("tests.run.send")}</button>
             )}
             <ChevronRight className="steps-chev" aria-hidden="true" />
           </div>
-          {note && <small className="pj-tests-note">{note[0].toUpperCase() + note.slice(1)}.</small>}
+          {note && <small className="pj-tests-note">{note}</small>}
           {open && <div className="steps-fold open"><div className="steps-more">
-            <StepsOutput title={run.by === "hand" ? "Tests, run by hand" : "Tests, after the turn"} kind="run" command={run.command} output={full?.id === run.id ? full.output || "" : ""} live={running || full?.id !== run.id} />
+            <StepsOutput title={run.by === "hand" ? t("tests.run.byHand") : t("tests.run.afterTurn")} kind="run" command={run.command} output={full?.id === run.id ? full.output || "" : ""} live={running || full?.id !== run.id} />
           </div></div>}
         </div>
       </div>
@@ -148,6 +153,7 @@ export async function runTests(project: string) {
 /** In the project's head, once it has a test command: the last run (it opens to what it printed), Run or Stop, and the
  *  way to the settings. `show`: opened from outside (the palette's command), a new number each time. */
 export function TestsButton({ project, tests, show, onSettings }: { project: string; tests: ProjectTests; show: number; onSettings: () => void }) {
+  const { t } = useTranslation("projects");
   const s = useTests(project);
   const [open, setOpen] = useState(false);
   const [trouble, setTrouble] = useState("");
@@ -163,23 +169,23 @@ export function TestsButton({ project, tests, show, onSettings }: { project: str
   const last = s?.running || s?.last || null, running = !!s?.running;
   const run = () => { setTrouble(""); runTests(project).catch((e) => setTrouble((e as Error).message)); };
   const stop = () => { post(`/api/projects/${project}/tests/stop`, {}).finally(() => reloadTests(project)); };
-  const said = running ? "The tests are running" : last ? wordsOf(last) : "The tests haven't run yet";
+  const said = running ? t("tests.button.runningStatus") : last ? wordsOf(last) : t("tests.button.notRun");
   return (
     <div className="menu-wrap pj-head-more" ref={el}>
       <button type="button" className={`icon-btn pj-tests-btn${open ? " on" : ""}${last && !running ? (last.state === "passed" ? " ok" : failed(last) || last.state === "error" ? " warn" : "") : ""}`}
-        title={`The project's tests (${tests.command}): ${said}. Click to see what they printed, or to run them.`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        title={t("tests.button.tip", { status: said })} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {running ? <LoaderCircle className="spin" /> : <FlaskConical />}
       </button>
       {open && (
-        <div className="menu down pj-pop right pj-tests-pop" role="dialog" aria-label="The project's tests">
-          <div className="menu-head"><span>Tests</span><small title={tests.command}>{tests.command}</small></div>
-          {last ? <TestRunLine key={last.id} run={last} open={failed(last)} /> : <p className="pj-tests-none">Not run yet. Run them here, or let them run after each turn that changed files (Settings).</p>}
+        <div className="menu down pj-pop right pj-tests-pop" role="dialog" aria-label={t("tests.button.aria")}>
+          <div className="menu-head"><span>{t("tests.button.title")}</span><small title={tests.command}>{tests.command}</small></div>
+          {last ? <TestRunLine key={last.id} run={last} open={failed(last)} /> : <p className="pj-tests-none">{t("tests.button.notRun")}</p>}
           {trouble && <p className="pj-tests-none warn"><TriangleAlert /> {trouble}</p>}
           <div className="pj-tests-foot">
-            <button type="button" className="btn small" title="The test command, and when they run by themselves" onClick={() => { setOpen(false); onSettings(); }}><Settings /> Settings</button>
+            <button type="button" className="btn small" onClick={() => { setOpen(false); onSettings(); }}><Settings /> {t("tests.button.settings")}</button>
             <span className="fill" />
-            {running ? <button type="button" className="btn small" title="Stop the tests that are running" onClick={stop}><Square /> Stop</button>
-              : <button type="button" className="btn small primary" title={`Run ${tests.command} in the project's folder`} onClick={run}><Play /> Run</button>}
+            {running ? <button type="button" className="btn small" onClick={stop}><Square /> {t("common:actions.stop")}</button>
+              : <button type="button" className="btn small primary" title={t("tests.button.runTip", { command: tests.command })} onClick={run}><Play /> {t("tests.button.run")}</button>}
           </div>
         </div>
       )}
@@ -192,6 +198,7 @@ export function TestsButton({ project, tests, show, onSettings }: { project: str
 /** The project's tests: the command, whether they run after a turn, whether failures go back by themselves and how
  *  often, the time limit. Saved with Save (a command half typed would be run). */
 export function TestsDialog({ tests, error, onSave, onClose }: { tests?: ProjectTests; error: string; onSave: (t: ProjectTests | null) => void; onClose: () => void }) {
+  const { t } = useTranslation("projects");
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
   const [command, setCommand] = useState(tests?.command || "");
@@ -203,30 +210,30 @@ export function TestsDialog({ tests, error, onSave, onClose }: { tests?: Project
   return (
     <dialog ref={dialog} className="dialog pj-tests-set" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form className="dialog-in" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <div className="dialog-head"><h3>Tests</h3><button type="button" className="icon-btn" title="Close" onClick={onClose}><X /></button></div>
-        <p className="muted pj-tests-say">A command that runs the project's tests, in its folder, as you would in a terminal. Only you set it here; the chats can't change it. Leave it empty to switch the tests off.</p>
-        <label className="field"><span>Test command</span>
+        <div className="dialog-head"><h3>{t("tests.dialog.title")}</h3><button type="button" className="icon-btn" title={t("common:actions.close")} onClick={onClose}><X /></button></div>
+        <p className="muted pj-tests-say">{t("tests.dialog.hint")}</p>
+        <label className="field"><span>{t("tests.dialog.command")}</span>
           <input className="pj-tests-cmd" value={command} spellCheck={false} placeholder="npm test" maxLength={1000} onChange={(e) => setCommand(e.target.value)} /></label>
-        <label className="check"><input type="checkbox" checked={after} disabled={!command.trim()} onChange={(e) => setAfter(e.target.checked)} /> Run the tests after a turn that changed files</label>
+        <label className="check"><input type="checkbox" checked={after} disabled={!command.trim()} onChange={(e) => setAfter(e.target.checked)} /> {t("tests.dialog.afterTurn")}</label>
         <div className={`pj-tests-back${after && command.trim() ? "" : " off"}`}>
-          <label className="check" title={`When they fail after a turn, the end of what they printed goes to the chat as the next message, so the model can fix what it broke. At most this many times for each message you send, so it can't go round forever.`}>
-            <input type="checkbox" checked={!!back} disabled={!after || !command.trim()} onChange={(e) => setBack(e.target.checked ? times : 0)} /> Send failures back by itself, up to</label>
-          <div className="seg" role="radiogroup" aria-label="How many times">
+          <label className="check" title={t("tests.dialog.backTip")}>
+            <input type="checkbox" checked={!!back} disabled={!after || !command.trim()} onChange={(e) => setBack(e.target.checked ? times : 0)} /> {t("tests.dialog.back")}</label>
+          <div className="seg" role="radiogroup" aria-label={t("tests.dialog.timesAria")}>
             {Array.from({ length: SEND_BACK_MOST }, (_, i) => i + 1).map((n) => <button key={n} type="button" role="radio" aria-checked={times === n} className={times === n ? "on" : ""} disabled={!after || !back || !command.trim()} onClick={() => { setTimes(n); setBack(n); }}>{n}</button>)}
           </div>
-          <span className="muted">{times === 1 ? "time" : "times"}</span>
+          <span className="muted">{t("tests.dialog.times", { count: times })}</span>
         </div>
         <div className="pj-tests-limit">
-          <span>Stop them after</span>
-          <div className="seg" role="radiogroup" aria-label="Time limit">
-            {[1, 5, 15, 30].map((n) => <button key={n} type="button" role="radio" aria-checked={minutes === n} className={minutes === n ? "on" : ""} onClick={() => setMinutes(n)}>{n} min</button>)}
+          <span>{t("tests.dialog.limit")}</span>
+          <div className="seg" role="radiogroup" aria-label={t("tests.dialog.limit")}>
+            {[1, 5, 15, 30].map((n) => <button key={n} type="button" role="radio" aria-checked={minutes === n} className={minutes === n ? "on" : ""} onClick={() => setMinutes(n)}>{t("tests.dialog.minutes", { count: n })}</button>)}
           </div>
         </div>
         {error && <div className="msg-error"><TriangleAlert /> <span>{error}</span></div>}
         <div className="dialog-foot">
           <span className="fill" />
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary">Save</button>
+          <button type="button" className="btn" onClick={onClose}>{t("common:actions.cancel")}</button>
+          <button type="submit" className="btn primary">{t("common:actions.save")}</button>
         </div>
       </form>
     </dialog>

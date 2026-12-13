@@ -3,12 +3,15 @@
 // and the chat is a panel at the right. The files are in groups of tabs that can lie side by side (space.ts,
 // EditorGroups.tsx). The tree and the open files keep up with the disk: what the harness changes shows as it happens
 // (the changed lines light up), and with follow on, the editor goes where the harness is.
+import { type Events, sharedEvents } from "../sharedEvents";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatList } from "../i18n/format";
 import { ChartColumn, Check, ChevronRight, ChevronDown, CircleX, Download, Files, FileType, Folder, ListTodo, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, RotateCw, Search, TriangleAlert, X } from "lucide-react";
 import type { CodeInfo, CodeStep, GitCommit, GitState, WatchEvent } from "../../shared/code";
 import type { EditorHooks, Editors } from "./cm";
 import type { LspInfo } from "./lsp";
-import { baseName, dirName, fileKind, folderName, fmtSize, hiddenBy, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, watchUrl } from "./files";
+import { baseName, dirName, fileKind, folderName, fmtSize, friendly, hiddenBy, isImage, previewOf, getFile, getGit, getInfo, getLog, getShow, inFolder, kept, parentsOf, saveFile, unreachable, watchUrl } from "./files";
 import { FileTree, FoundFiles, findFiles, useFileIndex, useTree, type GitMark } from "./FileTree";
 import { FolderPicker } from "./FolderPicker";
 import { EditorGroups, type EditorCtx } from "./EditorGroups";
@@ -40,13 +43,13 @@ import "./css/hover.css"; import "./css/completion.css"; import "./css/errorlens
 /** The tabs at the top of the side bar: the files, and what else is done with the folder. `Panel`: a tab that is a
  *  file of its own in side/ (the files and source control are drawn here). */
 const SIDE_TABS: { id: string; name: string; icon: typeof Files; command: string; Panel?: (p: SideProps) => ReactNode }[] = [
-  { id: "files", name: "Files", icon: Files, command: "side.files" },
-  { id: "search", name: "Search in all files", icon: Search, command: "side.search", Panel: SearchPanel },
-  { id: "git", name: "Source control: what changed, and the history", icon: GitBranch, command: "side.git" },
-  { id: "problems", name: "Problems: the errors, warnings and hints the language servers found", icon: CircleX, command: "side.problems", Panel: ProblemsPanel },
-  { id: "todos", name: "To-dos: every TODO, FIXME and unticked box in the files", icon: ListTodo, command: "side.todos", Panel: TodoPanel },
-  { id: "stats", name: "Files and lines of code, counted", icon: ChartColumn, command: "side.stats", Panel: StatsPanel },
-  { id: "types", name: "A type from an object", icon: FileType, command: "side.types", Panel: TypesPanel },
+  { id: "files", name: "codeSpace.side.files", icon: Files, command: "side.files" },
+  { id: "search", name: "codeSpace.side.search", icon: Search, command: "side.search", Panel: SearchPanel },
+  { id: "git", name: "codeSpace.side.git", icon: GitBranch, command: "side.git" },
+  { id: "problems", name: "codeSpace.side.problems", icon: CircleX, command: "side.problems", Panel: ProblemsPanel },
+  { id: "todos", name: "codeSpace.side.todos", icon: ListTodo, command: "side.todos", Panel: TodoPanel },
+  { id: "stats", name: "codeSpace.side.stats", icon: ChartColumn, command: "side.stats", Panel: StatsPanel },
+  { id: "types", name: "codeSpace.side.types", icon: FileType, command: "side.types", Panel: TypesPanel },
 ];
 
 export interface CodeSpaceProps {
@@ -75,13 +78,17 @@ export interface CodeSpaceProps {
 
 const SIDE_W = 250, CHAT_W = 420;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), n));
-const DOING: Partial<Record<CodeStep["kind"], string>> = { edit: "editing…", write: "writing…", read: "reading…", search: "searching…" };
+/** What the chat is doing to a file: the word on its tab, and the tooltip of its row in the tree (keys). */
+const DOING: Partial<Record<CodeStep["kind"], string>> = { edit: "codeSpace.doing.edit", write: "codeSpace.doing.write", read: "codeSpace.doing.read", search: "codeSpace.doing.search" };
+const LIVE: Partial<Record<CodeStep["kind"], string>> = { edit: "codeSpace.live.edit", write: "codeSpace.live.write", read: "codeSpace.live.read", search: "codeSpace.live.search" };
 /** Kinds of file that are never text: follow doesn't open them. */
 const NOT_TEXT = /\.(png|jpe?g|gif|webp|ico|bmp|avif|pdf|zip|gz|tgz|7z|rar|exe|dll|so|dylib|woff2?|ttf|otf|mp[34]|mov|webm|wav|ogg|bin|db|sqlite3?|lockb|node|wasm)$/i;
-const friendly = (e: unknown) => { const m = (e as Error).message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? "The server isn't answering. It may be starting again." : m; };
 const NEW_DOC: Doc = { state: "loading", mtime: 0, size: 0, lang: "", dirty: false };
 
 export function CodeSpace({ folder, onFolder, locked, named, activity, open, busy, folders, hide, children }: CodeSpaceProps) {
+  const { t } = useTranslation("code");
+  /** A tooltip with the command's key, when it has one. */
+  const withKey = (tip: string, command: string) => { const k = keysOf(command)[0]; return k ? t("codeSpace.withKey", { tip, key: label(k) }) : tip; };
   const rootEl = useRef<HTMLDivElement>(null), findEl = useRef<HTMLInputElement>(null);
   // ---- How it's laid out (remembered in the browser) ----
   const [sideW, setSideW] = useState(() => kept.get("code-side-w", SIDE_W));
@@ -245,7 +252,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     } catch (e) {
       if (now.current.folder !== root) return;
       // (A tab from last time whose file is gone just goes; but not while the server is merely away for a moment.)
-      if (o.auto !== undefined || (o.quiet && !/isn't answering|^5\d\d /.test(friendly(e)))) dropTab(path, o.auto);
+      if (o.auto !== undefined || (o.quiet && !(unreachable(e) || /^5\d\d /.test((e as Error).message || "")))) dropTab(path, o.auto);
       else setDocs((d) => (d[path] ? { ...d, [path]: { ...NEW_DOC, state: "error", error: friendly(e) } } : d));
     }
   }, [getEditors, dropTab]);
@@ -275,7 +282,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     setPeek(false);
   }, [loadDoc]);
   const closeTab = useCallback((path: string) => {
-    if (now.current.docs[path]?.dirty && !confirm(`"${baseName(path)}" has changes that aren't saved. Close it anyway?`)) return;
+    if (now.current.docs[path]?.dirty && !confirm(t("codeSpace.close.confirm", { file: baseName(path) }))) return;
     dropTab(path);
   }, [dropTab]);
   // A file whose tab is gone is forgotten.
@@ -308,7 +315,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     if (!root || !path || !doc || doc.readOnly || doc.state !== "ready" || !e || doc.saving || (!doc.dirty && !overwrite && !doc.gone)) return;
     patch(path, { saving: true });
     // (Formatted first when Settings says so: ext/format.ts. When that fails, the file is saved as it is, with a note.)
-    if (autoSave().format) { const note = await import("./ext/format").then((m) => m.formatForSave(path, where(path), e), (err) => `It wasn't formatted: ${friendly(err)}`); if (note) say(note); }
+    if (autoSave().format) { const note = await import("./ext/format").then((m) => m.formatForSave(path, where(path), e), (err) => t("codeSpace.format.error", { error: friendly(err) })); if (note) say(note); }
     if (e.docText(path) == null) return patch(path, { saving: false });
     const text = e.text(path);
     try {
@@ -318,8 +325,8 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
       e.saved(path, text);
       gitMoved();
       patch(path, { saving: false, mtime: r.mtime, conflict: false, stale: undefined, gone: false, size: new Blob([text]).size });
-    } catch (err) { patch(path, { saving: false }); say(`"${baseName(path)}" wasn't saved: ${friendly(err)}`); }
-  }, [patch, say]);
+    } catch (err) { patch(path, { saving: false }); say(t("codeSpace.save.error", { file: baseName(path), error: friendly(err) })); }
+  }, [patch, say, t]);
   /** The file changed on disk (or might have): if it's the same as here, nothing; if nothing is unsaved here (or
    *  `force`), its new text goes in where it differs and those lines light up; else the person is asked. */
   const disk = useCallback(async (path: string, force = false) => {
@@ -327,7 +334,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     if (!root || !first0 || first0.readOnly || first0.state === "web") return;
     if (first0.saving) { window.setTimeout(() => disk(path, force), 200); return; } // (our own save: wait for its answer)
     let f;
-    try { f = await getFile(where(path).root, where(path).rel); } catch (e) { if (force) say(`"${baseName(path)}" couldn't be read: ${friendly(e)}`); return; }
+    try { f = await getFile(where(path).root, where(path).rel); } catch (e) { if (force) say(t("codeSpace.read.error", { file: baseName(path), error: friendly(e) })); return; }
     const doc = now.current.docs[path], e = ed.current;
     if (!doc || now.current.folder !== root || doc.state === "loading") return;
     if (doc.saving) { window.setTimeout(() => disk(path, force), 200); return; }
@@ -346,7 +353,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     // Following: the view goes to where it changed.
     const s = now.current;
     if (first && s.follow && !s.paused && s.busy && e.shown(path)) e.reveal(path, first, false);
-  }, [patch, say]);
+  }, [patch, say, t]);
   const keepMine = useCallback((path: string) => {
     const st = now.current.docs[path]?.stale;
     if (!st) return;
@@ -362,16 +369,16 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
   useEffect(() => {
     if (!folder) return;
     refreshGit();
-    let es: EventSource, was = false, bump = 0, again = 0, over = false, tries = 0, site = 0;
+    let es: Events, was = false, bump = 0, again = 0, over = false, tries = 0, site = 0;
     const soon = (path: string) => { clearTimeout(timers.current.get(path)); timers.current.set(path, window.setTimeout(() => { timers.current.delete(path); disk(path); }, 70)); };
     // The stream ends when the server starts again (or the folder is gone): it's asked for anew until it's back. (The
     // browser only tries again by itself when the connection broke, not when the server said no.)
     const listen = () => {
-      es = new EventSource(watchUrl(folder));
+      es = sharedEvents(watchUrl(folder));
       es.onmessage = heard;
       es.onerror = () => { setLink("off"); es.close(); clearTimeout(again); if (!over) again = window.setTimeout(listen, Math.min(10000, 1000 * ++tries)); };
     };
-    const heard = (m: MessageEvent) => {
+    const heard = (m: { data: string }) => {
       let ev: WatchEvent;
       try { ev = JSON.parse(m.data); } catch { return; }
       const open = now.current.tabs.filter((t) => !t.at && !t.web);
@@ -503,8 +510,9 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     openFile(path, { pin: true, line: open.line, diff: open.diff });
   }, [openN]); // eslint-disable-line react-hooks/exhaustive-deps
   const liveAt = activity?.live && folder ? pathOf(activity.file, activity.root) : null;
-  const doing = activity ? DOING[activity.kind] || "working…" : "";
-  const live = useMemo(() => (liveAt ? { path: liveAt, label: `It's ${doing.replace("…", "")} this now` } : null), [liveAt, doing]);
+  const doing = activity ? t(DOING[activity.kind] || "codeSpace.doing.other") : "";
+  const liveLabel = activity ? t(LIVE[activity.kind] || "codeSpace.live.other") : "";
+  const live = useMemo(() => (liveAt ? { path: liveAt, label: liveLabel } : null), [liveAt, liveLabel]);
 
   // ---- The tree's and git's own doings reach the tabs ----
   const renamed = (from: string, to: string) => {
@@ -524,9 +532,9 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     const root = now.current.folder;
     took();
     if (mark !== "D" || !root) return openFile(path, { pin: false, diff: true });
-    getLog(where(path).root, where(path).rel).then((l) => { const c = l.commits[0]; if (c) openFile(`git:deleted:${path}`, { diff: true, at: { rev: c.id, short: "deleted", file: path, subject: "it's deleted now; this is what the last commit has" } }); else say(`"${baseName(path)}" is gone, and no commit has it.`); })
+    getLog(where(path).root, where(path).rel).then((l) => { const c = l.commits[0]; if (c) openFile(`git:deleted:${path}`, { diff: true, at: { rev: c.id, short: "deleted", file: path, subject: t("codeSpace.deleted.subject") } }); else say(t("codeSpace.deleted.noCommit", { file: baseName(path) })); })
       .catch((e) => say(friendly(e)));
-  }, [openFile, took, say]);
+  }, [openFile, took, say, t]);
 
   // ---- Widths: dragged, and kept ----
   useEffect(() => {
@@ -571,14 +579,14 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     if (!folder) return;
     setIndexed(true);
     let line = 0, col = 0;
-    const item = (p: string, recent: boolean): PickItem => { const { Icon, tint } = fileKind(baseName(p)); return { value: p, label: baseName(p), description: dirName(p) || undefined, note: recent ? "recently opened" : undefined, icon: <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /> }; };
+    const item = (p: string, recent: boolean): PickItem => { const { Icon, tint } = fileKind(baseName(p)); return { value: p, label: baseName(p), description: dirName(p) || undefined, note: recent ? t("codeSpace.goTo.recent") : undefined, icon: <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /> }; };
     const find = (query: string): PickItem[] => {
       const m = /^(.*?)(?::(\d+))?(?::(\d+))?$/.exec(query.trim())!;
       const name = m[1].trim();
       line = Number(m[2]) || 0; col = Number(m[3]) || 0;
       const cur = activeOf(now.current.space), recent = kept.get<string[]>(`code-recent:${folder}`, []).filter((p) => p !== cur), files = filesNow.current;
       if (!name) {
-        if (line && ownFile(cur)) return [{ value: cur, label: `Go to line ${line}${col ? `, column ${col}` : ""}`, description: baseName(cur) }];
+        if (line && ownFile(cur)) return [{ value: cur, label: col ? t("codeSpace.goTo.lineColumn", { line, col }) : t("codeSpace.goTo.line", { line }), description: baseName(cur) }];
         const seen = new Set(recent);
         return [...recent.map((p) => item(p, true)), ...files.filter((p) => !seen.has(p) && p !== cur).slice(0, Math.max(0, 40 - recent.length)).map((p) => item(p, false))];
       }
@@ -586,7 +594,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
       return [...found.filter((p) => lately.has(p)).map((p) => item(p, true)), ...found.filter((p) => !lately.has(p)).map((p) => item(p, false))];
     };
     quickOpen.current = true;
-    pick("Type a file's name (name:line goes to a line)", [], find).then((it) => {
+    pick(t("codeSpace.goTo.placeholder"), [], find).then((it) => {
       quickOpen.current = false;
       if (it?.value) openAt(it.value, line ? { line, col: col || undefined } : undefined);
     });
@@ -613,22 +621,22 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     "code.forward": has(() => { nav.forward(); }),
     "code.breadcrumbs": has(() => setCrumbsShown(!crumbsShown())),
     "code.save": withFile((p) => save(p)),
-    "code.autoSave": has(() => { const on = autoSave().mode !== "off"; setAutoSave({ mode: on ? "off" : "delay" }); say(on ? "Files are saved by hand again (the Save key)." : `Files are now saved by themselves, ${autoSave().delay / 1000} s after you stop typing.`, true); }),
+    "code.autoSave": has(() => { const on = autoSave().mode !== "off"; setAutoSave({ mode: on ? "off" : "delay" }); say(on ? t("codeSpace.autoSave.offToast") : t("codeSpace.autoSave.onToast"), true); }),
     "code.saveAll": has(() => { for (const t of tabs) if (docs[t.path]?.dirty) save(t.path); }),
     "code.close": withFile(closeTab),
     "code.closeAll": has(() => {
       const dirty = tabs.filter((t) => docs[t.path]?.dirty);
-      if (dirty.length && !confirm(`${dirty.length === 1 ? `"${baseName(dirty[0].path)}" has` : `${dirty.length} files have`} changes that aren't saved. Close all anyway?`)) return;
+      if (dirty.length && !confirm(dirty.length === 1 ? t("codeSpace.closeAll.confirmOne", { file: baseName(dirty[0].path) }) : t("codeSpace.closeAll.confirm", { count: dirty.length }))) return;
       setSpace(EMPTY);
     }),
     "code.nextTab": has(() => stepTab(1)),
     "code.prevTab": has(() => stepTab(-1)),
-    "code.split": withFile((p) => { const g = groupOf(space, p); if (g && canSplit(space, p, g.id)) setSpace((s) => moveTab(s, p, { edge: "right", of: g.id })); else say("A file is open in one pane at a time: open another file here to split beside it."); }),
+    "code.split": withFile((p) => { const g = groupOf(space, p); if (g && canSplit(space, p, g.id)) setSpace((s) => moveTab(s, p, { edge: "right", of: g.id })); else say(t("codeSpace.split.toast")); }),
     "code.changes": withFile((p) => ctx.toggleDiff(p)),
-    "code.blame": has(() => { const on = !gitPrefs().blame; setGitPrefs({ blame: on }); say(on ? "The cursor's line says who last changed it." : "Blame is off: the cursor's line no longer says who last changed it.", true); }),
+    "code.blame": has(() => { const on = !gitPrefs().blame; setGitPrefs({ blame: on }); say(on ? t("codeSpace.blame.onToast") : t("codeSpace.blame.offToast"), true); }),
     "code.follow": has(toggleFollow),
-    "code.revert": withFile((p) => { if (docs[p]?.dirty && !confirm(`Throw away the changes to "${baseName(p)}" that aren't saved?`)) return; disk(p, true); }),
-    "lsp.restart": has(() => { ed.current?.lspRestart(active || undefined); say("The language servers are starting again."); }),
+    "code.revert": withFile((p) => { if (docs[p]?.dirty && !confirm(t("codeSpace.revert.confirm", { file: baseName(p) }))) return; disk(p, true); }),
+    "lsp.restart": has(() => { ed.current?.lspRestart(active || undefined); say(t("codeSpace.lsp.restartToast")); }),
     ...Object.fromEntries(SIDE_TABS.map((t) => [t.command, has(() => showSide(t.id))])),
     // Ctrl+B: the files at the left fold away, or come back.
     "view.sidebar": has(() => setRailed(!railed)),
@@ -677,9 +685,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
   const lspInfo = active && editors && doc?.state === "ready" && !doc.readOnly ? editors.lspInfo(active) : null;
   const followBtn = (
     <button type="button" className={`icon-btn cs-follow${follow ? (paused ? " paused" : " on") : ""}`} onClick={toggleFollow} aria-pressed={follow}
-      title={!follow ? "Follow is off. Switch it on to have each file open as it's read or changed, at the place it happens."
-        : paused ? "Follow is paused, because you went elsewhere while it works. Click to follow again."
-        : "Following: each file opens as it's read or changed, at the place it happens. Click to stop following."}>
+      title={!follow ? t("codeSpace.follow.startTip") : paused ? t("codeSpace.follow.resumeTip") : t("codeSpace.follow.stopTip")}>
       {!follow ? <LocateOff /> : paused ? <Locate /> : <LocateFixed />}
     </button>
   );
@@ -690,23 +696,23 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     <div ref={rootEl} className={`cs${editing ? " editing" : ""}${railed ? " railed" : ""}${narrow && peek ? " peek" : ""}${busy ? " busy" : ""}`} style={{ "--cs-side": `${sideW}px`, "--cs-chat": `${chatShown}px` } as React.CSSProperties}>
       <AskBridge />
       {railed ? (
-        <nav className="cs-rail" aria-label="Files">
-          <button type="button" className="icon-btn" title={`Show the files of ${baseName(folder!)}`} onClick={() => setRailed(false)}><PanelLeftOpen /></button>
-          <button type="button" className="icon-btn" title={`Go to a file by its name${keysOf("code.goToFile")[0] ? ` (${label(keysOf("code.goToFile")[0])})` : ""}`} onClick={goToFile}><Search /></button>
+        <nav className="cs-rail" aria-label={t("codeSpace.filesAria")}>
+          <button type="button" className="icon-btn" title={t("codeSpace.expandTip")} onClick={() => setRailed(false)}><PanelLeftOpen /></button>
+          <button type="button" className="icon-btn" title={withKey(t("codeSpace.goTo.tip"), "code.goToFile")} onClick={goToFile}><Search /></button>
           {followBtn}
-          {busy && <span className="cs-rail-busy" title="It's working in this folder…"><LoaderCircle className="spin" /></span>}
+          {busy && <span className="cs-rail-busy" title={t("codeSpace.workingTip")}><LoaderCircle className="spin" /></span>}
         </nav>
       ) : (
-        <nav className="cs-side" aria-label="Files">
+        <nav className="cs-side" aria-label={t("codeSpace.filesAria")}>
           {!folder ? (
             <div className="cs-start">
               <FolderOpen className="cs-start-ico" />
-              <b>No folder yet</b>
-              <p>{locked ? "This chat has no folder to work in." : "Pick the folder this chat works in: its files show here, and what's done to them as it happens."}</p>
-              {!locked && <button type="button" className="btn primary" onClick={() => setPicking(true)}><Folder /> Open a folder</button>}
+              <b>{t("codeSpace.start.title")}</b>
+              <p>{locked ? t("codeSpace.start.locked") : t("codeSpace.start.empty")}</p>
+              {!locked && <button type="button" className="btn primary" onClick={() => setPicking(true)}><Folder /> {t("codeSpace.start.open")}</button>}
               {!locked && !!info?.recent.length && (
                 <div className="cs-recent">
-                  <div className="menu-head">Used lately</div>
+                  <div className="menu-head">{t("codeSpace.start.recent")}</div>
                   {info.recent.slice(0, 6).map((r) => <button type="button" key={r} className="cs-recent-row" title={r} onClick={() => onFolder(r)}><Folder /><span><b>{baseName(r)}</b><small>{r}</small></span></button>)}
                 </div>
               )}
@@ -717,42 +723,42 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
               {!(locked && named && named.trim().toLowerCase() === folderName(folder).toLowerCase()) && (
                 <div className="cs-side-top">
                   {locked
-                    ? <span className="cs-folder" title={`${folder}\nThe folder stays the same once the chat has messages.`}><Folder /><b>{folderName(folder)}</b></span>
-                    : <button type="button" className="cs-folder" title={`${folder}\nClick to work in another folder`} onClick={() => setPicking(true)}><Folder /><b>{folderName(folder)}</b><ChevronDown /></button>}
+                    ? <span className="cs-folder" title={`${folder}\n${t("codeSpace.folder.lockedTip")}`}><Folder /><b>{folderName(folder)}</b></span>
+                    : <button type="button" className="cs-folder" title={`${folder}\n${t("codeSpace.folder.changeTip")}`} onClick={() => setPicking(true)}><Folder /><b>{folderName(folder)}</b><ChevronDown /></button>}
                 </div>
               )}
               <div className="cs-side-strip">
-                <div className="cs-side-tabs" role="tablist" aria-label="What the side bar shows">
-                  {SIDE_TABS.map((t) => {
-                    const k = keysOf(t.command)[0], n = t.id === "git" ? changes : badges[t.id] || 0;
+                <div className="cs-side-tabs" role="tablist" aria-label={t("codeSpace.sideAria")}>
+                  {SIDE_TABS.map((x) => {
+                    const n = x.id === "git" ? changes : badges[x.id] || 0;
                     return (
-                      <button type="button" key={t.id} role="tab" aria-selected={sideTab === t.id} className={`cs-side-tab${sideTab === t.id ? " on" : ""}`} title={`${t.name}${k ? ` (${label(k)})` : ""}`} onClick={() => showSide(t.id)}>
-                        <t.icon />{n > 0 && <b>{n > 99 ? "99+" : n}</b>}
+                      <button type="button" key={x.id} role="tab" aria-selected={sideTab === x.id} className={`cs-side-tab${sideTab === x.id ? " on" : ""}`} title={withKey(t(x.name), x.command)} onClick={() => showSide(x.id)}>
+                        <x.icon />{n > 0 && <b>{n > 99 ? "99+" : n}</b>}
                       </button>
                     );
                   })}
                 </div>
                 <div className="cs-side-acts">
-                  {busy && <span className="cs-working" title="It's working in this folder…"><LoaderCircle className="spin" /></span>}
+                  {busy && <span className="cs-working" title={t("codeSpace.workingTip")}><LoaderCircle className="spin" /></span>}
                   {followBtn}
-                  <button type="button" className="icon-btn" title="Fold the files away (they stay a click away)" onClick={() => setRailed(true)}><PanelLeftClose /></button>
+                  <button type="button" className="icon-btn" title={t("codeSpace.collapseTip")} onClick={() => setRailed(true)}><PanelLeftClose /></button>
                 </div>
               </div>
               <div className="cs-pane" data-tab="files" hidden={sideTab !== "files"}>
               <div className="cs-find">
                 <Search />
-                <input ref={findEl} value={query} spellCheck={false} placeholder="Find a file" aria-label="Find a file by its name" title={`Find a file by its name in the tree${keysOf("code.goToFile")[0] ? ` (or ${label(keysOf("code.goToFile")[0])} from anywhere)` : ""}`}
+                <input ref={findEl} value={query} spellCheck={false} placeholder={t("codeSpace.find.placeholder")} aria-label={t("codeSpace.find.aria")}
                   onChange={(e) => { setQuery(e.target.value); setFoundAt(0); setIndexed(true); }} onFocus={() => setIndexed(true)} onKeyDown={findKeys} />
-                {query && <button type="button" className="icon-btn" title="Back to the tree (Esc)" onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button>}
+                {query && <button type="button" className="icon-btn" title={t("codeSpace.find.clearTip")} onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button>}
               </div>
               {query.trim()
                 ? <FoundFiles query={query.trim()} hits={hits} walking={index.walking} at={foundAt} onAt={setFoundAt} onOpen={pickFound} />
                 : !extras.length ? mainTree : null}
               {extras.length > 0 && (
                   <div className="cs-roots" hidden={!!query.trim()}>
-                    <section className={`cs-root${mainOpen ? " open" : ""}`} aria-label={`The folder ${folderName(folder)}`}>
-                      <button type="button" className="cs-root-head" aria-expanded={mainOpen} title={`${folder}\nThe project's main folder`} onClick={() => setMainOpen((o) => !o)}>
-                        <ChevronRight className={`cs-chev${mainOpen ? " open" : ""}`} /><span>{folderName(folder)}</span>{changes > 0 && <b title={`${changes} ${changes === 1 ? "file" : "files"} changed since the last commit`}>{changes}</b>}
+                    <section className={`cs-root${mainOpen ? " open" : ""}`} aria-label={t("codeSpace.root.aria", { name: folderName(folder) })}>
+                      <button type="button" className="cs-root-head" aria-expanded={mainOpen} title={`${folder}\n${t("codeSpace.root.mainTip")}`} onClick={() => setMainOpen((o) => !o)}>
+                        <ChevronRight className={`cs-chev${mainOpen ? " open" : ""}`} /><span>{folderName(folder)}</span>{changes > 0 && <b title={t("codeSpace.changedFiles", { count: changes })}>{changes}</b>}
                       </button>
                       {mainOpen && mainTree}
                     </section>
@@ -773,14 +779,14 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
                 </div>
               ))}
               <div className="cs-side-foot">
-                {git?.repo ? <span className="cs-branch" title={`On the branch ${git.branch}${changes ? `, with ${changes} ${changes === 1 ? "file" : "files"} changed since the last commit` : ", nothing changed since the last commit"}`}><GitBranch /><span>{git.branch || "no branch"}</span>{changes > 0 && <b>{changes}</b>}</span> : <span className="cs-branch" />}
-                {link === "off" && <span className="cs-offline" title="Changes on disk don't reach the page right now: the server isn't answering. It's tried again by itself."><TriangleAlert /> not live</span>}
+                {git?.repo ? <span className="cs-branch" title={changes ? t("codeSpace.branch.changedTip", { branch: git.branch, count: changes }) : t("codeSpace.branch.cleanTip", { branch: git.branch })}><GitBranch /><span>{git.branch || t("codeSpace.branch.none")}</span>{changes > 0 && <b>{changes}</b>}</span> : <span className="cs-branch" />}
+                {link === "off" && <span className="cs-offline" title={t("codeSpace.offline.tip")}><TriangleAlert /> {t("codeSpace.offline.label")}</span>}
               </div>
             </>
           )}
         </nav>
       )}
-      {!railed && folder && !narrow && <div className="cs-split" role="separator" aria-orientation="vertical" title="Drag to make the files wider or narrower (double-click: the usual width)" onPointerDown={drag("side")} onDoubleClick={() => resetW("side")} />}
+      {!railed && folder && !narrow && <div className="cs-split" role="separator" aria-orientation="vertical" title={t("codeSpace.resizeTip")} onPointerDown={drag("side")} onDoubleClick={() => resetW("side")} />}
       {narrow && peek && <div className="cs-shade" onClick={() => setPeek(false)} />}
 
       {editing && (
@@ -788,26 +794,26 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
           <EditorGroups ctx={ctx} />
           <div className="cs-status">
             <span className="cs-status-path" title={shownPath}>{shownPath.split("/").map((part, i, all) => <span key={i}>{part}{i < all.length - 1 && <i>/</i>}</span>)}{activeTab?.at && <span className="cs-status-at"> @ {activeTab.at.short}</span>}</span>
-            {doc?.state === "image" && <>{doc.dims && <span title="The picture's width and height, in dots">{doc.dims.w} × {doc.dims.h}</span>}<span>{fmtSize(doc.size)}</span></>}
-            {doc?.state === "web" && <span>Preview</span>}
+            {doc?.state === "image" && <>{doc.dims && <span title={t("codeSpace.status.sizeTip")}>{doc.dims.w} × {doc.dims.h}</span>}<span>{fmtSize(doc.size)}</span></>}
+            {doc?.state === "web" && <span>{t("codeSpace.status.preview")}</span>}
             {doc?.state === "ready" && <>
               <CursorPos store={cursorAt} path={active} />
               {lspInfo && <LspStatus info={lspInfo} onInstall={() => editors?.lspInstall(active!)} onRestart={() => editors?.lspRestart(active!)} />}
               {!doc.readOnly && <AiStatus kept={!!active && !!isHidden?.(where(active).rel)} say={say} />}
               {!doc.readOnly && active && <FormatStatus path={active} at={where(active)} editors={editors} lsp={lspInfo} say={say} />}
-              <span>{doc.lang || "Plain text"}</span>
-              {doc.readOnly ? <span title="A file as a commit left it: it can't be changed here">Read-only</span>
-                : <span className={`cs-saved${doc.dirty ? " dirty" : ""}`} title={`${doc.dirty ? "There are changes that aren't saved. Ctrl+S saves." : "What's here is what's on disk."}${formattedBy(active!) ? ` ${formattedBy(active!)}` : ""}`}>{doc.saving ? "Saving…" : doc.dirty ? "Unsaved" : "Saved"}</span>}
+              <span>{doc.lang || t("codeSpace.status.plainText")}</span>
+              {doc.readOnly ? <span title={t("codeSpace.status.readOnlyTip")}>{t("codeSpace.status.readOnly")}</span>
+                : <span className={`cs-saved${doc.dirty ? " dirty" : ""}`} title={[doc.dirty ? withKey(t("codeSpace.status.unsavedTip"), "code.save") : "", formattedBy(active!)].filter(Boolean).join("\n") || undefined}>{doc.saving ? t("codeSpace.status.saving") : doc.dirty ? t("codeSpace.status.unsaved") : t("codeSpace.status.saved")}</span>}
             </>}
-            <button type="button" className={`cs-status-follow${follow ? (paused ? " paused" : " on") : ""}`} onClick={toggleFollow} title={!follow ? "Follow is off: click to have each file open as it's read or changed" : paused ? "Follow is paused, because you went elsewhere while it works. Click to follow again." : "Following what it does. Click to stop."}>
-              {!follow ? <LocateOff /> : paused ? <Locate /> : <LocateFixed />}{!follow ? "Follow off" : paused ? "Follow paused" : "Following"}
+            <button type="button" className={`cs-status-follow${follow ? (paused ? " paused" : " on") : ""}`} onClick={toggleFollow} title={!follow ? t("codeSpace.follow.startTip") : paused ? t("codeSpace.follow.resumeTip") : t("codeSpace.follow.stopTip")}>
+              {!follow ? <LocateOff /> : paused ? <Locate /> : <LocateFixed />}{!follow ? t("codeSpace.follow.off") : paused ? t("codeSpace.follow.paused") : t("codeSpace.follow.on")}
             </button>
           </div>
         </div>
       )}
-      {editing && <div className="cs-split" role="separator" aria-orientation="vertical" title="Drag to make the chat wider or narrower (double-click: the usual width)" onPointerDown={drag("chat")} onDoubleClick={() => resetW("chat")} />}
+      {editing && <div className="cs-split" role="separator" aria-orientation="vertical" title={t("codeSpace.resizeTip")} onPointerDown={drag("chat")} onDoubleClick={() => resetW("chat")} />}
       <div className="cs-chat">{children}</div>
-      {note && <div className="cs-toast"><div className={`toast${note.ok ? "" : " warn"}`}>{note.ok ? <Check /> : <TriangleAlert />}<span>{note.text}</span><button type="button" className="icon-btn" title="Close" onClick={() => setNote(null)}><X /></button></div></div>}
+      {note && <div className="cs-toast"><div className={`toast${note.ok ? "" : " warn"}`}>{note.ok ? <Check /> : <TriangleAlert />}<span>{note.text}</span><button type="button" className="icon-btn" title={t("common:actions.close")} onClick={() => setNote(null)}><X /></button></div></div>}
       {picking && <FolderPicker start={folder} recent={info?.recent || []} onPick={onFolder} onClose={() => setPicking(false)} />}
     </div>
   );
@@ -816,17 +822,18 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
 /** What the file's language server is doing, in the status bar: the problems in the file (a click lists them), or
  *  that it's being installed or started, or a button to install it, or why it stopped (a click starts it again). */
 function LspStatus({ info, onInstall, onRestart }: { info: LspInfo; onInstall: () => void; onRestart: () => void }) {
+  const { t } = useTranslation("code");
   const keys = keysOf("side.problems")[0];
-  if (info.state === "missing") return <button type="button" className="cs-status-btn" title={`${info.name} files aren't understood yet: install the language server for completion, problems as you type, go to definition and rename. ${info.message || ""}`} onClick={onInstall}><Download />Install {info.name} support</button>;
-  if (info.state === "installing") return <span className="cs-status-lsp"><LoaderCircle className="spin" />Installing the {info.name} language server…</span>;
-  if (info.state === "starting") return <span className="cs-status-lsp"><LoaderCircle className="spin" />Starting {info.name}…</span>;
-  if (info.state === "failed" || info.state === "off") return <button type="button" className="cs-status-btn warn" title={`${info.message || "It stopped."} Click to start it again.`} onClick={onRestart}><TriangleAlert />{info.name} stopped<RotateCw /></button>;
+  if (info.state === "missing") return <button type="button" className="cs-status-btn" title={[t("codeSpace.lsp.installTip", { name: info.name }), info.message].filter(Boolean).join("\n")} onClick={onInstall}><Download />{t("codeSpace.lsp.install", { name: info.name })}</button>;
+  if (info.state === "installing") return <span className="cs-status-lsp"><LoaderCircle className="spin" />{t("codeSpace.lsp.installing", { name: info.name })}</span>;
+  if (info.state === "starting") return <span className="cs-status-lsp"><LoaderCircle className="spin" />{t("codeSpace.lsp.starting", { name: info.name })}</span>;
+  if (info.state === "failed" || info.state === "off") return <button type="button" className="cs-status-btn warn" title={[info.message, t("codeSpace.lsp.restartTip", { name: info.name })].filter(Boolean).join("\n")} onClick={onRestart}><TriangleAlert />{t("codeSpace.lsp.stopped", { name: info.name })}<RotateCw /></button>;
   const n = info.errors + info.warnings;
   return (
     <>
       {info.progress && <span className="cs-status-lsp" title={info.progress}><LoaderCircle className="spin" />{info.progress}</span>}
-      <button type="button" className={`cs-status-btn${info.errors ? " warn" : ""}`} title={`${n ? "The problems the language server found in this file. Click to list them with the other files' problems" : "The language server found no problems in this file. Click to list the other files' problems"}${keys ? ` (${label(keys)})` : ""}.`} onClick={() => run("side.problems")}>
-        {n ? <TriangleAlert /> : <Check />}{n ? [info.errors && `${info.errors} ${info.errors === 1 ? "error" : "errors"}`, info.warnings && `${info.warnings} ${info.warnings === 1 ? "warning" : "warnings"}`].filter(Boolean).join(", ") : "No problems"}
+      <button type="button" className={`cs-status-btn${info.errors ? " warn" : ""}`} title={keys ? t("codeSpace.withKey", { tip: t("codeSpace.lsp.problemsTip"), key: label(keys) }) : t("codeSpace.lsp.problemsTip")} onClick={() => run("side.problems")}>
+        {n ? <TriangleAlert /> : <Check />}{n ? formatList([info.errors ? t("codeSpace.lsp.errors", { count: info.errors }) : "", info.warnings ? t("codeSpace.lsp.warnings", { count: info.warnings }) : ""].filter(Boolean)) : t("codeSpace.lsp.noProblems")}
       </button>
     </>
   );

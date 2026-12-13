@@ -1,0 +1,695 @@
+{
+  "files": {
+    "serverDown": "Can't reach the server. It may be restarting."
+  },
+  "codeSpace": {
+    "withKey": "{{tip}} ({{key}})",
+    "side": {
+      "files": "Files",
+      "search": "Search",
+      "git": "Source control",
+      "problems": "Problems",
+      "todos": "To-dos",
+      "stats": "Code stats",
+      "types": "Generate types"
+    },
+    "doing": {
+      "edit": "Editing…",
+      "write": "Writing…",
+      "read": "Reading…",
+      "search": "Searching…",
+      "other": "Working…"
+    },
+    "live": {
+      "edit": "The chat is editing this file",
+      "write": "The chat is writing this file",
+      "read": "The chat is reading this file",
+      "search": "The chat is searching here",
+      "other": "The chat is working here"
+    },
+    "close": {
+      "confirm": "Close {{file}} without saving? Your changes will be lost."
+    },
+    "closeAll": {
+      "confirmOne": "Close all files? Unsaved changes to {{file}} will be lost.",
+      "confirm_one": "Close all files? Unsaved changes to {{count}} file will be lost.",
+      "confirm_other": "Close all files? Unsaved changes to {{count}} files will be lost."
+    },
+    "revert": {
+      "confirm": "Discard unsaved changes to {{file}}?"
+    },
+    "format": {
+      "error": "Couldn't format the file before saving. {{error}}"
+    },
+    "save": {
+      "error": "Couldn't save {{file}}. {{error}}"
+    },
+    "read": {
+      "error": "Couldn't read {{file}}. {{error}}"
+    },
+    "deleted": {
+      "subject": "Deleted since the last commit",
+      "noCommit": "{{file}} isn't in any commit."
+    },
+    "goTo": {
+      "tip": "Go to file",
+      "placeholder": "Search files by name",
+      "recent": "recently opened",
+      "line": "Go to line {{line}}",
+      "lineColumn": "Go to line {{line}}, column {{col}}"
+    },
+    "autoSave": {
+      "onToast": "Auto save on",
+      "offToast": "Auto save off"
+    },
+    "split": {
+      "toast": "Open a different file to split the view."
+    },
+    "blame": {
+      "onToast": "Blame on",
+      "offToast": "Blame off"
+    },
+    "lsp": {
+      "restartToast": "Restarting language servers…",
+      "install": "Install {{name}} support",
+      "installTip": "Install {{name}} support for completion and errors.",
+      "installing": "Installing {{name}} support…",
+      "starting": "Starting {{name}}…",
+      "stopped": "{{name}} stopped",
+      "restartTip": "Restart {{name}}",
+      "problemsTip": "Show all problems",
+      "errors_one": "{{count}} error",
+      "errors_other": "{{count}} errors",
+      "warnings_one": "{{count}} warning",
+      "warnings_other": "{{count}} warnings",
+      "noProblems": "No problems"
+    },
+    "follow": {
+      "startTip": "Follow the chat's edits",
+      "resumeTip": "Resume following",
+      "stopTip": "Stop following",
+      "off": "Follow off",
+      "paused": "Follow paused",
+      "on": "Following"
+    },
+    "filesAria": "Files",
+    "sideAria": "Side bar",
+    "expandTip": "Expand files",
+    "collapseTip": "Collapse files",
+    "workingTip": "The chat is working…",
+    "resizeTip": "Drag to resize. Double-click to reset.",
+    "start": {
+      "title": "No folder",
+      "locked": "This chat has no folder.",
+      "empty": "Pick a folder to see its files.",
+      "open": "Open folder",
+      "recent": "Recent"
+    },
+    "folder": {
+      "lockedTip": "The folder can't change once the chat has messages.",
+      "changeTip": "Change folder"
+    },
+    "find": {
+      "placeholder": "Search files",
+      "aria": "Search files by name",
+      "clearTip": "Clear (Esc)"
+    },
+    "root": {
+      "aria": "Folder {{name}}",
+      "mainTip": "Main folder"
+    },
+    "changedFiles_one": "{{count}} file changed",
+    "changedFiles_other": "{{count}} files changed",
+    "branch": {
+      "changedTip_one": "{{branch}}, {{count}} file changed",
+      "changedTip_other": "{{branch}}, {{count}} files changed",
+      "cleanTip": "{{branch}}, no changes",
+      "none": "No branch"
+    },
+    "offline": {
+      "label": "Offline",
+      "tip": "Can't reach the server. Retrying."
+    },
+    "status": {
+      "sizeTip": "Width and height in pixels",
+      "preview": "Preview",
+      "plainText": "Plain text",
+      "readOnly": "Read-only",
+      "readOnlyTip": "Files from a commit can't be edited.",
+      "unsavedTip": "Unsaved changes",
+      "saving": "Saving…",
+      "unsaved": "Unsaved",
+      "saved": "Saved"
+    }
+  },
+  "fileTree": {
+    "title": "Files",
+    "newFileTip": "New file",
+    "newFolderTip": "New folder",
+    "collapseAllTip": "Collapse all",
+    "loading": "Loading…",
+    "emptyFolder": "This folder is empty.",
+    "empty": "Empty",
+    "more_one": "Only the first {{count}} item is shown",
+    "more_other": "Only the first {{count}} items are shown",
+    "lockedTip": "Private file. Chats can't read or change it.",
+    "nameAria": "Name",
+    "git": {
+      "modified": "Modified",
+      "added": "Added",
+      "deleted": "Deleted",
+      "folderChanged": "Contains changes"
+    },
+    "newFile": {
+      "error": "Couldn't create file “{{name}}”. {{error}}"
+    },
+    "newFolder": {
+      "error": "Couldn't create folder “{{name}}”. {{error}}"
+    },
+    "rename": {
+      "error": "Couldn't rename “{{name}}”. {{error}}"
+    },
+    "delete": {
+      "fileConfirm": "Delete “{{name}}”? It moves to the Recycle Bin, if there is one.",
+      "folderConfirm": "Delete folder “{{name}}” and its contents? They move to the Recycle Bin, if there is one.",
+      "error": "Couldn't delete “{{name}}”. {{error}}"
+    },
+    "place": {
+      "moveIntoItself": "A folder can't be moved into itself.",
+      "copyIntoItself": "A folder can't be copied into itself.",
+      "moveError": "Couldn't move “{{name}}”. {{error}}",
+      "copyError": "Couldn't copy “{{name}}”. {{error}}"
+    },
+    "placed": {
+      "moved": "Moved “{{name}}” to “{{folder}}”",
+      "movedAs": "Moved “{{name}}” to “{{folder}}” as “{{as}}”",
+      "movedTop": "Moved “{{name}}” to the top folder",
+      "movedTopAs": "Moved “{{name}}” to the top folder as “{{as}}”",
+      "copied": "Copied “{{name}}” to “{{folder}}”",
+      "copiedAs": "Copied “{{name}}” to “{{folder}}” as “{{as}}”",
+      "copiedTop": "Copied “{{name}}” to the top folder",
+      "copiedTopAs": "Copied “{{name}}” to the top folder as “{{as}}”"
+    },
+    "taken": {
+      "title": "“{{name}}” is already in “{{folder}}”",
+      "titleTop": "“{{name}}” is already in the top folder",
+      "manyTitle_one": "{{count}} name is already in “{{folder}}”",
+      "manyTitle_other": "{{count}} names are already in “{{folder}}”",
+      "manyTitleTop_one": "{{count}} name is already in the top folder",
+      "manyTitleTop_other": "{{count}} names are already in the top folder",
+      "text": "Replace it, or keep both? The new one will be named “{{free}}”.",
+      "inItText": "It can't be replaced because it contains what you're moving. The new one will be named “{{free}}”.",
+      "manyText": "Replace them, or keep both? The new ones get new names.",
+      "replace": "Replace",
+      "replaceTip": "Undo brings back the replaced one.",
+      "keepBoth": "Keep both"
+    },
+    "drop": {
+      "tooBigServer": "Too big to copy here. Use the file manager instead.",
+      "readFileError": "Couldn't read “{{name}}”.",
+      "readError": "Couldn't read the dropped files.",
+      "tooMany": "Too many files to copy at once. The limit is {{limit}}.",
+      "tooBigFile": "“{{name}}” is too big to copy here ({{size}}). The limit is {{limit}} per file.",
+      "tooBigAll": "Too much to copy at once ({{size}}). The limit is {{limit}}.",
+      "copying_one": "Copying {{count}} file…",
+      "copying_other": "Copying {{count}} files…",
+      "error": "Couldn't copy the files. {{error}}",
+      "copiedFiles_one": "Copied {{count}} file to “{{folder}}”",
+      "copiedFiles_other": "Copied {{count}} files to “{{folder}}”",
+      "copiedFilesTop_one": "Copied {{count}} file to the top folder",
+      "copiedFilesTop_other": "Copied {{count}} files to the top folder",
+      "copiedFolders_one": "Copied {{count}} folder to “{{folder}}”",
+      "copiedFolders_other": "Copied {{count}} folders to “{{folder}}”",
+      "copiedFoldersTop_one": "Copied {{count}} folder to the top folder",
+      "copiedFoldersTop_other": "Copied {{count}} folders to the top folder",
+      "skipped_one": "{{count}} file was already there and wasn't changed.",
+      "skipped_other": "{{count}} files were already there and weren't changed."
+    },
+    "undo": {
+      "error": "Couldn't undo. {{error}}"
+    },
+    "reveal": {
+      "error": "Couldn't show “{{name}}” in the file manager. {{error}}"
+    },
+    "menu": {
+      "open": "Open",
+      "changes": "Open changes",
+      "addToChat": "Add to chat",
+      "newFile": "New file…",
+      "newFolder": "New folder…",
+      "rename": "Rename…",
+      "cut": "Cut",
+      "copy": "Copy",
+      "paste": "Paste “{{name}}”",
+      "copyPath": "Copy path",
+      "copyRelativePath": "Copy relative path",
+      "reveal": "Show in file manager"
+    },
+    "found": {
+      "aria": "Search results",
+      "searching": "Searching…",
+      "empty": "No files match “{{query}}”"
+    }
+  },
+  "editorGroups": {
+    "aria": "Open files",
+    "tab": {
+      "webTip": "Preview of {{path}}",
+      "commitTip": "Changes in commit {{commit}}",
+      "previewTip": "Preview tab. Double-click to keep it open.",
+      "web": "preview"
+    },
+    "preview": {
+      "openTip": "Open preview",
+      "showTip": "Show preview",
+      "hideTip": "Hide preview",
+      "rightTip": "Move preview to the right",
+      "belowTip": "Move preview below"
+    },
+    "diff": {
+      "noneTip": "No changes since the last commit",
+      "showTip": "Show changes",
+      "hideTip": "Hide changes"
+    },
+    "findTip": "Find (Ctrl+F)",
+    "split": {
+      "right": "Split right",
+      "down": "Split down",
+      "needTip": "Open another file in this pane first"
+    },
+    "gone": {
+      "text": "This file was deleted on disk. Save to restore it.",
+      "save": "Save again"
+    },
+    "stale": {
+      "text": "This file changed on disk, and you have unsaved changes.",
+      "keep": "Keep mine",
+      "keepTip": "Keep your version. Saving overwrites the file on disk."
+    },
+    "conflict": {
+      "text": "Couldn't save. The file changed on disk since you opened it.",
+      "overwrite": "Overwrite",
+      "overwriteTip": "Replace the file on disk with your version"
+    },
+    "reload": "Reload",
+    "reloadTip": "Load the file from disk. Your changes will be lost.",
+    "commitBar": "Changes from <b>{{commit}}</b>. Read-only.",
+    "commitBarSubject": "Changes from <b>{{commit}}</b>: {{subject}}. Read-only.",
+    "loading": "Loading…",
+    "binary": "{{name}} is a binary file and can't be shown.",
+    "binarySize": "{{name}} is a binary file ({{size}}) and can't be shown.",
+    "big": "{{name}} is too large to open ({{size}}).",
+    "menu": {
+      "keepOpen": "Keep open",
+      "middleClick": "Middle-click",
+      "closeOthers": "Close others"
+    }
+  },
+  "previews": {
+    "canvasTip": "Scroll to zoom. Drag to move.",
+    "lightTip": "Light background",
+    "darkTip": "Dark background",
+    "fit": "Fit",
+    "fitTip": "Fit to view (0)",
+    "actualTip": "Actual size (1)",
+    "zoomOutTip": "Zoom out (−)",
+    "zoomInTip": "Zoom in (+)",
+    "zoomTip": "Zoom",
+    "imageError": "Couldn't show this image.",
+    "svgInvalid": "This SVG has errors. Showing the last valid version.",
+    "web": {
+      "notFound": "{{file}} isn't in the folder.",
+      "error": "Couldn't show the preview.",
+      "reload": "Reload",
+      "pathAria": "Page path",
+      "openTip": "Open in browser",
+      "starting": "Starting preview…",
+      "frame": "Preview of {{path}}"
+    }
+  },
+  "breadcrumbs": {
+    "setting": "Show breadcrumbs",
+    "aria": "Breadcrumbs",
+    "findSymbol": "Search symbols",
+    "findFile": "Search files",
+    "upTip": "Parent folder (Backspace)",
+    "loading": "Loading…",
+    "error": "Couldn't read the folder. {{error}}",
+    "noMatches": "No matches",
+    "noSymbols": "No symbols",
+    "emptyFolder": "This folder is empty."
+  },
+  "folderPicker": {
+    "title": "Open folder",
+    "lead": "The chat works in the folder you pick.",
+    "computer": "This computer",
+    "recent": "Recent",
+    "up": "Up",
+    "pathAria": "Folder path",
+    "pathPlaceholder": "C:\\Users\\me\\project",
+    "pathTip": "Click empty space to type a path",
+    "notFound": "Folder not found",
+    "paste": "Paste",
+    "pasteTip": "Go to the copied path",
+    "newFolder": "New folder",
+    "newNameAria": "Folder name",
+    "cols": {
+      "name": "Name",
+      "modified": "Modified",
+      "size": "Size"
+    },
+    "listAria": "Folders",
+    "loading": "Loading…",
+    "empty": "This folder is empty.",
+    "noPlaces": "No places",
+    "openTip": "Open “{{name}}”",
+    "gitTip": "Git repository",
+    "hint": "Pick a folder",
+    "open": "Open folder"
+  },
+  "helpers": {
+    "state": {
+      "working": "Working",
+      "done": "Finished",
+      "denied": "Denied",
+      "stopped": "Stopped",
+      "failed": "Failed"
+    },
+    "name": "Helper {{n}}",
+    "tokens": "{{tokens}} tokens",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "pillTip": "Show helpers",
+    "pill_one": "{{count}} helper",
+    "pill_other": "{{count}} helpers",
+    "pillWorking_one": "{{working}} of {{count}} helper working",
+    "pillWorking_other": "{{working}} of {{count}} helpers working",
+    "backTip": "All helpers (Esc)",
+    "title": "Helpers",
+    "thisChat": "This chat",
+    "context": "{{tokens}} tokens in context",
+    "startedBy": "Started by {{model}}",
+    "noReportYet": "No report yet",
+    "noReport": "No report",
+    "prompt": "Prompt",
+    "stepsTitle": "Steps ({{count}})",
+    "noStepsYet": "No steps yet",
+    "noSteps": "No steps",
+    "now": {
+      "asking": "Waiting for approval:",
+      "working": "Working:",
+      "starting": "Starting"
+    },
+    "kind": "Helper",
+    "expandTip": "Expand",
+    "collapseTip": "Collapse",
+    "moreTip": "Show full prompt",
+    "lessTip": "Show less",
+    "in": "In",
+    "transcript": "Show transcript"
+  },
+  "approval": {
+    "unsaved": "This chat isn't saved yet. Send the message again.",
+    "expired": "This request is no longer waiting. Send your message again.",
+    "error": "Couldn't send your answer. Try again. {{error}}",
+    "tool": "Tool",
+    "sending": "Sending",
+    "deny": "Deny",
+    "denyTip": "Deny (Esc). Text in the message box is sent with it.",
+    "always": "Always allow",
+    "alwaysTip": "Don't ask again for this in this chat",
+    "allow": "Allow",
+    "allowTip": "Allow once (Enter)",
+    "plan": {
+      "title": "Plan",
+      "ask": "Nothing has changed yet. Go ahead?",
+      "keep": "Keep planning",
+      "keepTip": "Keep planning (Esc). Text in the message box is sent as feedback.",
+      "yesAsk": "Yes, ask before edits",
+      "askTip": "Asks before every edit and command.",
+      "yesAuto": "Yes, in auto mode",
+      "autoTip": "Only risky steps wait for your approval."
+    }
+  },
+  "stepsMode": {
+    "modes": {
+      "ask": {
+        "label": "Ask before edits",
+        "tip": "Asks before editing files or running commands."
+      },
+      "edits": {
+        "label": "Auto",
+        "tip": "Edits and runs commands without asking. A safety check stops risky steps."
+      },
+      "plan": {
+        "label": "Plan mode",
+        "tip": "Explores, then proposes a plan for you to approve."
+      },
+      "all": {
+        "label": "Bypass permissions",
+        "tip": "Nothing is asked. Use it in a folder under git."
+      },
+      "loop": {
+        "label": "Keep going",
+        "tip": "Works in a separate copy until done. Asks only before risky steps."
+      }
+    },
+    "doing": {
+      "writing": "Writing",
+      "thinking": "Thinking"
+    },
+    "code": "Code",
+    "codeTip": "Work in a folder",
+    "cant": "This model can't work in a folder. Pick a Claude, Strata, Ollama or OpenRouter model.",
+    "cantModel": "{{model}} can't work in a folder. Pick a Claude, Strata, Ollama or OpenRouter model.",
+    "pickModel": "Pick another model",
+    "answerPlaceholder": "Your answer",
+    "planPlaceholder": "Changes to the plan",
+    "why": {
+      "folder": "Pick a folder first",
+      "model": "Pick a model that can work in a folder"
+    },
+    "fixedTip": "This chat keeps going in this mode.",
+    "modeTip": "Change mode (Shift+Tab)",
+    "modeHead": "Mode",
+    "modeHeadKey": "Shift+Tab to switch",
+    "folder": {
+      "none": "No folder",
+      "noneTip": "Pick a folder on the left",
+      "head": "Work in",
+      "other": "Another folder…"
+    },
+    "stuck": {
+      "title": "The model may be stuck.",
+      "text": "Graphics memory may be full. Restarting stops this answer. Send it again afterwards.",
+      "busy": "Restarting…",
+      "done": "Restarting (about a minute)",
+      "restart": "Restart model"
+    },
+    "status": {
+      "askingTip": "Go to the waiting step",
+      "asking": "Waiting for approval",
+      "question": "Waiting for your answer",
+      "rateTip": "Writing speed",
+      "rate": "{{rate}} tok/s",
+      "stop": "<kbd>Esc</kbd> to stop",
+      "todoHideTip": "Collapse to-do list",
+      "todoShowTip": "Show to-do list",
+      "allDone_one": "All {{count}} done",
+      "allDone_other": "All {{count}} done",
+      "progress_one": "{{done}} of {{count}}",
+      "progress_other": "{{done}} of {{count}}"
+    }
+  },
+  "stepsCode": {
+    "collapseTip": "Collapse",
+    "expandTip": "Expand",
+    "fileTip": "Open {{file}}",
+    "fileLineTip": "Open {{file}} at line {{line}}",
+    "chatTip": "Open “{{title}}”",
+    "waiting": "Waiting for you",
+    "skipped": "Skipped",
+    "notRun": "Not run",
+    "denied": "Denied",
+    "shotTip": "Screenshot",
+    "shotAlt": "Screenshot of the page",
+    "card": {
+      "run": "Command",
+      "search": "Search",
+      "read": "Read",
+      "web": "Web",
+      "agent": "Helper",
+      "output": "Output"
+    },
+    "showLess": "Show less",
+    "showAll_one": "Show all {{count}} line",
+    "showAll_other": "Show all {{count}} lines",
+    "copyCommand": "Copy command",
+    "noOutput": "No output",
+    "unchanged_one": "{{count}} unchanged line",
+    "unchanged_other": "{{count}} unchanged lines",
+    "change": "Change",
+    "changedFiles_one": "Changed {{count}} file",
+    "changedFiles_other": "Changed {{count}} files",
+    "summary": {
+      "read_one": "read {{count}} file",
+      "read_other": "read {{count}} files",
+      "edited_one": "edited {{count}} file",
+      "edited_other": "edited {{count}} files",
+      "ran_one": "ran {{count}} command",
+      "ran_other": "ran {{count}} commands",
+      "searched_one": "searched {{count}} time",
+      "searched_other": "searched {{count}} times",
+      "opened_one": "opened {{count}} page",
+      "opened_other": "opened {{count}} pages",
+      "helpers_one": "used {{count}} helper",
+      "helpers_other": "used {{count}} helpers",
+      "asked_one": "asked {{count}} question",
+      "asked_other": "asked {{count}} questions",
+      "planned_one": "made {{count}} plan",
+      "planned_other": "made {{count}} plans",
+      "other_one": "{{count}} other step",
+      "other_other": "{{count}} other steps",
+      "todoOnly": "Updated the to-do list",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed"
+    }
+  },
+  "stepsAsk": {
+    "progress_one": "{{at}} of {{count}}",
+    "progress_other": "{{at}} of {{count}}",
+    "pickAny": "Pick any",
+    "pickOne": "Pick one",
+    "skip": "Skip",
+    "skipTip": "Continue without answering",
+    "other": "Other <hint>Type your own answer</hint>",
+    "waiting": "Waiting for your answer below",
+    "asking": "Asking…",
+    "notAnswered": "Not answered"
+  },
+  "chatRef": {
+    "lines": "{{file}}, lines {{from}}–{{to}}",
+    "line": "{{file}}, line {{line}}",
+    "noFolder": "No folder is open.",
+    "hidden": "“{{name}}” is private, so it wasn't added.",
+    "noChat": "No chat here to add it to.",
+    "noFile": "Open a file first.",
+    "tooMany_one": "Couldn't add. The limit is {{count}} reference per message.",
+    "tooMany_other": "Couldn't add. The limit is {{count}} references per message.",
+    "folder": "Folders can't be added. Drop a file instead.",
+    "openError": "Couldn't open {{file}} here.",
+    "autoOffTip": "Send {{ref}} with your message",
+    "autoOnTip": "{{ref}} is sent with your message. Select lines to narrow it.",
+    "pinTip": "{{key}} pins it",
+    "pinnedTip": "{{ref}} is sent with your next message.",
+    "gone": "{{file}} isn't in this folder anymore."
+  },
+  "cm": {
+    "find": "Find",
+    "replace": "Replace",
+    "next": "next",
+    "previous": "previous",
+    "all": "all",
+    "matchCase": "match case",
+    "regexp": "regexp",
+    "byWord": "by word",
+    "replaceOne": "replace",
+    "replaceAll": "replace all",
+    "close": "close",
+    "currentMatch": "current match",
+    "onLine": "on line",
+    "replacedMatches": "replaced $ matches",
+    "replacedOnLine": "replaced match on line $",
+    "goToLine": "Go to line",
+    "go": "go",
+    "foldLine": "Fold line",
+    "unfoldLine": "Unfold line",
+    "foldedCode": "folded code",
+    "unfold": "unfold",
+    "to": "to",
+    "foldedLines": "Folded lines",
+    "unfoldedLines": "Unfolded lines",
+    "controlCharacter": "Control character",
+    "selectionDeleted": "Selection deleted",
+    "diagnostics": "Diagnostics",
+    "noDiagnostics": "No diagnostics",
+    "completions": "Completions",
+    "accept": "Accept",
+    "reject": "Reject",
+    "revertChunk": "Revert this chunk",
+    "unchangedLines": "$ unchanged lines",
+    "moreLines": "$ more lines"
+  },
+  "cmChanges": {
+    "label_one": "Change {{n}} of {{count}}",
+    "label_other": "Change {{n}} of {{count}}",
+    "previous": "Previous change",
+    "next": "Next change",
+    "revert": "Revert change",
+    "stage": "Stage change",
+    "cantStage": "Only changes to committed files can be staged",
+    "staged": "Change staged"
+  },
+  "cursorPos": {
+    "tip": "Line and column",
+    "at": "Ln {{line}}, Col {{col}}",
+    "selected_one": "Ln {{line}}, Col {{col}} ({{count}} selected)",
+    "selected_other": "Ln {{line}}, Col {{col}} ({{count}} selected)"
+  },
+  "lsp": {
+    "outside": "{{path}} isn't in this project's folders.",
+    "serverDown": "Can't reach the server. {{error}}",
+    "notConnected": "The language server isn't connected.",
+    "stopped": "{{name}} language server stopped.",
+    "startError": "Couldn't start the language server. {{error}}",
+    "edit": {
+      "skipped_one": "{{count}} file outside the project's folders wasn't changed.",
+      "skipped_other": "{{count}} files outside the project's folders weren't changed.",
+      "changed_one": "Changed {{count}} file.",
+      "changed_other": "Changed {{count}} files.",
+      "saved_one": "{{count}} file that wasn't open was saved.",
+      "saved_other": "{{count}} files that weren't open were saved."
+    },
+    "spot": {
+      "blank": "Put the cursor on a name first.",
+      "comment": "That's a comment. Put the cursor on a name.",
+      "keyword": "“{{word}}” is a keyword.",
+      "string": "That's inside a string."
+    },
+    "cant": {
+      "definition": "This language server can't find definitions.",
+      "typeDefinition": "This language server can't find type definitions.",
+      "implementation": "This language server can't find implementations.",
+      "references": "This language server can't find references."
+    },
+    "found": {
+      "onlyImplementation": "{{name}} has no other implementations.",
+      "ownType": "This is the type of {{name}}.",
+      "noDefinition": "No definition found for {{name}}.",
+      "noTypeDefinition": "No type definition found for {{name}}.",
+      "noImplementation": "No implementations found for {{name}}.",
+      "error": "Couldn't look this up. {{error}}",
+      "noReferences": "No references found for {{name}}.",
+      "unused": "{{name}} is defined here and isn't used anywhere.",
+      "onlyHere": "{{name}} isn't used anywhere else.",
+      "referencesError": "Couldn't find references. {{error}}"
+    },
+    "none": "No language server for this kind of file.",
+    "missing": "Install {{name}} support from the status bar.",
+    "starting": "{{name}} is still starting.",
+    "notRunning": "{{name}} isn't running.",
+    "rename": {
+      "comment": "That's a comment. Put the cursor on a name to rename it.",
+      "keyword": "“{{word}}” is a keyword and can't be renamed.",
+      "blank": "Put the cursor on a name to rename it.",
+      "string": "This string can't be renamed.",
+      "stringWhy": "This string can't be renamed. {{reason}}",
+      "cant": "{{name}} can't be renamed.",
+      "cantWhy": "{{name}} can't be renamed. {{reason}}",
+      "label": "Rename {{name}} to",
+      "done_one": "Renamed in {{count}} place.",
+      "done_other": "Renamed in {{count}} places.",
+      "error": "Couldn't rename. {{error}}"
+    }
+  }
+}

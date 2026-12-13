@@ -3,11 +3,12 @@
 // asked by ./format.ts each time it formats, shown in the status bar (./format-menu.tsx), in Settings → Code editor →
 // Formatting and in "Pick the formatter for this kind of file". Nothing of the editor is loaded by this file, so the
 // status bar and Settings can use it before CodeMirror is.
+import i18n from "i18next";
 import { useSyncExternalStore } from "react";
 import type { EditorView } from "@codemirror/view";
 import { run } from "../../commands";
 import { kept } from "../files";
-import { formatInfo, type FormatInfo } from "./format-store";
+import { formatInfo, prettierName, type FormatInfo } from "./format-store";
 
 export type Choice = "auto" | "prettier" | "server";
 
@@ -32,16 +33,16 @@ export const extOf = (path: string) => (/\.([^./\\]+)$/.exec(path)?.[1] || "").t
 export const langOf = (path: string): Lang | null => LANGS[extOf(path)] || null;
 export const langName = (id: string) => BY_ID.get(id)?.name || id;
 
-/** The language servers (server/code/editor.ts's ids) and how they're named: in a menu, and in a sentence. */
-const SERVERS: Record<string, { name: string; by: string }> = {
-  typescript: { name: "TypeScript", by: "TypeScript's language server" },
-  css: { name: "CSS language server", by: "the CSS language server" },
-  html: { name: "HTML language server", by: "the HTML language server" },
-  json: { name: "JSON language server", by: "the JSON language server" },
-  rust: { name: "rust-analyzer", by: "rust-analyzer" },
-  go: { name: "gopls", by: "gopls" },
-  c: { name: "clangd", by: "clangd" },
-  python: { name: "Pyright", by: "Pyright" },
+/** The language servers (server/code/editor.ts's ids) and how they're named, in the language shown when asked. */
+const SERVERS: Record<string, () => string> = {
+  typescript: () => "TypeScript",
+  css: () => i18n.t("codeTools:format.server.css"),
+  html: () => i18n.t("codeTools:format.server.html"),
+  json: () => i18n.t("codeTools:format.server.json"),
+  rust: () => "rust-analyzer",
+  go: () => "gopls",
+  c: () => "clangd",
+  python: () => "Pyright",
 };
 /** Which language server a language has (as src/code/lsp.ts picks it). */
 const SERVER_OF: Record<string, string> = {
@@ -51,8 +52,8 @@ const SERVER_OF: Record<string, string> = {
 /** Servers that never format (Pyright only checks). */
 const NO_FORMAT = new Set(["python"]);
 export const serverOf = (lang: string) => SERVER_OF[lang] || null;
-export const serverName = (id: string) => SERVERS[id]?.name || id;
-export const serverBy = (id: string | null | undefined) => (id && SERVERS[id]?.by) || "the language server";
+/** A server's name; for none known, "Language server". */
+export const serverName = (id: string | null | undefined) => (id ? SERVERS[id]?.() || id : i18n.t("codeTools:format.server.generic"));
 /** Whether a language has a language server that can format it. */
 export const serverFormats = (lang: string) => { const s = serverOf(lang); return !!s && !NO_FORMAT.has(s); };
 /** The choices a language can have besides "by itself" (Settings lists only these). */
@@ -91,8 +92,8 @@ export function unmetNote(lang: Lang, c: Choice, server?: string | null): string
   if (c === "auto" || noted.has(lang.id)) return "";
   noted.add(lang.id);
   return c === "prettier"
-    ? `You picked Prettier for ${lang.name} files, and there's none for this folder now, so they're formatted by themselves until there is (Settings → Code editor → Formatting).`
-    : `You picked ${serverBy(server)} for ${lang.name} files, and it isn't running or doesn't format them now, so they're formatted by themselves until it does.`;
+    ? i18n.t("codeTools:format.unmetPrettier", { lang: lang.name })
+    : i18n.t("codeTools:format.unmetServer", { lang: lang.name, server: serverName(server) });
 }
 
 // ---- Which Prettier a folder has (asked of the server, kept a little while) ----
@@ -133,7 +134,7 @@ export const serverCan = (view: EditorView | null) => (view ? probe(view) : null
  *  known); `format`: it said it formats (null: not known yet, it isn't running). */
 export interface ServerNow { id: string; state: "ready" | "starting" | "installing" | "missing" | "failed" | "off" | "none"; format: boolean | null; message?: string }
 /** One formatter in the menu: `off` says why it can't be used now; `fix` what a click on it does then. */
-export interface Entry { choice: Choice; name: string; hint: string; /** A server, in a sentence. */ by?: string; off?: string; fix?: "prettier" | "install" | "restart" | "lsp" }
+export interface Entry { choice: Choice; name: string; hint: string; off?: string; fix?: "prettier" | "install" | "restart" | "lsp" }
 export interface Formatters {
   lang: Lang; choice: Choice; entries: Entry[];
   /** What formats it now: its name ("Prettier", "TypeScript"), null for nothing. */
@@ -160,38 +161,36 @@ export function formattersFor(path: string, prettier: FormatInfo | null | false,
   const sid = serverOf(lang.id), s = sid && !NO_FORMAT.has(sid) ? server || { id: sid, state: "none" as const, format: null } : null;
   const entries: Entry[] = [];
   // (Prettier: there, or not installed; the server: running and formatting, starting, missing, stopped.)
-  const pName = p ? `Prettier${p.version ? ` ${p.version}` : ""}` : "Prettier";
-  if (knows) entries.push(p ? { choice: "prettier", name: "Prettier", hint: p.by === "own" ? `the folder's own, ${p.version || ""}`.replace(/, $/, "") : `downloaded, ${p.version || ""}`.replace(/, $/, "") }
-    : p === undefined ? { choice: "prettier", name: "Prettier", hint: "looking…" }
-      : { choice: "prettier", name: "Prettier", hint: "not installed", off: "There's no Prettier for this folder: install one in Settings → Code editor → Formatting (or add it to the folder's node_modules).", fix: "prettier" });
+  if (knows) entries.push(p ? { choice: "prettier", name: "Prettier", hint: p.by === "own" ? (p.version ? i18n.t("codeTools:format.hint.ownVersion", { version: p.version }) : i18n.t("codeTools:format.hint.own")) : p.version ? i18n.t("codeTools:format.hint.downloadedVersion", { version: p.version }) : i18n.t("codeTools:format.hint.downloaded") }
+    : p === undefined ? { choice: "prettier", name: "Prettier", hint: i18n.t("codeTools:format.hint.checking") }
+      : { choice: "prettier", name: "Prettier", hint: i18n.t("codeTools:format.hint.notInstalled"), off: i18n.t("codeTools:format.off.noPrettier"), fix: "prettier" });
   const sOk = !!s && (s.state === "ready" ? s.format !== false : s.state === "starting" || s.state === "installing");
   if (s) {
-    const name = serverName(s.id), by = serverBy(s.id);
-    entries.push(s.state === "ready" && s.format === false ? { choice: "server", name, by, hint: `doesn't format ${lang.name} files`, off: `${cap(serverBy(s.id))} is running, and says it can't format ${lang.name} files.` }
-      : s.state === "ready" ? { choice: "server", name, by, hint: "language server" }
-        : s.state === "starting" || s.state === "installing" ? { choice: "server", name, by, hint: s.state === "starting" ? "starting…" : "installing…" }
-          : s.state === "missing" ? { choice: "server", name, by, hint: "not installed", off: `${cap(serverBy(s.id))} isn't installed${s.message ? `: ${s.message}` : ""}. Click to see the language servers.`, fix: "lsp" }
-            : s.state === "none" ? { choice: "server", name, by, hint: "not running", off: `${cap(serverBy(s.id))} isn't running for this file.`, fix: "lsp" }
-              : { choice: "server", name, by, hint: "stopped", off: `${cap(serverBy(s.id))} stopped${s.message ? `: ${s.message}` : ""}. Click to start it again.`, fix: "restart" });
+    const name = serverName(s.id);
+    entries.push(s.state === "ready" && s.format === false ? { choice: "server", name, hint: i18n.t("codeTools:format.hint.cantFormat", { lang: lang.name }), off: i18n.t("codeTools:format.off.cantFormat", { server: name, lang: lang.name }) }
+      : s.state === "ready" ? { choice: "server", name, hint: i18n.t("codeTools:format.hint.server") }
+        : s.state === "starting" || s.state === "installing" ? { choice: "server", name, hint: s.state === "starting" ? i18n.t("codeTools:format.hint.starting") : i18n.t("codeTools:format.hint.installing") }
+          : s.state === "missing" ? { choice: "server", name, hint: i18n.t("codeTools:format.hint.notInstalled"), off: s.message ? i18n.t("codeTools:format.off.missingError", { server: name, error: s.message }) : i18n.t("codeTools:format.off.missing", { server: name }), fix: "lsp" }
+            : s.state === "none" ? { choice: "server", name, hint: i18n.t("codeTools:format.hint.notRunning"), off: i18n.t("codeTools:format.off.notRunning", { server: name }), fix: "lsp" }
+              : { choice: "server", name, hint: i18n.t("codeTools:format.hint.stopped"), off: s.message ? i18n.t("codeTools:format.off.stoppedError", { server: name, error: s.message }) : i18n.t("codeTools:format.off.stopped", { server: name }), fix: "restart" });
   }
-  const auto = p ? { by: "prettier" as const, name: "Prettier", full: `${pName}${p.by === "own" ? " (the folder's own)" : " (downloaded)"}` }
-    : s && s.state === "ready" && s.format ? { by: "server" as const, name: serverName(s.id), full: serverBy(s.id) } : null;
-  const autoHint = !knows ? (s ? "the language server" : "nothing here formats these files") : s ? "Prettier, else the language server" : "Prettier when there is one";
-  entries.unshift({ choice: "auto", name: "By itself", hint: autoHint });
+  const auto = p ? { by: "prettier" as const, name: "Prettier", full: prettierName({ by: p.by, version: p.version }) }
+    : s && s.state === "ready" && s.format ? { by: "server" as const, name: serverName(s.id), full: serverName(s.id) } : null;
+  const autoHint = !knows ? (s ? i18n.t("codeTools:format.hint.autoServer") : i18n.t("codeTools:format.hint.autoNothing")) : s ? i18n.t("codeTools:format.hint.autoBoth") : i18n.t("codeTools:format.hint.autoPrettier");
+  entries.unshift({ choice: "auto", name: i18n.t("codeTools:format.automatic"), hint: autoHint });
   let now = auto, unmet = false;
   if (choice === "prettier") { if (p) now = auto; else if (p === null || !knows) unmet = true; }
   if (choice === "server") {
-    if (s && sOk) now = { by: "server", name: serverName(s.id), full: serverBy(s.id) };
+    if (s && sOk) now = { by: "server", name: serverName(s.id), full: serverName(s.id) };
     else unmet = true;
   }
   return { lang, choice, entries, now, unmet };
 }
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What's said once a choice was made. */
 export const choiceSaid = (name: string, c: Choice, server: string | null) =>
-  c === "auto" ? `${name} files are formatted by themselves now: Prettier when there is one, else the language server.`
-    : c === "prettier" ? `${name} files are formatted with Prettier now.` : `${name} files are formatted by ${serverBy(server)} now.`;
+  c === "auto" ? i18n.t("codeTools:format.saidAuto", { lang: name })
+    : c === "prettier" ? i18n.t("codeTools:format.saidPrettier", { lang: name }) : i18n.t("codeTools:format.saidServer", { lang: name, server: serverName(server) });
 /** What a click on a formatter that can't be used now does: leads to where it's installed, or starts it again
  *  (`restart`, the status bar's; else the command). */
 export function fixIt(fix: NonNullable<Entry["fix"]>, o: { restart?: () => void; install?: () => void } = {}) {

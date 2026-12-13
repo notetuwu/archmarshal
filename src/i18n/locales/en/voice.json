@@ -1,0 +1,232 @@
+{
+  "input": {
+    "tip": "Voice input (Ctrl+Space)",
+    "recordingTip": "Finish (Enter) or discard (Esc)",
+    "downloadingTip": "Downloading the speech model (290 MB) from huggingface.co",
+    "downloading": "Downloading speech model, {{percent}}…",
+    "noMicApi": "This browser can't use the microphone here. Open the page at 127.0.0.1 or localhost.",
+    "notInstalled": "Voice input isn't installed. Download a model in Settings.",
+    "letGoEarly": "Let go too early. Keep holding until the microphone opens.",
+    "transcribeError": "Couldn't turn speech into text. {{error}}",
+    "startError": "Couldn't start recording. {{error}}",
+    "silent": "No sound from the microphone. Check that the browser uses the right one and it isn't muted.",
+    "tooShort": "Too short to hear anything. Talk while the microphone is listening.",
+    "noWords": "Couldn't make out any words. Try again closer to the microphone.",
+    "micBlocked": "The browser blocks the microphone. Allow it beside the address, then try again.",
+    "micMissing": "No microphone found. Plug one in or turn it on in the sound settings.",
+    "micBusy": "Couldn't open the microphone. Close other programs using it, or check the system's privacy settings.",
+    "micError": "Couldn't use the microphone. {{error}}"
+  },
+  "listen": {
+    "soundError": "Couldn't use sound in this page. {{error}}",
+    "serverLate": "The server isn't responding. Close the page's other tabs, then try again.",
+    "micGone": "The microphone was disconnected.",
+    "listenError": "Couldn't listen to the microphone. {{error}}"
+  },
+  "talk": {
+    "label": "Talk",
+    "tip": "Conversation mode",
+    "leaveTip": "Leave conversation mode",
+    "leave": "Leave",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "stopTip": "Stop reply",
+    "stopKeyTip": "Stop reply (Ctrl+Space)",
+    "withTip": "Talking with {{talker}}. Work done by {{model}}.",
+    "deviceTip": "Microphone: {{device}}",
+    "with": "with {{model}}",
+    "withManner": "with {{model}} · {{manner}}",
+    "pickTip": "Change model or manner",
+    "mannerHead": "Manner",
+    "modelHead": "Model",
+    "chatModel": "The chat's model ({{model}})",
+    "ownManner": "Your own",
+    "noModel": "No model",
+    "talkHere": "Talk here",
+    "openSettings": "Open settings",
+    "installVoice": "Install a voice to hear replies",
+    "installVoiceTip": "No voice installed. Replies are text only.",
+    "failedSay": "That didn't work. Details are in the chat.",
+    "ended": "The chat was closed.",
+    "status": {
+      "paused": "Paused. Talking in another chat.",
+      "micError": "Couldn't use the microphone.",
+      "muted": "Muted",
+      "opening": "Opening the microphone…",
+      "getting": "Getting your words…",
+      "hearing": "Hearing you…",
+      "hearingText": "“{{heard}}”",
+      "speaking": "Speaking…",
+      "thinking": "Thinking…",
+      "listening": "Listening",
+      "recording": "Listening…",
+      "push": "Hold Ctrl+Space to talk"
+    },
+    "task": {
+      "working": "{{title}} is working",
+      "workingOn": "{{title}}: {{doing}}",
+      "waiting": "{{title}} is waiting for you",
+      "waitingOn": "{{title}}: {{doing}}",
+      "failed": "{{title}} failed. {{error}}",
+      "done": "{{title}} is done"
+    },
+    "notSentNoModel": "Couldn't send “{{said}}”. Pick a model first.",
+    "notSentBusy": "Couldn't send “{{said}}”. Wait for the reply or stop it."
+  },
+  "talkSettings": {
+    "lead": "Talk with a chat and hear its replies. Turn it on with Talk in the message box.",
+    "model": "Model for conversation",
+    "modelNone": "The chat's own model",
+    "modelAbout": "The model that talks. The chat's model does the work.",
+    "modelGone": "That model isn't available. The chat's model talks instead.",
+    "modelStarts": "Talking starts {{model}} in Strata and stops the model it's running.",
+    "always": "Listen all the time",
+    "alwaysHint": "Speech is turned into text on this computer.",
+    "deaf": "Mute the microphone during replies",
+    "deafHint": "For speakers that the microphone picks up.",
+    "wait": "Pause before it answers",
+    "waitOptions": {
+      "quick": "Quick",
+      "quickHint": "Sends after half a second.",
+      "normal": "Normal",
+      "normalHint": "Sends after about a second.",
+      "patient": "Patient",
+      "patientHint": "Sends after about two seconds."
+    },
+    "tidy": "Remove filler words",
+    "modelAria": "Model for conversation: {{model}}",
+    "modelAriaNone": "Model for conversation: the chat's own"
+  },
+  "manner": {
+    "heading": "Manner",
+    "lead": "Tone and length of spoken replies.",
+    "label": "Manner",
+    "address": "Address me as",
+    "addressPlaceholder": "Your name, or sir",
+    "playSample": "Play sample",
+    "customize": "Customize",
+    "name": "Name",
+    "nameTaken": "That name is taken.",
+    "nameEmpty": "Enter a name.",
+    "text": "How it speaks",
+    "textPlaceholder": "Calm and formal. Short answers.",
+    "charCount_one": "{{count}} of {{max}} characters",
+    "charCount_other": "{{count}} of {{max}} characters",
+    "deleteTip": "Delete {{name}}",
+    "deleteConfirm": "Delete the manner “{{name}}”?",
+    "presetsHead": "Presets",
+    "yoursHead": "Yours",
+    "empty": "No instructions yet",
+    "newFrom": "New manner from {{name}}",
+    "defaultName": "My manner",
+    "copyName": "{{name}} copy",
+    "ownName": "My {{name}}",
+    "presets": {
+      "plain": {
+        "name": "Plain",
+        "about": "Clear and plain.",
+        "sample": "Mail is open. You have three new emails, and the newest is from your bank.",
+        "sampleAddressed": "Mail is open, {{address}}. You have three new emails, and the newest is from your bank."
+      },
+      "butler": {
+        "name": "Butler",
+        "about": "Formal and dry. Offers the obvious next step.",
+        "sample": "Mail is open. Three new since this morning, none of them pressing. Shall I read you the one from the bank?",
+        "sampleAddressed": "Mail is open, {{address}}. Three new since this morning, none of them pressing. Shall I read you the one from the bank?"
+      },
+      "friendly": {
+        "name": "Friendly",
+        "about": "Warm and casual.",
+        "sample": "Sure! Mail's open: three new ones since this morning, and nothing urgent.",
+        "sampleAddressed": "Sure, {{address}}! Mail's open: three new ones since this morning, and nothing urgent."
+      },
+      "terse": {
+        "name": "Terse",
+        "about": "As few words as possible.",
+        "sample": "Mail open. Three new, none urgent.",
+        "sampleAddressed": "Mail open. Three new, none urgent."
+      },
+      "teacher": {
+        "name": "Teacher",
+        "about": "Adds a short tip so you learn your way around.",
+        "sample": "Mail is open, with three new emails. I started with the unread ones, since those are usually what needs you.",
+        "sampleAddressed": "Mail is open, {{address}}, with three new emails. I started with the unread ones, since those are usually what needs you."
+      },
+      "wry": {
+        "name": "Wry",
+        "about": "Plain facts with a dry remark now and then.",
+        "sample": "Mail is open. Three new since this morning, and for once none of them is urgent.",
+        "sampleAddressed": "Mail is open, {{address}}. Three new since this morning, and for once none of them is urgent."
+      }
+    }
+  },
+  "readAloud": {
+    "tip": "Read aloud",
+    "stopTip": "Stop reading",
+    "error": "Couldn't read aloud. {{error}}",
+    "soundBlocked": "The browser blocked sound. Click the page, then try again."
+  },
+  "download": {
+    "hf": "{{size}} download from huggingface.co.",
+    "hfEngine": "{{size}} download from huggingface.co, plus {{engine}} for the voice engine from github.com.",
+    "hfGithub": "{{size}} download from huggingface.co and github.com.",
+    "hfGithubEngine": "{{size}} download from huggingface.co and github.com, plus {{engine}} for the voice engine.",
+    "done": "Downloaded, {{size}}.",
+    "inUse": "In use.",
+    "downloaded": "Downloaded.",
+    "engineMissing": "The voice engine is missing. Download it again.",
+    "getEngine": "Download voice engine ({{size}})",
+    "button": "Download {{name}}",
+    "progressEngine": "Downloading voice engine…",
+    "progress": "Downloading {{name}}…",
+    "received": "{{received}} of {{total}}",
+    "stopTip": "Stop download",
+    "deleteTip": "Delete {{name}}",
+    "deleteLastTip": "Delete {{name}}. Also deletes the voice engine."
+  },
+  "speechSettings": {
+    "lead": "Answers are read aloud on this computer. Code and tables are skipped.",
+    "kokoroAbout": "Most natural voice. English only.",
+    "supertonicAbout": "31 languages, including German.",
+    "english": "English",
+    "german": "German",
+    "noGerman": "Download Supertonic for German.",
+    "speed": "Speed",
+    "speedAria": "Reading speed",
+    "rates": {
+      "slower": "Slower",
+      "normal": "Normal",
+      "faster": "Faster",
+      "fast": "Fast"
+    },
+    "auto": "Read answers aloud automatically",
+    "picked": "{{voice}} ({{engine}})",
+    "playSample": "Play sample",
+    "groups": {
+      "kokoroBritish": "Kokoro, British",
+      "kokoroAmerican": "Kokoro, American",
+      "supertonicFemale": "Supertonic, female",
+      "supertonicMale": "Supertonic, male"
+    },
+    "voiceLabel": {
+      "britishFemale": "{{name}}, British, female",
+      "britishMale": "{{name}}, British, male",
+      "americanFemale": "{{name}}, American, female",
+      "americanMale": "{{name}}, American, male"
+    }
+  },
+  "voiceSettings": {
+    "lead": "Speech is turned into text on this computer. Audio never leaves it.",
+    "ultra": "Parakeet Ultra (recommended)",
+    "ultraAbout": "Fewest mistakes, especially in German and accented English. 25 languages.",
+    "parakeetAbout": "Accurate and fast. 25 languages.",
+    "parakeet": "Parakeet",
+    "whisper": "Whisper (base)",
+    "whisperAbout": "Small and quick. Makes more mistakes.",
+    "names": "Names to recognize",
+    "namesPlaceholder": "Hetzner, Jonas, Tokyo",
+    "namesHint": "Helps voice input spell these names right.",
+    "namesKnown": "Already known: {{names}}",
+    "saveError": "Couldn't save. The server isn't responding."
+  }
+}

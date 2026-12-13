@@ -2,6 +2,7 @@
 // aloud by themselves" is on (Settings → Voice), the answer being written read as its sentences come.
 import { useEffect, useRef, useState } from "react";
 import { Square, TriangleAlert, Volume2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ChatMessage } from "../../shared/types";
 import { followAnswer, onSpeechError, readAnswer, stopSpeaking, useReading, useSpeech } from "./speak";
 
@@ -10,6 +11,7 @@ export const answerText = (m: ChatMessage) => (m.parts || []).flatMap((p) => (p.
 
 /** "Read aloud" in an answer's action row; "Stop" while it reads that answer. Only there once the voices are downloaded. */
 export function ReadAloudButton({ readKey, markdown }: { readKey: string; markdown: string }) {
+  const { t } = useTranslation("voice");
   const s = useSpeech(), on = useReading(readKey);
   // (What went wrong while it read this answer: said beside the button until it's pressed again.)
   const [error, setError] = useState("");
@@ -19,10 +21,10 @@ export function ReadAloudButton({ readKey, markdown }: { readKey: string; markdo
   if (!s?.ready || (!markdown.trim() && !on)) return null;
   return <>
     <button type="button" className={`icon-btn${on ? " reading" : ""}`} aria-pressed={on} onClick={() => { setError(""); if (on) stopSpeaking(); else readAnswer(readKey, markdown); }}
-      title={on ? "Stop reading aloud" : "Read aloud: this answer, in the voice picked under Settings → Voice (code and tables are left out)"}>
+      title={on ? t("readAloud.stopTip") : t("readAloud.tip")}>
       {on ? <Square /> : <Volume2 />}
     </button>
-    {error && <span className="msg-error" title={error}><TriangleAlert /> It couldn't be read aloud: {error}</span>}
+    {error && <span className="msg-error" title={error}><TriangleAlert /> {t("readAloud.error", { error })}</span>}
   </>;
 }
 

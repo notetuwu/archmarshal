@@ -7,6 +7,7 @@
 // blame note, ../git-prefs.ts: showCommit) is found in the graph, scrolled to and unfolded.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import {
   ArrowDownToLine, ArrowUpFromLine, ChevronRight, CloudDownload, Copy, Crosshair, Ellipsis, FileClock, GitBranch,
   GitBranchPlus, GitCommitHorizontal, GitFork, LoaderCircle, LogIn, PencilLine, RefreshCw, Tag, Undo2,
@@ -19,6 +20,7 @@ import { freshLanes, layout, type Lanes, type Row } from "./git-graph";
 import { Item, Pop, under, type Place } from "./git-menu";
 import { gitFiles, gitGraph, type GitCommitFiles, type GitStatus, type GraphCommit } from "./git-types";
 import { commitWanted, onGitPrefs } from "./git-prefs";
+import { formatDateTime } from "../i18n/format";
 
 type Mark = "M" | "A" | "D";
 /** A row's height and a lane's width, in pixels: the lines of one row meet those of the next. */
@@ -72,6 +74,7 @@ function Through({ row }: { row: Row }) {
 }
 
 function Chips({ c, upstream, all }: { c: GraphCommit; upstream: string; all?: boolean }) {
+  const { t } = useTranslation("codeTools");
   if (!c.refs.length) return null;
   // (In a row, two at most and a count of the rest, so the subject keeps its room; pointing at the row shows them all.)
   const shown = all || c.refs.length <= 2 ? c.refs : c.refs.slice(0, 1), rest = c.refs.length - shown.length;
@@ -79,7 +82,7 @@ function Chips({ c, upstream, all }: { c: GraphCommit; upstream: string; all?: b
     <span className="gt-refs">
       {shown.map((r) => (
         <span key={r.kind + r.name} className={`gt-ref ${r.kind}${r.kind === "remote" && r.name === upstream ? " up" : ""}`}
-          title={r.kind === "head" ? (r.name === "HEAD" ? "HEAD is here, on no branch" : `${r.name}: the branch you're on (HEAD)`) : r.kind === "tag" ? `The tag ${r.name}` : r.kind === "remote" ? `${r.name}: the remote's branch, as last fetched${r.name === upstream ? " (the one this branch pulls from and pushes to)" : ""}` : `The branch ${r.name}`}>
+          title={r.kind === "head" ? (r.name === "HEAD" ? t("history.ref.detached") : t("history.ref.current", { name: r.name })) : r.kind === "tag" ? t("history.ref.tag", { name: r.name }) : r.kind === "remote" ? (r.name === upstream ? t("history.ref.upstream", { name: r.name }) : t("history.ref.remote", { name: r.name })) : t("history.ref.branch", { name: r.name })}>
           {r.kind === "tag" ? <Tag /> : r.kind === "head" ? <GitBranch /> : null}<span>{r.name}</span>
         </span>
       ))}
@@ -89,6 +92,7 @@ function Chips({ c, upstream, all }: { c: GraphCommit; upstream: string; all?: b
 }
 
 export function GitHistory(p: HistoryProps) {
+  const { t } = useTranslation("codeTools");
   const { root, status, file, busy, run } = p;
   const [all, setAll] = useState(() => kept.get("code-graph-all", true));
   const [own, setOwn] = useState(() => kept.get("code-graph-file", false));
@@ -100,19 +104,19 @@ export function GitHistory(p: HistoryProps) {
   const head = (
     <div className={`gt-head gt-hhead${p.onFold ? " folds" : ""}`}>
       {p.onFold
-        ? <button type="button" className="gt-fold" aria-expanded={p.open} onClick={p.onFold} title={p.open ? "Fold the history away" : "Show the history"}><ChevronRight className={`cs-chev${p.open ? " open" : ""}`} /><span>{fileMode ? "Timeline" : "Graph"}</span></button>
-        : <span>{fileMode ? "Timeline" : "Graph"}</span>}
-      <small title={fileMode ? file! : all ? "Every branch and tag" : `${status.branch || "HEAD"}${status.upstream ? ` and ${status.upstream}` : ""}`}>{fileMode ? baseName(file!) : all ? "all branches" : status.branch || "HEAD"}</small>
+        ? <button type="button" className="gt-fold" aria-expanded={p.open} onClick={p.onFold} title={p.open ? t("history.collapseTip") : t("history.expandTip")}><ChevronRight className={`cs-chev${p.open ? " open" : ""}`} /><span>{fileMode ? t("history.timeline") : t("history.graph")}</span></button>
+        : <span>{fileMode ? t("history.timeline") : t("history.graph")}</span>}
+      <small title={fileMode ? file! : all ? t("history.allTip") : status.upstream ? t("history.branchAndUpstream", { branch: status.branch || "HEAD", upstream: status.upstream }) : status.branch || "HEAD"}>{fileMode ? baseName(file!) : all ? t("history.all") : status.branch || "HEAD"}</small>
       <span className="gt-tools">
         {!fileMode && <button type="button" className={`icon-btn${all ? " on" : ""}`} onClick={() => { setAll(!all); kept.set("code-graph-all", !all); }}
-          title={all ? "Showing every branch and tag. Click to show only the branch you're on (and its upstream)." : "Showing only the branch you're on (and its upstream). Click to show every branch and tag."}><GitFork /></button>}
-        {!fileMode && <button type="button" className="icon-btn" onClick={() => locate.current?.()} title="Go to the commit you're on (HEAD)"><Crosshair /></button>}
-        <button type="button" className="icon-btn" disabled={!!busy || !status.remotes.length} onClick={() => run("fetch", {}, "Fetching")} title={status.remotes.length ? "Fetch: see what's new on the remote, changing nothing here" : "No remote to fetch from"}>{busy === "Fetching" ? <LoaderCircle className="spin" /> : <CloudDownload />}</button>
-        <button type="button" className="icon-btn" disabled={!!busy || !status.upstream} onClick={() => run("pull", {}, "Pulling")} title={status.upstream ? `Pull: bring ${status.upstream}'s new commits into ${status.branch}${status.behind ? ` (${status.behind} to pull)` : ""}` : "This branch has no upstream to pull from"}>{busy === "Pulling" ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}</button>
-        <button type="button" className="icon-btn" disabled={!!busy || !status.remotes.length || status.detached || status.unborn} onClick={() => run("push", {}, status.upstream ? "Pushing" : "Publishing")} title={!status.upstream ? `Publish ${status.branch || "the branch"} to the remote` : `Push: send ${status.branch}'s new commits to ${status.upstream}${status.ahead ? ` (${status.ahead} to push)` : ""}. Never forced.`}>{busy === "Pushing" || busy === "Publishing" ? <LoaderCircle className="spin" /> : <ArrowUpFromLine />}</button>
-        <button type="button" className="icon-btn" onClick={() => again.current?.()} title="Read the history again"><RefreshCw /></button>
+          title={all ? t("history.currentOnlyTip") : t("history.showAllTip")}><GitFork /></button>}
+        {!fileMode && <button type="button" className="icon-btn" onClick={() => locate.current?.()} title={t("history.locateTip")}><Crosshair /></button>}
+        <button type="button" className="icon-btn" disabled={!!busy || !status.remotes.length} onClick={() => run("fetch", {}, t("git.doing.fetching"))} title={status.remotes.length ? t("git.fetch.label") : t("git.push.noRemoteTip")}>{busy === t("git.doing.fetching") ? <LoaderCircle className="spin" /> : <CloudDownload />}</button>
+        <button type="button" className="icon-btn" disabled={!!busy || !status.upstream} onClick={() => run("pull", {}, t("git.doing.pulling"))} title={status.upstream ? t("git.pull.tip", { upstream: status.upstream }) : t("git.pull.noUpstreamTip")}>{busy === t("git.doing.pulling") ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}</button>
+        <button type="button" className="icon-btn" disabled={!!busy || !status.remotes.length || status.detached || status.unborn} onClick={() => run("push", {}, status.upstream ? t("git.doing.pushing") : t("git.doing.publishing"))} title={!status.upstream ? (status.branch ? t("git.publish.remoteTip", { branch: status.branch }) : t("git.publish.label")) : t("git.push.tip", { upstream: status.upstream })}>{busy === t("git.doing.pushing") || busy === t("git.doing.publishing") ? <LoaderCircle className="spin" /> : <ArrowUpFromLine />}</button>
+        <button type="button" className="icon-btn" onClick={() => again.current?.()} title={t("common:actions.refresh")}><RefreshCw /></button>
         <button type="button" className={`icon-btn${fileMode ? " on" : ""}`} disabled={!file} onClick={() => { setOwn(!own); kept.set("code-graph-file", !own); }}
-          title={!file ? "Open a file to see its own history here" : fileMode ? "Showing this file's history. Click for the repository's." : `Show this file's history (${baseName(file)}) instead of the repository's`}><FileClock /></button>
+          title={!file ? t("history.fileNoneTip") : fileMode ? t("history.repoTip") : t("history.fileTip", { file: baseName(file) })}><FileClock /></button>
       </span>
     </div>
   );
@@ -131,6 +135,7 @@ export function GitHistory(p: HistoryProps) {
 }
 
 function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryProps & { all: boolean; locate: React.MutableRefObject<(() => void) | null>; again: React.MutableRefObject<(() => void) | null> }) {
+  const { t } = useTranslation("codeTools");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
   const [more, setMore] = useState(false);
@@ -238,8 +243,8 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
   useEffect(() => () => clearTimeout(hoverT.current), []);
 
   if (error) return <div className="cs-note warn"><span>{error}</span></div>;
-  if (!rows) return <div className="cs-note"><LoaderCircle className="spin" /><span>Reading the history…</span></div>;
-  if (!rows.length) return <div className="cs-note"><span>{status.unborn ? "No commits yet. The first one you make shows here." : "No commits to show."}</span></div>;
+  if (!rows) return <div className="cs-note"><LoaderCircle className="spin" /><span>{t("history.loading")}</span></div>;
+  if (!rows.length) return <div className="cs-note"><span>{status.unborn ? t("history.noCommitsYet") : t("history.noCommits")}</span></div>;
   const items: ReactNode[] = [];
   for (const row of rows) {
     const c = row.c, isIn = flow.in.has(c.id), isOut = flow.out.has(c.id), on = open === c.id;
@@ -255,11 +260,11 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
           else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); setMenu({ at: under(e.currentTarget), c }); }
         }}>
         <Lines row={row} incoming={isIn} outgoing={isOut} />
-        <span className="gt-subj">{c.subject || "(no message)"}</span>
+        <span className="gt-subj">{c.subject || t("history.noMessage")}</span>
         <Chips c={c} upstream={status.upstream} />
-        {(isIn || isOut) && <span className={`gt-flow ${isIn ? "in" : "out"}`} title={isIn ? `Incoming: on ${status.upstream}, not pulled yet` : `Outgoing: not pushed to ${status.upstream} yet`}>{isIn ? <ArrowDownToLine /> : <ArrowUpFromLine />}</span>}
+        {(isIn || isOut) && <span className={`gt-flow ${isIn ? "in" : "out"}`} title={isIn ? t("history.incomingTip", { upstream: status.upstream }) : t("history.outgoingTip", { upstream: status.upstream })}>{isIn ? <ArrowDownToLine /> : <ArrowUpFromLine />}</span>}
         <small>{c.author} · {ago(c.at)}</small>
-        <button type="button" tabIndex={-1} className="icon-btn gt-more" title="More: copy, a branch from here, check out, revert" onClick={(e) => { e.stopPropagation(); leave(); setMenu({ at: under(e.currentTarget, true), c }); }}><Ellipsis /></button>
+        <button type="button" tabIndex={-1} className="icon-btn gt-more" title={t("history.moreTip")} onClick={(e) => { e.stopPropagation(); leave(); setMenu({ at: under(e.currentTarget, true), c }); }}><Ellipsis /></button>
       </div>,
     );
     if (on) {
@@ -267,14 +272,14 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
         for (const ch of info.changes) {
           const { Icon, tint } = fileKind(baseName(ch.path));
           items.push(
-            <div key={`${c.id}:${ch.path}`} role="button" tabIndex={0} className={`gt-c gt-cf git-${ch.git}`} title={`${ch.path}\nClick to see what this commit changed in it.`}
+            <div key={`${c.id}:${ch.path}`} role="button" tabIndex={0} className={`gt-c gt-cf git-${ch.git}`} title={ch.path}
               onClick={() => onCommitFile(ch.path, asCommit(c))} onKeyDown={(e) => { if (e.key === "Enter") onCommitFile(ch.path, asCommit(c)); }}>
               <Through row={row} /><Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{baseName(ch.path)}</span><small>{dirName(ch.path)}</small><b className="cs-git">{ch.git}</b>
             </div>,
           );
         }
-        if (!info.changes.length) items.push(<div key={`${c.id}:none`} className="gt-c gt-cf note"><Through row={row} /><span className="cs-label">{info.merge ? "The merge brought no change to this folder." : "No file of this folder changed."}</span></div>);
-      } else items.push(<div key={`${c.id}:wait`} className="gt-c gt-cf note"><Through row={row} /><LoaderCircle className="cs-ico spin" /><span className="cs-label">Reading…</span></div>);
+        if (!info.changes.length) items.push(<div key={`${c.id}:none`} className="gt-c gt-cf note"><Through row={row} /><span className="cs-label">{info.merge ? t("history.mergeNoFiles") : t("history.noFiles")}</span></div>);
+      } else items.push(<div key={`${c.id}:wait`} className="gt-c gt-cf note"><Through row={row} /><LoaderCircle className="cs-ico spin" /><span className="cs-label">{t("history.loadingShort")}</span></div>);
     }
   }
   const m = menu?.c;
@@ -282,19 +287,19 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
   return (
     <div className="gt-graph" ref={list} onScroll={leave}>
       {items}
-      <div ref={end} className="gt-end">{more ? (reading ? <><LoaderCircle className="spin" /> Reading older commits…</> : <button type="button" className="link-btn" onClick={() => void older()}>Show older ones</button>) : null}</div>
+      <div ref={end} className="gt-end">{more ? (reading ? <><LoaderCircle className="spin" /> {t("history.loadingOlder")}</> : <button type="button" className="link-btn" onClick={() => void older()}>{t("history.showOlder")}</button>) : null}</div>
       {menu && m && (
-        <Pop at={menu.at} onClose={() => setMenu(null)} label="What to do with this commit">
-          <Item icon={Copy} label="Copy the hash" hint={m.id.slice(0, 7)} title={m.id} onClick={() => { setMenu(null); copy(m.id); }} />
-          <Item icon={Copy} label="Copy the message" onClick={() => { setMenu(null); copy(m.body ? `${m.subject}\n\n${m.body}` : m.subject); }} />
+        <Pop at={menu.at} onClose={() => setMenu(null)} label={t("history.moreTip")}>
+          <Item icon={Copy} label={t("history.copyId")} hint={m.id.slice(0, 7)} title={m.id} onClick={() => { setMenu(null); copy(m.id); }} />
+          <Item icon={Copy} label={t("history.copyMessage")} onClick={() => { setMenu(null); copy(m.body ? `${m.subject}\n\n${m.body}` : m.subject); }} />
           <hr />
-          <Item icon={GitBranchPlus} label="New branch from here…" title="Make a branch that starts at this commit, and switch to it" onClick={() => { setPick({ at: menu.at, mode: "name", from: { ref: m.id, label: m.id.slice(0, 7) } }); setMenu(null); }} />
-          {branchesHere.filter((r) => r.kind !== "head").map((r) => <Item key={r.name} icon={GitBranch} label={`Switch to ${r.name}`} onClick={() => { setMenu(null); void run("checkout", { branch: r.name }, `Switching to ${r.name}`); }} />)}
-          <Item icon={LogIn} label="Check it out" disabled={m.head} title={m.head ? "You're on this commit already" : "Put the folder at this commit, on no branch (a detached HEAD). Switch back to a branch to go on working there."}
-            onClick={() => { setMenu(null); void run("checkout", { commit: m.id }, "Checking out the commit"); }} />
+          <Item icon={GitBranchPlus} label={t("history.createBranch")} title={t("history.createBranchTip")} onClick={() => { setPick({ at: menu.at, mode: "name", from: { ref: m.id, label: m.id.slice(0, 7) } }); setMenu(null); }} />
+          {branchesHere.filter((r) => r.kind !== "head").map((r) => <Item key={r.name} icon={GitBranch} label={t("history.switchTo", { branch: r.name })} onClick={() => { setMenu(null); void run("checkout", { branch: r.name }, t("git.doing.switching", { branch: r.name })); }} />)}
+          <Item icon={LogIn} label={t("history.checkout")} disabled={m.head} title={m.head ? t("history.checkoutHereTip") : t("history.checkoutTip")}
+            onClick={() => { setMenu(null); void run("checkout", { commit: m.id }, t("git.doing.checkingOut")); }} />
           <hr />
-          <Item icon={Undo2} label="Revert this commit…" title="Make a new commit that takes back what this one changed (nothing is rewritten)"
-            onClick={() => { setMenu(null); if (confirm(`Revert "${m.subject}" (${m.id.slice(0, 7)})? A new commit on ${status.branch || "HEAD"} will take back what it changed.${m.parents.length > 1 ? " It's a merge: what it brought in from its second parent is what's taken back." : ""}`)) void run("revert", { id: m.id }, "Reverting the commit"); }} />
+          <Item icon={Undo2} label={t("history.revert")} title={t("history.revertTip")}
+            onClick={() => { setMenu(null); if (confirm(t(m.parents.length > 1 ? "history.revertMergeConfirm" : "history.revertConfirm", { subject: m.subject, id: m.id.slice(0, 7), branch: status.branch || "HEAD" }))) void run("revert", { id: m.id }, t("git.doing.reverting")); }} />
         </Pop>
       )}
       {pick && <BranchPicker root={root} status={status} at={pick.at} mode={pick.mode} from={pick.from} onClose={() => setPick(null)} run={run} />}
@@ -305,6 +310,7 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
 
 /** A commit pointed at: its whole message, who and when, its hash and refs. */
 function Card({ c, x, y, upstream, incoming, outgoing }: { c: GraphCommit; x: number; y: number; upstream: string; incoming: boolean; outgoing: boolean }) {
+  const { t } = useTranslation("codeTools");
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const d = el.current;
@@ -316,10 +322,10 @@ function Card({ c, x, y, upstream, incoming, outgoing }: { c: GraphCommit; x: nu
   }, [x, y]);
   return createPortal(
     <div ref={el} className="menu gt-card" role="tooltip" style={{ left: x, top: y, visibility: "hidden" }}>
-      <b>{c.subject || "(no message)"}</b>
+      <b>{c.subject || t("history.noMessage")}</b>
       {c.body && <p>{c.body}</p>}
-      <div className="gt-card-meta"><span>{c.author}{c.email ? ` <${c.email}>` : ""}</span><span>{new Date(c.at).toLocaleString()} ({ago(c.at)})</span><code>{c.id}</code></div>
-      {(c.refs.length > 0 || incoming || outgoing) && <div className="gt-card-refs"><Chips c={c} upstream={upstream} all />{incoming && <span className="gt-flow in"><ArrowDownToLine /> to pull</span>}{outgoing && <span className="gt-flow out"><ArrowUpFromLine /> to push</span>}</div>}
+      <div className="gt-card-meta"><span>{c.author}{c.email ? ` <${c.email}>` : ""}</span><span>{formatDateTime(c.at)} ({ago(c.at)})</span><code>{c.id}</code></div>
+      {(c.refs.length > 0 || incoming || outgoing) && <div className="gt-card-refs"><Chips c={c} upstream={upstream} all />{incoming && <span className="gt-flow in"><ArrowDownToLine /> {t("history.incoming")}</span>}{outgoing && <span className="gt-flow out"><ArrowUpFromLine /> {t("history.outgoing")}</span>}</div>}
     </div>,
     document.body,
   );
@@ -327,6 +333,7 @@ function Card({ c, x, y, upstream, incoming, outgoing }: { c: GraphCommit; x: nu
 
 /** The open file's own history: the commits that changed it (a click shows what one changed in it). */
 function Timeline({ root, file, gitN, changed, onChange, onCommitFile, again }: { root: string; file: string; gitN: number; changed?: string; onChange: HistoryProps["onChange"]; onCommitFile: HistoryProps["onCommitFile"]; again: React.MutableRefObject<(() => void) | null> }) {
+  const { t } = useTranslation("codeTools");
   const [log, setLog] = useState<GitLog | null>(null);
   const [error, setError] = useState("");
   const [more, setMore] = useState(false);
@@ -347,22 +354,22 @@ function Timeline({ root, file, gitN, changed, onChange, onCommitFile, again }: 
   };
   const mark: Mark | undefined = changed === "D" ? "D" : changed === "A" || changed === "U" ? "A" : changed ? "M" : undefined;
   if (error) return <div className="cs-note warn"><span>{error}</span></div>;
-  if (!log) return <div className="cs-note"><LoaderCircle className="spin" /><span>Reading the history…</span></div>;
+  if (!log) return <div className="cs-note"><LoaderCircle className="spin" /><span>{t("history.loading")}</span></div>;
   return (
     <>
       {mark && mark !== "D" && (
-        <div role="button" tabIndex={0} className="cs-row cs-commit" title="What changed in this file since the last commit" onClick={() => onChange(file, mark)} onKeyDown={(e) => { if (e.key === "Enter") onChange(file, mark); }}>
-          <PencilLine className="cs-ico" /><span className="cs-label">Not committed yet</span><small>now</small>
+        <div role="button" tabIndex={0} className="cs-row cs-commit" onClick={() => onChange(file, mark)} onKeyDown={(e) => { if (e.key === "Enter") onChange(file, mark); }}>
+          <PencilLine className="cs-ico" /><span className="cs-label">{t("history.uncommitted")}</span><small>{t("history.now")}</small>
         </div>
       )}
-      {!log.commits.length && !mark && <div className="cs-note"><span>No commit has this file yet.</span></div>}
+      {!log.commits.length && !mark && <div className="cs-note"><span>{t("history.fileNoCommits")}</span></div>}
       {log.commits.map((c) => (
-        <div key={c.id} role="button" tabIndex={0} className="cs-row cs-commit" title={`${c.subject}\n${c.author}, ${new Date(c.at).toLocaleString()} (${c.short})\nClick to see what it changed in this file.`}
+        <div key={c.id} role="button" tabIndex={0} className="cs-row cs-commit" title={`${c.subject}\n${c.author}, ${formatDateTime(c.at)} (${c.short})`}
           onClick={() => onCommitFile(file, c)} onKeyDown={(e) => { if (e.key === "Enter") onCommitFile(file, c); }}>
-          <GitCommitHorizontal className="cs-ico" /><span className="cs-label">{c.subject || "(no message)"}</span><small>{c.author} · {ago(c.at)}</small>
+          <GitCommitHorizontal className="cs-ico" /><span className="cs-label">{c.subject || t("history.noMessage")}</span><small>{c.author} · {ago(c.at)}</small>
         </div>
       ))}
-      {log.more && <button type="button" className="link-btn cs-older" disabled={more} onClick={older}>{more ? "Reading…" : "Show older ones"}</button>}
+      {log.more && <button type="button" className="link-btn cs-older" disabled={more} onClick={older}>{more ? t("history.loadingShort") : t("history.showOlder")}</button>}
     </>
   );
 }

@@ -3,7 +3,9 @@
 // (with its to-do list), and the place the chat sits in while Code is on (CodeSpace: the folder and its files beside it).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Check, ChevronDown, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, Repeat, ShieldCheck, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
 import { post } from "../api";
+import { formatNumber } from "../i18n/format";
 import type { CodeAllow, CodeInfo, CodeState, CodeStep } from "../../shared/code";
 import type { ChatMessage, ModelInfo, Part } from "../../shared/types";
 import { api } from "../api";
@@ -17,12 +19,13 @@ import { StepsHost, type StepsHostValue } from "./StepsHost";
 const ALLOW = "portal-code-allow", ON = "portal-code";
 /** The modes (how much it may do without asking), in the order Shift+Tab goes through them: Claude Code's own, by its
  *  names, in a menu like the trip planner's. */
+/** `label` and `tip` are keys of the code namespace. */
 const MODES: Record<CodeAllow, { label: string; icon: typeof Hand; tip: string }> = {
-  ask: { label: "Ask before edits", icon: Hand, tip: "Claude asks before changing files or running commands." },
-  edits: { label: "Auto", icon: ShieldCheck, tip: "Claude Code's auto mode: it edits and runs things without asking, and a safety check stops only what's risky for your OK. With a Claude model that's Anthropic's own check; with a local one, the model checks by the same rules." },
-  plan: { label: "Plan mode", icon: MapIcon, tip: "Reads and explores, then proposes a plan for you to approve before anything changes." },
-  all: { label: "Bypass permissions", icon: ShieldOff, tip: "Nothing is asked. Use it in a folder under git." },
-  loop: { label: "Keep going", icon: Repeat, tip: "Works on its own until it's done: builds, looks at the result, has it checked, and goes round again. In a separate copy; asks only before something dangerous." },
+  ask: { label: "stepsMode.modes.ask.label", icon: Hand, tip: "stepsMode.modes.ask.tip" },
+  edits: { label: "stepsMode.modes.edits.label", icon: ShieldCheck, tip: "stepsMode.modes.edits.tip" },
+  plan: { label: "stepsMode.modes.plan.label", icon: MapIcon, tip: "stepsMode.modes.plan.tip" },
+  all: { label: "stepsMode.modes.all.label", icon: ShieldOff, tip: "stepsMode.modes.all.tip" },
+  loop: { label: "stepsMode.modes.loop.label", icon: Repeat, tip: "stepsMode.modes.loop.tip" },
 };
 const ORDER: CodeAllow[] = ["ask", "edits", "plan", "all"];
 /** A new chat of a project can also be one that keeps going (loop/LoopStart.tsx). */
@@ -52,6 +55,7 @@ interface Args {
 }
 
 export function useStepsMode({ side, picked, messages, busy, chatId, text, setText, box, log, onOn, onStop, embed, rowEnd }: Args) {
+  const { t } = useTranslation("code");
   const [info, setInfo] = useState<CodeInfo | null>(known);
   useEffect(() => { if (!side) codeInfo().then(setInfo, () => {}); }, [side]);
   // A new chat starts with Code as it was left; a saved one has it when it worked in a folder (see adopt).
@@ -110,7 +114,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const plan = steps.find((s) => s.status === "asking" && s.kind === "plan") || null;
   const textNow = useRef(text);
   textNow.current = text;
-  const take = useCallback(() => { const t = textNow.current.trim(); if (t) setText(""); return t; }, [setText]);
+  const take = useCallback(() => { const said = textNow.current.trim(); if (said) setText(""); return said; }, [setText]);
   const submit = () => {
     if (ask.submit()) return true;
     if (!plan) return false;
@@ -124,7 +128,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
    *  forgotten when the answer is through. */
   const [tokS, setTokS] = useState(0), [serverSays, setServerSays] = useState(""), [slow, setSlow] = useState("");
   useEffect(() => { if (!busy) { setTokS(0); setServerSays(""); setSlow(""); } }, [busy]);
-  const doing = running ? running.label : serverSays || (lastPart?.type === "text" ? "Writing" : "Thinking");
+  const doing = running ? running.label : serverSays || (lastPart?.type === "text" ? t("stepsMode.doing.writing") : t("stepsMode.doing.thinking"));
 
   // A file's name clicked in a step: it opens beside the chat.
   const [open, setOpen] = useState<CodeSpaceProps["open"]>(null);
@@ -142,16 +146,14 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const name = folder ? folderName(folder) : "";
   const button = available && !embed && (
     <button type="button" className={`cp-tool cp-mode cp-code${on ? " on" : ""}${can || on ? "" : " cant"}`} aria-pressed={on} aria-disabled={!can && !on} onClick={toggle}
-      title={!can && !on ? `Code: the model works in a folder on this computer. ${picked?.name || "This model"} can't do that: pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`
-        : on ? "Code is on: the model works in a folder on this computer. It reads, changes and runs things there, and you see every step. Click to switch off."
-        : "Code: let the model work in a folder on this computer. It reads, changes and runs things there, and you see every step."}>
-      <SquareTerminal /><span className="cp-label">Code</span>
+      title={!can && !on ? (picked?.name ? t("stepsMode.cantModel", { model: picked.name }) : t("stepsMode.cant")) : t("stepsMode.codeTip")}>
+      <SquareTerminal /><span className="cp-label">{t("stepsMode.code")}</span>
     </button>
   );
   const row = on && (
     <div className="steps-row">
       <FolderPick folder={folder} locked={locked} recent={info?.recent || []} onFolder={setFolder} />
-      {!can && <span className="steps-row-warn" title={`${picked?.name || "This model"} can't work in a folder. Pick a Claude model of your plan, a Strata or Ollama model, or one of an Anthropic or OpenRouter key.`}><TriangleAlert /> <span>Pick another model</span></span>}
+      {!can && <span className="steps-row-warn" title={picked?.name ? t("stepsMode.cantModel", { model: picked.name }) : t("stepsMode.cant")}><TriangleAlert /> <span>{t("stepsMode.pickModel")}</span></span>}
       {typeof rowEnd === "function" ? rowEnd(allow === "loop" && !chatId && !!embed?.loopable) : rowEnd}
     </div>
   );
@@ -161,7 +163,7 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     on, ready: !on || (!!folder && can), folder, name, button, row, ask, submit, locked,
     /** Something waits that the message box answers (a question, a plan): Send is there for it, and what it says. */
     answering: ask.open || !!plan, canAnswer: ask.open ? ask.canSend : !!text.trim(),
-    answerHint: ask.open ? "Or write your own answer…" : "Or say what should be different in the plan…",
+    answerHint: ask.open ? t("stepsMode.answerPlaceholder") : t("stepsMode.planPlaceholder"),
     /** The mode button of the tools row (only while Code is on). */
     mode: on && <ModeMenu allow={allow} onAllow={setAllow} order={order} fixed={looping} />,
     /** Keep going is picked for the new chat this box starts. */
@@ -177,10 +179,9 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     },
     /** What `streamChat` is sent as `code`. */
     body: on && folder ? { folder, allow } : undefined,
-    placeholder: !folder ? "Pick a folder to work in first" : `What should be done in ${name}?`,
     /** The chat's mode right now, and a way to set it (not for a chat that keeps going: its mode is fixed). */
     allow, setMode: looping ? undefined : setAllow,
-    why: !folder ? "Pick a folder to work in first (at the left)" : !can ? "Pick a model that can work in a folder" : "",
+    why: !folder ? t("stepsMode.why.folder") : !can ? t("stepsMode.why.model") : "",
     /** The harness said how fast it writes. */
     rate: (n: number, says?: string, slowly?: string) => { setTokS(n); setServerSays(says || ""); setSlow(slowly || ""); },
     adopt, off: () => { if (on) { localStorage.setItem(ON, "off"); move(false); } },
@@ -211,24 +212,25 @@ function useAway(open: boolean, wrap: RefObject<HTMLElement | null>, close: () =
 /** The mode button (icon and name) and, while open, the menu above it: each mode with its icon, name and what it
  *  does, a tick on the one that's on. The trip planner's (companion.ts there). */
 function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void; order: CodeAllow[]; /** The mode can't be changed (a chat that keeps going). */ fixed?: boolean }) {
+  const { t } = useTranslation("code");
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useAway(open, wrap, () => setOpen(false));
   const m = MODES[allow], Icon = m.icon;
-  if (fixed) return <span className="cp-tool cp-mode steps-mode fixed" data-mode={allow} title={`${m.label}: ${m.tip} It stays in this mode; pause or stop it in the line above the conversation.`}><Icon /><span className="cp-label">{m.label}</span></span>;
+  if (fixed) return <span className="cp-tool cp-mode steps-mode fixed" data-mode={allow} title={t("stepsMode.fixedTip")}><Icon /><span className="cp-label">{t(m.label)}</span></span>;
   return (
     <div className="steps-mode-wrap" ref={wrap}>
-      <button type="button" className="cp-tool cp-mode steps-mode" data-mode={allow} aria-haspopup="menu" aria-expanded={open} title={`${m.label} mode: ${m.tip} Shift+Tab switches.`} onClick={() => setOpen((o) => !o)}>
-        <Icon /><span className="cp-label">{m.label}</span>
+      <button type="button" className="cp-tool cp-mode steps-mode" data-mode={allow} aria-haspopup="menu" aria-expanded={open} title={t("stepsMode.modeTip")} onClick={() => setOpen((o) => !o)}>
+        <Icon /><span className="cp-label">{t(m.label)}</span>
       </button>
       {open && (
         <div className="cp-mode-menu" role="menu">
-          <div className="cp-mode-head">Mode <span className="muted">Shift+Tab to switch</span></div>
+          <div className="cp-mode-head">{t("stepsMode.modeHead")} <span className="muted">{t("stepsMode.modeHeadKey")}</span></div>
           {order.map((k) => {
             const I = MODES[k].icon;
             return (
               <button type="button" key={k} role="menuitemradio" aria-checked={k === allow} className={`cp-mode-item${k === allow ? " on" : ""}`} data-mode={k} onClick={() => { onAllow(k); setOpen(false); }}>
-                <I /><span><b>{MODES[k].label}</b><small>{MODES[k].tip}</small></span>{k === allow && <Check className="cp-mode-on" />}
+                <I /><span><b>{t(MODES[k].label)}</b><small>{t(MODES[k].tip)}</small></span>{k === allow && <Check className="cp-mode-on" />}
               </button>
             );
           })}
@@ -240,23 +242,24 @@ function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow:
 
 /** The working folder in the message box: its name, and (until the chat has worked in it) a menu to change it. */
 function FolderPick({ folder, locked, recent, onFolder }: { folder: string | null; locked: boolean; recent: string[]; onFolder: (f: string | null) => void }) {
+  const { t } = useTranslation("code");
   const [open, setOpen] = useState(false);
   const [list, setList] = useState(recent);
   const wrap = useRef<HTMLDivElement>(null);
   useAway(open, wrap, () => setOpen(false));
   // (The folders used lately, as they are now.)
   useEffect(() => { if (open) api<CodeInfo>("/api/code").then((i) => setList(i.recent), () => {}); }, [open]);
-  if (!folder) return <span className="steps-folder none" title="Code works in one folder on this computer. Pick it in the bar at the left."><Folder /> <b>No folder yet</b></span>;
-  if (locked) return <span className="steps-folder" title={`${folder}: this chat works in this folder. Start a new chat for another one.`}><FolderOpen /> <b>{folderName(folder)}</b></span>;
+  if (!folder) return <span className="steps-folder none" title={t("stepsMode.folder.noneTip")}><Folder /> <b>{t("stepsMode.folder.none")}</b></span>;
+  if (locked) return <span className="steps-folder" title={folder}><FolderOpen /> <b>{folderName(folder)}</b></span>;
   const others = [...new Set([folder, ...list])];
   return (
     <div className="menu-wrap steps-folder-wrap" ref={wrap}>
-      <button type="button" className={`steps-folder can${open ? " open" : ""}`} title={`${folder}: the folder this chat will work in. Click to pick another.`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className={`steps-folder can${open ? " open" : ""}`} title={`${folder}\n${t("codeSpace.folder.changeTip")}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <FolderOpen /> <b>{folderName(folder)}</b><ChevronDown />
       </button>
       {open && (
         <div className="menu up" role="listbox">
-          <div className="menu-head"><span>Work in</span></div>
+          <div className="menu-head"><span>{t("stepsMode.folder.head")}</span></div>
           <div className="menu-list">
             {others.map((f) => (
               <button type="button" key={f} role="option" aria-selected={f === folder} className={`menu-item${f === folder ? " on" : ""}`} title={f} onClick={() => { onFolder(f); setOpen(false); }}>
@@ -264,7 +267,7 @@ function FolderPick({ folder, locked, recent, onFolder }: { folder: string | nul
               </button>
             ))}
           </div>
-          <button type="button" className="menu-item foot" onClick={() => { onFolder(null); setOpen(false); }}><Folder /> <span className="grow">Another folder…</span></button>
+          <button type="button" className="menu-item foot" onClick={() => { onFolder(null); setOpen(false); }}><Folder /> <span className="grow">{t("stepsMode.folder.other")}</span></button>
         </div>
       )}
     </div>
@@ -275,6 +278,7 @@ function FolderPick({ folder, locked, recent, onFolder }: { folder: string | nul
  *  model again, which lays it out anew on the memory that's free now. The turn that was waiting on it fails; it's
  *  sent again from the box. */
 function StrataStuck({ why }: { why: string }) {
+  const { t } = useTranslation("code");
   const [state, setState] = useState<"" | "busy" | "done" | "error">(""), [note, setNote] = useState("");
   const restart = async () => {
     setState("busy");
@@ -284,23 +288,25 @@ function StrataStuck({ why }: { why: string }) {
   return (
     <div className="steps-stuck" role="alert">
       <TriangleAlert />
-      <span><b>The model may be stuck.</b> {why} The graphics card's memory is probably too full since it started (a game, a video, a browser). Starting it again lays it out on the memory that's free now; this answer is then cut off, and you send it again.{state === "error" && <> <em>{note}</em></>}</span>
-      <button type="button" className="btn small" disabled={state === "busy" || state === "done"} onClick={restart}>{state === "busy" ? "Starting…" : state === "done" ? "Starting again (about a minute)" : "Restart the model"}</button>
+      <span><b>{t("stepsMode.stuck.title")}</b> {why} {t("stepsMode.stuck.text")}{state === "error" && <> <em>{note}</em></>}</span>
+      <button type="button" className="btn small" disabled={state === "busy" || state === "done"} onClick={restart}>{state === "busy" ? t("stepsMode.stuck.busy") : state === "done" ? t("stepsMode.stuck.done") : t("stepsMode.stuck.restart")}</button>
     </div>
   );
 }
 
-/** "12 s", "2 min 5 s". */
-const elapsed = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+/** "12s", "2m 5s" (as the language writes them). */
+const unit = (n: number, u: string) => formatNumber(n, { style: "unit", unit: u, unitDisplay: "narrow" });
+const elapsed = (s: number) => (s < 60 ? unit(s, "second") : `${unit(Math.floor(s / 60), "minute")} ${unit(s % 60, "second")}`);
 
 /** Above the message box while an answer is written: a slim line that says what it's doing now, for how long, and how
  *  to stop it; when a step higher up waits to be allowed, it says that instead. The harness's to-do list, when it keeps
  *  one, unfolds above the line (and folds by itself once everything is done). */
 function StepsStatus({ doing, since, todos, asking, question, tokS, slow }: { doing: string; since: number; todos: CodeStep["todos"] | null; asking: boolean; question: boolean; tokS: number; /** Strata crawls: why. */ slow: string }) {
+  const { t } = useTranslation("code");
   const [secs, setSecs] = useState(() => Math.max(0, Math.round((Date.now() - since) / 1000)));
-  useEffect(() => { const t = setInterval(() => setSecs(Math.max(0, Math.round((Date.now() - since) / 1000))), 1000); return () => clearInterval(t); }, [since]);
+  useEffect(() => { const timer = setInterval(() => setSecs(Math.max(0, Math.round((Date.now() - since) / 1000))), 1000); return () => clearInterval(timer); }, [since]);
   const [open, setOpen] = useState(true);
-  const n = todos?.length || 0, done = todos?.filter((t) => t.status === "completed").length || 0, allDone = n > 0 && done === n;
+  const n = todos?.length || 0, done = todos?.filter((x) => x.status === "completed").length || 0, allDone = n > 0 && done === n;
   useEffect(() => { if (allDone) setOpen(false); }, [allDone]);
   return (
     <div className="steps-status">
@@ -308,16 +314,16 @@ function StepsStatus({ doing, since, todos, asking, question, tokS, slow }: { do
       {todos && n > 0 && open && <div className="steps-status-todo"><StepsChecklist todos={todos} live /></div>}
       <div className="steps-status-line" role="status">
         {asking
-          ? <button type="button" className="steps-status-ask" title="Show the step that waits for you" onClick={() => document.querySelector(".steps-step.asking")?.scrollIntoView({ block: "center", behavior: "smooth" })}><ShieldQuestion /> <span>Waiting for your OK above</span></button>
-          : question ? <span className="steps-status-now"><ShieldQuestion /> <span>Waiting for your answer</span></span>
+          ? <button type="button" className="steps-status-ask" title={t("stepsMode.status.askingTip")} onClick={() => document.querySelector(".steps-step.asking")?.scrollIntoView({ block: "center", behavior: "smooth" })}><ShieldQuestion /> <span>{t("stepsMode.status.asking")}</span></button>
+          : question ? <span className="steps-status-now"><ShieldQuestion /> <span>{t("stepsMode.status.question")}</span></span>
           : <span className="steps-status-now"><LoaderCircle className="spin" /> <span className="dots">{doing}</span></span>}
         <span className="steps-status-time">{elapsed(secs)}</span>
-        {tokS > 0 && !asking && !question && <span className="steps-status-rate" title="How fast the model is writing right now">{tokS} tok/s</span>}
-        <span className="steps-status-esc"><kbd>Esc</kbd> to stop</span>
+        {tokS > 0 && !asking && !question && <span className="steps-status-rate" title={t("stepsMode.status.rateTip")}>{t("stepsMode.status.rate", { rate: formatNumber(tokS) })}</span>}
+        <span className="steps-status-esc"><Trans t={t} i18nKey="stepsMode.status.stop" components={{ kbd: <kbd /> }} /></span>
         <span className="steps-fill" />
         {todos && n > 0 && (
-          <button type="button" className="steps-status-count" aria-expanded={open} title={open ? "Fold the to-do list" : "Show the to-do list"} onClick={() => setOpen((o) => !o)}>
-            <ListChecks /> <span className="steps-pin-bar" aria-hidden="true"><i style={{ width: `${(done / n) * 100}%` }} /></span> {allDone ? `All ${n} done` : `${done} of ${n}`} <ChevronDown className={open ? "open" : ""} />
+          <button type="button" className="steps-status-count" aria-expanded={open} title={open ? t("stepsMode.status.todoHideTip") : t("stepsMode.status.todoShowTip")} onClick={() => setOpen((o) => !o)}>
+            <ListChecks /> <span className="steps-pin-bar" aria-hidden="true"><i style={{ width: `${(done / n) * 100}%` }} /></span> {allDone ? t("stepsMode.status.allDone", { count: n }) : t("stepsMode.status.progress", { done, count: n })} <ChevronDown className={open ? "open" : ""} />
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
 // What an answer did before and between its texts, step by step: it thought, it used a tool, it thought again. Each
 // step is a line of its own with a round marker, and a thin line joins the markers.
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { BookOpen, Brain, ChevronRight, LoaderCircle, Search, ShieldQuestion, Telescope, TriangleAlert, Wrench } from "lucide-react";
 import type { CodeStep } from "../shared/code";
 import type { AppInfo, Part } from "../shared/types";
@@ -20,6 +21,7 @@ const MOST = 6;
 
 /** `live`: the answer is still being written. */
 export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; apps: AppInfo[] }) {
+  const { t } = useTranslation("chat");
   const [all, setAll] = useState(false);
   if (steps.some((s) => s.p.type === "code")) return <CodeTrail steps={steps} live={live} apps={apps} all={all} setAll={setAll} />;
   const folded = !all && steps.length > MOST, hidden = steps.length - 4;
@@ -30,7 +32,7 @@ export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; app
       {folded && (
         <div className="trail-step fold">
           <span className="trail-dot" aria-hidden="true">…</span>
-          <div className="trail-body"><button type="button" title="Show every step" onClick={() => setAll(true)}>{hidden} {live ? "earlier" : "more"} step{hidden === 1 ? "" : "s"}</button></div>
+          <div className="trail-body"><button type="button" onClick={() => setAll(true)}>{live ? t("trail.earlier", { count: hidden }) : t("trail.more", { count: hidden })}</button></div>
         </div>
       )}
       {tail.map((s) => <StepView key={s.at} s={s} fresh={live} apps={apps} />)}
@@ -45,6 +47,7 @@ export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; app
  *  finished ones are a line each, and once the answer is whole all of them are (a click opens one again). */
 const CODE_LAST = 6, CODE_MOST = 4, HELPERS_OPEN = 4;
 function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: boolean; apps: AppInfo[]; all: boolean; setAll: (all: boolean) => void }) {
+  const { t } = useTranslation("chat");
   const stays = (s: Step) => s.p.type === "code" && (stepStays(s.p) || (helperCard(s.p) && s.p.status === "running"));
   const many = steps.filter((s) => s.p.type === "code" && helperCard(s.p)).length > HELPERS_OPEN;
   const view = (s: Step) => <StepView key={s.at} s={s} fresh={live} apps={apps} compact={!live || (many && !(s.p.type === "code" && s.p.status === "running"))} />;
@@ -55,7 +58,7 @@ function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: bo
         {hidden > 0 && (
           <div className="trail-step fold">
             <span className="trail-dot" aria-hidden="true">…</span>
-            <div className="trail-body"><button type="button" title="Show every step" onClick={() => setAll(true)}>{hidden} earlier step{hidden === 1 ? "" : "s"}</button></div>
+            <div className="trail-body"><button type="button" onClick={() => setAll(true)}>{t("trail.earlier", { count: hidden })}</button></div>
           </div>
         )}
         {(hidden > 0 ? kept : early).map(view)}
@@ -69,7 +72,7 @@ function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: bo
     <div className="trail steps-trail">
       <div className={`trail-step fold steps-sum${all ? " open" : ""}`}>
         <span className="trail-dot" aria-hidden="true">…</span>
-        <div className="trail-body"><button type="button" aria-expanded={all} title={all ? "Fold these steps into this line" : "Show every step"} onClick={() => setAll(!all)}><span><StepsSummary steps={code} /></span><ChevronRight /></button></div>
+        <div className="trail-body"><button type="button" aria-expanded={all} title={all ? t("trail.collapseTip") : t("trail.expandTip")} onClick={() => setAll(!all)}><span><StepsSummary steps={code} /></span><ChevronRight /></button></div>
       </div>
       {(all ? steps : steps.filter(stays)).map(view)}
     </div>
@@ -77,13 +80,14 @@ function CodeTrail({ steps, live, apps, all, setAll }: { steps: Step[]; live: bo
 }
 
 function StepView({ s: { p, now }, fresh, apps, compact = false }: { s: Step; fresh: boolean; apps: AppInfo[]; /** A helper's card is one line. */ compact?: boolean }) {
+  const { t } = useTranslation("chat");
   const cls = `trail-step${now ? " now" : ""}${fresh ? " fresh" : ""}`;
   if (p.type === "code") return helperCard(p) ? <HelperStep step={p} fresh={fresh} compact={compact} /> : <StepsCode step={p} fresh={fresh} />;
   if (p.type === "thinking") return (
     <div className={cls}>
       <span className="trail-dot">{now ? <LoaderCircle className="spin" /> : <Brain />}</span>
       <details className="trail-body" open={now}>
-        <summary title={now ? undefined : "Show what it thought"}>{now ? <span className="dots">Thinking</span> : "Thought about it"}</summary>
+        <summary>{now ? <span className="dots">{t("trail.thinking")}</span> : t("trail.thought")}</summary>
         <pre className="trail-more">{p.text.trim()}</pre>
       </details>
     </div>
@@ -93,10 +97,10 @@ function StepView({ s: { p, now }, fresh, apps, compact = false }: { s: Step; fr
     <div className={`${cls}${failed ? " error" : ""}`}>
       <span className="trail-dot">{now ? <LoaderCircle className="spin" /> : failed ? <TriangleAlert /> : <Telescope />}</span>
       <details className="trail-body">
-        <summary title="Show what was searched for">
-          {now ? <span className="dots">{p.note || "Researching"}</span>
-            : failed ? `Research ended early${p.note ? `: ${p.note}` : ""}`
-            : `Researched with ${p.queries.length} search${p.queries.length === 1 ? "" : "es"}, ${p.sources.length + p.skipped.length} pages opened`}
+        <summary>
+          {now ? <span className="dots">{p.note || t("trail.researching")}</span>
+            : failed ? (p.note ? t("trail.researchFailedWhy", { why: p.note }) : t("trail.researchFailed"))
+            : `${t("trail.searches", { count: p.queries.length })} · ${t("trail.pages", { count: p.sources.length + p.skipped.length })}`}
         </summary>
         <ul className="trail-more">{p.queries.map((q, i) => <li key={i}><Search /> {q}</li>)}</ul>
       </details>
@@ -107,7 +111,7 @@ function StepView({ s: { p, now }, fresh, apps, compact = false }: { s: Step; fr
     <div className={`${cls}${failed ? " error" : ""}`}>
       <span className="trail-dot">{p.status === "asking" ? <ShieldQuestion /> : now ? <LoaderCircle className="spin" /> : failed ? <TriangleAlert /> : p.app === "skills" ? <BookOpen /> : app ? <AppIcon name={app.icon} /> : <Wrench />}</span>
       <div className="trail-body line" title={p.note ? `${words} · ${p.note}` : undefined}>
-        {p.status === "asking" ? `${words}: waiting for your OK` : now ? <span className="dots">{words}</span> : words}{p.note && <small> · {p.note}</small>}
+        {p.status === "asking" ? t("trail.asking", { step: words }) : now ? <span className="dots">{words}</span> : words}{p.note && <small> · {p.note}</small>}
       </div>
     </div>
   );

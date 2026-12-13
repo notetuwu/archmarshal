@@ -1,5 +1,7 @@
 // What the page asks the server about Prettier (server/code/format.ts), without the editor: Settings uses it too, so
 // nothing of CodeMirror is here. The editor's side of formatting is ./format.ts.
+import i18n from "i18next";
+import { formatTime } from "../../i18n/format";
 import { api, post } from "../../api";
 
 /** Which Prettier there is (as server/code/format.ts says it). */
@@ -32,10 +34,13 @@ export async function prettier(root: string, path: string, text: string, range?:
   if (!res.ok) throw new Error(data?.error || `${res.status} ${res.statusText}`);
   return data;
 }
-/** "Prettier 3.3.3 (the folder's own)", for notes and tooltips. */
-export const prettierName = (a: { by?: string; version?: string }) => `Prettier${a.version ? ` ${a.version}` : ""}${a.by === "own" ? " (the folder's own)" : a.by === "download" ? " (downloaded)" : ""}`;
+/** "Prettier 3.3.3 (from the folder)", for notes and tooltips: in the language shown when it's called. */
+export const prettierName = (a: { by?: string; version?: string }) => {
+  const name = `Prettier${a.version ? ` ${a.version}` : ""}`;
+  return a.by === "own" ? i18n.t("codeTools:format.prettierOwn", { name }) : a.by === "download" ? i18n.t("codeTools:format.prettierDownloaded", { name }) : name;
+};
 
 /** Who formatted each file last, and when (the status bar's "Saved" says it in its tooltip). */
-const lastBy = new Map<string, string>();
-export const noteFormatted = (path: string, by: string) => { lastBy.set(path, `Formatted by ${by} at ${new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}.`); };
-export const formattedBy = (path: string) => lastBy.get(path) || "";
+const lastBy = new Map<string, { by: string; at: number }>();
+export const noteFormatted = (path: string, by: string) => { lastBy.set(path, { by, at: Date.now() }); };
+export const formattedBy = (path: string) => { const l = lastBy.get(path); return l ? i18n.t("codeTools:format.lastBy", { formatter: l.by, time: formatTime(l.at) }) : ""; };

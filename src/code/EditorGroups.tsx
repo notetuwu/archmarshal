@@ -3,6 +3,7 @@
 // group's editor: its middle to join that group, an edge to get a group of its own there.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { AppWindow, Columns2, FileDiff, GitCommitHorizontal, LoaderCircle, PanelBottom, PanelRight, Pin, RefreshCw, Rows2, Search, TriangleAlert, X } from "lucide-react";
 import type { Editors } from "./cm";
 import { baseName, dirName, fileKind, fmtSize, previewOf } from "./files";
@@ -90,6 +91,7 @@ export function EditorGroups({ ctx }: { ctx: EditorCtx }) {
 
 /** A pane, or a split with its children and a splitter to drag between each two. */
 function NodeView({ ctx, node, dragging, setDragging }: { ctx: EditorCtx; node: Node; dragging: string | null; setDragging: (path: string | null) => void }) {
+  const { t } = useTranslation("code");
   const box = useRef<HTMLDivElement>(null);
   if (node.kind === "pane") return <GroupView ctx={ctx} group={node} dragging={dragging} setDragging={setDragging} />;
   const row = node.dir === "row";
@@ -107,7 +109,7 @@ function NodeView({ ctx, node, dragging, setDragging }: { ctx: EditorCtx; node: 
     <div className={`cs-splitbox${row ? "" : " stacked"}`} ref={box}>
       {node.kids.map((kid, i) => (
         <div key={kid.id} className="cs-kid" style={{ flex: `${node.sizes[i] || 1} 1 0` }}>
-          {i > 0 && <div className={`cs-split${row ? "" : " flat"}`} role="separator" aria-orientation={row ? "vertical" : "horizontal"} title="Drag to share the room differently (double-click: half each)" onPointerDown={drag(i - 1)} onDoubleClick={() => ctx.evenOut(node.id, i - 1)} />}
+          {i > 0 && <div className={`cs-split${row ? "" : " flat"}`} role="separator" aria-orientation={row ? "vertical" : "horizontal"} title={t("codeSpace.resizeTip")} onPointerDown={drag(i - 1)} onDoubleClick={() => ctx.evenOut(node.id, i - 1)} />}
           <NodeView ctx={ctx} node={kid} dragging={dragging} setDragging={setDragging} />
         </div>
       ))}
@@ -116,6 +118,7 @@ function NodeView({ ctx, node, dragging, setDragging }: { ctx: EditorCtx; node: 
 }
 
 function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; group: Group; dragging: string | null; setDragging: (path: string | null) => void }) {
+  const { t } = useTranslation("code");
   const { docs, editors, space } = ctx;
   const host = useRef<HTMLDivElement>(null), tabsEl = useRef<HTMLDivElement>(null), view = useRef<ReturnType<Editors["view"]> | null>(null);
   const [ready, setReady] = useState(false);
@@ -182,28 +185,28 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
   };
 
   return (
-    <section className={`cs-group${focused ? " focused" : ""}`} aria-label="Open files" onMouseDownCapture={() => { if (!focused) ctx.focusGroup(group.id); }}>
+    <section className={`cs-group${focused ? " focused" : ""}`} aria-label={t("editorGroups.aria")} onMouseDownCapture={() => { if (!focused) ctx.focusGroup(group.id); }}>
       <div className="cs-tabbar">
         <div className="cs-tabs" ref={tabsEl} role="tablist" onWheel={(e) => { if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}
           onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); if (e.target === e.currentTarget) setBefore(group.tabs.length); } }} onDragLeave={(e) => { if (e.target === e.currentTarget) setBefore(null); }}
           onDrop={(e) => dropped(e, { group: group.id, index: before ?? group.tabs.length })}>
-          {group.tabs.map((t, i) => {
-            const d = docs[t.path], { Icon, tint } = fileKind(nameOf(t)), isLive = ctx.liveAt === t.path, mark = t.at ? undefined : ctx.marks.get(t.path);
+          {group.tabs.map((tb, i) => {
+            const d = docs[tb.path], { Icon, tint } = fileKind(nameOf(tb)), isLive = ctx.liveAt === tb.path, mark = tb.at ? undefined : ctx.marks.get(tb.path);
             return (
-              <div key={t.path} role="tab" tabIndex={0} aria-selected={t.path === active} draggable
-                title={t.web ? `A preview of ${t.web.path}, as a browser shows it` : t.at ? `${t.at.file}\nAs the commit ${t.at.short} left it${t.at.subject ? ` (${t.at.subject})` : ""}, against how it was before` : `${t.path}${t.preview ? "\nOnly being looked at: double-click to keep the tab" : ""}`}
-                className={`cs-tab${t.path === active ? " on" : ""}${t.preview ? " preview" : ""}${d?.dirty ? " dirty" : ""}${isLive ? " live" : ""}${d?.gone ? " gone" : ""}${mark ? ` git-${mark}` : ""}${before === i ? " drop-before" : ""}${dragging === t.path ? " dragged" : ""}`}
-                onDragStart={(e) => { e.dataTransfer.setData(DRAG, t.path); e.dataTransfer.effectAllowed = "move"; setDragging(t.path); }} onDragEnd={() => { setDragging(null); setBefore(null); }}
+              <div key={tb.path} role="tab" tabIndex={0} aria-selected={tb.path === active} draggable
+                title={tb.web ? t("editorGroups.tab.webTip", { path: tb.web.path }) : tb.at ? [tb.at.file, t("editorGroups.tab.commitTip", { commit: tb.at.short }), tb.at.subject].filter(Boolean).join("\n") : tb.preview ? `${tb.path}\n${t("editorGroups.tab.previewTip")}` : tb.path}
+                className={`cs-tab${tb.path === active ? " on" : ""}${tb.preview ? " preview" : ""}${d?.dirty ? " dirty" : ""}${isLive ? " live" : ""}${d?.gone ? " gone" : ""}${mark ? ` git-${mark}` : ""}${before === i ? " drop-before" : ""}${dragging === tb.path ? " dragged" : ""}`}
+                onDragStart={(e) => { e.dataTransfer.setData(DRAG, tb.path); e.dataTransfer.effectAllowed = "move"; setDragging(tb.path); }} onDragEnd={() => { setDragging(null); setBefore(null); }}
                 onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBefore(e.clientX < r.left + r.width / 2 ? i : i + 1); } }}
-                onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onAuxClick={(e) => { if (e.button === 1) ctx.close(t.path); }}
-                onContextMenu={(e) => { e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 224), y: Math.min(e.clientY, window.innerHeight - 190), path: t.path }); }}
-                onClick={() => { ctx.wantFocus.current = t.path; ctx.activate(t.path); if (t.path === active) editors?.focus(t.path); }} onDoubleClick={() => ctx.pin(t.path)}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.activate(t.path); } }}>
-                {t.web ? <AppWindow className="cs-ico t-fn" /> : t.at ? <GitCommitHorizontal className="cs-ico" /> : <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} />}
-                <span className="cs-tab-name">{nameOf(t)}</span>
-                {t.web ? <small>preview</small> : t.at ? <small>{t.at.short}</small> : sameName(t) && dirName(t.path) && <small>{baseName(dirName(t.path)).replace(/^\[(.*)\]$/, "$1")}</small>}
+                onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onAuxClick={(e) => { if (e.button === 1) ctx.close(tb.path); }}
+                onContextMenu={(e) => { e.preventDefault(); setMenu({ x: Math.min(e.clientX, window.innerWidth - 224), y: Math.min(e.clientY, window.innerHeight - 190), path: tb.path }); }}
+                onClick={() => { ctx.wantFocus.current = tb.path; ctx.activate(tb.path); if (tb.path === active) editors?.focus(tb.path); }} onDoubleClick={() => ctx.pin(tb.path)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.activate(tb.path); } }}>
+                {tb.web ? <AppWindow className="cs-ico t-fn" /> : tb.at ? <GitCommitHorizontal className="cs-ico" /> : <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} />}
+                <span className="cs-tab-name">{nameOf(tb)}</span>
+                {tb.web ? <small>{t("editorGroups.tab.web")}</small> : tb.at ? <small>{tb.at.short}</small> : sameName(tb) && dirName(tb.path) && <small>{baseName(dirName(tb.path)).replace(/^\[(.*)\]$/, "$1")}</small>}
                 {isLive && <span className="cs-doing"><i />{ctx.doing}</span>}
-                <button type="button" className="icon-btn cs-tab-x" tabIndex={-1} title={d?.dirty ? "Close (it has changes that aren't saved)" : "Close (or middle-click the tab)"} onClick={(e) => { e.stopPropagation(); ctx.close(t.path); }}><X /><i /></button>
+                <button type="button" className="icon-btn cs-tab-x" tabIndex={-1} title={t("common:actions.close")} onClick={(e) => { e.stopPropagation(); ctx.close(tb.path); }}><X /><i /></button>
               </div>
             );
           })}
@@ -211,33 +214,33 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
         </div>
         <div className="cs-tabtools">
           {kind && <button type="button" className={`icon-btn cs-preview-btn${side ? " on" : ""}`} aria-pressed={kind === "html" ? undefined : !!side} onClick={() => active && ctx.togglePreview(active)}
-            title={kind === "html" ? "Preview: show this page as a browser does, in a pane beside it (it follows the files as they change)" : kind === "svg" ? (side ? "The picture is shown beside the text. Click for the text alone." : "Preview: show the picture this draws, beside the text") : side ? "It's shown as it reads, beside the text. Click for the text alone." : "Preview: show it as it reads, beside the text"}><AppWindow /></button>}
-          {side && <button type="button" className="icon-btn" onClick={split.flip} title={split.below ? "The preview is under the text. Click to put it beside the text." : "The preview is beside the text. Click to put it under the text."}>{split.below ? <PanelRight /> : <PanelBottom />}</button>}
+            title={kind === "html" ? t("editorGroups.preview.openTip") : side ? t("editorGroups.preview.hideTip") : t("editorGroups.preview.showTip")}><AppWindow /></button>}
+          {side && <button type="button" className="icon-btn" onClick={split.flip} title={split.below ? t("editorGroups.preview.rightTip") : t("editorGroups.preview.belowTip")}>{split.below ? <PanelRight /> : <PanelBottom />}</button>}
           {!tab?.at && !tab?.web && doc?.state !== "image" && <button type="button" className={`icon-btn${tab?.diff && canDiff ? " on" : ""}`} disabled={!canDiff} aria-pressed={!!tab?.diff && canDiff} onClick={() => active && ctx.toggleDiff(active)}
-            title={!canDiff ? "Nothing changed in this file since the last commit (or the folder isn't a git repository)" : tab?.diff ? "Showing what changed since the last commit. Click to show the file alone." : "Show what changed in this file since the last commit"}><FileDiff /></button>}
-          {!tab?.web && doc?.state !== "image" && <button type="button" className="icon-btn" disabled={doc?.state !== "ready"} title="Find in this file (Ctrl+F)" onClick={() => active && editors?.find(active)}><Search /></button>}
+            title={!canDiff ? t("editorGroups.diff.noneTip") : tab?.diff ? t("editorGroups.diff.hideTip") : t("editorGroups.diff.showTip")}><FileDiff /></button>}
+          {!tab?.web && doc?.state !== "image" && <button type="button" className="icon-btn" disabled={doc?.state !== "ready"} title={t("editorGroups.findTip")} onClick={() => active && editors?.find(active)}><Search /></button>}
           <button type="button" className="icon-btn" disabled={!many || !active} onClick={() => active && ctx.move(active, { edge: "right", of: group.id })}
-            title={!many ? "Open another file to put two side by side (or drag a tab to an edge of the editor)" : "Move this file to the right, beside the others"}><Columns2 /></button>
+            title={!many ? t("editorGroups.split.needTip") : t("editorGroups.split.right")}><Columns2 /></button>
           <button type="button" className="icon-btn" disabled={!many || !active} onClick={() => active && ctx.move(active, { edge: "down", of: group.id })}
-            title={!many ? "Open another file to put one above the other (or drag a tab to an edge of the editor)" : "Move this file down, under the others"}><Rows2 /></button>
+            title={!many ? t("editorGroups.split.needTip") : t("editorGroups.split.down")}><Rows2 /></button>
         </div>
       </div>
-      {doc?.state === "ready" && doc.gone && <div className="cs-bar warn"><TriangleAlert /><span>This file was deleted on disk. Saving makes it again.</span><button type="button" className="btn small" onClick={() => active && ctx.save(active, true)}>Save it again</button><button type="button" className="btn small" onClick={() => active && ctx.drop(active)}>Close</button></div>}
-      {doc?.state === "ready" && !doc.gone && doc.stale && <div className="cs-bar warn"><TriangleAlert /><span>It changed on disk, and you have changes here that aren't saved.</span><button type="button" className="btn small" title="Take what's on disk; your changes here are lost" onClick={() => active && ctx.reload(active)}>Reload</button><button type="button" className="btn small" title="Go on with your text; saving puts it over what's on disk" onClick={() => active && ctx.keepMine(active)}>Keep mine</button></div>}
-      {doc?.state === "ready" && !doc.gone && !doc.stale && doc.conflict && <div className="cs-bar warn"><TriangleAlert /><span>Not saved: the file changed on disk since it was opened.</span><button type="button" className="btn small" title="Put your text over what's on disk" onClick={() => active && ctx.save(active, true)}>Overwrite</button><button type="button" className="btn small" title="Take what's on disk; your changes here are lost" onClick={() => active && ctx.reload(active)}>Reload</button></div>}
-      {tab?.at && doc?.state === "ready" && <div className="cs-bar"><GitCommitHorizontal /><span>What <b>{tab.at.short}</b>{tab.at.subject ? ` (${tab.at.subject})` : ""} changed in this file. It can't be edited here.</span></div>}
+      {doc?.state === "ready" && doc.gone && <div className="cs-bar warn"><TriangleAlert /><span>{t("editorGroups.gone.text")}</span><button type="button" className="btn small" onClick={() => active && ctx.save(active, true)}>{t("editorGroups.gone.save")}</button><button type="button" className="btn small" onClick={() => active && ctx.drop(active)}>{t("common:actions.close")}</button></div>}
+      {doc?.state === "ready" && !doc.gone && doc.stale && <div className="cs-bar warn"><TriangleAlert /><span>{t("editorGroups.stale.text")}</span><button type="button" className="btn small" title={t("editorGroups.reloadTip")} onClick={() => active && ctx.reload(active)}>{t("editorGroups.reload")}</button><button type="button" className="btn small" title={t("editorGroups.stale.keepTip")} onClick={() => active && ctx.keepMine(active)}>{t("editorGroups.stale.keep")}</button></div>}
+      {doc?.state === "ready" && !doc.gone && !doc.stale && doc.conflict && <div className="cs-bar warn"><TriangleAlert /><span>{t("editorGroups.conflict.text")}</span><button type="button" className="btn small" title={t("editorGroups.conflict.overwriteTip")} onClick={() => active && ctx.save(active, true)}>{t("editorGroups.conflict.overwrite")}</button><button type="button" className="btn small" title={t("editorGroups.reloadTip")} onClick={() => active && ctx.reload(active)}>{t("editorGroups.reload")}</button></div>}
+      {tab?.at && doc?.state === "ready" && <div className="cs-bar"><GitCommitHorizontal /><span>{tab.at.subject ? <Trans t={t} i18nKey="editorGroups.commitBarSubject" values={{ commit: tab.at.short, subject: tab.at.subject }} components={{ b: <b /> }} /> : <Trans t={t} i18nKey="editorGroups.commitBar" values={{ commit: tab.at.short }} components={{ b: <b /> }} />}</span></div>}
       {crumbs && active && editors && !tab?.at && !tab?.web && doc?.state === "ready" && <Breadcrumbs path={active} at={ctx.at(active)} editors={editors} cursor={ctx.cursor} rev={doc.rev ?? doc.mtime} lsp={editors.lspInfo(active)?.state} open={ctx.openAt} />}
       <div className={`cs-body${side ? ` with-side${split.below ? " below" : ""}${split.dragging ? " sizing" : ""}` : ""}`} style={side ? ({ "--cs-text-share": `${(split.share * 100).toFixed(2)}%` } as React.CSSProperties) : undefined}>
         <div className="cs-host" ref={host} hidden={doc?.state !== "ready"} />
-        {side && <div className={`cs-split${split.below ? " flat" : ""}${split.dragging ? " on" : ""}`} role="separator" aria-orientation={split.below ? "horizontal" : "vertical"} title="Drag to give the text or the preview more room (double-click: half each)" onPointerDown={split.drag} onDoubleClick={split.even} />}
+        {side && <div className={`cs-split${split.below ? " flat" : ""}${split.dragging ? " on" : ""}`} role="separator" aria-orientation={split.below ? "horizontal" : "vertical"} title={t("codeSpace.resizeTip")} onPointerDown={split.drag} onDoubleClick={split.even} />}
         {side === "svg" && <SvgSide text={sideText} name={nameOf(tab!)} />}
         {side === "md" && <MarkdownSide text={sideText} />}
         {doc?.state === "image" && active && <ImageView root={ctx.at(active).root} path={ctx.at(active).rel} v={doc.mtime} onSize={(w, h) => ctx.sized(active, w, h)} />}
         {group.tabs.filter((t) => t.web).map((t) => <div key={t.path} className="cs-web-wrap" hidden={t.path !== active}><WebView root={ctx.at(t.web!.path).root} path={ctx.at(t.web!.path).rel} n={ctx.siteN} onPath={(p0) => { const p = ctx.at(t.web!.path).prefix + p0; ctx.webAt(t.path, p); }} /></div>)}
-        {doc?.state === "loading" && <div className="cs-none"><LoaderCircle className="spin" /> Opening…</div>}
-        {doc?.state === "error" && <div className="cs-none warn"><TriangleAlert /><span>{doc.error}</span><button type="button" className="btn small" onClick={() => active && ctx.retry(active)}><RefreshCw /> Try again</button></div>}
-        {doc?.state === "binary" && <div className="cs-none"><span>{nameOf(tab!)} isn't text, so it can't be shown here{doc.size ? ` (${fmtSize(doc.size)})` : ""}.</span></div>}
-        {doc?.state === "big" && <div className="cs-none"><span>{nameOf(tab!)} is too big to open here ({fmtSize(doc.size)}).</span></div>}
+        {doc?.state === "loading" && <div className="cs-none"><LoaderCircle className="spin" /> {t("editorGroups.loading")}</div>}
+        {doc?.state === "error" && <div className="cs-none warn"><TriangleAlert /><span>{doc.error}</span><button type="button" className="btn small" onClick={() => active && ctx.retry(active)}><RefreshCw /> {t("common:actions.tryAgain")}</button></div>}
+        {doc?.state === "binary" && <div className="cs-none"><span>{doc.size ? t("editorGroups.binarySize", { name: nameOf(tab!), size: fmtSize(doc.size) }) : t("editorGroups.binary", { name: nameOf(tab!) })}</span></div>}
+        {doc?.state === "big" && <div className="cs-none"><span>{t("editorGroups.big", { name: nameOf(tab!), size: fmtSize(doc.size) })}</span></div>}
         {dragging && (
           <div className="cs-dropzone" onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); const p = partAt(e); if (p !== over) setOver(p); } }} onDragLeave={() => setOver(null)}
             onDrop={(e) => { const p = partAt(e); dropped(e, p === "middle" ? { group: group.id } : { edge: p, of: group.id }); }}>
@@ -247,13 +250,13 @@ function GroupView({ ctx, group, dragging, setDragging }: { ctx: EditorCtx; grou
       </div>
       {menu && createPortal(
         <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
-          {([[Columns2, "Split right", () => ctx.move(menu.path, { edge: "right", of: group.id }), !many], [Rows2, "Split down", () => ctx.move(menu.path, { edge: "down", of: group.id }), !many]] as const).map(([Icon, label, run, off]) => (
-            <button key={label} type="button" className="menu-item" disabled={off} title={off ? "Open another file in this pane first: its only tab has nothing to split off" : undefined} onClick={() => { setMenu(null); run(); }}><Icon /><span className="grow">{label}</span></button>
+          {([[Columns2, t("editorGroups.split.right"), () => ctx.move(menu.path, { edge: "right", of: group.id }), !many], [Rows2, t("editorGroups.split.down"), () => ctx.move(menu.path, { edge: "down", of: group.id }), !many]] as const).map(([Icon, label, run, off]) => (
+            <button key={label} type="button" className="menu-item" disabled={off} title={off ? t("editorGroups.split.needTip") : undefined} onClick={() => { setMenu(null); run(); }}><Icon /><span className="grow">{label}</span></button>
           ))}
           <hr />
-          {group.tabs.find((t) => t.path === menu.path)?.preview && <button type="button" className="menu-item" onClick={() => { setMenu(null); ctx.pin(menu.path); }}><Pin /><span className="grow">Keep open</span></button>}
-          <button type="button" className="menu-item" onClick={() => { setMenu(null); ctx.close(menu.path); }}><X /><span className="grow">Close</span><span className="cap">middle-click</span></button>
-          <button type="button" className="menu-item" disabled={!many} onClick={() => { setMenu(null); ctx.closeOthers(menu.path); }}><X /><span className="grow">Close the others</span></button>
+          {group.tabs.find((t) => t.path === menu.path)?.preview && <button type="button" className="menu-item" onClick={() => { setMenu(null); ctx.pin(menu.path); }}><Pin /><span className="grow">{t("editorGroups.menu.keepOpen")}</span></button>}
+          <button type="button" className="menu-item" onClick={() => { setMenu(null); ctx.close(menu.path); }}><X /><span className="grow">{t("common:actions.close")}</span><span className="cap">{t("editorGroups.menu.middleClick")}</span></button>
+          <button type="button" className="menu-item" disabled={!many} onClick={() => { setMenu(null); ctx.closeOthers(menu.path); }}><X /><span className="grow">{t("editorGroups.menu.closeOthers")}</span></button>
         </div>,
         document.body,
       )}

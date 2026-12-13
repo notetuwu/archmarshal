@@ -3,6 +3,7 @@
 // references of a name, several definitions: `pick` in commands.ts). And the note at the bottom while a two-key
 // shortcut waits for its second key.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { COMMANDS, available, keysOf, label, onPending, onPick, recent, run, useCommands, useKeysVersion, type CommandDef, type PickItem } from "./commands";
 
 type Req = { placeholder: string; items: PickItem[]; resolve: (i: PickItem | null) => void; find?: (query: string) => PickItem[] };
@@ -22,6 +23,7 @@ function score(query: string, text: string): number {
 }
 
 export function CommandPalette() {
+  const { t } = useTranslation("common");
   const [open, setOpen] = useState<null | { kind: "commands" } | ({ kind: "pick" } & Req)>(null);
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
@@ -91,14 +93,14 @@ export function CommandPalette() {
         {open && (
           <div className="palette-in">
             <input autoFocus className="menu-find" value={query} spellCheck={false} onKeyDown={keys} onChange={(e) => { setQuery(e.target.value); setAt(0); }}
-              placeholder={open.kind === "pick" ? open.placeholder : "Type the name of a command"} aria-label={open.kind === "pick" ? open.placeholder : "Find a command"} />
+              placeholder={open.kind === "pick" ? open.placeholder : t("palette.placeholder")} aria-label={open.kind === "pick" ? open.placeholder : t("palette.placeholder")} />
             <div className="menu-list palette-list" ref={list} role="listbox">
               {open.kind === "commands" && commands.map(({ c, recent: r }, i) => {
                 const k = keysOf(c.id);
                 return (
                   <button type="button" key={c.id} role="option" aria-selected={i === at} className={`menu-item${i === at ? " on" : ""}`} onMouseMove={() => setAt(i)} onClick={() => choose(i)}>
                     <span className="grow"><span className="palette-cat">{c.category}:</span> {c.title}</span>
-                    {r && i < 8 && !query.trim() && <span className="palette-note">recently used</span>}
+                    {r && i < 8 && !query.trim() && <span className="palette-note">{t("palette.recent")}</span>}
                     {k.slice(0, 1).map((x) => <kbd key={x}>{label(x)}</kbd>)}
                   </button>
                 );
@@ -111,12 +113,12 @@ export function CommandPalette() {
                   {it.note && <span className="palette-note">{it.note}</span>}
                 </button>
               ))}
-              {!count && <div className="menu-empty">{open.kind === "pick" ? "Nothing fits that." : query.trim() ? "No command fits that." : "No commands can be run here."}</div>}
+              {!count && <div className="menu-empty">{open.kind === "pick" ? t("palette.noMatch") : query.trim() ? t("palette.noCommand") : t("palette.none")}</div>}
             </div>
           </div>
         )}
       </dialog>
-      {pending && <div className="toasts palette-chord"><div className="toast"><kbd>{label(pending)}</kbd> was pressed. Waiting for the second key…</div></div>}
+      {pending && <div className="toasts palette-chord"><div className="toast"><Trans t={t} i18nKey="palette.chord" values={{ keys: label(pending) }} components={{ kbd: <kbd /> }} /></div></div>}
     </>
   );
 }

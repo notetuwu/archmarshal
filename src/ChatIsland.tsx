@@ -9,6 +9,8 @@
 // other chats' notices aren't a second pill beside it: they're counted on it ("+2", the same menu of them all), and the
 // conversation's own tasks aren't notices at all (it says their news, and lists them).
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import { AudioLines, Check, ChevronDown, CircleHelp, LoaderCircle, Map as MapIcon, Mic, MicOff, ShieldQuestion, Square, TriangleAlert, Volume2, X } from "lucide-react";
 import { conversationNow as shownNow, onTalkLevel, talkingChats, useConversation, type Conversation } from "./voice/Talk";
 import { useSaidLine } from "./voice/pace";
@@ -35,22 +37,24 @@ function waiting(chatId: string, doing: string): Notice {
   return { chatId, kind: "ok", at, detail: doing.replace(/^(waiting for your ok|keep going waits for your ok)\s*:?\s*/i, "").trim() };
 }
 
-/** What happened, in a few words ("wants to run a command"), and the rest ("npm test"). */
-function wordsOf(n: Notice): { words: string; more: string } {
+/** What happened, in a few words ("wants to run a command"), the same as a line of its own ("Wants to run a
+ *  command"), and the rest ("npm test"). Made where it's shown, so it follows the language. */
+function wordsOf(n: Notice): { words: string; line: string; more: string } {
+  const t = (key: string) => i18n.t(key, { ns: "common" });
   switch (n.kind) {
-    case "done": return { words: "finished", more: "" };
-    case "failed": return { words: "failed", more: n.detail };
-    case "question": return { words: "asks you something", more: "" };
-    case "plan": return { words: "has a plan for you to look at", more: "" };
+    case "done": return { words: t("island.state.done"), line: t("island.line.done"), more: "" };
+    case "failed": return { words: t("island.state.failed"), line: t("island.line.failed"), more: n.detail };
+    case "question": return { words: t("island.state.question"), line: t("island.line.question"), more: "" };
+    case "plan": return { words: t("island.state.plan"), line: t("island.line.plan"), more: "" };
     case "ok": {
       const run = /^Run\s+/.exec(n.detail), file = /^(Edit|Write)\s+/.exec(n.detail);
-      if (run) return { words: "wants to run a command", more: n.detail.slice(run[0].length) };
-      if (file) return { words: "wants to change a file", more: n.detail.slice(file[0].length) };
-      return { words: "wants your OK", more: n.detail };
+      if (run) return { words: t("island.state.run"), line: t("island.line.run"), more: n.detail.slice(run[0].length) };
+      if (file) return { words: t("island.state.file"), line: t("island.line.file"), more: n.detail.slice(file[0].length) };
+      return { words: t("island.state.ok"), line: t("island.line.ok"), more: n.detail };
     }
   }
 }
-const sentence = (n: Notice) => { const { words, more } = wordsOf(n); return `${words[0].toUpperCase()}${words.slice(1)}${more ? `: ${more}` : ""}`; };
+const sentence = (n: Notice) => { const { line, more } = wordsOf(n); return more ? `${line}: ${more}` : line; };
 
 /** Whether the chat's conversation is on screen (its page, a tile in front, the panel beside Mail). */
 const onScreen = (chatId: string) => [...document.querySelectorAll(`[data-chat="${CSS.escape(chatId)}"]`)].some((el) => el.getClientRects().length > 0);
@@ -61,12 +65,13 @@ const talkOnScreen = (chatId: string | null) => (chatId ? onScreen(chatId) : [..
 const away = () => document.hidden || !document.hasFocus();
 
 export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
+  const { t } = useTranslation("common");
   const { runs, byChat, projects, openChat } = useContext(Projects);
   const loops = useLoops(), mode = useChatAlerts();
   const [notices, setNotices] = useState<Record<string, Notice>>({});
   const names = (chatId: string) => {
     const c = byChat.get(chatId), p = c && projects.find((x) => x.id === c.project);
-    return { title: c?.title || chats.find((x) => x.id === chatId)?.title || "A chat", project: p?.name || "" };
+    return { title: c?.title || chats.find((x) => x.id === chatId)?.title || t("sidebar.newChat"), project: p?.name || "" };
   };
   const now = useRef({ names, openChat, loops });
   now.current = { names, openChat, loops };
@@ -157,7 +162,7 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
 
   // Said to a screen reader as it comes, politely.
   const [said, setSaid] = useState("");
-  useEffect(() => { if (top) { const who = now.current.names(top.chatId); setSaid(`${who.title}${who.project ? `, in ${who.project},` : ""} ${wordsOf(top).words}.`); } }, [top?.chatId, top?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (top) { const who = now.current.names(top.chatId); setSaid(who.project ? t("island.saidIn", { chat: who.title, project: who.project, state: wordsOf(top).line }) : t("island.said", { chat: who.title, state: wordsOf(top).line })); } }, [top?.chatId, top?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- The conversation, out of sight ----
   const conv = useConversation(), c = conv.now;
@@ -184,8 +189,8 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
   if (!c && conv.ended && !top) return (
     <div className="ci-wrap">{live}
       <div className="island chat-island talk-island ended" role="status">
-        <span className="island-main"><span className="island-icon"><AudioLines /></span><span className="island-text"><b>Conversation ended</b><small>{conv.ended.text}</small></span></span>
-        <button type="button" className="ci-x" title="Dismiss" onClick={conv.seen}><X /></button>
+        <span className="island-main"><span className="island-icon"><AudioLines /></span><span className="island-text"><b>{t("island.ended")}</b><small>{conv.ended.text}</small></span></span>
+        <button type="button" className="ci-x" title={t("actions.dismiss")} onClick={conv.seen}><X /></button>
       </div>
     </div>
   );
@@ -198,25 +203,25 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
       {live}
       <div className={`island chat-island ${TONE[shown.kind]}${top ? "" : " leaving"}`}>
         <button type="button" className="island-main" tabIndex={top ? 0 : -1} onClick={() => go(shown.chatId)}
-          title={`Show ${who.title}${who.project ? ` (${who.project})` : ""}${more ? `\n${sentence(shown)}` : ""}`}>
+          title={`${who.project ? t("island.showInTip", { chat: who.title, project: who.project }) : t("island.showTip", { chat: who.title })}${more ? `\n${sentence(shown)}` : ""}`}>
           <span className="island-icon"><Icon /></span>
           <span className="island-text"><b>{who.title} · {words}</b>{who.project && <small>{who.project}</small>}</span>
         </button>
-        {others > 0 && <button type="button" className={`ci-more${menu ? " on" : ""}`} aria-haspopup="menu" aria-expanded={menu} title={`${others} more chat${others === 1 ? "" : "s"} with something for you: show them all`} onClick={() => setMenu((m) => !m)}>+{others}<ChevronDown /></button>}
-        <button type="button" className="ci-x" title={shown.kind === "done" ? "Dismiss" : "Dismiss (the chat itself still shows it)"} onClick={() => { setMenu(false); drop(shown.chatId); }}><X /></button>
+        {others > 0 && <button type="button" className={`ci-more${menu ? " on" : ""}`} aria-haspopup="menu" aria-expanded={menu} title={t("island.moreTip", { count: others })} onClick={() => setMenu((m) => !m)}>+{others}<ChevronDown /></button>}
+        <button type="button" className="ci-x" title={t("actions.dismiss")} onClick={() => { setMenu(false); drop(shown.chatId); }}><X /></button>
       </div>
       {menu && (
         <div className="menu down ci-menu" role="menu">
-          <div className="menu-head"><span>Chats with something for you</span></div>
+          <div className="menu-head"><span>{t("island.menuTitle")}</span></div>
           {list.map((n) => {
             const w = names(n.chatId), I = ICON[n.kind];
             return (
-              <button key={n.chatId} type="button" role="menuitem" className={`menu-item ci-item ${TONE[n.kind]}`} title={`Show ${w.title}${n.detail ? `\n${sentence(n)}` : ""}`} onClick={() => go(n.chatId)}>
+              <button key={n.chatId} type="button" role="menuitem" className={`menu-item ci-item ${TONE[n.kind]}`} title={`${t("island.showTip", { chat: w.title })}${n.detail ? `\n${sentence(n)}` : ""}`} onClick={() => go(n.chatId)}>
                 <I /><span className="grow"><b>{w.title}</b> · {wordsOf(n).words}{w.project && <small>{w.project}</small>}</span>
               </button>
             );
           })}
-          <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setNotices({}); }}><X /><span className="grow">Dismiss all</span></button>
+          <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setNotices({}); }}><X /><span className="grow">{t("island.dismissAll")}</span></button>
         </div>
       )}
     </div>
@@ -224,9 +229,9 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
 }
 
 /** What the conversation is doing, in a word or two, with its icon. */
-const TALK: Record<Conversation["kind"], [typeof Mic, string]> = {
-  opening: [LoaderCircle, "Opening the microphone…"], listening: [Mic, "Listening"], hearing: [Mic, "Hearing you"], getting: [LoaderCircle, "Getting your words…"],
-  thinking: [LoaderCircle, "Thinking…"], speaking: [Volume2, "Speaking"], muted: [MicOff, "Muted"], warn: [TriangleAlert, ""], push: [AudioLines, "Hold Ctrl+Space to talk"], paused: [AudioLines, "Paused"],
+const TALK: Record<Conversation["kind"], [typeof Mic, string | null]> = {
+  opening: [LoaderCircle, "island.talk.opening"], listening: [Mic, "island.talk.listening"], hearing: [Mic, "island.talk.hearing"], getting: [LoaderCircle, "island.talk.getting"],
+  thinking: [LoaderCircle, "island.talk.thinking"], speaking: [Volume2, "island.talk.speaking"], muted: [MicOff, "island.talk.muted"], warn: [TriangleAlert, null], push: [AudioLines, "island.talk.push"], paused: [AudioLines, "island.talk.paused"],
 };
 const TASK = { working: LoaderCircle, waiting: ShieldQuestion, error: TriangleAlert, idle: Check };
 
@@ -236,67 +241,69 @@ function TalkIsland({ c, line, el, title, onOpen, onStop, onMute, list, menu, se
   list: Notice[]; menu: boolean; setMenu: (f: (m: boolean) => boolean) => void; wrap: React.RefObject<HTMLDivElement | null>; go: (chatId: string) => void;
   names: (chatId: string) => { title: string; project: string }; live: React.ReactNode; onDismissAll: () => void;
 }) {
-  const [Icon, state] = TALK[c.kind], metered = c.kind === "listening" || c.kind === "hearing";
+  const { t } = useTranslation("common");
+  const [Icon, stateKey] = TALK[c.kind], state = stateKey ? t(stateKey) : "", metered = c.kind === "listening" || c.kind === "hearing";
   const said = line ? `“${line}”` : "";
   // (While a real voice speaks, the line shows as it's said, word by word, as the chat draws it: voice/pace.ts.)
   const spoken = useSaidLine();
-  const second = c.kind === "hearing" ? c.heard || "…" : c.kind === "warn" ? "" : c.kind === "speaking" ? spoken ?? line : said || (title ? `In ${title}` : "");
+  const second = c.kind === "hearing" ? c.heard || "…" : c.kind === "warn" ? "" : c.kind === "speaking" ? spoken ?? line : said || (title ? t("island.talk.inChat", { chat: title }) : "");
   const top = list[0], TopIcon = top ? ICON[top.kind] : null;
   return (
     <div className="ci-wrap" ref={wrap}>
       {live}
       <div ref={el} className={`island chat-island talk-island ${c.kind}`}>
         <button type="button" className="island-main" onClick={onOpen}
-          title={`You're talking with ${c.talker}${title ? ` in "${title}"` : ""}: talk any time, it hears you here too. Click to go back to the chat.${said ? `\nLast said: ${said}` : ""}`}>
+          title={t("island.talk.backTip")}>
           <span className="island-icon">{metered ? <span className="cp-voice-meter" aria-hidden="true"><i /><i /><i /><i /></span> : <Icon className={Icon === LoaderCircle ? "spin" : undefined} />}</span>
           <span className="island-text"><b>{c.talker} · {state || c.words}</b>{second && <small>{second}</small>}</span>
         </button>
-        {c.tasks.length > 0 && <span className="ti-tasks">{c.tasks.map((t) => {
-          const T = t.state === "waiting" && /your answer/i.test(t.doing) ? CircleHelp : TASK[t.state];
-          const what = t.state === "working" ? `working${t.doing ? `: ${t.doing}` : ""}` : t.state === "waiting" ? t.doing || "waits for you" : t.state === "error" ? `failed: ${t.doing}` : "done";
-          return <button key={t.chatId} type="button" className={`ti-task ${t.state}`} title={`${t.title}: ${what}. Click to show it${t.state === "waiting" ? " and answer there" : ""}.`} onClick={() => go(t.chatId)}><T className={t.state === "working" ? "spin" : undefined} /></button>;
+        {c.tasks.length > 0 && <span className="ti-tasks">{c.tasks.map((task) => {
+          const T = task.state === "waiting" && /your answer/i.test(task.doing) ? CircleHelp : TASK[task.state];
+          const what = task.state === "working" ? (task.doing ? t("island.task.workingOn", { doing: task.doing }) : t("island.task.working")) : task.state === "waiting" ? task.doing || t("island.task.waiting") : task.state === "error" ? (task.doing ? t("island.task.failedWith", { why: task.doing }) : t("island.task.failed")) : t("island.task.done");
+          return <button key={task.chatId} type="button" className={`ti-task ${task.state}`} title={`${task.title}\n${what}`} onClick={() => go(task.chatId)}><T className={task.state === "working" ? "spin" : undefined} /></button>;
         })}</span>}
         {top && TopIcon && <button type="button" className={`ci-more ${TONE[top.kind]}${menu ? " on" : ""}`} aria-haspopup="menu" aria-expanded={menu}
-          title={`${list.length} other chat${list.length === 1 ? "" : "s"} with something for you (the newest: ${names(top.chatId).title}, ${wordsOf(top).words}): show them`} onClick={() => setMenu((m) => !m)}><TopIcon />{list.length}<ChevronDown /></button>}
-        {c.replying && <button type="button" className="ci-x" title="Stop the reply: it stops talking and writing. Its tasks keep working." onClick={onStop}><Square /></button>}
-        {c.always && c.kind !== "warn" && <button type="button" className={`ci-x${c.muted ? " on" : ""}`} aria-pressed={c.muted} title={c.muted ? "Unmute: the microphone opens again" : "Mute: the microphone closes and nothing is heard until you unmute. The conversation stays on."} onClick={onMute}>{c.muted ? <MicOff /> : <Mic />}</button>}
+          title={t("island.moreTip", { count: list.length })} onClick={() => setMenu((m) => !m)}><TopIcon />{list.length}<ChevronDown /></button>}
+        {c.replying && <button type="button" className="ci-x" title={t("island.talk.stopTip")} onClick={onStop}><Square /></button>}
+        {c.always && c.kind !== "warn" && <button type="button" className={`ci-x${c.muted ? " on" : ""}`} aria-pressed={c.muted} title={c.muted ? t("island.talk.unmute") : t("island.talk.mute")} onClick={onMute}>{c.muted ? <MicOff /> : <Mic />}</button>}
       </div>
       {menu && list.length > 0 && (
         <div className="menu down ci-menu" role="menu">
-          <div className="menu-head"><span>Chats with something for you</span></div>
+          <div className="menu-head"><span>{t("island.menuTitle")}</span></div>
           {list.map((n) => {
             const w = names(n.chatId), I = ICON[n.kind];
             return (
-              <button key={n.chatId} type="button" role="menuitem" className={`menu-item ci-item ${TONE[n.kind]}`} title={`Show ${w.title}${n.detail ? `\n${sentence(n)}` : ""}`} onClick={() => go(n.chatId)}>
+              <button key={n.chatId} type="button" role="menuitem" className={`menu-item ci-item ${TONE[n.kind]}`} title={`${t("island.showTip", { chat: w.title })}${n.detail ? `\n${sentence(n)}` : ""}`} onClick={() => go(n.chatId)}>
                 <I /><span className="grow"><b>{w.title}</b> · {wordsOf(n).words}{w.project && <small>{w.project}</small>}</span>
               </button>
             );
           })}
-          <button type="button" role="menuitem" className="menu-item foot" onClick={onDismissAll}><X /><span className="grow">Dismiss all</span></button>
+          <button type="button" role="menuitem" className="menu-item foot" onClick={onDismissAll}><X /><span className="grow">{t("island.dismissAll")}</span></button>
         </div>
       )}
     </div>
   );
 }
 
-const OPTIONS: [ChatAlerts, string][] = [["off", "Off"], ["app", "In the app"], ["desktop", "In the app and on the desktop"]];
-/** The setting (Settings → How it answers). The desktop asks the browser first; `onNote` says why it can't. */
+const OPTIONS: [ChatAlerts, string][] = [["off", "island.alerts.options.off"], ["app", "island.alerts.options.app"], ["desktop", "island.alerts.options.desktop"]];
+/** The setting (Settings → Chat). The desktop asks the browser first; `onNote` says why it can't. */
 export function ChatAlertsSetting({ onNote }: { onNote: (note: string) => void }) {
+  const { t } = useTranslation("common");
   const mode = useChatAlerts();
   const pick = async (v: ChatAlerts) => {
     if (v === "desktop") {
-      if (typeof Notification === "undefined") return onNote("This browser can't show notifications on the desktop.");
+      if (typeof Notification === "undefined") return onNote(t("island.alerts.unsupported"));
       const may = Notification.permission === "default" ? await Notification.requestPermission().catch(() => "denied" as const) : Notification.permission;
-      if (may !== "granted") return onNote("The browser blocks notifications for this page. Allow them in the site's settings (the icon before the address), then pick this again.");
+      if (may !== "granted") return onNote(t("island.alerts.blocked"));
     }
     setChatAlerts(v);
-    onNote("Saved");
+    onNote(t("actions.saved"));
   };
   return (
     <div className="row">
-      <span title="When a chat other than the one you're looking at finishes, waits for your OK or an answer, or fails, a pill at the top of the window says which; a click shows the chat. On the desktop too: a notification while this window isn't in front (the browser asks you once).">Tell me when a chat needs me</span>
+      <span title={t("island.alerts.tip")}>{t("island.alerts.label")}</span>
       <div className="seg">
-        {OPTIONS.map(([v, label]) => <button key={v} type="button" className={mode === v ? "on" : ""} onClick={() => pick(v)}>{label}</button>)}
+        {OPTIONS.map(([v, label]) => <button key={v} type="button" className={mode === v ? "on" : ""} onClick={() => pick(v)}>{t(label)}</button>)}
       </div>
     </div>
   );

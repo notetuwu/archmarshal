@@ -4,34 +4,41 @@
 // only takes a suggestion that was picked with the arrows while a search word is still being typed, so a plain word
 // like "in" can still be searched for.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { api } from "./api";
+import { formatNumber } from "./i18n/format";
 
 interface Item { text: string; label: ReactNode; hint?: string; /** A search word: it's followed by its value, not a space. */ more?: boolean }
 interface Person { name: string; address: string }
 
+/** Gmail's search words, and the key of the hint beside each. */
 const OPS: [string, string][] = [
-  ["from", "sender"], ["to", "recipient"], ["cc", "copied to"], ["bcc", "blind copied to"], ["subject", "words in the subject"],
-  ["has", "attachment, drive, star…"], ["is", "unread, starred, important…"], ["in", "inbox, sent, spam, anywhere…"], ["label", "one of your labels"],
-  ["category", "primary, promotions, social…"], ["filename", "attachment name or type"], ["newer_than", "younger than (7d, 3m, 1y)"],
-  ["older_than", "older than (7d, 3m, 1y)"], ["after", "after a date"], ["before", "before a date"], ["larger", "bigger than (5M)"], ["smaller", "smaller than"],
-  ["list", "sent to a mailing list"], ["deliveredto", "delivered to an address"],
+  ["from", "suggest.op.from"], ["to", "suggest.op.to"], ["cc", "suggest.op.cc"], ["bcc", "suggest.op.bcc"], ["subject", "suggest.op.subject"],
+  ["has", "suggest.op.has"], ["is", "suggest.op.is"], ["in", "suggest.op.in"], ["label", "suggest.op.label"],
+  ["category", "suggest.op.category"], ["filename", "suggest.op.filename"], ["newer_than", "suggest.op.newerThan"],
+  ["older_than", "suggest.op.olderThan"], ["after", "suggest.op.after"], ["before", "suggest.op.before"], ["larger", "suggest.op.larger"], ["smaller", "suggest.op.smaller"],
+  ["list", "suggest.op.list"], ["deliveredto", "suggest.op.deliveredTo"],
 ];
 const PEOPLE = new Set(["from", "to", "cc", "bcc", "deliveredto", "list"]);
+/** What can follow a search word, and the key of its hint ("" for none). */
+const NONE = "";
 const VALUES: Record<string, [string, string][]> = {
-  has: [["attachment", "has files attached"], ["drive", "a Google Drive link"], ["document", "a Google Doc"], ["spreadsheet", "a Google Sheet"], ["presentation", "Google Slides"], ["youtube", "a YouTube video"], ["userlabels", "has one of your labels"], ["nouserlabels", "has none of your labels"], ["yellow-star", "yellow star"]],
-  is: [["unread", ""], ["read", ""], ["starred", ""], ["important", ""], ["snoozed", ""], ["muted", ""]],
-  in: [["inbox", ""], ["sent", ""], ["drafts", ""], ["spam", ""], ["trash", "the bin"], ["anywhere", "including spam and the bin"], ["snoozed", ""], ["chats", ""]],
-  category: [["primary", ""], ["promotions", ""], ["social", ""], ["updates", ""], ["forums", ""], ["reservations", ""], ["purchases", ""]],
-  filename: [["pdf", ""], ["docx", ""], ["xlsx", ""], ["pptx", ""], ["jpg", ""], ["png", ""], ["zip", ""], ["ics", "calendar invites"]],
-  newer_than: [["1d", "a day"], ["7d", "a week"], ["1m", "a month"], ["3m", "three months"], ["1y", "a year"]],
-  older_than: [["7d", "a week"], ["1m", "a month"], ["6m", "six months"], ["1y", "a year"], ["2y", "two years"]],
-  larger: [["1M", "1 MB"], ["5M", "5 MB"], ["10M", "10 MB"], ["20M", "20 MB"]],
-  smaller: [["100K", "100 KB"], ["1M", "1 MB"], ["5M", "5 MB"]],
+  has: [["attachment", "suggest.value.attachment"], ["drive", "suggest.value.drive"], ["document", "suggest.value.document"], ["spreadsheet", "suggest.value.spreadsheet"], ["presentation", "suggest.value.presentation"], ["youtube", "suggest.value.youtube"], ["userlabels", "suggest.value.userLabels"], ["nouserlabels", "suggest.value.noUserLabels"], ["yellow-star", "suggest.value.yellowStar"]],
+  is: [["unread", NONE], ["read", NONE], ["starred", NONE], ["important", NONE], ["snoozed", NONE], ["muted", NONE]],
+  in: [["inbox", NONE], ["sent", NONE], ["drafts", NONE], ["spam", NONE], ["trash", "suggest.value.trash"], ["anywhere", "suggest.value.anywhere"], ["snoozed", NONE], ["chats", NONE]],
+  category: [["primary", NONE], ["promotions", NONE], ["social", NONE], ["updates", NONE], ["forums", NONE], ["reservations", NONE], ["purchases", NONE]],
+  filename: [["pdf", NONE], ["docx", NONE], ["xlsx", NONE], ["pptx", NONE], ["jpg", NONE], ["png", NONE], ["zip", NONE], ["ics", "suggest.value.ics"]],
+  newer_than: [["1d", "suggest.value.day"], ["7d", "suggest.value.week"], ["1m", "suggest.value.month"], ["3m", "suggest.value.threeMonths"], ["1y", "suggest.value.year"]],
+  older_than: [["7d", "suggest.value.week"], ["1m", "suggest.value.month"], ["6m", "suggest.value.sixMonths"], ["1y", "suggest.value.year"], ["2y", "suggest.value.twoYears"]],
+  larger: [["1M", NONE], ["5M", NONE], ["10M", NONE], ["20M", NONE]],
+  smaller: [["100K", NONE], ["1M", NONE], ["5M", NONE]],
 };
+/** Sizes as the language writes them, beside larger:/smaller:. */
+const SIZES: Record<string, [number, string]> = { "100K": [100, "kilobyte"], "1M": [1, "megabyte"], "5M": [5, "megabyte"], "10M": [10, "megabyte"], "20M": [20, "megabyte"] };
 const ymd = (d: Date) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 function dates(): [string, string][] {
   const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
-  return [[ymd(new Date()), "today"], [ymd(ago(1)), "yesterday"], [ymd(ago(7)), "a week ago"], [ymd(ago(30)), "a month ago"], [ymd(new Date(new Date().getFullYear(), 0, 1)), "the start of this year"]];
+  return [[ymd(new Date()), "suggest.value.today"], [ymd(ago(1)), "suggest.value.yesterday"], [ymd(ago(7)), "suggest.value.weekAgo"], [ymd(ago(30)), "suggest.value.monthAgo"], [ymd(new Date(new Date().getFullYear(), 0, 1)), "suggest.value.yearStart"]];
 }
 const labelWord = (name: string) => name.toLowerCase().replace(/[\s/&]+/g, "-");
 
@@ -44,6 +51,9 @@ interface Props {
 }
 
 export function MailSearchInput({ value, onChange, placeholder, enabled, accounts, labels }: Props) {
+  const { t } = useTranslation("mail");
+  /** A hint for the list: its key in words, a size as the language writes it, else nothing. */
+  const hint = (v: string, k: string) => (k ? t(k) : SIZES[v] ? formatNumber(SIZES[v][0], { style: "unit", unit: SIZES[v][1] }) : "");
   const box = useRef<HTMLInputElement>(null);
   const [caret, setCaret] = useState(0);
   const [open, setOpen] = useState(false);
@@ -74,18 +84,18 @@ export function MailSearchInput({ value, onChange, placeholder, enabled, account
       const neg = word[1], part = word[3].replace(/^"/, "").toLowerCase();
       const make = (v: string, hint = ""): Item => ({ text: `${neg}${op}:${v}`, label: <><b>{op}:</b>{v}</>, hint });
       if (PEOPLE.has(op)) {
-        if (!people) return [{ text: "", label: <span className="muted">Looking up people…</span> }];
-        return people.filter((p) => `${p.name} ${p.address}`.toLowerCase().includes(part)).slice(0, 8).map((p) => ({ text: `${neg}${op}:${p.address}`, label: <>{p.name || p.address}</>, hint: p.name ? p.address : "" }));
+        if (!people) return [{ text: "", label: <span className="muted">{t("suggest.lookingUp")}</span> }];
+        return people.filter((p) => `${p.name} ${p.address}`.toLowerCase().includes(part)).slice(0, 8).map((p) => ({ text: `${neg}${op}:${p.address}`, label: <>{accounts.includes(p.address) ? t("me") : p.name || p.address}</>, hint: p.name ? p.address : "" }));
       }
-      const list = op === "label" ? labels.map((l): [string, string] => [labelWord(l), l]) : op === "after" || op === "before" ? dates() : VALUES[op] || [];
+      const list = op === "label" ? labels.map((l): [string, string] => [labelWord(l), l]) : (op === "after" || op === "before" ? dates() : VALUES[op] || []).map(([v, k]): [string, string] => [v, hint(v, k)]);
       return list.filter(([v, h]) => (v.toLowerCase().includes(part) || h.toLowerCase().includes(part)) && v.toLowerCase() !== part).slice(0, 10).map(([v, h]) => make(v, h));
     }
     // A search word being typed (two letters at least, so plain words aren't interrupted), or, in an empty box, the common ones.
     const bare = token.replace(/^-/, "").toLowerCase();
-    if (!value.trim()) return OPS.slice(0, 9).map(([o, h]) => ({ text: `${o}:`, label: <b>{o}:</b>, hint: h, more: true }));
+    if (!value.trim()) return OPS.slice(0, 9).map(([o, h]) => ({ text: `${o}:`, label: <b>{o}:</b>, hint: t(h), more: true }));
     if (bare.length < 2) return [];
-    return OPS.filter(([o]) => o.startsWith(bare) && o !== bare).slice(0, 8).map(([o, h]) => ({ text: `${token.startsWith("-") ? "-" : ""}${o}:`, label: <b>{o}:</b>, hint: h, more: true }));
-  }, [enabled, word, op, people, labels, token, value]);
+    return OPS.filter(([o]) => o.startsWith(bare) && o !== bare).slice(0, 8).map(([o, h]) => ({ text: `${token.startsWith("-") ? "-" : ""}${o}:`, label: <b>{o}:</b>, hint: t(h), more: true }));
+  }, [enabled, word, op, people, labels, token, value, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (Past a colon the intent is clear, so the first suggestion is ready to take; before one, only once picked.)
   useEffect(() => { setAt(word && items[0]?.text ? 0 : -1); }, [token, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -123,7 +133,7 @@ export function MailSearchInput({ value, onChange, placeholder, enabled, account
               <span>{it.label}</span>{it.hint && <small>{it.hint}</small>}
             </button>
           ))}
-          <div className="mail-suggest-foot"><kbd>↑</kbd><kbd>↓</kbd> pick · <kbd>Tab</kbd> take · <kbd>Esc</kbd> close</div>
+          <div className="mail-suggest-foot"><Trans t={t} i18nKey="suggest.keys" components={{ kbd: <kbd /> }} /></div>
         </div>
       )}
     </span>

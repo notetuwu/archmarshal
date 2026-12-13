@@ -4,11 +4,13 @@
 // box: nothing is sent until Send is pressed, and what's sent is what the box shows. While it's written the email is
 // kept under Gmail's Drafts, so it's there on the phone too and survives closing the page.
 import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Bold, Eraser, ShieldQuestion, Image, ImagePlus, Italic, Link, List, ListOrdered, Maximize2, Minimize2, Paperclip, Send, Sparkles, Square, Trash2, TriangleAlert, Underline, Undo2, X } from "lucide-react";
 import type { DeskCompose, Fill } from "../shared/mail-desk";
 import type { ModelList } from "../shared/types";
 import { api, post, streamLines } from "./api";
 import { ModelMenu } from "./ModelMenu";
+import { formatList, formatNumber } from "./i18n/format";
 
 export interface Kept { n: number; name: string; size: number }
 export interface Draft {
@@ -27,7 +29,7 @@ export interface Draft {
 export interface Contact { name: string; address: string }
 interface Attached { name: string; type: string; size: number; data: string }
 export const emptyDraft = (account: string): Draft => ({ account, to: "", cc: "", bcc: "", subject: "", html: "", quote: false });
-const size = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n > 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
+const size = (n: number) => (n > 1e6 ? formatNumber(n / 1e6, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }) : n > 1e3 ? formatNumber(Math.round(n / 1e3), { style: "unit", unit: "kilobyte" }) : formatNumber(n, { style: "unit", unit: "byte" }));
 const dataUrl = (file: File) => new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** Plain words as the message box holds them: a line each. */
@@ -77,7 +79,10 @@ function Addresses({ name, value, onChange, contacts, placeholder }: { name?: st
   );
 }
 
-const REWORD: [string, string][] = [["fix", "Fix spelling & grammar"], ["shorter", "Shorter"], ["formal", "More formal"], ["friendly", "Friendlier"], ["translate", "Translate…"]];
+/** The model's ways of changing the text: the task, the key of its name. */
+const REWORD: [string, string][] = [["fix", "compose.reworkFix"], ["shorter", "compose.reworkShorter"], ["formal", "compose.reworkFormal"], ["friendly", "compose.reworkFriendly"], ["translate", "compose.reworkTranslate"]];
+/** The fields the chat can change, as the window names them (`changed` from fillFrom). */
+const FIELDS: Record<string, string> = { to: "compose.fieldTo", cc: "compose.fieldCc", bcc: "compose.fieldBcc", subject: "compose.fieldSubject", text: "compose.fieldText", "a passage of the text": "compose.fieldText", "a paragraph added": "compose.fieldText" };
 
 /** What the chat's mail tools do to the window (through MailView, shared/mail-desk.ts): read it as it is, change its
  *  fields where the person hasn't changed them meanwhile, and send it as it is once the person said yes. */
@@ -99,6 +104,7 @@ interface Props {
 }
 
 export function MailCompose({ first, accounts, signatures, models, model, onModel, onOpenSettings, onClose, onSent, desk, onOpened, onChange, asking }: Props) {
+  const { t } = useTranslation("mail");
   const [d, setD] = useState<Draft>(first);
   const [files, setFiles] = useState<Attached[]>([]);
   const [more, setMore] = useState(!!(first.cc || first.bcc));
@@ -106,9 +112,9 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   const [wish, setWish] = useState("");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
-  const [kept, setKept] = useState(first.draftId ? "Kept under Drafts" : "");
-  /** What the chat changed last ("The chat changed the subject"), for a few seconds. */
-  const [told, setTold] = useState("");
+  const [kept, setKept] = useState(!!first.draftId);
+  /** What the chat changed last (keys of the fields), for a few seconds. */
+  const [told, setTold] = useState<string[]>([]);
   const toldTimer = useRef(0), changeTimer = useRef(0), busyNow = useRef("");
   const [before, setBefore] = useState<string | null>(null);
   /** Files being dragged over the window: pictures among them (they can go into the text) or other files only. */
@@ -127,7 +133,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   // What's being written now, for the saving that runs later; whether it changed since it was last kept; a save under way.
   const now = useRef({ d, files }), dirty = useRef(false), saving = useRef<Promise<unknown> | null>(null), timer = useRef(0);
   now.current = { d, files };
-  const touched = () => { dirty.current = true; setKept(""); clearTimeout(timer.current); timer.current = window.setTimeout(() => { save().catch(() => {}); }, 25_000); setEmpty(!editor.current?.textContent?.trim() && !editor.current?.querySelector("img")); clearTimeout(changeTimer.current); changeTimer.current = window.setTimeout(() => onChange?.(), 500); };
+  const touched = () => { dirty.current = true; setKept(false); clearTimeout(timer.current); timer.current = window.setTimeout(() => { save().catch(() => {}); }, 25_000); setEmpty(!editor.current?.textContent?.trim() && !editor.current?.querySelector("img")); clearTimeout(changeTimer.current); changeTimer.current = window.setTimeout(() => onChange?.(), 500); };
   const set = (patch: Partial<Draft>) => { setD((was) => ({ ...was, ...patch })); touched(); };
 
   // The message box starts with what the draft holds (or the plain words it came as), and a new email with the signature.
@@ -199,7 +205,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
     const add: Attached[] = [];
     for (const f of list) add.push({ name: f.name || "file", type: f.type || "application/octet-stream", size: f.size, data: (await dataUrl(f)).split(",")[1] || "" });
     const all = [...now.current.files, ...add];
-    if (all.reduce((n, f) => n + f.size, 0) > 24e6) return setNote("That's more than Gmail takes (about 24 MB in all): nothing was added.");
+    if (all.reduce((n, f) => n + f.size, 0) > 24e6) return setNote(t("compose.tooBig"));
     setFiles(all); touched();
   }
 
@@ -219,9 +225,9 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
       setD((was) => ({ ...was, draftId: r.draftId, carry: r.files.length ? { id: r.messageId, files: r.files } : undefined }));
       // (Files added while it was being saved stay as they are, for the next time.)
       setFiles((all) => all.filter((f) => !sent.files.some((s) => s.data === f.data && s.name === f.name)));
-      setKept("Kept under Drafts");
+      setKept(true);
       return true;
-    }).catch((e) => { dirty.current = true; setKept(""); throw e; });
+    }).catch((e) => { dirty.current = true; setKept(false); throw e; });
     saving.current = work;
     try { return await work; } finally { if (saving.current === work) saving.current = null; }
   }
@@ -229,7 +235,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   /** The model writes into the message box (above the signature); what was there can be had back with Undo. */
   async function ai(task: string, instruction = "") {
     if (busy) return;
-    if (task === "translate") { instruction = prompt("Translate into which language?", "English") || ""; if (!instruction) return; }
+    if (task === "translate") { instruction = prompt(t("compose.translatePrompt"), t("compose.translateDefault")) || ""; if (!instruction) return; }
     const el = editor.current!, was = el.innerHTML, sig = el.querySelector("[data-sig]")?.outerHTML || "", ctrl = (stop.current = new AbortController());
     const show = (text: string) => { el.innerHTML = toHtml(text) + sig; };
     let got = "", failed = "";
@@ -237,10 +243,10 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
     try {
       await streamLines<{ type: string; delta?: string; error?: string }>("/api/mail/ai", { task, model, draft: toText(el, false), instruction, account: d.account, thread: d.thread, to: d.to, subject: d.subject, forward: !!d.forward }, (ev) => {
         if (ev.type === "text" && ev.delta) { got += ev.delta; show(got.replace(/^\s+/, "")); }
-        if (ev.type === "error") failed = ev.error || "That didn't work.";
+        if (ev.type === "error") failed = ev.error || t("compose.aiError");
       }, ctrl.signal);
     } catch (e) { if (!ctrl.signal.aborted) failed = (e as Error).message; }
-    if (failed || !got.trim()) { el.innerHTML = was; setNote(failed || (ctrl.signal.aborted ? "" : "The model wrote nothing.")); }
+    if (failed || !got.trim()) { el.innerHTML = was; setNote(failed || (ctrl.signal.aborted ? "" : t("compose.aiNothing"))); }
     else { show(got.trim()); setBefore(was); touched(); if (task === "write") setWish(""); }
     stop.current = null; setBusy("");
   }
@@ -248,8 +254,8 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   async function send() {
     if (busy) return;
     const text = toText(editor.current!, false);
-    if (!d.subject.trim() && !confirm("Send it without a subject?")) return;
-    if (/\[[^\]\n]{2,60}\]/.test(text) && !confirm("The text still has [something in brackets] to fill in. Send it anyway?")) return;
+    if (!d.subject.trim() && !confirm(t("compose.noSubjectConfirm"))) return;
+    if (/\[[^\]\n]{2,60}\]/.test(text) && !confirm(t("compose.placeholdersConfirm"))) return;
     await deliver();
   }
   /** Sends what the window holds: "" once sent, else why not. (The chat's mail_send comes here once the person said yes
@@ -296,8 +302,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
     if (patch.cc || patch.bcc) setMore(true);
     setBefore(null);
     set_(patch);
-    const words = changed.map((c) => (c === "to" ? "who it's for" : c === "cc" || c === "bcc" ? `the ${c.toUpperCase()}` : c === "subject" || c === "text" ? `the ${c}` : c));
-    setTold(`The chat changed ${words.join(", ")}`); clearTimeout(toldTimer.current); toldTimer.current = window.setTimeout(() => setTold(""), 8000);
+    setTold([...new Set(changed.map((c) => FIELDS[c]).filter(Boolean))]); clearTimeout(toldTimer.current); toldTimer.current = window.setTimeout(() => setTold([]), 8000);
     return { changed, kept };
   }
   const set_ = (patch: Partial<Draft>) => { if (Object.keys(patch).length) set(patch); else touched(); };
@@ -314,10 +319,10 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   async function close() {
     if (busy === "send") return;
     clearTimeout(timer.current); setBusy("close");
-    try { onClose(await save()); } catch (e) { setNote(`It couldn't be kept under Drafts (${(e as Error).message}). Close again to drop it.`); dirty.current = false; setBusy(""); }
+    try { onClose(await save()); } catch (e) { setNote(t("compose.saveError", { error: (e as Error).message })); dirty.current = false; setBusy(""); }
   }
   async function discard() {
-    if (!empty && !confirm("Discard this email? It's taken out of Drafts too.")) return;
+    if (!empty && !confirm(t("compose.discardConfirm"))) return;
     clearTimeout(timer.current); dirty.current = false;
     if (saving.current) await saving.current.catch(() => {});
     if (now.current.d.draftId) await post("/api/mail/draft/delete", { account: d.account, draftId: now.current.d.draftId }).catch(() => {});
@@ -335,85 +340,85 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
       {over && (
         <div className={`compose-drop${over === "images" ? " two" : ""}`}>
           {over === "images" && <div className="compose-zone" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); depth.current = 0; setOver(""); picture([...e.dataTransfer.files]); }}>
-            <ImagePlus /><b>Put in the text</b><span>Pictures go where the cursor is; other files are attached</span></div>}
-          <div className="compose-zone"><Paperclip /><b>Attach</b><span>{over === "images" ? "As files, not in the text" : "Drop the files to attach them"}</span></div>
+            <ImagePlus /><b>{t("compose.dropInText")}</b><span>{t("compose.dropInTextHint")}</span></div>}
+          <div className="compose-zone"><Paperclip /><b>{t("compose.dropAttach")}</b><span>{over === "images" ? t("compose.dropAsFiles") : t("compose.dropFiles")}</span></div>
         </div>
       )}
       <div className="compose-top">
-        <b>{d.reply ? "Reply" : d.forward ? "Forward" : d.draftId && first.draftId ? "Draft" : "New email"}</b>
-        {told ? <span className="muted compose-told"><Sparkles /> {told}</span> : kept && <span className="muted">{kept}</span>}
+        <b>{d.reply ? t("compose.titleReply") : d.forward ? t("compose.titleForward") : d.draftId && first.draftId ? t("compose.titleDraft") : t("compose.titleNew")}</b>
+        {told.length ? <span className="muted compose-told"><Sparkles /> {t("compose.changedByChat", { fields: formatList(told.map((k) => t(k))) })}</span> : kept && <span className="muted">{t("compose.saved")}</span>}
         <span className="fill" />
-        <button className="icon-btn" title={big ? "Smaller" : "Larger"} onClick={() => setBig((b) => !b)}>{big ? <Minimize2 /> : <Maximize2 />}</button>
-        <button className="icon-btn" title="Close: it's kept under Drafts" onClick={close}><X /></button>
+        <button className="icon-btn" title={big ? t("compose.smallerTip") : t("compose.largerTip")} onClick={() => setBig((b) => !b)}>{big ? <Minimize2 /> : <Maximize2 />}</button>
+        <button className="icon-btn" title={t("compose.closeTip")} onClick={close}><X /></button>
       </div>
       <div className="compose-fields">
-        <div className="compose-row"><span>From</span>
+        <div className="compose-row"><span>{t("compose.from")}</span>
           {accounts.length > 1 && !fixed ? <div className="pills">{accounts.map((a) => <button key={a} className={d.account === a ? "on" : ""} onClick={() => from(a)}>{a}</button>)}</div> : <span className="muted">{d.account}</span>}</div>
-        <label className="compose-row"><span>To</span><Addresses name="to" value={d.to} onChange={(to) => set({ to })} contacts={contacts} placeholder="name@example.com, …" />
-          {!more && <button type="button" className="link-btn" onClick={() => setMore(true)}>Cc Bcc</button>}</label>
-        {more && <label className="compose-row"><span>Cc</span><Addresses value={d.cc} onChange={(cc) => set({ cc })} contacts={contacts} /></label>}
-        {more && <label className="compose-row"><span>Bcc</span><Addresses value={d.bcc} onChange={(bcc) => set({ bcc })} contacts={contacts} /></label>}
-        <label className="compose-row"><span>Subject</span><input value={d.subject} onChange={(e) => set({ subject: e.target.value })} /></label>
+        <label className="compose-row"><span>{t("compose.to")}</span><Addresses name="to" value={d.to} onChange={(to) => set({ to })} contacts={contacts} placeholder={t("compose.toPlaceholder")} />
+          {!more && <button type="button" className="link-btn" onClick={() => setMore(true)}>{t("compose.ccBcc")}</button>}</label>
+        {more && <label className="compose-row"><span>{t("compose.cc")}</span><Addresses value={d.cc} onChange={(cc) => set({ cc })} contacts={contacts} /></label>}
+        {more && <label className="compose-row"><span>{t("compose.bcc")}</span><Addresses value={d.bcc} onChange={(bcc) => set({ bcc })} contacts={contacts} /></label>}
+        <label className="compose-row"><span>{t("compose.subject")}</span><input value={d.subject} onChange={(e) => set({ subject: e.target.value })} /></label>
       </div>
       <div className="compose-format">
-        <Tool title="Bold (Ctrl+B)" onUse={() => run("bold")}><Bold /></Tool>
-        <Tool title="Italic (Ctrl+I)" onUse={() => run("italic")}><Italic /></Tool>
-        <Tool title="Underline (Ctrl+U)" onUse={() => run("underline")}><Underline /></Tool>
-        <Tool title="List" onUse={() => run("insertUnorderedList")}><List /></Tool>
-        <Tool title="Numbered list" onUse={() => run("insertOrderedList")}><ListOrdered /></Tool>
-        <Tool title="Link" onUse={() => { const url = prompt("Link to which address?", "https://"); if (url && /^(https?:|mailto:)/i.test(url)) run("createLink", url); }}><Link /></Tool>
-        <label className="icon-btn" title="Picture in the text"><Image /><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => { if (e.target.files) picture(e.target.files); e.target.value = ""; }} /></label>
-        <Tool title="Take the formatting off what's selected" onUse={() => run("removeFormat")}><Eraser /></Tool>
+        <Tool title={t("compose.boldTip")} onUse={() => run("bold")}><Bold /></Tool>
+        <Tool title={t("compose.italicTip")} onUse={() => run("italic")}><Italic /></Tool>
+        <Tool title={t("compose.underlineTip")} onUse={() => run("underline")}><Underline /></Tool>
+        <Tool title={t("compose.listTip")} onUse={() => run("insertUnorderedList")}><List /></Tool>
+        <Tool title={t("compose.numberedTip")} onUse={() => run("insertOrderedList")}><ListOrdered /></Tool>
+        <Tool title={t("compose.linkTip")} onUse={() => { const url = prompt(t("compose.linkPrompt"), "https://"); if (url && /^(https?:|mailto:)/i.test(url)) run("createLink", url); }}><Link /></Tool>
+        <label className="icon-btn" title={t("compose.pictureTip")}><Image /><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => { if (e.target.files) picture(e.target.files); e.target.value = ""; }} /></label>
+        <Tool title={t("compose.clearFormatTip")} onUse={() => run("removeFormat")}><Eraser /></Tool>
         <span className="fill" />
-        <button type="button" className={`compose-ai-toggle${aiOpen ? " on" : ""}`} aria-pressed={aiOpen} title={aiOpen ? "Hide the AI's help" : "Let the AI write, reword or translate this email"} onClick={() => setAiOpen((o) => !o)}><Sparkles /> AI</button>
+        <button type="button" className={`compose-ai-toggle${aiOpen ? " on" : ""}`} aria-pressed={aiOpen} title={aiOpen ? t("compose.aiHideTip") : t("compose.aiShowTip")} onClick={() => setAiOpen((o) => !o)}><Sparkles /> {t("compose.ai")}</button>
       </div>
       <div className="compose-body" ref={body}>
-      <div ref={editor} className={`compose-text${empty ? " blank" : ""}`} onClick={(e) => setPic(e.target instanceof HTMLImageElement ? e.target : null)} onScroll={() => pic && setTick((t) => t + 1)} contentEditable={!writing} suppressContentEditableWarning role="textbox" aria-multiline data-placeholder={aiOpen ? "Write your email, or tell the AI below what it should say…" : "Write your email…"}
+      <div ref={editor} className={`compose-text${empty ? " blank" : ""}`} onClick={(e) => setPic(e.target instanceof HTMLImageElement ? e.target : null)} onScroll={() => pic && setTick((t) => t + 1)} contentEditable={!writing} suppressContentEditableWarning role="textbox" aria-multiline data-placeholder={t("compose.messagePlaceholder")}
         onInput={() => { setBefore(null); touched(); }}
         onPaste={(e) => { const pics = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/")); if (pics.length) { e.preventDefault(); picture(pics); } }} />
       {pic && frame && (
         <div className="pic-frame" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }}>
           <div className={`pic-bar${frame.top < 44 ? " below" : ""}`} onMouseDown={(e) => e.preventDefault()}>
-            {([["S", 0.25], ["M", 0.5], ["L", 0.75], ["Full", 1]] as const).map(([label, share]) => (
-              <button key={label} type="button" title={label === "Full" ? "As wide as the text (or its own size)" : `${share * 100}% of the text's width`} onClick={() => { sizeTo(pic, Math.min(pic.naturalWidth || 9999, maxWidth() * share)); touched(); }}>{label}</button>
+            {([["compose.sizeSmall", 0.25], ["compose.sizeMedium", 0.5], ["compose.sizeLarge", 0.75], ["compose.sizeFull", 1]] as const).map(([label, share]) => (
+              <button key={label} type="button" title={share === 1 ? t("compose.sizeFullTip") : t("compose.sizeShareTip", { share: formatNumber(share, { style: "percent" }) })} onClick={() => { sizeTo(pic, Math.min(pic.naturalWidth || 9999, maxWidth() * share)); touched(); }}>{t(label)}</button>
             ))}
-            <span>{Math.round(frame.width)} px</span>
-            <button type="button" title="Take the picture out" onClick={() => { pic.remove(); setPic(null); touched(); }}><Trash2 /></button>
+            <span>{t("compose.pixels", { width: formatNumber(Math.round(frame.width)) })}</span>
+            <button type="button" title={t("compose.removePictureTip")} onClick={() => { pic.remove(); setPic(null); touched(); }}><Trash2 /></button>
           </div>
-          <span className="pic-handle" title="Drag to resize" onPointerDown={(e) => resize(e, pic)} />
+          <span className="pic-handle" title={t("compose.resizeTip")} onPointerDown={(e) => resize(e, pic)} />
         </div>
       )}
       </div>
       {(files.length > 0 || !!d.carry?.files.length) && (
         <div className="compose-files">
-          {(d.carry?.files || []).map((f) => <span className="chip" key={`o${f.n}`}><Paperclip /> {f.name} {f.size ? <span className="muted">{size(f.size)}</span> : null}<button title="Leave it out" onClick={() => set({ carry: { id: d.carry!.id, files: d.carry!.files.filter((x) => x.n !== f.n) } })}><X /></button></span>)}
-          {files.map((f, i) => <span className="chip" key={i}><Paperclip /> {f.name} <span className="muted">{size(f.size)}</span><button title="Remove" onClick={() => { setFiles(files.filter((_, n) => n !== i)); touched(); }}><X /></button></span>)}
+          {(d.carry?.files || []).map((f) => <span className="chip" key={`o${f.n}`}><Paperclip /> {f.name} {f.size ? <span className="muted">{size(f.size)}</span> : null}<button title={t("common:actions.remove")} onClick={() => set({ carry: { id: d.carry!.id, files: d.carry!.files.filter((x) => x.n !== f.n) } })}><X /></button></span>)}
+          {files.map((f, i) => <span className="chip" key={i}><Paperclip /> {f.name} <span className="muted">{size(f.size)}</span><button title={t("common:actions.remove")} onClick={() => { setFiles(files.filter((_, n) => n !== i)); touched(); }}><X /></button></span>)}
         </div>
       )}
-      {d.reply && <label className="check compose-quote"><input type="checkbox" checked={d.quote} onChange={(e) => set({ quote: e.target.checked })} /> Put the email you're answering under your text</label>}
-      {d.forward && <span className="muted compose-quote">The forwarded email goes under your text.</span>}
+      {d.reply && <label className="check compose-quote"><input type="checkbox" checked={d.quote} onChange={(e) => set({ quote: e.target.checked })} /> {t("compose.quote")}</label>}
+      {d.forward && <span className="muted compose-quote">{t("compose.forwardHint")}</span>}
       {(aiOpen || writing) && <div className="compose-ai">
         <form className="compose-wish" onSubmit={(e) => { e.preventDefault(); ai("write", wish); }}>
           <Sparkles />
-          <input value={wish} onChange={(e) => setWish(e.target.value)} disabled={writing} placeholder={d.reply ? "Tell the AI how to answer (empty: a fitting reply)…" : "Tell the AI what the email should say…"} />
+          <input value={wish} onChange={(e) => setWish(e.target.value)} disabled={writing} placeholder={d.reply ? t("compose.replyPlaceholder") : t("compose.writePlaceholder")} />
           {writing
-            ? <button type="button" className="btn small" onClick={() => stop.current?.abort()}><Square /> Stop</button>
-            : <button className="btn small" disabled={!model || (!wish.trim() && !d.thread && empty)}>{!empty && !wish.trim() ? "Improve" : "Write"}</button>}
+            ? <button type="button" className="btn small" onClick={() => stop.current?.abort()}><Square /> {t("common:actions.stop")}</button>
+            : <button className="btn small" disabled={!model || (!wish.trim() && !d.thread && empty)}>{!empty && !wish.trim() ? t("compose.improve") : t("compose.write")}</button>}
         </form>
         <div className="compose-tools">
-          {REWORD.map(([task, label]) => <button key={task} className="link-btn" disabled={!!busy || empty || !model} onClick={() => ai(task)}>{busy === task ? "Working…" : label}</button>)}
-          {before !== null && !busy && <button className="link-btn" onClick={() => { editor.current!.innerHTML = before; setBefore(null); touched(); }}><Undo2 /> Undo</button>}
+          {REWORD.map(([task, label]) => <button key={task} className="link-btn" disabled={!!busy || empty || !model} onClick={() => ai(task)}>{busy === task ? t("compose.working") : t(label)}</button>)}
+          {before !== null && !busy && <button className="link-btn" onClick={() => { editor.current!.innerHTML = before; setBefore(null); touched(); }}><Undo2 /> {t("common:actions.undo")}</button>}
           <span className="fill" />
           <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
         </div>
       </div>}
-      {asking && <p className="compose-note compose-asking"><ShieldQuestion /> The chat asks you before it sends this: <button type="button" className="link-btn" title={asking.text} onClick={() => window.dispatchEvent(new CustomEvent("archmarshal-go", { detail: { kind: "chat", id: asking.chat } }))}>answer in the chat</button></p>}
+      {asking && <p className="compose-note compose-asking"><ShieldQuestion /> {t("compose.asking")} <button type="button" className="link-btn" title={asking.text} onClick={() => window.dispatchEvent(new CustomEvent("archmarshal-go", { detail: { kind: "chat", id: asking.chat } }))}>{t("compose.goToChat")}</button></p>}
       {note && <p className="warn compose-note"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {note}</p>}
       <div className="compose-foot">
-        <button className="btn primary" disabled={!!busy || !(d.to.trim() || d.cc.trim() || d.bcc.trim())} onClick={send}><Send /> {busy === "send" ? "Sending…" : "Send"}</button>
-        <label className="btn" title="Attach files (or drop them here)"><Paperclip /> Attach<input type="file" multiple hidden onChange={(e) => { if (e.target.files) attach(e.target.files); e.target.value = ""; }} /></label>
+        <button className="btn primary" disabled={!!busy || !(d.to.trim() || d.cc.trim() || d.bcc.trim())} onClick={send}><Send /> {busy === "send" ? t("compose.sending") : t("compose.send")}</button>
+        <label className="btn" title={t("compose.attachTip")}><Paperclip /> {t("compose.attach")}<input type="file" multiple hidden onChange={(e) => { if (e.target.files) attach(e.target.files); e.target.value = ""; }} /></label>
         <span className="fill" />
-        <button className="icon-btn" title="Discard this email" onClick={discard}><Trash2 /></button>
+        <button className="icon-btn" title={t("compose.discardTip")} onClick={discard}><Trash2 /></button>
       </div>
     </div>
   );

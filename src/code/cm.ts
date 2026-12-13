@@ -17,6 +17,8 @@ import { showSignatureHelp } from "./ext/hover";
 import { Chunk, unifiedMergeView } from "@codemirror/merge";
 import { languages } from "@codemirror/language-data";
 import { classHighlighter } from "@lezer/highlight";
+import i18n from "i18next";
+import { onLanguage } from "../i18n";
 import { setEditorCommands, setFindView } from "../commands";
 import { changeMarks, setHead } from "./cm-changes";
 import { createLsp, type LspInfo, type LspReach, type Problem } from "./lsp";
@@ -129,7 +131,22 @@ const flashField = StateField.define<DecorationSet>({
 });
 /** A change that came from the disk, not from the person. */
 const fromDisk = Annotation.define<boolean>();
-const langPart = new Compartment(), diffPart = new Compartment(), filePart = new Compartment(), lspPart = new Compartment();
+const langPart = new Compartment(), diffPart = new Compartment(), filePart = new Compartment(), lspPart = new Compartment(), phrasePart = new Compartment();
+/** CodeMirror's own words (the find bar, folding, the lint panel, the merge view's buttons), in the page's language.
+ *  The keys are CodeMirror's English phrases; "$" is where it puts a number. */
+const cmPhrases = () => EditorState.phrases.of({
+  "Find": i18n.t("code:cm.find"), "Replace": i18n.t("code:cm.replace"), "next": i18n.t("code:cm.next"), "previous": i18n.t("code:cm.previous"),
+  "all": i18n.t("code:cm.all"), "match case": i18n.t("code:cm.matchCase"), "regexp": i18n.t("code:cm.regexp"), "by word": i18n.t("code:cm.byWord"),
+  "replace": i18n.t("code:cm.replaceOne"), "replace all": i18n.t("code:cm.replaceAll"), "close": i18n.t("code:cm.close"),
+  "current match": i18n.t("code:cm.currentMatch"), "on line": i18n.t("code:cm.onLine"), "replaced $ matches": i18n.t("code:cm.replacedMatches"),
+  "replaced match on line $": i18n.t("code:cm.replacedOnLine"), "Go to line": i18n.t("code:cm.goToLine"), "go": i18n.t("code:cm.go"),
+  "Fold line": i18n.t("code:cm.foldLine"), "Unfold line": i18n.t("code:cm.unfoldLine"), "folded code": i18n.t("code:cm.foldedCode"), "unfold": i18n.t("code:cm.unfold"),
+  "to": i18n.t("code:cm.to"), "Folded lines": i18n.t("code:cm.foldedLines"), "Unfolded lines": i18n.t("code:cm.unfoldedLines"),
+  "Control character": i18n.t("code:cm.controlCharacter"), "Selection deleted": i18n.t("code:cm.selectionDeleted"),
+  "Diagnostics": i18n.t("code:cm.diagnostics"), "No diagnostics": i18n.t("code:cm.noDiagnostics"), "Completions": i18n.t("code:cm.completions"),
+  "Accept": i18n.t("code:cm.accept"), "Reject": i18n.t("code:cm.reject"), "Revert this chunk": i18n.t("code:cm.revertChunk"),
+  "$ unchanged lines": i18n.t("code:cm.unchangedLines"), "$ more lines": i18n.t("code:cm.moreLines"),
+});
 const FLASH_MS = 2400;
 const BOM = String.fromCharCode(0xfeff);
 /** A file's text as the editor holds it: line ends as "\n", without the byte-order mark (both are put back on saving). */
@@ -174,7 +191,7 @@ export function createEditors(hooks: EditorHooks) {
     // (Ctrl+click on a name goes to where it's defined: ext/links.ts.)
     highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
     keymap.of([...freeKeys(closeBracketsKeymap), ...freeKeys(completionKeymap), ...freeKeys(defaultKeymap), ...freeKeys(searchKeymap), ...freeKeys(historyKeymap), ...freeKeys(foldKeymap), ...freeKeys(lintKeymap), indentWithTab]),
-    flashField, langPart.of([]), diffPart.of([]), lspPart.of([]), listener,
+    flashField, langPart.of([]), diffPart.of([]), lspPart.of([]), phrasePart.of(cmPhrases()), listener,
     // The editor's parts, each a file of its own in ext/ (they find the file and the code view through ext/shared.ts).
     hostOf.of({ locate: (path) => hooks.locate(path), say: (text, ok) => hooks.say(text, ok), open: (path, at) => hooks.openAt(path, at), hidden: (path) => hooks.hidden(path) }),
     errorLens, links, contextMenu, snippets, inlineAi, codeTheme, peek, scrollbar, indentGuides, inlineAsk, blame,
@@ -221,6 +238,9 @@ export function createEditors(hooks: EditorHooks) {
     clearTimeout(s.timer);
     s.path = null;
   };
+
+  // Another language: every file's CodeMirror words follow.
+  const offLanguage = onLanguage(() => { const words = cmPhrases(); for (const path of bufs.keys()) apply(path, { effects: phrasePart.reconfigure(words) }); });
 
   const lsp = createLsp({
     locate: (path) => hooks.locate(path),
@@ -384,7 +404,7 @@ export function createEditors(hooks: EditorHooks) {
     /** Starts a file's language server again (all of them without a file). */
     lspRestart: (path?: string) => lsp.restart(path),
     /** Ends this editor's language servers (the code view is gone). */
-    destroy() { lsp.destroy(); },
+    destroy() { lsp.destroy(); offLanguage(); },
     focus(path: string) { bufs.get(path)?.at?.view.focus(); },
     find(path: string) { const at = bufs.get(path)?.at; if (at) openSearchPanel(at.view); },
     /** An editor in `parent`, for one group of tabs: it shows one file at a time. */

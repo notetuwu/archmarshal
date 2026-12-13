@@ -2,7 +2,8 @@
 // usage, how the chat answers, web search, apps, accounts, the look). Shared by every app: one opened inside uses these
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -27,88 +28,116 @@ import { VoiceSettings } from "./VoiceSettings";
 import { SpeechSettings } from "./SpeechSettings";
 import { TalkSettings } from "./voice/Talk";
 import { StartSetting } from "./StartSetting";
+import { LanguageSetting } from "./LanguageSetting";
+import { LANGUAGES } from "../shared/languages";
 import { put } from "./api";
 import { setSuggestOn, suggestOn } from "./Suggest";
 import { setOverlays } from "./appViews";
+import { i18n } from "./i18n";
+import { formatList, formatNumber } from "./i18n/format";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "language" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
 
-const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about: string }[] = [
-  { group: "Models", id: "local", name: "Local models", icon: Cpu, about: "Models that run on this computer: free and private." },
-  { group: "Models", id: "cloud", name: "Online models", icon: Cloud, about: "Models over the internet: your Claude plan, API keys, other servers." },
-  { group: "Models", id: "usage", name: "Usage and limits", icon: Gauge, about: "How much of each connected AI is left." },
-  { group: "Models", id: "chat", name: "How it answers", icon: SlidersHorizontal, about: "The model a chat starts with, what it should always know, and how you're told when a chat needs you." },
-  { group: "Models", id: "voice", name: "Voice", icon: Mic, about: "Speaking instead of typing (Whisper or Parakeet), and answers read aloud (Supertonic): each a download." },
-  { group: "Models", id: "talk", name: "Conversation mode", icon: AudioLines, about: "Talking with a chat while it has the work done in the background: the model you talk with, and listening on by itself." },
-  { group: "Connections", id: "search", name: "Web search", icon: Globe, about: "A search engine on this computer, for the chat and the apps." },
-  { group: "Connections", id: "apps", name: "Apps", icon: LayoutGrid, about: "The apps the chat can use, and what each may have." },
-  { group: "Connections", id: "skills", name: "Skills", icon: BookOpen, about: "Instructions for particular kinds of task, which the chat reads when a request fits." },
-  { group: "Connections", id: "accounts", name: "Accounts", icon: KeyRound, about: "Google, for mail and Drive." },
-  { group: "Code", id: "editor", name: "Code editor", icon: CodeXml, about: "When files are saved, the code's colours, suggestions from a model as you type, and snippets." },
-  { group: "Code", id: "keys", name: "Keyboard shortcuts", icon: Keyboard, about: "The keys of every command, in the code editor and everywhere else." },
-  { group: "Code", id: "lsp", name: "Language servers", icon: Braces, about: "What makes the code editor understand a kind of file: completion, problems, go to definition." },
-  { group: "General", id: "start", name: "When it opens", icon: DoorOpen, about: "What shows when it's opened in a new tab or window: a new chat, where you left off, a project or an app." },
-  { group: "Look", id: "theme", name: "Theme", icon: Palette, about: "Colours, font, corners and spacing, carried into the apps." },
-  { group: "About", id: "updates", name: "Updates", icon: RotateCw, about: "The version that runs, a newer one, and what changed in each." },
+/** `name` stays English: it's what a turn tells the model of where the person is (appViews.ts). `label`, `about` and
+ *  `group` are the keys of what the person reads. */
+const PLACES: { group: string; id: Place; name: string; label: string; about: string; icon: typeof Cpu }[] = [
+  { group: "groups.models", id: "local", name: "Local models", label: "places.local.name", about: "places.local.about", icon: Cpu },
+  { group: "groups.models", id: "cloud", name: "Online models", label: "places.cloud.name", about: "places.cloud.about", icon: Cloud },
+  { group: "groups.models", id: "usage", name: "Usage and limits", label: "places.usage.name", about: "places.usage.about", icon: Gauge },
+  { group: "groups.models", id: "chat", name: "Chat", label: "places.chat.name", about: "places.chat.about", icon: SlidersHorizontal },
+  { group: "groups.models", id: "voice", name: "Voice", label: "places.voice.name", about: "places.voice.about", icon: Mic },
+  { group: "groups.models", id: "talk", name: "Conversation mode", label: "places.talk.name", about: "places.talk.about", icon: AudioLines },
+  { group: "groups.connections", id: "search", name: "Web search", label: "places.search.name", about: "places.search.about", icon: Globe },
+  { group: "groups.connections", id: "apps", name: "Apps", label: "places.apps.name", about: "places.apps.about", icon: LayoutGrid },
+  { group: "groups.connections", id: "skills", name: "Skills", label: "places.skills.name", about: "places.skills.about", icon: BookOpen },
+  { group: "groups.connections", id: "accounts", name: "Accounts", label: "places.accounts.name", about: "places.accounts.about", icon: KeyRound },
+  { group: "groups.code", id: "editor", name: "Code editor", label: "places.editor.name", about: "places.editor.about", icon: CodeXml },
+  { group: "groups.code", id: "keys", name: "Keyboard shortcuts", label: "places.keys.name", about: "places.keys.about", icon: Keyboard },
+  { group: "groups.code", id: "lsp", name: "Language servers", label: "places.lsp.name", about: "places.lsp.about", icon: Braces },
+  { group: "groups.general", id: "start", name: "Start page", label: "places.start.name", about: "places.start.about", icon: DoorOpen },
+  { group: "groups.general", id: "language", name: "Language", label: "places.language.name", about: "places.language.about", icon: Languages },
+  { group: "groups.look", id: "theme", name: "Theme", label: "places.theme.name", about: "places.theme.about", icon: Palette },
+  { group: "groups.about", id: "updates", name: "Updates", label: "places.updates.name", about: "places.updates.about", icon: RotateCw },
 ];
-/** What the search field finds: a setting's name, where it is, and other words for it. */
+// (With one language there is nothing to pick: the place shows once a second one is translated, shared/languages.ts.)
+if (LANGUAGES.length < 2) PLACES.splice(PLACES.findIndex((p) => p.id === "language"), 1);
 /** Strata's context sizes offered as buttons; any other is typed beside them. */
 const CTX_SIZES = [32768, 65536, 131072, 262144, 524288, 1048576];
-const INDEX: { at: SettingsAt; title: string; words: string }[] = [
-  { at: { place: "local", local: "ollama" }, title: "Ollama", words: "install models download library recommended graphics card start by itself address" },
-  { at: { place: "local", local: "strata" }, title: "Strata's context size", words: "context tokens 32k 64k 128k 256k 512k 1M memory" },
-  { at: { place: "local", local: "strata" }, title: "Keep Strata's model loaded", words: "idle unload stop unused minutes hours graphics memory free keep alive" },
-  { at: { place: "local", local: "strata" }, title: "Strata", words: "qwen4 install run stop model download start by itself address" },
-  { at: { place: "local", local: "other" }, title: "Other local servers", words: "lm studio llama.cpp jan koboldcpp vllm look for ports" },
-  { at: { place: "cloud" }, title: "Claude Code", words: "claude plan pro max team subscription" },
-  { at: { place: "cloud" }, title: "API keys", words: "gemini google anthropic openai openrouter key" },
-  { at: { place: "cloud" }, title: "Other servers", words: "openai compatible gateway another computer address /v1" },
-  { at: { place: "usage" }, title: "Usage and limits", words: "plan credit quota left gemini project" },
-  { at: { place: "chat" }, title: "Model a new chat starts with", words: "default model" },
-  { at: { place: "chat" }, title: "Context for Ollama models", words: "tokens num_ctx memory" },
-  { at: { place: "chat" }, title: "Suggest what I might write next", words: "suggestion next prompt tab predict placeholder ghost" },
-  { at: { place: "chat" }, title: "Anything it should always know or do", words: "instructions system prompt language" },
-  { at: { place: "chat" }, title: "Tell me when a chat needs me", words: "notifications notify alerts island desktop finished done approval ok question failed" },
-  { at: { place: "voice" }, title: "Voice input", words: "speech dictation microphone whisper parakeet transcription download" },
-  { at: { place: "voice" }, title: "Reading aloud", words: "read aloud text to speech tts speak voices supertonic download listen" },
-  { at: { place: "voice" }, title: "Reading voice and speed", words: "voice female male hear it speed rate faster slower" },
-  { at: { place: "voice" }, title: "Read answers aloud by themselves", words: "auto read automatically speak answers tts" },
-  { at: { place: "talk" }, title: "Conversation mode", words: "talk voice conversation jarvis speak spoken replies background tasks model for conversation keep listening hands-free" },
-  { at: { place: "search" }, title: "SearXNG", words: "web search docker deep research" },
-  { at: { place: "apps" }, title: "Apps the chat can use", words: "trip planner finance grants tools start restart remove" },
-  { at: { place: "apps" }, title: "Add or install an app", words: "address catalog github look for running" },
-  { at: { place: "skills" }, title: "Skills", words: "install download browse search directory ratings github skill.md instructions agent skills coding pdf docx" },
-  { at: { place: "accounts" }, title: "Google account", words: "gmail mail drive sign-in client id" },
-  { at: { place: "editor" }, title: "Code colours", words: "syntax highlighting theme atom one dark monokai dracula" },
-  { at: { place: "editor" }, title: "Suggestions from a model as you type", words: "inline ai completion copilot ghost text autocomplete" },
-  { at: { place: "editor" }, title: "Saving files by themselves", words: "auto save autosave delay focus ctrl s" },
-  { at: { place: "editor" }, title: "Blame and reviewing changes", words: "git blame gitlens author who changed line review commit model source control" },
-  { at: { place: "editor" }, title: "Breadcrumbs", words: "path above the text folders symbols navigation bar" },
-  { at: { place: "editor" }, title: "Snippets", words: "templates shortcuts tab stops" },
-  { at: { place: "keys" }, title: "Keyboard shortcuts", words: "keys keybindings hotkeys command palette ctrl shift" },
-  { at: { place: "lsp" }, title: "Language servers", words: "lsp typescript python pyright rust gopls clangd completion intellisense errors definition rename" },
-  { at: { place: "start" }, title: "When it opens, show", words: "start startup open opening initial first page home landing new chat last place where i left off restore resume project app launch" },
-  { at: { place: "theme" }, title: "Colours", words: "dark light preset accent" },
-  { at: { place: "theme" }, title: "Font, text size, corners, spacing", words: "density compact roomy radius" },
-  { at: { place: "theme" }, title: "Name", words: "brand tagline called" },
-  { at: { place: "updates" }, title: "Updates", words: "version new install changelog what's new release github" },
+/** What the search field finds: a setting's name, where it is, and other words for it (`label` and `words` are keys; the
+ *  words are a string of keywords per language, and the English ones are searched too). `title` stays English and
+ *  unchanged: shared/own-settings.ts names these entries by it (its `index`), as tests/own-settings.test.ts checks. */
+const INDEX: { id: string; at: SettingsAt; title: string; label: string; words: string }[] = [
+  { id: "ollama", at: { place: "local", local: "ollama" }, label: "index.ollama.title", words: "index.ollama.words", title: "Ollama" },
+  { id: "strataContext", at: { place: "local", local: "strata" }, label: "index.strataContext.title", words: "index.strataContext.words", title: "Strata's context size" },
+  { id: "strataKeep", at: { place: "local", local: "strata" }, label: "index.strataKeep.title", words: "index.strataKeep.words", title: "Keep Strata's model loaded" },
+  { id: "strata", at: { place: "local", local: "strata" }, label: "index.strata.title", words: "index.strata.words", title: "Strata" },
+  { id: "otherLocal", at: { place: "local", local: "other" }, label: "index.otherLocal.title", words: "index.otherLocal.words", title: "Other local servers" },
+  { id: "claudeCode", at: { place: "cloud" }, label: "index.claudeCode.title", words: "index.claudeCode.words", title: "Claude Code" },
+  { id: "apiKeys", at: { place: "cloud" }, label: "index.apiKeys.title", words: "index.apiKeys.words", title: "API keys" },
+  { id: "otherServers", at: { place: "cloud" }, label: "index.otherServers.title", words: "index.otherServers.words", title: "Other servers" },
+  { id: "usage", at: { place: "usage" }, label: "index.usage.title", words: "index.usage.words", title: "Usage and limits" },
+  { id: "defaultModel", at: { place: "chat" }, label: "index.defaultModel.title", words: "index.defaultModel.words", title: "Model a new chat starts with" },
+  { id: "ollamaContext", at: { place: "chat" }, label: "index.ollamaContext.title", words: "index.ollamaContext.words", title: "Context for Ollama models" },
+  { id: "suggest", at: { place: "chat" }, label: "index.suggest.title", words: "index.suggest.words", title: "Suggest what I might write next" },
+  { id: "instructions", at: { place: "chat" }, label: "index.instructions.title", words: "index.instructions.words", title: "Anything it should always know or do" },
+  { id: "alerts", at: { place: "chat" }, label: "index.alerts.title", words: "index.alerts.words", title: "Tell me when a chat needs me" },
+  { id: "voiceInput", at: { place: "voice" }, label: "index.voiceInput.title", words: "index.voiceInput.words", title: "Voice input" },
+  { id: "readAloud", at: { place: "voice" }, label: "index.readAloud.title", words: "index.readAloud.words", title: "Reading aloud" },
+  { id: "readVoice", at: { place: "voice" }, label: "index.readVoice.title", words: "index.readVoice.words", title: "Reading voice and speed" },
+  { id: "autoRead", at: { place: "voice" }, label: "index.autoRead.title", words: "index.autoRead.words", title: "Read answers aloud by themselves" },
+  { id: "talk", at: { place: "talk" }, label: "index.talk.title", words: "index.talk.words", title: "Conversation mode" },
+  { id: "manner", at: { place: "talk" }, label: "index.manner.title", words: "index.manner.words", title: "Manner of the conversation" },
+  { id: "searxng", at: { place: "search" }, label: "index.searxng.title", words: "index.searxng.words", title: "SearXNG" },
+  { id: "apps", at: { place: "apps" }, label: "index.apps.title", words: "index.apps.words", title: "Apps the chat can use" },
+  { id: "addApp", at: { place: "apps" }, label: "index.addApp.title", words: "index.addApp.words", title: "Add or install an app" },
+  { id: "skills", at: { place: "skills" }, label: "index.skills.title", words: "index.skills.words", title: "Skills" },
+  { id: "google", at: { place: "accounts" }, label: "index.google.title", words: "index.google.words", title: "Google account" },
+  { id: "codeColours", at: { place: "editor" }, label: "index.codeColours.title", words: "index.codeColours.words", title: "Code colours" },
+  { id: "inlineAi", at: { place: "editor" }, label: "index.inlineAi.title", words: "index.inlineAi.words", title: "Suggestions from a model as you type" },
+  { id: "autoSave", at: { place: "editor" }, label: "index.autoSave.title", words: "index.autoSave.words", title: "Saving files by themselves" },
+  { id: "blame", at: { place: "editor" }, label: "index.blame.title", words: "index.blame.words", title: "Blame and reviewing changes" },
+  { id: "breadcrumbs", at: { place: "editor" }, label: "index.breadcrumbs.title", words: "index.breadcrumbs.words", title: "Breadcrumbs" },
+  { id: "snippets", at: { place: "editor" }, label: "index.snippets.title", words: "index.snippets.words", title: "Snippets" },
+  { id: "keys", at: { place: "keys" }, label: "index.keys.title", words: "index.keys.words", title: "Keyboard shortcuts" },
+  { id: "lsp", at: { place: "lsp" }, label: "index.lsp.title", words: "index.lsp.words", title: "Language servers" },
+  { id: "start", at: { place: "start" }, label: "index.start.title", words: "index.start.words", title: "When it opens, show" },
+  { id: "language", at: { place: "language" }, label: "index.language.title", words: "index.language.words", title: "Language" },
+  { id: "colours", at: { place: "theme" }, label: "index.colours.title", words: "index.colours.words", title: "Colours" },
+  { id: "typeShape", at: { place: "theme" }, label: "index.typeShape.title", words: "index.typeShape.words", title: "Font, text size, corners, spacing" },
+  { id: "name", at: { place: "theme" }, label: "index.name.title", words: "index.name.words", title: "Name" },
+  { id: "updates", at: { place: "updates" }, label: "index.updates.title", words: "index.updates.words", title: "Updates" },
 ];
+if (LANGUAGES.length < 2) INDEX.splice(INDEX.findIndex((x) => x.id === "language"), 1);
 
 const CLOUD: Record<CloudId, { name: string; url: string; note: string }> = {
-  gemini: { name: "Google Gemini", url: "https://aistudio.google.com/apikey", note: "Free key with daily limits, or pay per use." },
-  anthropic: { name: "Anthropic", url: "https://console.anthropic.com/settings/keys", note: "Claude models, pay per use." },
-  openai: { name: "OpenAI", url: "https://platform.openai.com/api-keys", note: "GPT models, pay per use." },
-  openrouter: { name: "OpenRouter", url: "https://openrouter.ai/keys", note: "Many labs' models with one key, pay per use." },
+  gemini: { name: "Google Gemini", url: "https://aistudio.google.com/apikey", note: "cloud.keys.gemini" },
+  anthropic: { name: "Anthropic", url: "https://console.anthropic.com/settings/keys", note: "cloud.keys.anthropic" },
+  openai: { name: "OpenAI", url: "https://platform.openai.com/api-keys", note: "cloud.keys.openai" },
+  openrouter: { name: "OpenRouter", url: "https://openrouter.ai/keys", note: "cloud.keys.openrouter" },
 };
 
+/** The states the server gives a source (server/ai.ts), as keys; any other note is the server's own message. */
+const SOURCE_NOTES: Record<string, string> = {
+  "not running": "status.notRunning",
+  "no key": "status.noKey",
+  "not found": "status.notFound",
+  "not reachable": "status.notReachable",
+  "the key was refused": "status.keyRefused",
+  "running, no models yet": "status.noModels",
+};
 function Status({ s }: { s?: Source }) {
-  if (!s) return <span className="state">not looked yet</span>;
-  if (s.models) return <span className="state up">{s.models} model{s.models === 1 ? "" : "s"}</span>;
-  return <span className={`state${s.note === "not running" || s.note === "no key" ? "" : " down"}`}>{s.note || "nothing found"}</span>;
+  const { t } = useTranslation("settings");
+  if (!s) return <span className="state">{t("status.notChecked")}</span>;
+  if (s.models) return <span className="state up">{t("status.models", { count: s.models })}</span>;
+  const said = SOURCE_NOTES[s.note];
+  return <span className={`state${s.note === "not running" || s.note === "no key" ? "" : " down"}`}>{said ? t(said) : s.note || t("status.nothingFound")}</span>;
 }
+
+/** The note beside the title: saving, saved (these two as codes, so they follow the language), or what went wrong. */
+const SAVING = "\u0001saving", SAVED = "\u0001saved";
 
 type Draft = ServerView & { apiKey?: string };
 interface Props {
@@ -117,6 +146,7 @@ interface Props {
 }
 
 export function Settings({ at, settings, models, apps, onSaved, onModels, onRestarted, onTheme, onClose }: Props) {
+  const { t } = useTranslation("settings");
   const dialog = useRef<HTMLDialogElement>(null);
   const [place, setPlace] = useState<Place>(at.place);
   const [local, setLocal] = useState<Local>(at.local || "");
@@ -124,8 +154,10 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { setOverlays({ settings: PLACES.find((p) => p.id === place)?.name || place }); }, [place]);
   useEffect(() => () => setOverlays({ settings: "" }), []);
   const [find, setFind] = useState("");
-  /** "Saving…", "Saved", or what went wrong: beside the title. */
-  const [note, setNote] = useState("");
+  /** Saving, saved, or what went wrong: beside the title. */
+  const [note, setNoteRaw] = useState("");
+  /** The places' own notes: "Saved" and "Saving…" (as they say it, or in the language shown) become the codes. */
+  const setNote = useCallback((s: string) => setNoteRaw(s === "Saved" || s === i18n.t("common:actions.saved") ? SAVED : s === "Saving…" || s === i18n.t("settings:head.saving") ? SAVING : s), []);
   const brand = settings.theme.brand;
   const source = (id: string) => models.sources.find((s) => s.id === id);
   const body = useRef<HTMLDivElement>(null);
@@ -139,9 +171,9 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
   const send = useCallback(async (patch: Record<string, unknown>) => {
-    setNote("Saving…");
-    try { const s = await put<SettingsView>("/api/settings", { ai: patch }); saved.current(s); setNote("Saved"); return s; }
-    catch (e) { setNote((e as Error).message); return null; }
+    setNoteRaw(SAVING);
+    try { const s = await put<SettingsView>("/api/settings", { ai: patch }); saved.current(s); setNoteRaw(SAVED); return s; }
+    catch (e) { setNoteRaw((e as Error).message); return null; }
   }, []);
   const flush = useCallback(() => {
     clearTimeout(timer.current);
@@ -160,7 +192,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   };
   // (Closing with something typed and not yet sent: it's sent then.)
   useEffect(() => flush, [flush]);
-  useEffect(() => { if (note !== "Saved") return; const t = setTimeout(() => setNote(""), 2500); return () => clearTimeout(t); }, [note]);
+  useEffect(() => { if (note !== SAVED) return; const t = setTimeout(() => setNoteRaw(""), 2500); return () => clearTimeout(t); }, [note]);
 
   // ---- Keys and servers ----
   const [keys, setKeys] = useState<Partial<Record<CloudId, string>>>({});
@@ -171,213 +203,222 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   const saveServers = async (list: Draft[]) => { if (await send({ servers: list })) setDraft(null); };
 
   const found = models.sources.filter((s) => s.group === "local" && s.id !== "ollama" && s.id !== "strata");
+  const placeName = (id: Place) => t(PLACES.find((p) => p.id === id)!.label);
   const hits = useMemo(() => {
     const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? INDEX.filter((x) => words.every((w) => `${x.title} ${x.words} ${PLACES.find((p) => p.id === x.at.place)!.name}`.toLowerCase().includes(w))) : null;
-  }, [find]);
+    if (!words.length) return null;
+    const en = i18n.getFixedT("en", "settings");
+    return INDEX.filter((x) => {
+      const place = PLACES.find((p) => p.id === x.at.place)!;
+      const text = `${t(x.label)} ${t(x.words)} ${t(place.label)} ${en(x.label)} ${en(x.words)} ${en(place.label)}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [find, t]);
   const here = PLACES.find((p) => p.id === place)!;
-  const LOCAL_NAMES: Record<Exclude<Local, "">, string> = { ollama: "Ollama", strata: "Strata", other: "Other local servers" };
+  const LOCAL_NAMES: Record<Exclude<Local, "">, string> = { ollama: "Ollama", strata: "Strata", other: t("local.other.name") };
+  const noteText = note === SAVED ? t("common:actions.saved") : note === SAVING ? t("head.saving") : note;
+  const strataModel = settings.ai.strataModel ? settings.ai.strataModel.split("/")[1] : "";
 
   return (
     <dialog ref={dialog} className="dialog settings" onClose={onClose} onClick={(e) => { if (e.target === dialog.current) dialog.current?.close(); }}>
       <div className="set-win">
         <nav className="app-nav set-nav">
-          <label className="set-find"><Search /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" /></label>
+          <label className="set-find"><Search /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder={t("find.placeholder")} aria-label={t("find.placeholder")} /></label>
           {hits ? <>
             {hits.map((x) => (
-              <button key={x.title} className="app-place set-hit" onClick={() => go(x.at)}>
-                <span><b>{x.title}</b><small>{PLACES.find((p) => p.id === x.at.place)!.name}</small></span>
+              <button key={x.id} className="app-place set-hit" onClick={() => go(x.at)}>
+                <span><b>{t(x.label)}</b><small>{placeName(x.at.place)}</small></span>
               </button>
             ))}
-            {!hits.length && <span className="set-none">Nothing by that name.</span>}
+            {!hits.length && <span className="set-none">{t("find.empty")}</span>}
           </> : PLACES.map((p, i) => (
             <span key={p.id} style={{ display: "contents" }}>
-              {(i === 0 || PLACES[i - 1].group !== p.group) && <span className="menu-head">{p.group}</span>}
-              <button className={`app-place${place === p.id ? " on" : ""}`} title={p.about} onClick={() => go({ place: p.id })}><p.icon /><span>{p.name}</span></button>
+              {(i === 0 || PLACES[i - 1].group !== p.group) && <span className="menu-head">{t(p.group)}</span>}
+              <button className={`app-place${place === p.id ? " on" : ""}`} title={t(p.about, { brand })} onClick={() => go({ place: p.id })}><p.icon /><span>{t(p.label)}</span></button>
             </span>
           ))}
         </nav>
         <div className="set-main">
           <div className="dialog-head set-head">
             {place === "local" && local
-              ? <h3><button className="icon-btn" title="Back to Local models" onClick={() => go({ place: "local" })}><ArrowLeft /></button><button className="set-crumb" onClick={() => go({ place: "local" })}>Local models</button><ChevronRight className="set-sep" />{LOCAL_NAMES[local]}</h3>
-              : <h3>{here.name}</h3>}
-            {note && <span className={`set-note${note === "Saved" || note === "Saving…" ? "" : " warn"}`}>{note === "Saved" && <Check />}{note}</span>}
-            {place === "local" && <button className="icon-btn" title="Look for models again" onClick={onModels}><RefreshCw /></button>}
-            <button className="icon-btn" title="Close the settings (Esc)" onClick={() => dialog.current?.close()}><X /></button>
+              ? <h3><button className="icon-btn" title={t("common:actions.back")} onClick={() => go({ place: "local" })}><ArrowLeft /></button><button className="set-crumb" onClick={() => go({ place: "local" })}>{placeName("local")}</button><ChevronRight className="set-sep" />{LOCAL_NAMES[local]}</h3>
+              : <h3>{t(here.label)}</h3>}
+            {note && <span className={`set-note${note === SAVED || note === SAVING ? "" : " warn"}`}>{note === SAVED && <Check />}{noteText}</span>}
+            {place === "local" && <button className="icon-btn" title={t("head.refreshModels")} onClick={onModels}><RefreshCw /></button>}
+            <button className="icon-btn" title={t("common:actions.closeEscTip")} onClick={() => dialog.current?.close()}><X /></button>
           </div>
           <div className="set-body" ref={body}>
             {place === "local" && !local && <>
-              <p className="lead">{here.about} Whatever is running is found by itself and shows in the model menu.</p>
+              <p className="lead">{t("local.lead")}</p>
               <div className="box links">
-                <button className="set-link" onClick={() => go({ place: "local", local: "ollama" })}><b>Ollama</b><Status s={source("ollama")} /><small>Many models, one loaded when it's asked. Install it, add and remove models.</small><ChevronRight /></button>
-                <button className="set-link" onClick={() => go({ place: "local", local: "strata" })}><b>Strata</b><Status s={source("strata")} /><small>Runs Qwen4. One model at a time, which stays loaded until you stop it.</small><ChevronRight /></button>
-                <button className="set-link" onClick={() => go({ place: "local", local: "other" })}><b>Other local servers</b>
-                  <span className="state">{ai.findLocal ? `${found.filter((s) => s.models).length} found` : "not looked for"}</span><small>LM Studio, llama.cpp and others, found on their usual ports.</small><ChevronRight /></button>
+                <button className="set-link" onClick={() => go({ place: "local", local: "ollama" })}><b>Ollama</b><Status s={source("ollama")} /><small>{t("local.ollama.about")}</small><ChevronRight /></button>
+                <button className="set-link" onClick={() => go({ place: "local", local: "strata" })}><b>Strata</b><Status s={source("strata")} /><small>{t("local.strata.about")}</small><ChevronRight /></button>
+                <button className="set-link" onClick={() => go({ place: "local", local: "other" })}><b>{t("local.other.name")}</b>
+                  <span className="state">{ai.findLocal ? t("local.other.found", { count: found.filter((s) => s.models).length }) : t("local.other.off")}</span><small>{t("local.other.about")}</small><ChevronRight /></button>
               </div>
             </>}
 
             {place === "local" && local === "ollama" && <OllamaPanel onChanged={onModels}>
-              <label className="check" title="When it's installed and not running, it is started with this app and whenever you open these settings. Off: it only runs when you start it."><input type="checkbox" checked={ai.autoStart.ollama} onChange={(e) => change({ autoStart: { ...ai.autoStart, ollama: e.target.checked } })} /> Start Ollama by itself when it isn't running</label>
+              <label className="check"><input type="checkbox" checked={ai.autoStart.ollama} onChange={(e) => change({ autoStart: { ...ai.autoStart, ollama: e.target.checked } })} /> {t("local.ollama.autoStart")}</label>
               <details className="fold">
-                <summary>Ollama somewhere else</summary>
-                <label className="field">Ollama's address (another computer, or another port)
+                <summary>{t("local.customAddress")}</summary>
+                <label className="field">{t("local.ollama.address")}
                   <input value={ai.ollamaUrl} onChange={(e) => change({ ollamaUrl: e.target.value }, true)} placeholder="http://127.0.0.1:11434" spellCheck={false} /></label>
               </details>
             </OllamaPanel>}
 
             {place === "local" && local === "strata" && <StrataPanel onChanged={onModels} idle={ai.strataIdle}>
-              <label className="check" title="When this app starts and Strata serves nothing, it starts the model it ran last. That model then fills the graphics memory until you stop it, so models from Ollama have less room. Off: a model only runs when you press Run."><input type="checkbox" checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} /> Start Strata's last model by itself{settings.ai.strataModel ? ` (${settings.ai.strataModel.split("/")[1]})` : ""}</label>
+              <label className="check"><input type="checkbox" checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} />
+                <span>{t("local.strata.autoStart")} <span className="muted">{strataModel ? t("local.strata.autoStartModelHint", { model: strataModel }) : t("local.strata.autoStartHint")}</span></span></label>
               <div className="row">
-                <span title="How much the model can read and write at once: the conversation, files, tool results and its answer together. Bigger takes more memory and makes a long conversation slower to read. Qwen4's own description says it's made for up to 1M; Strata treats 256k as its limit and stretches it past that, and people report vaguer answers there. Any other size can be typed, in thousands of tokens.">Context</span>
+                <span title={t("local.strata.contextTip")}>{t("local.strata.context")}</span>
                 <div className="seg">
                   {CTX_SIZES.map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => { setOwnCtx(""); change({ strataCtx: n }); }}>{kTokens(n)}</button>)}
                 </div>
-                <label className="row ctx-own" title="Another size, in thousands of tokens (4 to 8192)">or <input value={ownCtx} inputMode="numeric" placeholder="other" aria-label="Another context size, in thousands of tokens" onChange={(e) => { const t = e.target.value.replace(/[^\d]/g, "").slice(0, 4); setOwnCtx(t); const k = Number(t); if (k >= 4 && k <= 8192) change({ strataCtx: k * 1024 }, true); }} /> k</label>
-                <span className="muted small">Used when a model is next started.</span>
+                <label className="row ctx-own" title={t("local.strata.ownContextTip")}>{t("local.strata.or")} <input value={ownCtx} inputMode="numeric" placeholder={t("local.strata.ownContextPlaceholder")} aria-label={t("local.strata.ownContextAria")} onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, "").slice(0, 4); setOwnCtx(v); const k = Number(v); if (k >= 4 && k <= 8192) change({ strataCtx: k * 1024 }, true); }} /> k</label>
+                <span className="muted small">{t("local.strata.nextStart")}</span>
               </div>
               <ContextPlan context={ai.strataCtx} />
               <div className="row">
-                <span title="How long Qwen4 thinks before each answer and each step. Less thinking goes quicker and keeps a code chat from going round in circles; more can help a hard question. Off answers at once. For every chat that uses Strata.">Thinking</span>
+                <span title={t("local.strata.thinkingTip")}>{t("local.strata.thinking")}</span>
                 <div className="seg">
-                  {([["off", "Off"], ["low", "Low"], ["high", "High"], ["xhigh", "Most"]] as const).map(([v, label]) => <button key={v} className={ai.strataEffort === v ? "on" : ""} onClick={() => change({ strataEffort: v })}>{label}</button>)}
+                  {([["off", "local.strata.thinkingOptions.off"], ["low", "local.strata.thinkingOptions.low"], ["high", "local.strata.thinkingOptions.high"], ["xhigh", "local.strata.thinkingOptions.xhigh"]] as const).map(([v, label]) => <button key={v} className={ai.strataEffort === v ? "on" : ""} onClick={() => change({ strataEffort: v })}>{t(label)}</button>)}
                 </div>
-                <span className="muted small">Used when a model is next started.</span>
+                <span className="muted small">{t("local.strata.nextStart")}</span>
               </div>
               <div className="row">
-                <span title="A loaded model fills the graphics memory, so other models and programs have less of it. With a time set, Strata's model is stopped once nothing has asked it anything for that long (this app, code mode and the trip planner all count), and started again when a chat needs it, which takes about 20 seconds.">Keep the model loaded</span>
+                <span title={t("local.strata.keepTip")}>{t("local.strata.keep")}</span>
                 <div className="seg">
-                  {([[15, "15 min"], [60, "1 h"], [240, "4 h"], [0, "Always"]] as const).map(([n, label]) => <button key={n} className={ai.strataIdle === n ? "on" : ""} onClick={() => change({ strataIdle: n })}>{label}</button>)}
+                  {([[15, "local.strata.keepOptions.min15"], [60, "local.strata.keepOptions.h1"], [240, "local.strata.keepOptions.h4"], [0, "local.strata.keepOptions.always"]] as const).map(([n, label]) => <button key={n} className={ai.strataIdle === n ? "on" : ""} onClick={() => change({ strataIdle: n })}>{t(label)}</button>)}
                 </div>
-                <span className="muted small">{ai.strataIdle ? "after it was last used." : "until you stop it."}</span>
+                <span className="muted small">{ai.strataIdle ? t("local.strata.keepIdle") : t("local.strata.keepAlways")}</span>
               </div>
               <details className="fold">
-                <summary>Strata somewhere else</summary>
-                <label className="field">Strata's address (another computer, or another port)
+                <summary>{t("local.customAddress")}</summary>
+                <label className="field">{t("local.strata.address")}
                   <input value={ai.strataUrl} onChange={(e) => change({ strataUrl: e.target.value }, true)} placeholder="http://127.0.0.1:8080" spellCheck={false} /></label>
               </details>
             </StrataPanel>}
 
             {place === "local" && local === "other" && <>
-              <p className="lead">Other programs that run models on this computer are found on their usual ports while they're running. One on an unusual port, or on another computer, goes under Online models → Other servers.</p>
+              <p className="lead">{t("local.other.lead")}</p>
               <div className="box">
-                <label className="check"><input type="checkbox" checked={ai.findLocal} onChange={(e) => change({ findLocal: e.target.checked })} /> Look for other local servers on their usual ports</label>
+                <label className="check"><input type="checkbox" checked={ai.findLocal} onChange={(e) => change({ findLocal: e.target.checked })} /> {t("local.other.look")}</label>
                 {ai.findLocal && <div className="rows">
                   {found.filter((s) => s.note !== "not running").map((s) => <div className="src" key={s.id}><b>{s.name}</b><Status s={s} /><small>{s.url.replace(/\/v1$/, "")}</small></div>)}
-                  {!found.some((s) => s.note !== "not running") && <div className="src"><span className="muted">None is running right now.</span></div>}
+                  {!found.some((s) => s.note !== "not running") && <div className="src"><span className="muted">{t("local.other.none")}</span></div>}
                 </div>}
-                {ai.findLocal && found.some((s) => s.note === "not running") && <span className="muted small">Looked for and not running: {found.filter((s) => s.note === "not running").map((s) => s.name).join(", ")}.</span>}
+                {ai.findLocal && found.some((s) => s.note === "not running") && <span className="muted small">{t("local.other.notRunning", { names: formatList(found.filter((s) => s.note === "not running").map((s) => s.name)) })}</span>}
               </div>
             </>}
 
             {place === "cloud" && <>
               <h2>Claude Code</h2>
               <div className="box">
-                <div className="box-head"><b>Your Claude plan</b><Status s={source("claude-code") || { id: "claude-code", name: "Claude Code", group: "cloud", url: "", models: 0, note: "not found" }} /></div>
-                <span className="muted">{source("claude-code")
-                  ? `${brand} asks the Claude Code program on this computer, signed in as you: Claude through your plan (Pro, Max, Team), with no API key.`
-                  : "Claude through your plan (Pro, Max, Team), with no API key. Claude Code wasn't found: install it and sign in once (run claude in a terminal), then look again."}</span>
+                <div className="box-head"><b>{t("cloud.plan")}</b><Status s={source("claude-code") || { id: "claude-code", name: "Claude Code", group: "cloud", url: "", models: 0, note: "not found" }} /></div>
+                <span className="muted">{source("claude-code") ? t("cloud.planFound") : t("cloud.planMissing")}</span>
               </div>
 
-              <h2>API keys</h2>
+              <h2>{t("cloud.keys.title")}</h2>
               <div className="box">
                 <div className="rows">
                   {CLOUD_IDS.map((id) => {
                     const c = CLOUD[id], has = settings.ai.keys[id]?.set, typed = keys[id] ?? "";
                     return (
                       <div className="key-row" key={id}>
-                        <div><b>{c.name}</b> <a className="link-btn" href={c.url} target="_blank" rel="noreferrer">get a key <ExternalLink /></a><small>{c.note}</small></div>
+                        <div><b>{c.name}</b> <a className="link-btn" href={c.url} target="_blank" rel="noreferrer">{t("cloud.keys.get")} <ExternalLink /></a><small>{t(c.note)}</small></div>
                         <input type="password" autoComplete="off" value={typed} onChange={(e) => setKeys({ ...keys, [id]: e.target.value })}
                           onKeyDown={(e) => { if (e.key === "Enter" && typed.trim()) saveKey(id, typed.trim()); }}
-                          placeholder={has ? `Saved (ends in ${settings.ai.keys[id].hint.slice(1)})` : "Paste a key"} aria-label={`${c.name} API key`} />
+                          placeholder={has ? t("cloud.keys.savedPlaceholder", { hint: settings.ai.keys[id].hint.slice(1) }) : t("cloud.keys.pastePlaceholder")} aria-label={t("cloud.keys.aria", { name: c.name })} />
                         <span className="row end">
-                          {typed.trim() ? <button className="btn primary small" onClick={() => saveKey(id, typed.trim())}>Save</button>
+                          {typed.trim() ? <button className="btn primary small" onClick={() => saveKey(id, typed.trim())}>{t("common:actions.save")}</button>
                             : <Status s={has ? source(id) : { id, name: c.name, group: "cloud", url: "", models: 0, note: "no key" }} />}
-                          {has && !typed.trim() && <button className="icon-btn" title={`Remove the ${c.name} key`} onClick={() => saveKey(id, "")}><Trash2 /></button>}
+                          {has && !typed.trim() && <button className="icon-btn" title={t("cloud.keys.removeTip", { name: c.name })} onClick={() => saveKey(id, "")}><Trash2 /></button>}
                         </span>
                       </div>
                     );
                   })}
                 </div>
-                <span className="muted small">A key stays on this computer and is only ever sent to its own service.</span>
+                <span className="muted small">{t("cloud.keys.hint")}</span>
               </div>
 
-              <h2>Other servers</h2>
+              <h2>{t("cloud.servers.title")}</h2>
               <div className="box">
-                <span className="muted">Anything that speaks the OpenAI API: a model server on another computer or an unusual port, a gateway.</span>
+                <span className="muted">{t("cloud.servers.about")}</span>
                 {servers.length > 0 && <div className="rows">
                   {servers.map((p) => (draft?.id === p.id ? null : (
                     <div className="src" key={p.id}>
                       <b>{p.name || p.baseUrl}</b>
                       <span className="row"><Status s={source(p.id)} />
-                        <button className="icon-btn" title={`Change ${p.name || "this server"}`} onClick={() => setDraft({ ...p })}><Pencil /></button>
-                        <button className="icon-btn" title={`Remove ${p.name || "this server"}`} onClick={() => saveServers(servers.filter((x) => x.id !== p.id))}><Trash2 /></button></span>
-                      <small>{p.baseUrl}{p.keyHint ? ` · key ${p.keyHint}` : ""}</small>
+                        <button className="icon-btn" title={p.name ? t("cloud.servers.editTip", { name: p.name }) : t("cloud.servers.editServerTip")} onClick={() => setDraft({ ...p })}><Pencil /></button>
+                        <button className="icon-btn" title={p.name ? t("cloud.servers.removeTip", { name: p.name }) : t("cloud.servers.removeServerTip")} onClick={() => saveServers(servers.filter((x) => x.id !== p.id))}><Trash2 /></button></span>
+                      <small>{p.keyHint ? t("cloud.servers.withKey", { url: p.baseUrl, hint: p.keyHint }) : p.baseUrl}</small>
                     </div>
                   )))}
                 </div>}
                 {draft ? (
                   <form className="box inset" onSubmit={(e) => { e.preventDefault(); if (draft.baseUrl.trim()) saveServers(servers.some((x) => x.id === draft.id) ? servers.map((x) => (x.id === draft.id ? draft : x)) : [...servers, draft]); }}>
                     <div className="grid3">
-                      <label className="field">Name<input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
-                      <label className="field">API key<input type="password" autoComplete="off" value={draft.apiKey ?? ""} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} placeholder={draft.keyHint ? `Saved (${draft.keyHint})` : "If it needs one"} /></label>
-                      <label className="field">Address (ends in /v1)<input value={draft.baseUrl} onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })} placeholder="http://192.168.1.20:1234/v1" spellCheck={false} /></label>
+                      <label className="field">{t("cloud.servers.name")}<input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+                      <label className="field">{t("cloud.servers.key")}<input type="password" autoComplete="off" value={draft.apiKey ?? ""} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} placeholder={draft.keyHint ? t("cloud.servers.keySavedPlaceholder", { hint: draft.keyHint }) : t("cloud.servers.keyPlaceholder")} /></label>
+                      <label className="field">{t("cloud.servers.address")}<input value={draft.baseUrl} onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })} placeholder="http://192.168.1.20:1234/v1" spellCheck={false} /></label>
                     </div>
-                    <div className="row"><button className="btn primary small" disabled={!draft.baseUrl.trim()}>Save</button><button type="button" className="btn small" onClick={() => setDraft(null)}>Cancel</button></div>
+                    <div className="row"><button className="btn primary small" disabled={!draft.baseUrl.trim()}>{t("common:actions.save")}</button><button type="button" className="btn small" onClick={() => setDraft(null)}>{t("common:actions.cancel")}</button></div>
                   </form>
-                ) : <div className="row"><button className="btn small" onClick={() => setDraft({ id: `s${Date.now().toString(36)}`, name: "", baseUrl: "", keyHint: "" })}><Plus /> Add a server</button></div>}
+                ) : <div className="row"><button className="btn small" onClick={() => setDraft({ id: `s${Date.now().toString(36)}`, name: "", baseUrl: "", keyHint: "" })}><Plus /> {t("cloud.servers.add")}</button></div>}
               </div>
             </>}
 
             {place === "usage" && <>
-              <p className="lead">{here.about} Models on this computer are never limited.</p>
+              <p className="lead">{t("places.usage.about")}</p>
               <div className="box"><LimitsPanel brand={brand} /></div>
             </>}
 
             {place === "chat" && <>
-              <p className="lead">Used by the chat, and by the apps opened inside {brand} in place of their own model settings.</p>
+              <p className="lead">{t("chat.lead", { brand })}</p>
               <div className="box">
                 <div className="grid2">
-                  <label className="field">Model a new chat starts with
+                  <label className="field">{t("chat.defaultModel")}
                     <select value={ai.defaultModel} onChange={(e) => change({ defaultModel: e.target.value })}>
-                      <option value="">The first that can use tools</option>
+                      <option value="">{t("chat.firstWithTools")}</option>
                       {models.models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.provider})</option>)}
                     </select>
                   </label>
-                  <label className="field" title="In code mode a model can hand pieces of the work to helpers. A model on this computer answers one request at a time unless its server is set up for more (Ollama: OLLAMA_NUM_PARALLEL) and there is the memory for it. With 1 it works through the pieces one after another.">Helpers at once for a model on this computer
+                  <label className="field" title={t("chat.helpersTip")}>{t("chat.helpers")}
                     <select value={ai.localHelpers} onChange={(e) => change({ localHelpers: Number(e.target.value) })}>
-                      {[1, 2, 3, 4, 6, 8].map((n) => <option key={n} value={n}>{n === 1 ? "1: one after another (default)" : `${n} at the same time`}</option>)}
+                      {[1, 2, 3, 4, 6, 8].map((n) => <option key={n} value={n}>{n === 1 ? t("chat.isDefault", { value: formatNumber(1) }) : formatNumber(n)}</option>)}
                     </select>
                   </label>
-                  <label className="field">Context for Ollama models (tokens)
+                  <label className="field">{t("chat.ollamaContext")}
                     <select value={ai.numCtx} onChange={(e) => change({ numCtx: Number(e.target.value) })}>
-                      {[4096, 8192, 16384, 32768, 65536, 131072].map((n) => <option key={n} value={n}>{n.toLocaleString()}{n === 16384 ? " (default)" : ""}</option>)}
+                      {[4096, 8192, 16384, 32768, 65536, 131072].map((n) => <option key={n} value={n}>{n === 16384 ? t("chat.isDefault", { value: formatNumber(n) }) : formatNumber(n)}</option>)}
                     </select>
                   </label>
                 </div>
-                <label className="check" title="After an answer, the chat's model is asked what you'd most likely write next, and the empty message box shows it in faded letters: Tab puts it in the box. It is one short extra request per answer (with a Claude plan it counts against the plan a little). Kept in this browser."><input type="checkbox" checked={suggesting} onChange={(e) => { setSuggestOn(e.target.checked); setSuggesting(e.target.checked); }} /> Suggest what I might write next (Tab takes it)</label>
-                <label className="field">Anything it should always know or do
-                  <textarea rows={5} value={ai.instructions} onChange={(e) => change({ instructions: e.target.value }, true)} placeholder="e.g. Answer in German. I live in Dresden, so trips start there unless I say otherwise." />
+                <label className="check"><input type="checkbox" checked={suggesting} onChange={(e) => { setSuggestOn(e.target.checked); setSuggesting(e.target.checked); }} />
+                  <span>{t("chat.suggest")} <span className="muted">{t("chat.suggestHint")}</span></span></label>
+                <label className="field">{t("chat.instructions")}
+                  <textarea rows={5} value={ai.instructions} onChange={(e) => change({ instructions: e.target.value }, true)} placeholder={t("chat.instructionsPlaceholder")} />
                 </label>
                 <ChatAlertsSetting onNote={setNote} />
               </div>
             </>}
 
             {place === "search" && <>
-              <p className="lead">A model can't search the web by itself. With SearXNG set up, the chat looks things up when it isn't sure (in Agent mode) and researches a topic in depth, and the apps opened inside {brand} search through it too.</p>
+              <p className="lead">{t("search.lead")}</p>
               <div className="box">
                 <SearxngPanel brand={brand} />
                 <details className="fold">
-                  <summary>What SearXNG is</summary>
-                  <span className="muted">A free search engine that asks Google, Bing, DuckDuckGo and others at once and combines their results, with no account or key. It runs in Docker, only reachable from this computer, and {brand} starts Docker and it whenever they're needed.</span>
+                  <summary>{t("search.what")}</summary>
+                  <span className="muted">{t("search.whatText", { brand })}</span>
                 </details>
               </div>
             </>}
 
             {place === "voice" && <>
-              <h2>Voice input</h2>
+              <h2>{t("voice.input")}</h2>
               <VoiceSettings brand={brand} />
-              <h2>Reading aloud</h2>
+              <h2>{t("voice.readAloud")}</h2>
               <SpeechSettings />
             </>}
             {place === "talk" && <TalkSettings onNote={setNote} />}
@@ -386,23 +427,24 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             {place === "skills" && <SkillsTab brand={brand} onChanged={() => saved.current(settings)} />}
             {place === "accounts" && <AccountsTab brand={brand} apps={apps} />}
             {place === "editor" && <>
-              <p className="lead">{here.about}</p>
-              <h2>Saving</h2>
+              <p className="lead">{t("places.editor.about")}</p>
+              <h2>{t("editor.saving")}</h2>
               <SaveSettings />
-              <h2>Breadcrumbs</h2>
+              <h2>{t("editor.breadcrumbs")}</h2>
               <BreadcrumbsSetting />
-              <h2>Code colours</h2>
+              <h2>{t("editor.colours")}</h2>
               <CodeThemeSettings />
-              <h2>Suggestions as you type</h2>
+              <h2>{t("editor.suggestions")}</h2>
               <AiSettings />
-              <h2>Source control</h2>
+              <h2>{t("editor.sourceControl")}</h2>
               <GitSettings defaultModel={settings.ai.defaultModel} />
-              <h2>Snippets</h2>
+              <h2>{t("editor.snippets")}</h2>
               <SnippetSettings />
             </>}
             {place === "keys" && <KeysTab />}
             {place === "lsp" && <LspTab />}
             {place === "start" && <StartSetting brand={brand} start={settings.start} apps={apps} onSaved={onSaved} onNote={setNote} />}
+            {place === "language" && <LanguageSetting />}
             {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}
             {place === "updates" && <UpdatesPage brand={brand} />}
           </div>

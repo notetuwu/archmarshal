@@ -5,6 +5,7 @@
 // can be hidden (Settings → Code editor, or "Show or hide the breadcrumbs" in the palette). Styles: css/nav.css.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { ArrowLeft, ChevronRight, Folder } from "lucide-react";
 import type { TreeEntry } from "../../shared/code";
 import type { Editors } from "./cm";
@@ -22,11 +23,12 @@ export function useCrumbsShown() { return useSyncExternalStore((l) => { listener
 
 /** Settings → Code editor → Breadcrumbs. */
 export function BreadcrumbsSetting() {
+  const { t } = useTranslation("code");
   const on = useCrumbsShown();
   return (
     <div className="box">
-      <label className="check" title="Above a file's text: its folders, the file, and the names the cursor is inside. A click on one lists what's beside it, to go there.">
-        <input type="checkbox" checked={on} onChange={(e) => setCrumbsShown(e.target.checked)} /> Show the breadcrumbs above the text
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => setCrumbsShown(e.target.checked)} /> {t("breadcrumbs.setting")}
       </label>
     </div>
   );
@@ -68,6 +70,7 @@ export interface CrumbsProps {
 }
 
 export function Breadcrumbs({ path, at, editors, cursor, rev, lsp, open }: CrumbsProps) {
+  const { t } = useTranslation("code");
   const bar = useRef<HTMLElement>(null);
   const [syms, setSyms] = useState<Sym[] | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -99,18 +102,18 @@ export function Breadcrumbs({ path, at, editors, cursor, rev, lsp, open }: Crumb
   const sep = <ChevronRight className="cs-crumb-sep" aria-hidden />;
 
   return (
-    <nav className="cs-crumbs" ref={bar} aria-label="Where this file is, and where the cursor is in it">
-      {rootName && <><button type="button" className={`cs-crumb${menu?.kind === "dir" && menu.dir === "" && !menu.mark ? " on" : ""}`} title={`${at.root}\nClick to list what's in it`} onClick={opener({ kind: "dir", dir: "" })}>{rootName}</button>{sep}</>}
+    <nav className="cs-crumbs" ref={bar} aria-label={t("breadcrumbs.aria")}>
+      {rootName && <><button type="button" className={`cs-crumb${menu?.kind === "dir" && menu.dir === "" && !menu.mark ? " on" : ""}`} title={at.root} onClick={opener({ kind: "dir", dir: "" })}>{rootName}</button>{sep}</>}
       {dirs.map((name, i) => {
         const dir = dirs.slice(0, i + 1).join("/");
-        return <span key={dir} className="cs-crumb-part"><button type="button" className={`cs-crumb${menu?.kind === "dir" && menu.mark === dir ? " on" : ""}`} title={`${at.prefix}${dir}\nClick to list what's beside it`} onClick={opener({ kind: "dir", dir: dirs.slice(0, i).join("/"), mark: dir })}>{name}</button>{sep}</span>;
+        return <span key={dir} className="cs-crumb-part"><button type="button" className={`cs-crumb${menu?.kind === "dir" && menu.mark === dir ? " on" : ""}`} title={`${at.prefix}${dir}`} onClick={opener({ kind: "dir", dir: dirs.slice(0, i).join("/"), mark: dir })}>{name}</button>{sep}</span>;
       })}
-      <button type="button" className={`cs-crumb file${menu?.kind === "dir" && menu.mark === at.rel ? " on" : ""}`} title={`${path}\nClick to list the files beside it`} onClick={opener({ kind: "dir", dir: dirs.join("/"), mark: at.rel })}>
+      <button type="button" className={`cs-crumb file${menu?.kind === "dir" && menu.mark === at.rel ? " on" : ""}`} title={path} onClick={opener({ kind: "dir", dir: dirs.join("/"), mark: at.rel })}>
         <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} />{baseName(path)}
       </button>
       {chain.map(({ sym, level }) => (
         <span key={`${sym.name}:${sym.from.line}`} className="cs-crumb-part">{sep}
-          <button type="button" className={`cs-crumb sym${menu?.kind === "sym" && menu.mark === sym ? " on" : ""}`} title={`${sym.name}${sym.detail ? ` ${sym.detail}` : ""}\nClick to list the names beside it`} onClick={opener({ kind: "sym", list: level, mark: sym })}>
+          <button type="button" className={`cs-crumb sym${menu?.kind === "sym" && menu.mark === sym ? " on" : ""}`} title={`${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`} onClick={opener({ kind: "sym", list: level, mark: sym })}>
             {glyph(sym)}{sym.name}
           </button>
         </span>
@@ -132,6 +135,7 @@ function CrumbMenu({ menu, root, rootName, glyph, onClose, onDir, onFile, onSym 
   menu: Menu; root: string; rootName: string; glyph: (s: Sym) => React.ReactNode;
   onClose: (back: boolean) => void; onDir: (dir: string) => void; onFile: (rel: string) => void; onSym: (s: Sym) => void;
 }) {
+  const { t } = useTranslation("code");
   const box = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<TreeEntry[] | null>(null);
   const [error, setError] = useState("");
@@ -181,18 +185,18 @@ function CrumbMenu({ menu, root, rootName, glyph, onClose, onDir, onFile, onSym 
 
   return (
     <div className="menu cs-ctx cs-crumbs-menu" ref={box} role="menu" tabIndex={-1} style={{ left, top: menu.y, "--menu-room": `${Math.max(160, window.innerHeight - menu.y - 12)}px` } as React.CSSProperties} onKeyDown={keys}>
-      {many && <input className="menu-find" value={query} spellCheck={false} placeholder={menu.kind === "sym" ? "Find a name" : "Find a file"} aria-label={menu.kind === "sym" ? "Find a name" : "Find a file"} onChange={(e) => setQuery(e.target.value)} />}
+      {many && <input className="menu-find" value={query} spellCheck={false} placeholder={menu.kind === "sym" ? t("breadcrumbs.findSymbol") : t("breadcrumbs.findFile")} aria-label={menu.kind === "sym" ? t("breadcrumbs.findSymbol") : t("breadcrumbs.findFile")} onChange={(e) => setQuery(e.target.value)} />}
       {dir != null && <div className="menu-head"><span title={`${root}${dir ? `/${dir}` : ""}`}>{dir ? baseName(dir) : rootName}</span></div>}
       <div className="menu-list">
-        {parent != null && !query && <button type="button" className="menu-item" title="Back to the folder this is in (Backspace)" onClick={() => onDir(parent)}><ArrowLeft /><span className="grow">{parent ? baseName(parent) : rootName}</span></button>}
+        {parent != null && !query && <button type="button" className="menu-item" title={t("breadcrumbs.upTip")} onClick={() => onDir(parent)}><ArrowLeft /><span className="grow">{parent ? baseName(parent) : rootName}</span></button>}
         {shown.map((r, i) => (
           <button type="button" key={r.key} role="menuitem" className={`menu-item${i === at ? " sel" : ""}${r.on ? " on" : ""}${r.dim ? " dim" : ""}`} onMouseMove={() => { if (i !== at) setAt(i); }} onClick={r.go}>
             {r.icon}<span className="grow">{r.label}</span>{r.small && <span className="cap">{r.small}</span>}
           </button>
         ))}
-        {dir != null && !entries && !error && <div className="menu-empty">Looking…</div>}
-        {error && <div className="menu-empty">It couldn't be read: {error}</div>}
-        {(entries || menu.kind === "sym") && !shown.length && <div className="menu-empty">{query ? "Nothing fits that." : "This folder is empty."}</div>}
+        {dir != null && !entries && !error && <div className="menu-empty">{t("breadcrumbs.loading")}</div>}
+        {error && <div className="menu-empty">{t("breadcrumbs.error", { error })}</div>}
+        {(entries || menu.kind === "sym") && !shown.length && <div className="menu-empty">{query ? t("breadcrumbs.noMatches") : menu.kind === "sym" ? t("breadcrumbs.noSymbols") : t("breadcrumbs.emptyFolder")}</div>}
       </div>
     </div>
   );

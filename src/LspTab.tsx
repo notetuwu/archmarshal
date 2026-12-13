@@ -4,9 +4,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Download, LoaderCircle, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import type { LspList, LspServerInfo } from "../shared/editor";
+import { useTranslation } from "react-i18next";
 import { api, post } from "./api";
+import { formatList } from "./i18n/format";
 
 export function LspTab() {
+  const { t } = useTranslation("settings");
   const [list, setList] = useState<LspList | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -29,9 +32,9 @@ export function LspTab() {
 
   return (
     <>
-      <p className="lead">A language server is what makes the code editor understand a kind of file: completion as you type, problems underlined, the type of a name on hover, go to definition (F12, or Ctrl+click), find references and rename (F2). Each one starts when a file of its kind is opened.</p>
-      <div className="row"><span className="fill" /><button className="icon-btn" title="Look again" onClick={load}><RefreshCw /></button></div>
-      {!list && !error && <p className="muted"><LoaderCircle className="spin" /> Looking…</p>}
+      <p className="lead">{t("lsp.lead")}</p>
+      <div className="row"><span className="fill" /><button className="icon-btn" title={t("common:actions.refresh")} onClick={load}><RefreshCw /></button></div>
+      {!list && !error && <p className="muted"><LoaderCircle className="spin" /> {t("lsp.loading")}</p>}
       {list && <div className="box links">
         {list.servers.map((s) => {
           const other = shares(s);
@@ -39,22 +42,22 @@ export function LspTab() {
             <div key={s.id} className="lsp-row">
               <span className="lsp-name"><b>{s.name}</b><small className="muted">.{s.exts.join(", .")}</small></span>
               <span className="lsp-state">
-                {s.installing || busy === s.id ? <span className="state"><LoaderCircle className="spin" /> {s.installing ? "Installing…" : "One moment…"}</span>
-                  : s.ready ? <span className="state up">{s.source === "path" ? "found" : "installed"}</span>
-                  : <span className="state">{s.source === "path" ? "not found" : "not installed"}</span>}
-                <small className="muted">{s.source === "path" ? (s.ready ? `${s.what}, from the PATH` : `Install ${s.what} yourself, so it's on the PATH, and it's used.`) : s.ready ? s.what : `A download of about ${s.size} MB${other.length ? `, with ${other.join(" and ")}` : ""}, with npm.`}</small>
+                {s.installing || busy === s.id ? <span className="state"><LoaderCircle className="spin" /> {s.installing ? t("installing") : t("lsp.working")}</span>
+                  : s.ready ? <span className="state up">{s.source === "path" ? t("lsp.found") : t("installed")}</span>
+                  : <span className="state">{s.source === "path" ? t("status.notFound") : t("strata.state.notInstalled")}</span>}
+                <small className="muted">{s.source === "path" ? (s.ready ? t("lsp.fromPath", { what: s.what }) : t("lsp.installYourself", { what: s.what })) : s.ready ? s.what : other.length ? t("lsp.downloadWith", { size: s.size, others: formatList(other) }) : t("lsp.download", { size: s.size })}</small>
                 {s.error && !s.installing && s.source === "download" && <small className="msg-error"><TriangleAlert /> {s.error}</small>}
               </span>
               <span className="lsp-acts">
-                {s.source === "download" && !s.ready && !s.installing && <button className="btn small" disabled={!!busy || !list.npm} title={list.npm ? "Downloads it into this app's data folder" : "It needs npm, which comes with Node.js: install Node.js from nodejs.org first."} onClick={() => act(s, "install")}><Download /> Install</button>}
-                {s.source === "download" && s.ready && !s.installing && <button className="icon-btn" disabled={!!busy} title={`Remove it${other.length ? ` (and ${other.join(" and ")}, which come in the same download)` : ""}`} onClick={() => { if (confirm(`Remove the ${s.name} language server${other.length ? `, and ${other.join(" and ")} with it` : ""}?`)) act(s, "remove"); }}><Trash2 /></button>}
+                {s.source === "download" && !s.ready && !s.installing && <button className="btn small" disabled={!!busy || !list.npm} title={list.npm ? undefined : t("lsp.needsNpm")} onClick={() => act(s, "install")}><Download /> {t("common:actions.install")}</button>}
+                {s.source === "download" && s.ready && !s.installing && <button className="icon-btn" disabled={!!busy} title={t("removeNameTip", { name: s.name })} onClick={() => { if (confirm(other.length ? t("lsp.removeConfirmWith", { name: s.name, others: formatList(other) }) : t("lsp.removeConfirm", { name: s.name }))) act(s, "remove"); }}><Trash2 /></button>}
                 {s.ready && s.source === "path" && <Check className="lsp-tick" />}
               </span>
             </div>
           );
         })}
       </div>}
-      {list && !list.npm && <p className="muted small">Installing needs npm, which comes with Node.js, and Node.js isn't on this computer's PATH.</p>}
+      {list && !list.npm && <p className="muted small">{t("lsp.noNpm")}</p>}
       {error && <span className="msg-error"><TriangleAlert /> {error}</span>}
     </>
   );

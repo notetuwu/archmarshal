@@ -5,6 +5,7 @@
 // pseudo-element each, so selecting, the problems after a line and a suggestion's faded text are untouched. With a
 // code theme's background on, the theme's own guide colours are used. "Show or hide the indent guides" in the
 // palette switches them off and on for every editor (remembered in the browser).
+import i18n from "i18next";
 import { RangeSetBuilder, StateEffect, StateField, countColumn, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { getIndentUnit } from "@codemirror/language";
@@ -161,7 +162,7 @@ setEditorCommands({
     on = !on;
     kept.set(KEY, on);
     for (const dom of document.querySelectorAll<HTMLElement>(".cm-editor")) EditorView.findFromDOM(dom)?.dispatch({ effects: redraw.of(null) });
-    view.state.facet(hostOf)?.say(on ? "Indent guides are shown." : "Indent guides are hidden.", true);
+    view.state.facet(hostOf)?.say(on ? i18n.t("codeTools:indentGuides.onToast") : i18n.t("codeTools:indentGuides.offToast"), true);
     return true;
   },
 });

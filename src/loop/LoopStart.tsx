@@ -2,6 +2,7 @@
 // the text with the limits as plain choices (rounds, time, who judges, quiet), remembered for the next time; and the
 // line that says why a project can't have one.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Check, ChevronDown, TriangleAlert, VolumeX, X } from "lucide-react";
 import type { ModelList } from "../../shared/types";
 import { alertsState, askAlerts, judgeOf, keepLoopOpts, type LoopOpts } from "./loop";
@@ -9,30 +10,32 @@ import { alertsState, askAlerts, judgeOf, keepLoopOpts, type LoopOpts } from "./
 const ROUNDS = [6, 12, 20], HOURS = [1, 4, 8];
 
 export function LoopStartRow({ models, model, opts, onOpts }: { models: ModelList; /** The model that builds. */ model: string; opts: LoopOpts; onOpts: (o: LoopOpts) => void }) {
+  const { t } = useTranslation("projects");
   const set = (c: Partial<LoopOpts>) => { const next = { ...opts, ...c }; keepLoopOpts(next); onOpts(next); };
   const [alerts, setAlerts] = useState(alertsState);
   const judge = judgeOf(opts, models, model);
   return (
     <div className="loop-opts">
-      <span className="loop-opt" title="How many rounds it may take at the most. A round: it builds, then what it built is checked and looked at. Auto: Archmarshal decides by the size of the task (a small one gets a few rounds, a big one more).">
-        <span>Rounds</span>
-        <span className="loop-seg" role="radiogroup" aria-label="Rounds at the most">{[0, ...ROUNDS].map((n) => <button type="button" key={n} role="radio" aria-checked={opts.maxRounds === n} className={opts.maxRounds === n ? "on" : ""} onClick={() => set({ maxRounds: n })}>{n || "auto"}</button>)}</span>
+      <span className="loop-opt" title={t("loopStart.roundsTip")}>
+        <span>{t("loopStart.rounds")}</span>
+        <span className="loop-seg" role="radiogroup" aria-label={t("loopStart.roundsAria")}>{[0, ...ROUNDS].map((n) => <button type="button" key={n} role="radio" aria-checked={opts.maxRounds === n} className={opts.maxRounds === n ? "on" : ""} onClick={() => set({ maxRounds: n })}>{n || t("loopStart.auto")}</button>)}</span>
       </span>
-      <span className="loop-opt" title="It stops after this much work at the latest (waiting for a busy model doesn't count)">
-        <span className="loop-seg" role="radiogroup" aria-label="Time at the most">{HOURS.map((h) => <button type="button" key={h} role="radio" aria-checked={opts.maxMinutes === h * 60} className={opts.maxMinutes === h * 60 ? "on" : ""} onClick={() => set({ maxMinutes: h * 60 })}>{h} h</button>)}</span>
+      <span className="loop-opt" title={t("loopStart.timeTip")}>
+        <span className="loop-seg" role="radiogroup" aria-label={t("loopStart.timeAria")}>{HOURS.map((h) => <button type="button" key={h} role="radio" aria-checked={opts.maxMinutes === h * 60} className={opts.maxMinutes === h * 60 ? "on" : ""} onClick={() => set({ maxMinutes: h * 60 })}>{t("loopStart.hours", { count: h })}</button>)}</span>
       </span>
       <JudgeMenu models={models} builder={model} value={judge} onChange={(id) => set({ judge: id })} />
       <button type="button" className={`loop-quiet${opts.quiet ? " on" : ""}`} aria-pressed={opts.quiet} onClick={() => set({ quiet: !opts.quiet })}
-        title={opts.quiet ? "Quiet is on: it says only what's necessary, and what it says between its steps is folded away. Click to have it talk as usual." : "Quiet: have it say only what's necessary (it saves the model's memory for the work). Click to switch on."}>
-        <VolumeX /><span>Quiet</span>
+        title={t("loopStart.quietTip")}>
+        <VolumeX /><span>{t("loopStart.quiet")}</span>
       </button>
-      {alerts === "ask" && <button type="button" className="link-btn loop-alerts" title="Archmarshal then shows a notification on this computer when it's done, has stopped, or needs your OK, so you don't have to watch it. The browser asks you once." onClick={() => askAlerts().then(setAlerts)}>Tell me when it's done</button>}
+      {alerts === "ask" && <button type="button" className="link-btn loop-alerts" title={t("loopStart.notifyTip")} onClick={() => askAlerts().then(setAlerts)}>{t("loopStart.notify")}</button>}
     </div>
   );
 }
 
 /** Who gives the final verdict before it's called done: the model that builds, or another (a menu like the model's). */
 function JudgeMenu({ models, builder, value, onChange }: { models: ModelList; builder: string; value: string; onChange: (id: string) => void }) {
+  const { t } = useTranslation("projects");
   const [open, setOpen] = useState(false), [find, setFind] = useState(""), [up, setUp] = useState(true);
   const wrap = useRef<HTMLDivElement>(null);
   // (To whichever side has more room, as the model's menu; and the room it has, so it stays in the window.)
@@ -63,24 +66,24 @@ function JudgeMenu({ models, builder, value, onChange }: { models: ModelList; bu
   return (
     <div className="menu-wrap loop-judge-wrap" ref={wrap}>
       <button type="button" className={`loop-judge${open ? " open" : ""}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        title="Who gives the final verdict before it's called done. In between, its rounds are judged by the model that builds, in a fresh conversation each time. A second, stronger model is harder to fool.">
-        <span>judged by</span> <b>{picked ? picked.name : "the same model"}</b><ChevronDown />
+        title={t("loopStart.judgeTip")}>
+        {picked ? <Trans t={t} i18nKey="loopStart.judgedBy" values={{ name: picked.name }} components={{ s: <span />, b: <b /> }} /> : <Trans t={t} i18nKey="loopStart.judgedBySame" components={{ s: <span />, b: <b /> }} />}<ChevronDown />
       </button>
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">
-          {others.length > 8 && <input className="menu-find" autoFocus placeholder="Find a model…" value={find} onChange={(e) => setFind(e.target.value)} />}
+          {others.length > 8 && <input className="menu-find" autoFocus placeholder={t("loopStart.findModel")} value={find} onChange={(e) => setFind(e.target.value)} />}
           <div className="menu-list">
-            {!words.length && <button type="button" role="option" aria-selected={!value} className={`menu-item${!value ? " on" : ""}`} onClick={() => choose("")}><span className="grow">The same model</span>{!value ? <Check className="tick" /> : <span className="tick" />}</button>}
+            {!words.length && <button type="button" role="option" aria-selected={!value} className={`menu-item${!value ? " on" : ""}`} onClick={() => choose("")}><span className="grow">{t("loopStart.sameModel")}</span>{!value ? <Check className="tick" /> : <span className="tick" />}</button>}
             {groups.map((g) => {
               const list = shown.filter((m) => m.providerId === g);
               return (
                 <div key={g}>
-                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? "on this computer" : "over the internet"}</small></div>
+                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("loopStart.local") : t("loopStart.online")}</small></div>
                   {list.map((m) => <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => choose(m.id)}><span className="grow">{m.name}</span>{m.id === value ? <Check className="tick" /> : <span className="tick" />}</button>)}
                 </div>
               );
             })}
-            {!shown.length && !!words.length && <div className="menu-empty">No model matches.</div>}
+            {!shown.length && !!words.length && <div className="menu-empty">{t("loopStart.noModel")}</div>}
           </div>
         </div>
       )}
@@ -91,12 +94,13 @@ function JudgeMenu({ models, builder, value, onChange }: { models: ModelList; bu
 /** At the top of the box: this project can't have a chat that keeps going, and what to do about it (as the server
  *  says it; in our own words when it says nothing). */
 export function LoopCant({ why, onClose }: { why: string; onClose: () => void }) {
+  const { t } = useTranslation("projects");
   return (
     <div className="cp-usage loop-cant" role="alert">
       <TriangleAlert />
-      {why.trim() ? <span><b>It can't be started here.</b> {why} Your message is still in the box.</span>
-        : <span><b>This project's folder isn't under git yet</b> (or has nothing committed), so it can't be given the separate copy that Keep going works in and keeps its rounds in. In the folder, run <code>git init</code>, <code>git add -A</code> and <code>git commit -m "Start"</code>, or ask a chat of this project to, then send this again.</span>}
-      <button type="button" title="Close" onClick={onClose}><X /></button>
+      {why.trim() ? <span><Trans t={t} i18nKey="loopCant.why" values={{ why }} components={{ b: <b /> }} /></span>
+        : <span><Trans t={t} i18nKey="loopCant.noGit" components={{ b: <b />, code: <code /> }} /></span>}
+      <button type="button" title={t("common:actions.close")} onClick={onClose}><X /></button>
     </div>
   );
 }

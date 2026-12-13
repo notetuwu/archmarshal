@@ -1,0 +1,1186 @@
+{
+  "installed": "Installed",
+  "installing": "Installing…",
+  "starting": "Starting…",
+  "noneYet": "None yet",
+  "hideSizes": "Hide sizes",
+  "sizes": "Sizes",
+  "groups": {
+    "models": "Models",
+    "connections": "Connections",
+    "code": "Code",
+    "general": "General",
+    "look": "Look",
+    "about": "About"
+  },
+  "places": {
+    "local": {
+      "name": "Local models",
+      "about": "Models that run on this computer."
+    },
+    "cloud": {
+      "name": "Online models",
+      "about": "Your Claude plan, API keys and other servers."
+    },
+    "usage": {
+      "name": "Usage and limits",
+      "about": "What's left of each online model's limits."
+    },
+    "chat": {
+      "name": "Chat",
+      "about": "Default model, instructions and notifications."
+    },
+    "voice": {
+      "name": "Voice",
+      "about": "Voice input and reading answers aloud."
+    },
+    "talk": {
+      "name": "Conversation mode",
+      "about": "Talk with a chat and hear its replies."
+    },
+    "search": {
+      "name": "Web search",
+      "about": "A search engine on this computer for the chat and apps."
+    },
+    "apps": {
+      "name": "Apps",
+      "about": "Apps the chat can use, and what each can access."
+    },
+    "skills": {
+      "name": "Skills",
+      "about": "Instructions the chat uses for certain tasks."
+    },
+    "accounts": {
+      "name": "Accounts",
+      "about": "Google accounts for Mail and Drive."
+    },
+    "editor": {
+      "name": "Code editor",
+      "about": "Saving, colours, suggestions and snippets."
+    },
+    "keys": {
+      "name": "Keyboard shortcuts",
+      "about": "Keys for every command."
+    },
+    "lsp": {
+      "name": "Language servers",
+      "about": "Completion, problems and go to definition per language."
+    },
+    "start": {
+      "name": "Start page",
+      "about": "What shows when {{brand}} opens."
+    },
+    "language": {
+      "name": "Language",
+      "about": "The language of the page, its dates and numbers."
+    },
+    "theme": {
+      "name": "Theme",
+      "about": "Colours, font, corners and spacing, also used by apps."
+    },
+    "updates": {
+      "name": "Updates",
+      "about": "Your version, newer ones and what changed."
+    }
+  },
+  "index": {
+    "ollama": {
+      "title": "Ollama",
+      "words": "install models download library recommended graphics card start automatically address"
+    },
+    "strataContext": {
+      "title": "Strata context size",
+      "words": "context tokens 32k 64k 128k 256k 512k 1M memory"
+    },
+    "strataKeep": {
+      "title": "Keep Strata's model loaded",
+      "words": "idle unload stop unused minutes hours graphics memory free keep alive"
+    },
+    "strata": {
+      "title": "Strata",
+      "words": "qwen4 install run stop model download start automatically address"
+    },
+    "otherLocal": {
+      "title": "Other local servers",
+      "words": "lm studio llama.cpp jan koboldcpp vllm look for ports"
+    },
+    "claudeCode": {
+      "title": "Claude Code",
+      "words": "claude plan pro max team subscription"
+    },
+    "apiKeys": {
+      "title": "API keys",
+      "words": "gemini google anthropic openai openrouter key"
+    },
+    "otherServers": {
+      "title": "Other servers",
+      "words": "openai compatible gateway another computer address /v1"
+    },
+    "usage": {
+      "title": "Usage and limits",
+      "words": "plan credit quota left gemini project"
+    },
+    "defaultModel": {
+      "title": "Default model",
+      "words": "default model new chat starts with"
+    },
+    "ollamaContext": {
+      "title": "Ollama context size",
+      "words": "context tokens num_ctx memory"
+    },
+    "suggest": {
+      "title": "Suggest my next message",
+      "words": "suggestion next prompt tab predict placeholder ghost"
+    },
+    "instructions": {
+      "title": "Custom instructions",
+      "words": "instructions system prompt language always know"
+    },
+    "alerts": {
+      "title": "Chat notifications",
+      "words": "notifications notify alerts island desktop finished done approval ok question failed needs me"
+    },
+    "voiceInput": {
+      "title": "Voice input",
+      "words": "speech dictation microphone whisper parakeet ultra transcription download names words vocabulary hot words"
+    },
+    "readAloud": {
+      "title": "Reading aloud",
+      "words": "read aloud text to speech tts speak voices supertonic kokoro british american german english accent jarvis download listen"
+    },
+    "readVoice": {
+      "title": "Reading voice and speed",
+      "words": "voice female male hear it speed rate faster slower"
+    },
+    "autoRead": {
+      "title": "Read answers aloud automatically",
+      "words": "auto read automatically speak answers tts"
+    },
+    "talk": {
+      "title": "Conversation mode",
+      "words": "talk voice conversation jarvis speak spoken replies background tasks model for conversation keep listening hands-free"
+    },
+    "manner": {
+      "title": "Conversation manner",
+      "words": "manner tone personality style voice character butler friendly terse teacher wry formal casual brief short call me sir name address presets own jarvis assistant"
+    },
+    "searxng": {
+      "title": "SearXNG",
+      "words": "web search docker deep research"
+    },
+    "apps": {
+      "title": "Apps the chat can use",
+      "words": "trip planner finance grants tools start restart remove"
+    },
+    "addApp": {
+      "title": "Add or install an app",
+      "words": "address catalog github look for running"
+    },
+    "skills": {
+      "title": "Skills",
+      "words": "install download browse search directory ratings github skill.md instructions agent skills coding pdf docx"
+    },
+    "google": {
+      "title": "Google account",
+      "words": "gmail mail drive sign-in client id"
+    },
+    "codeColours": {
+      "title": "Code colours",
+      "words": "syntax highlighting theme atom one dark monokai dracula"
+    },
+    "inlineAi": {
+      "title": "Suggestions as you type",
+      "words": "inline ai completion copilot ghost text autocomplete model"
+    },
+    "autoSave": {
+      "title": "Auto save",
+      "words": "auto save autosave delay focus ctrl s saving files automatically"
+    },
+    "blame": {
+      "title": "Blame and reviewing changes",
+      "words": "git blame gitlens author who changed line review commit model source control"
+    },
+    "breadcrumbs": {
+      "title": "Breadcrumbs",
+      "words": "path above the text folders symbols navigation bar"
+    },
+    "snippets": {
+      "title": "Snippets",
+      "words": "templates shortcuts tab stops"
+    },
+    "keys": {
+      "title": "Keyboard shortcuts",
+      "words": "keys keybindings hotkeys command palette ctrl shift"
+    },
+    "lsp": {
+      "title": "Language servers",
+      "words": "lsp typescript python pyright rust gopls clangd completion intellisense errors definition rename"
+    },
+    "start": {
+      "title": "Start page",
+      "words": "start startup open opening when it opens initial first page home landing new chat last place where i left off restore resume project app launch"
+    },
+    "language": {
+      "title": "Language",
+      "words": "language translation translate locale english german deutsch spanish español french français italian italiano portuguese português brazil dutch nederlands polish polski japanese 日本語 chinese 中文 dates numbers"
+    },
+    "colours": {
+      "title": "Colours",
+      "words": "dark light preset accent colors"
+    },
+    "typeShape": {
+      "title": "Font, text size, corners and spacing",
+      "words": "density compact roomy radius"
+    },
+    "name": {
+      "title": "Name",
+      "words": "brand tagline called"
+    },
+    "updates": {
+      "title": "Updates",
+      "words": "version new install changelog what's new release github"
+    }
+  },
+  "find": {
+    "placeholder": "Search settings",
+    "empty": "No matching settings"
+  },
+  "head": {
+    "saving": "Saving…",
+    "refreshModels": "Refresh models"
+  },
+  "status": {
+    "notChecked": "Not checked",
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "notRunning": "Not running",
+    "noKey": "No key",
+    "notFound": "Not found",
+    "notReachable": "Not reachable",
+    "keyRefused": "Key refused",
+    "noModels": "Running, no models",
+    "nothingFound": "Nothing found"
+  },
+  "local": {
+    "lead": "Models that run on this computer. Running servers are found automatically.",
+    "customAddress": "Custom address",
+    "ollama": {
+      "about": "Install Ollama and manage its models.",
+      "autoStart": "Start Ollama automatically",
+      "address": "Ollama address"
+    },
+    "strata": {
+      "about": "Runs Qwen4, one model at a time.",
+      "autoStart": "Start the last model automatically",
+      "autoStartHint": "Uses graphics memory until you stop it.",
+      "autoStartModelHint": "{{model}} uses graphics memory until you stop it.",
+      "context": "Context",
+      "contextTip": "How much text the model works with at once. More uses more memory. Any size can be typed.",
+      "or": "or",
+      "ownContextTip": "Thousands of tokens, 4 to 8192",
+      "ownContextPlaceholder": "Other",
+      "ownContextAria": "Other context size, in thousands of tokens",
+      "nextStart": "Applies the next time a model starts.",
+      "thinking": "Thinking",
+      "thinkingTip": "How long Qwen4 thinks before answering. Applies to all Strata chats.",
+      "thinkingOptions": {
+        "off": "Off",
+        "low": "Low",
+        "high": "High",
+        "xhigh": "Most"
+      },
+      "keep": "Keep the model loaded",
+      "keepTip": "Unloading frees graphics memory. Starting again takes about 20 seconds.",
+      "keepOptions": {
+        "min15": "15 min",
+        "h1": "1 h",
+        "h4": "4 h",
+        "always": "Always"
+      },
+      "keepIdle": "After the last use",
+      "keepAlways": "Until you stop it",
+      "address": "Strata address"
+    },
+    "other": {
+      "name": "Other local servers",
+      "about": "LM Studio, llama.cpp and others.",
+      "found_one": "{{count}} found",
+      "found_other": "{{count}} found",
+      "off": "Off",
+      "lead": "Found automatically on their usual ports. Add other addresses under Online models.",
+      "look": "Look for other local servers",
+      "none": "None running",
+      "notRunning": "Not running: {{names}}"
+    }
+  },
+  "cloud": {
+    "plan": "Your Claude plan",
+    "planFound": "Uses Claude Code on this computer. Counts against your Claude plan.",
+    "planMissing": "Claude Code isn't installed. Install it, run claude once to sign in, then check again.",
+    "keys": {
+      "title": "API keys",
+      "get": "Get a key",
+      "gemini": "Free key with daily limits, or pay per use.",
+      "anthropic": "Claude models. Pay per use.",
+      "openai": "GPT models. Pay per use.",
+      "openrouter": "Models from many labs with one key. Pay per use.",
+      "savedPlaceholder": "Saved, ends in {{hint}}",
+      "pastePlaceholder": "Paste a key",
+      "aria": "{{name}} API key",
+      "removeTip": "Remove {{name}} key",
+      "hint": "Keys stay on this computer and are only sent to their own service."
+    },
+    "servers": {
+      "title": "Other servers",
+      "about": "Any server with an OpenAI-compatible API.",
+      "editTip": "Edit {{name}}",
+      "editServerTip": "Edit server",
+      "removeTip": "Remove {{name}}",
+      "removeServerTip": "Remove server",
+      "withKey": "{{url}} · key {{hint}}",
+      "name": "Name",
+      "key": "API key",
+      "keySavedPlaceholder": "Saved, {{hint}}",
+      "keyPlaceholder": "Optional",
+      "address": "Address ending in /v1",
+      "add": "Add server"
+    }
+  },
+  "chat": {
+    "lead": "Also used by apps opened in {{brand}}.",
+    "defaultModel": "Default model",
+    "firstWithTools": "First model that can use tools",
+    "helpers": "Parallel helpers for local models",
+    "helpersTip": "Needs a server set up for parallel requests.",
+    "isDefault": "{{value}} (default)",
+    "ollamaContext": "Ollama context size (tokens)",
+    "suggest": "Suggest my next message",
+    "suggestHint": "Tab accepts. One extra request per answer, counted against your plan or key.",
+    "instructions": "Custom instructions",
+    "instructionsPlaceholder": "Answer in German. I live in Dresden."
+  },
+  "search": {
+    "lead": "Lets the chat and apps search the web.",
+    "what": "What is SearXNG?",
+    "whatText": "A free search engine that combines results from Google, Bing, DuckDuckGo and others. It runs in Docker and only this computer can reach it. {{brand}} starts it when needed."
+  },
+  "voice": {
+    "input": "Voice input",
+    "readAloud": "Reading aloud"
+  },
+  "editor": {
+    "saving": "Saving",
+    "breadcrumbs": "Breadcrumbs",
+    "colours": "Code colours",
+    "suggestions": "Suggestions as you type",
+    "sourceControl": "Source control",
+    "snippets": "Snippets"
+  },
+  "strata": {
+    "ctxPlan": {
+      "asking": "Checking {{size}}…",
+      "fine": "No problems with {{size}} for {{model}}.",
+      "stretched": "{{size}} is past {{model}}'s {{trained}}k limit. It runs, but answers may get vaguer as the chat grows.",
+      "warning": "{{size}}: {{warning}}",
+      "tip": "Strata says:\n{{warnings}}",
+      "more_one": "(+{{count}} more)",
+      "more_other": "(+{{count}} more)"
+    },
+    "left": {
+      "hours": "{{hours}} h {{minutes}} min",
+      "minutes": "{{minutes}} min",
+      "minute": "about a minute"
+    },
+    "fit": {
+      "disk": "Not enough disk space",
+      "bigger": "Made for {{size}} GB cards, slower on yours",
+      "tight": "Tight on this computer",
+      "slower": "May run slower here",
+      "madeFor": "Made for your graphics card",
+      "fits": "Fits your graphics card",
+      "runs": "Runs on this computer"
+    },
+    "loading": "Checking Strata…",
+    "deleteTip": "Delete {{model}}",
+    "deleteConfirm": "Delete {{model}}? Its files and settings are removed. The running model stops first.",
+    "deleted": "Deleted. {{size}} GB freed.",
+    "paused": "Paused",
+    "pausedAt": "Paused · {{pct}}",
+    "working": "Working…",
+    "resumeTip": "Resume download",
+    "pauseTip": "Pause download",
+    "cancelTip": "Cancel download",
+    "run": "Run",
+    "runTip": "Start this model. The running model stops.",
+    "get": "Download and run",
+    "getTip": "Download and start this model",
+    "state": {
+      "serving": "Running {{model}}",
+      "running": "Running",
+      "idle": "No model running",
+      "notInstalled": "Not installed"
+    },
+    "versionAt": "Version {{version}} · {{url}}",
+    "about": "Runs Qwen4 on this computer.",
+    "install": {
+      "title": "Install Strata",
+      "about": "Installs into your user folder. No administrator rights needed.",
+      "runs": "Runs <code>{{command}}</code>",
+      "manual": "Run <code>{{command}}</code> in a terminal, then come back.",
+      "releases": "Strata releases"
+    },
+    "remote": "Strata runs on another computer. Start and stop its models there.",
+    "download": {
+      "rate": "Downloading {{done}} of {{total}} GB · {{rate}} MB/s · {{left}} left",
+      "plain": "Downloading {{done}} of {{total}} GB",
+      "pausedAt": "{{model}} paused at {{done}} of {{total}} GB.",
+      "paused": "{{model}} paused.",
+      "size": "{{size}} GB download"
+    },
+    "failed": "{{model}} didn't start. {{error}}",
+    "stopsTip": "Starting it again takes about 20 seconds.",
+    "stopsAt": "Stops at {{time}} if idle",
+    "stopsSoon": "Stopping soon",
+    "ctxRunning": "The running model uses {{size}}.",
+    "ctxRestart": "Restart with {{size}}",
+    "ctxRestartTip": "Takes about 20 seconds. The current answer stops.",
+    "findTab": "Find a model",
+    "restartTip": "Restart (about 20 seconds). The current answer stops.",
+    "stopTip": "Stop model",
+    "inMenu": "In the model menu",
+    "unnamed": "Unnamed model",
+    "startedElsewhere": "Started elsewhere",
+    "findPlaceholder": "Search models",
+    "findQwenPlaceholder": "Search Qwen4 builds",
+    "family": {
+      "sizes_one": "{{count}} size",
+      "sizes_other": "{{count}} sizes",
+      "range": "{{min}} to {{max}} GB"
+    },
+    "gb": "{{size}} GB",
+    "recommended": "Recommended",
+    "experimental": "Experimental",
+    "noMatch": "No matching models",
+    "other": {
+      "title": "Another model",
+      "about": "Couldn't load Strata's full list. Enter a build name to download it.",
+      "placeholder": "Build name, like qwen q2_0",
+      "checking": "Checking…"
+    }
+  },
+  "strataStart": {
+    "tip": "Messages you send now wait until the model is ready.",
+    "downloading": "Downloading {{model}}…",
+    "starting": "Starting {{model}}…",
+    "progress": "{{done}} of {{total}} GB",
+    "progressRate": "{{done}} of {{total}} GB · {{rate}} MB/s",
+    "seconds_one": "{{count}} s",
+    "seconds_other": "{{count}} s",
+    "cancelTip": "No Strata model runs until you start one.",
+    "failed": "{{model}} didn't start.",
+    "failedMore": "Details are in Settings."
+  },
+  "ollama": {
+    "loading": "Checking Ollama…",
+    "runningVersion": "Running · {{version}}",
+    "start": "Start",
+    "noGpu": "No graphics card found. Small models work best.",
+    "install": "Install Ollama",
+    "installAbout": "Runs AI models on this computer.",
+    "fitTab": "For your graphics card",
+    "loaded": "Loaded",
+    "deleteConfirm": "Delete {{model}}? This frees {{size}}. You can install it again.",
+    "downloading": "Downloading…",
+    "context": "{{size}} context",
+    "findPlaceholder": "Search models",
+    "exactName": "Install by exact name",
+    "downloads_one": "{{n}} download",
+    "downloads_other": "{{n}} downloads",
+    "loadingSizes": "Loading sizes…",
+    "tooBig": "Too big for your graphics card",
+    "noSizes": "No sizes found",
+    "nothingFound": "No models found",
+    "findHint": "Searches ollama.com. Enter an exact name like qwen3.8:9b to install it."
+  },
+  "searxng": {
+    "steps": {
+      "dockerInstalled": "Docker installed",
+      "dockerInstalledHint": "Runs SearXNG in a container",
+      "dockerRunning": "Docker running",
+      "dockerRunningHint": "Started when needed",
+      "downloaded": "SearXNG downloaded",
+      "downloadedHint": "About 200 MB",
+      "running": "SearXNG running",
+      "runningHint": "Only this computer can reach it",
+      "answering": "Ready for searches",
+      "answeringHint": "Used by the chat and apps"
+    },
+    "loading": "Checking Docker and SearXNG…",
+    "ready": "Ready at <code>{{url}}</code>",
+    "dockerGone": "Docker isn't installed, so SearXNG can't run.",
+    "notRunning": "SearXNG isn't running.",
+    "dockerNotRunning": "Docker isn't running.",
+    "reinstallDocker": "Reinstall Docker",
+    "start": "Start Docker and SearXNG",
+    "needDocker": "Install and start Docker Desktop, then set up SearXNG.",
+    "getDocker": "Download Docker Desktop",
+    "setUp": "Set up SearXNG",
+    "installsDocker": "Installs Docker Desktop, then SearXNG. Windows asks for permission and may need a restart.",
+    "installsSearxng": "Downloads and starts SearXNG.",
+    "removeTip": "Delete SearXNG and its settings",
+    "removeConfirm": "Delete SearXNG? Its download and settings are deleted. Docker stays."
+  },
+  "apps": {
+    "wants": {
+      "cloud": "Read your Google Cloud projects",
+      "cloudHint": "Read-only. The trip planner reads your Gemini key's limits there.",
+      "drive": "Your Google Drive",
+      "driveHint": "Uses the account connected here. Can read and change files in that Drive.",
+      "models": "Your models and API keys",
+      "modelsHint": "Uses your models instead of its own. The app receives your API keys.",
+      "gmail": "Read your Gmail",
+      "gmailHint": "Read-only. Can't send or change anything."
+    },
+    "problem": {
+      "off": "Off",
+      "notRunning": "Not running",
+      "protocol": "Not compatible. Update or restart the app.",
+      "noGmail": "No Gmail account connected",
+      "noSearch": "Web search isn't set up"
+    },
+    "catalog": {
+      "title": "From GitHub",
+      "lead": "Downloads the app from GitHub, then builds and starts it. Needs Git and Node.js.",
+      "update": "Update",
+      "added": "Added",
+      "inDir": "In {{dir}}",
+      "ownCopy": "Added from your own copy. Update it yourself."
+    },
+    "start": {
+      "auto": "Start automatically",
+      "autoHint": "Starts {{app}} in the background when {{brand}} starts.",
+      "withBrand": "Starts with {{brand}}",
+      "withButton": "Starts with the Start button",
+      "command": "Start command",
+      "about": "Runs in the background when {{app}} isn't running. Output goes to <code>data/logs</code>.",
+      "commandLabel": "Command",
+      "folder": "Folder",
+      "folderPlaceholder": "App folder",
+      "withStart": "Start when {{brand}} starts",
+      "remove": "Remove start command"
+    },
+    "note": {
+      "starting": "Starting {{name}}…",
+      "running": "{{name}} is running.",
+      "runningVersion": "{{name}} {{version}} is running.",
+      "restarting": "Restarting {{name}}…",
+      "restarted": "{{name}} restarted.",
+      "restartedVersion": "{{name}} {{version}} restarted.",
+      "rebuilt": "{{name}} rebuilt and restarted.",
+      "rebuiltVersion": "{{name}} {{version}} rebuilt and restarted.",
+      "added": "Added {{name}}"
+    },
+    "tabs": {
+      "have": "Your apps",
+      "add": "Add app"
+    },
+    "hideDetails": "Hide details",
+    "showDetails": "Show details",
+    "builtIn": "Built in",
+    "startTip": "Start {{name}}",
+    "restartTip": "Restart {{name}}",
+    "removeConfirm": "Remove {{name}}? The app and its data aren't deleted.",
+    "tools_one": "{{count}} tool",
+    "tools_other": "{{count}} tools",
+    "granted_one": "{{granted}} of {{count}} permission granted",
+    "granted_other": "{{granted}} of {{count}} permissions granted",
+    "runsAtPage": "Runs at <code>{{url}}</code> · Has a page",
+    "runsAtTools": "Runs at <code>{{url}}</code> · Tools only",
+    "toolsForChat_one": "{{count}} tool for the chat",
+    "toolsForChat_other": "{{count}} tools for the chat",
+    "add": {
+      "title": "Add by address",
+      "lead": "Start the app, then find it or enter its address. You choose what it can access.",
+      "check": "Check",
+      "find": "Find running apps",
+      "none": "No new apps found. Apps must be running to be found.",
+      "nothing": "No app found at {{url}}. {{problem}}",
+      "tools_one": "{{count}} tool for the chat.",
+      "tools_other": "{{count}} tools for the chat.",
+      "toolsPage_one": "{{count}} tool for the chat, and a page.",
+      "toolsPage_other": "{{count}} tools for the chat, and a page.",
+      "remote": "This app runs on another computer. What you send and grant it leaves this computer.",
+      "wants": "Requested access",
+      "trust": "Only give access to apps you trust. They can use granted keys freely.",
+      "startHint": "Runs <code>{{command}}</code> in the background.",
+      "addName": "Add {{name}}",
+      "own": "To write your own, see <code>docs/apps.md</code> and <code>examples/hello-app</code>."
+    }
+  },
+  "accounts": {
+    "title": "Google accounts",
+    "idCopied": "Client ID copied",
+    "secretCopied": "Client secret copied",
+    "missing": {
+      "title": "One more sign-in needed.",
+      "drive": "You gave {{apps}} Google Drive, but no connected account allows it.",
+      "cloud": "You gave {{apps}} your Google Cloud projects, but no connected account allows it.",
+      "both": "You gave {{apps}} Google Drive and your Google Cloud projects, but no connected account allows them.",
+      "tick": "Sign in again and tick every box on Google's page."
+    },
+    "signInAgain": "Sign in again",
+    "state": {
+      "expired": "Signed out",
+      "readOnly": "Read-only",
+      "connected": "Connected"
+    },
+    "expiredHint": "Google signed this account out. Sign in again to use it.",
+    "readOnlyHint": "Sign in again to reply and organize.",
+    "fullHint": "Read, organize and send",
+    "driveUsed": "Drive used by apps",
+    "hasDrive": "Has Google Drive",
+    "useDrive": "Use for apps",
+    "noDrive": "No Google Drive",
+    "cloudUsed": "Cloud projects used by apps",
+    "hasCloud": "Has Google Cloud access",
+    "signature": "Signature",
+    "addSignature": "Add signature",
+    "signaturePlaceholder": "Kind regards\nYour name",
+    "signatureSaved": "Signature saved",
+    "none": "No accounts connected",
+    "waiting": "Waiting for Google…",
+    "connect": "Connect a Google account",
+    "connectHint": "Sets up your sign-in ID first.",
+    "mailToCloud": "Let online models read mail",
+    "mailToCloudHint": "Emails go to the online model's provider when it reads them.",
+    "usedFor": "What is a connected account used for?",
+    "usedForText": "Mail shows it, and the chat can find, read and draft emails. An email is only sent when you press Send. Nothing is deleted for good. Apps you grant Gmail can only read.",
+    "client": {
+      "title": "Sign-in ID",
+      "yours": "Your Google sign-in ID",
+      "saved": "Saved",
+      "notSet": "Not set up",
+      "removeConfirm": "Remove the sign-in ID? Connected accounts are removed too.",
+      "about": "The accounts above sign in through your own Google client.",
+      "lead": "{{brand}} doesn't come with a Google sign-in. Setting up your own free one takes about 10 minutes.",
+      "openGuide": "Open guide",
+      "setUp": "Set up Google",
+      "fromPlanner": "Use the trip planner's ID",
+      "fromPlannerDone": "Copied from the trip planner. Open the guide to turn on the Gmail API and sign in.",
+      "fromPlannerHint": "The trip planner's sign-in ID works here too.",
+      "idSecret": "Client ID and secret",
+      "id": "Client ID",
+      "secret": "Client secret",
+      "secretHidden": "Saved on this computer. Not shown.",
+      "change": "Change client",
+      "existing": "Use an existing client",
+      "newSecret": "New secret",
+      "save": "Save client",
+      "changeWarn": "Changing the client signs out all connected accounts."
+    }
+  },
+  "guide": {
+    "for": "Connect Google",
+    "stepOf_one": "Connect Google · Step {{step}} of {{count}}",
+    "stepOf_other": "Connect Google · Step {{step}} of {{count}}",
+    "next": "Next",
+    "done": "Done",
+    "allSteps": "Show all steps",
+    "checklist": "Checklist",
+    "whatThis": "What this is",
+    "whyThis": "Why you need it",
+    "mode": {
+      "title": "Have you done this before?",
+      "about": "Google needs a one-time setup: a free, private app that lets {{brand}} reach your account.",
+      "guided": "I'm new to this",
+      "guidedHint": "One step at a time, with what each page is and why you need it.",
+      "quick": "I know the Google Cloud Console",
+      "quickHint": "A short checklist with every link and value on one page."
+    },
+    "intro": {
+      "title": "Before you start",
+      "why": "To show your mail and share Gmail or Drive with the apps you choose, {{brand}} needs your permission at Google. You set up a small private app there that only you control.",
+      "what": "<b>What you'll do:</b> click through a few pages on Google's site, copy two codes back here, and sign in.",
+      "time": "<b>Time:</b> about 5 to 10 minutes, once. You can close this window and continue later.",
+      "cost": "<b>Cost:</b> free. No payment details needed.",
+      "tabs": "Keep this window next to Google's tab. Each step has a button that opens the right page. Google renames its menus now and then, so labels may differ a little."
+    },
+    "project": {
+      "title": "Pick a project",
+      "what": "The <b>Google Cloud Console</b> is Google's site for connecting apps to Google. You only need a few of its pages. A <b>project</b> holds one app's settings.",
+      "why": "The next steps are saved in a project. It's free and needs no payment details.",
+      "how1": "Open the console and sign in. On a first visit, agree to the terms. Ignore any free trial offers.",
+      "how2": "Click the project picker at the top left, then <i>New project</i>. Name it “{{brand}}” and click <i>Create</i>. If you have a Gemini key, pick its project instead, usually “Default Gemini Project”. A project you made for the trip planner works too.",
+      "how3": "Google doesn't select a new project automatically. When it's ready, click <i>Select project</i> in the notification at the top right, or pick it in the project picker.",
+      "how4": "Check that the picker shows this project, now and on each later page.",
+      "short": "Pick or create a project. The Gemini key's or the trip planner's works too. Select a new one once it's made.",
+      "link": "Google Cloud Console"
+    },
+    "apis": {
+      "titleOne": "Turn on the Gmail API",
+      "titleMany_one": "Turn on {{count}} API",
+      "titleMany_other": "Turn on {{count}} APIs",
+      "whatOne": "An <b>API</b> is how a program talks to a Google service. The link opens the Gmail API page.",
+      "whatMany": "An <b>API</b> is how a program talks to a Google service. Each link opens one service's page.",
+      "whyOne": "It's off until you turn it on. Without it, {{brand}} can't show your mail. It's free.",
+      "whyMany": "They're off until you turn them on. Without the Gmail API, {{brand}} can't show your mail. They're free.",
+      "whyDrive": "Without the Drive API, apps you grant Google Drive can't open anything.",
+      "whyCloud": "Service Usage and Cloud Billing let apps read your Gemini key's limits. Turn them on in the Gemini key's project.",
+      "howOne": "Open the page and click <b>Enable</b>. If it says <i>Manage</i>, it's already on.",
+      "howMany": "Open each page and click <b>Enable</b>. If it says <i>Manage</i>, it's already on.",
+      "shortOne": "<b>Enable</b> it.",
+      "shortMany": "<b>Enable</b> each."
+    },
+    "brand": {
+      "title": "Name the app",
+      "what": "<b>Branding</b> is the name and contact Google shows when you sign in. The app here is your private link between {{brand}} and your Google account.",
+      "why": "Google doesn't allow sign-in to an app without a name. Only you will see it.",
+      "how1": "Click <i>Get started</i>. If you don't see it, the project already has a sign-in screen.",
+      "how2": "<b>App name:</b> type “{{brand}}”.",
+      "how3": "<b>User support email:</b> choose your email. Click <i>Next</i>.",
+      "how4": "<b>Audience:</b> pick <b>External</b>. “Internal” is only for company accounts. Click <i>Next</i>.",
+      "how5": "<b>Contact information:</b> type your email again. Click <i>Next</i>.",
+      "how6": "<b>Finish:</b> tick the box to agree to Google's policy, click <i>Continue</i>, then <i>Create</i>.",
+      "short": "<i>Get started</i>: name “{{brand}}”, audience <b>External</b>, your email.",
+      "link": "Branding"
+    },
+    "domain": {
+      "title": "Fill in the app domain",
+      "what": "Further down the <i>Branding</i> page are <b>App domain</b> and <b>Authorized domains</b>, links that tell people about the app.",
+      "why": "Google won't publish the app while these are empty. Any public page works, and the trip planner's pages below do. <i>Authorized domains</i> names the site of those links.",
+      "how1": "Open <i>Branding</i> and scroll to <i>App domain</i>.",
+      "how2": "Fill in the <b>home page</b> and <b>privacy policy</b> links. Click the copy button here, then paste into the box with the same name on Google's page. Leave <b>terms of service</b> empty.",
+      "how3": "Under <i>Authorized domains</i>, click <b>+ Add domain</b> to show the box, then paste <code>github.com</code>. If it's already listed, leave it.",
+      "how4": "Scroll to the bottom and click <b>Save</b>.",
+      "short": "Further down <i>Branding</i>: home page and privacy policy links, terms of service empty, <b>+ Add domain</b> for <code>github.com</code>, then <b>Save</b>.",
+      "appDomain": "App domain",
+      "homePage": "Application home page",
+      "privacy": "Application privacy policy link",
+      "terms": "Application terms of service link",
+      "leaveEmpty": "Leave empty",
+      "authorized": "Authorized domains",
+      "addDomain": "Click <b>+ Add domain</b>, then paste into the new box",
+      "help": {
+        "title": "Something not working?",
+        "find": "<b>Can't find App domain:</b> it's on the <i>Branding</i> page below the app name and logo. If you only see <i>Get started</i>, do the previous step first.",
+        "domainRed": "<b>Red text under Authorized domains:</b> enter only <code>github.com</code>, without <code>https://</code> or anything after it. If it's listed twice, remove one.",
+        "linkRed": "<b>Red text under a link:</b> clear the box and paste again with the copy button.",
+        "save": "<b>Save does nothing:</b> look for a box marked red, such as an empty <i>Developer contact information</i>.",
+        "verify": "<b>Asked to verify the branding:</b> remove the logo if you added one, and don't submit anything."
+      }
+    },
+    "publish": {
+      "title": "Publish the app",
+      "what": "The <b>Audience</b> page says who may sign in. A new app is in <i>Testing</i>.",
+      "why": "In Testing, Google signs you out every 7 days. Publishing stops that. It doesn't list or share your app, and nobody can use it without your ID and secret.",
+      "how1": "Click <b>Publish app</b> and confirm, so it says <i>In production</i>.",
+      "how2": "If Google mentions verification, don't submit the app. That's for public apps.",
+      "short": "<b>Publish app</b> so it says <i>In production</i>, or you're signed out every 7 days. No verification needed.",
+      "link": "Audience"
+    },
+    "client": {
+      "title": "Create the client",
+      "what": "A <b>client</b> is an ID and a secret that tell Google which app is asking you to sign in.",
+      "why": "It links {{brand}} on this computer to the app you set up. The secret stays on this computer.",
+      "warn": "<b>Don't close Google's dialog yet.</b> It shows the client secret only once. Paste the ID and secret here and click <i>Next</i> before you close it.",
+      "how1": "Click <i>Create client</i>, choose <b>Desktop app</b>, then <i>Create</i>.",
+      "how2": "Keep Google's dialog open. Copy the ID and the secret into the fields below, click <i>Next</i> to save them, then close the dialog.",
+      "how3": "Closed it too early? Create another client and use its ID and secret.",
+      "short": "<i>Create client</i>, type <b>Desktop app</b>. Paste the ID and secret here.",
+      "link": "Clients",
+      "keep": "Leave empty to keep the saved client. Changing the client signs out all connected accounts.",
+      "pasteFirst": "Paste the client ID and secret first."
+    },
+    "signin": {
+      "title": "Sign in",
+      "connected": "Connected.",
+      "expired": "Signed out by Google. Sign in again.",
+      "withDrive": "Connected with Google Drive",
+      "withDriveCloud": "Connected with Google Drive and Cloud projects",
+      "withCloud": "Connected with Cloud projects, without Google Drive",
+      "withoutDrive": "Connected without Google Drive",
+      "steps": "Google's page opens in a new tab. Sign in. Google warns that the app isn't verified because it's your own app. Click <i>Advanced</i>, then <i>Go to … (unsafe)</i>. Then <b>tick every box</b>, as Google leaves them unticked.",
+      "drive": "With Google Drive, for apps",
+      "driveHint": "Apps you grant Drive use this account's Google Drive. {{brand}} itself doesn't use Drive. Google only offers access to the whole Drive.",
+      "cloud": "With Google Cloud projects, read-only, for apps",
+      "cloudHint": "Apps you grant it can read this account's Cloud projects, such as your Gemini key's limits. Tick it for the account that owns the Gemini key's project.",
+      "mail": "{{brand}} reads and organizes mail, and only sends when you click Send. Apps you grant Gmail can only read.",
+      "again": "Open the page again",
+      "button": "Sign in with Google",
+      "noClient": "Save the client in the previous step first.",
+      "blocked": "Seeing “Access blocked”? The app isn't published yet. See “Publish the app”."
+    }
+  },
+  "keys": {
+    "where": {
+      "global": "Everywhere",
+      "code": "Code view",
+      "editor": "Editor"
+    },
+    "lead": "Click a command's keys to change them. Ctrl+Shift+P lists the commands you can run.",
+    "findPlaceholder": "Command or key",
+    "resetAll": "Reset all",
+    "resetAllConfirm": "Reset all shortcuts? Your changes are lost.",
+    "head": {
+      "command": "Command",
+      "keys": "Keys",
+      "where": "Where"
+    },
+    "changed": "Changed",
+    "press": "Press keys…",
+    "pressedHint": "Enter to keep. Press another key for a two-step shortcut.",
+    "pressHint": "Esc to cancel",
+    "clash": "Also used by {{commands}}",
+    "changeTip": "Change keys",
+    "none": "None",
+    "addTip": "Add keys",
+    "removeTip": "Remove keys",
+    "resetTip": "Reset keys",
+    "empty": "No matching commands"
+  },
+  "lsp": {
+    "lead": "A language server starts when you open a file of its kind.",
+    "loading": "Checking…",
+    "working": "Working…",
+    "found": "Found",
+    "fromPath": "{{what}} from PATH",
+    "installYourself": "Install {{what}} and add it to PATH.",
+    "download": "About {{size}} MB download with npm.",
+    "downloadWith": "About {{size}} MB download with npm. Includes {{others}}.",
+    "needsNpm": "Needs npm. Install Node.js from nodejs.org first.",
+    "removeConfirm": "Remove the {{name}} language server?",
+    "removeConfirmWith": "Remove the {{name}} language server? This also removes {{others}}.",
+    "noNpm": "Installing needs npm, which comes with Node.js. Node.js wasn't found."
+  },
+  "skills": {
+    "loading": "Loading skills…",
+    "checking": "Checking {{source}}…",
+    "lead": "In Agent mode, the chat reads the skill that fits your request.",
+    "tabs": {
+      "have": "Your skills",
+      "browse": "Browse",
+      "repo": "From a repository"
+    },
+    "readTip": "Read {{name}}",
+    "scripts": "Instructions only",
+    "scriptsTip": "Its scripts can't run here, so some steps may not work.",
+    "deleteConfirm": "Delete the skill {{name}}? You can install it again.",
+    "noDescription": "No description",
+    "from": "From {{source}}",
+    "byHand": "Added by hand",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "browse": "Browse skills",
+    "cost": "Each skill that's on makes every message a little longer.",
+    "licence": "Licence included",
+    "repo": {
+      "from": "From",
+      "openTip": "Open on GitHub",
+      "removeTip": "Remove {{source}}. Installed skills stay.",
+      "loading": "Loading {{source}}…",
+      "empty": "No skills in this repository",
+      "addTitle": "Add a repository",
+      "addAbout": "Any public GitHub repository with skills. The model follows a skill's text, so only add sources you trust.",
+      "addPlaceholder": "owner/name or URL",
+      "own": "To add your own skill, put its folder in <code>data/skills</code>."
+    }
+  },
+  "skillsBrowse": {
+    "topics": {
+      "coding": "Coding",
+      "review": "Code review",
+      "debugging": "Debugging",
+      "testing": "Testing",
+      "design": "Frontend design",
+      "writing": "Writing",
+      "documents": "Documents",
+      "data": "Data",
+      "git": "Git",
+      "research": "Research"
+    },
+    "describing": "Loading description…",
+    "placeholder": "Search skills",
+    "top": "Most installed",
+    "topic": "{{topic}}, most installed first",
+    "for": "Skills for “{{words}}”",
+    "installs_one": "{{n}} install",
+    "installs_other": "{{n}} installs",
+    "installsTip": "How often it was installed. Not a rating of quality.",
+    "pageTip": "Open on skills.sh",
+    "empty": "No matching skills. Try other words.",
+    "source": "Results come from skills.sh, which receives what you search for. Anyone can publish a skill, so prefer well-known authors."
+  },
+  "skillReader": {
+    "file": "File",
+    "loading": "Loading…",
+    "github": "All files on GitHub"
+  },
+  "start": {
+    "show": {
+      "new": "A new chat",
+      "last": "Where I left off",
+      "lastHint": "The last page open in this browser, except Settings and deleted chats.",
+      "project": "A project",
+      "projectHint": "Opens the project as you left it.",
+      "app": "An app"
+    },
+    "label": "When {{brand}} opens, show",
+    "project": "Project",
+    "app": "App",
+    "pickProject": "Pick a project",
+    "findProject": "Search projects",
+    "noMatchProject": "No matching projects",
+    "noProjects": "No projects yet. Create one in the sidebar.",
+    "pickApp": "Pick an app",
+    "findApp": "Search apps",
+    "noMatchApp": "No matching apps",
+    "noApps": "No apps yet. Add one in Apps.",
+    "goneProject": "That project was deleted. A new chat opens until you pick another.",
+    "goneApp": "That app was removed. A new chat opens until you pick another.",
+    "noProjectsYet": "No projects yet. A new chat opens instead.",
+    "gone": {
+      "projectAddress": "The project in the address wasn't found. Opened a new chat.",
+      "projectTab": "The project this tab showed wasn't found. Opened a new chat.",
+      "projectSetting": "The start project wasn't found. Opened a new chat.",
+      "projectLast": "The project you left off in wasn't found. Opened a new chat.",
+      "chatAddress": "The chat in the address wasn't found. Opened a new chat.",
+      "chatTab": "The chat this tab showed wasn't found. Opened a new chat.",
+      "chatSetting": "The start chat wasn't found. Opened a new chat.",
+      "chatLast": "The chat you left off in wasn't found. Opened a new chat.",
+      "appAddress": "The app in the address wasn't found. Opened a new chat.",
+      "appTab": "The app this tab showed wasn't found. Opened a new chat.",
+      "appSetting": "The start app wasn't found. Opened a new chat.",
+      "appLast": "The app you left off in wasn't found. Opened a new chat."
+    }
+  },
+  "theme": {
+    "color": {
+      "bg": "Background",
+      "sidebar": "Sidebar",
+      "panel": "Panels",
+      "field": "Fields",
+      "ink": "Text",
+      "muted": "Quiet text",
+      "line": "Lines",
+      "accent": "Accent",
+      "accentInk": "Text on accent",
+      "ok": "Good",
+      "warn": "Warning"
+    },
+    "check": {
+      "inkBg": "Text on the background",
+      "inkPanel": "Text on panels",
+      "mutedBg": "Quiet text on the background",
+      "accentBg": "Accent on the background",
+      "accentInk": "Text on accent"
+    },
+    "preset": {
+      "plannerDark": "Planner dark",
+      "plannerLight": "Planner light",
+      "voyage": "Voyage",
+      "fjord": "Fjord",
+      "terminal": "Terminal",
+      "paper": "Paper",
+      "dusk": "Dusk"
+    },
+    "font": {
+      "inter": "Inter",
+      "system": "System",
+      "mono": "Monospace",
+      "serif": "Serif",
+      "rounded": "Rounded"
+    },
+    "density": {
+      "compact": "Compact",
+      "cozy": "Cozy",
+      "roomy": "Roomy"
+    },
+    "fit": {
+      "cover": "Cover",
+      "contain": "Contain",
+      "tile": "Tile"
+    },
+    "pos": {
+      "center": "Center",
+      "top": "Top",
+      "bottom": "Bottom",
+      "left": "Left",
+      "right": "Right",
+      "topLeft": "Top left",
+      "topRight": "Top right",
+      "bottomLeft": "Bottom left",
+      "bottomRight": "Bottom right"
+    },
+    "notPicture": "That file isn't a picture.",
+    "tooBig": "Picture too large. The limit is 18 MB.",
+    "lead": "Colours, font and corners also apply to apps opened in {{brand}}.",
+    "presets": "Presets",
+    "fromPicture": "From a picture",
+    "choosePicture": "Choose picture…",
+    "fromPictureHint": "Picks readable colours from the picture.",
+    "chosenAlt": "Chosen picture",
+    "pickDark": "A dark look from the picture.",
+    "pickLight": "A light look from the picture.",
+    "applying": "Applying…",
+    "useColours": "Use colours",
+    "useBoth": "Use colours and background",
+    "name": "Name",
+    "appName": "App name",
+    "tagline": "Tagline",
+    "colours": "Colours",
+    "mode": "Mode",
+    "dark": "Dark",
+    "light": "Light",
+    "modeHint": "Sets the style of maps, scrollbars and apps.",
+    "readability": "Readability",
+    "ratio": "{{ratio}} : 1",
+    "good": "Good",
+    "needs": "Needs {{need}}:1",
+    "fix_one": "Fix the one that fails",
+    "fix_other": "Fix the {{count}} that fail",
+    "fixHint": "Adjusts text colours until they pass, keeping their hue.",
+    "typeShape": "Type and shape",
+    "fontLabel": "Font",
+    "textSize": "Text size",
+    "px": "{{n}} px",
+    "corners": "Corners",
+    "spacing": "Spacing",
+    "background": "Background",
+    "darkPicture": "Dark background",
+    "lightPicture": "Light background",
+    "choose": "Choose…",
+    "strength": "Strength",
+    "blur": "Blur",
+    "fitLabel": "Fit",
+    "position": "Position",
+    "backgroundHint": "Shows behind {{brand}}'s own pages, not inside apps. Pictures stay on this computer.",
+    "preview": "Preview",
+    "sample": {
+      "ask": "Plan a week in the Alps, lakes and old towns.",
+      "answer": "Here's a route with <strong>four stays</strong> and no drive over three hours. <a>A link</a> looks like this.",
+      "accept": "Accept",
+      "other": "Secondary",
+      "warning": "Warning",
+      "quiet": "Quiet",
+      "field": "Text field"
+    },
+    "reset": "Reset to default"
+  },
+  "limits": {
+    "resets": "Resets {{when}}",
+    "loading": "Checking limits…",
+    "failed": "Couldn't load limits.",
+    "plan": "{{plan}} plan",
+    "yourPlan": "Your plan",
+    "unavailable": "Limits unavailable",
+    "used": "{{pct}} used",
+    "extra": "Extra usage this month: {{used}} of {{cap}}",
+    "extraReached": "Extra usage limit reached: {{used}} of {{cap}} this month",
+    "noPlan": "Couldn't read your plan limits. Run <code>claude</code> in a terminal to sign in.",
+    "paid": "Paid tier",
+    "free": "Free tier",
+    "tierUnknown": "Tier unknown",
+    "project": "Project",
+    "projectPlaceholder": "Project ID",
+    "projectTip": "Your Gemini key's project. AI Studio shows it next to the key.",
+    "ofToday": "{{used}} of {{cap}} today",
+    "noDaily": "No daily limit",
+    "today": "{{used}} today",
+    "perMinute": "{{n}} per minute",
+    "geminiNote": "“Today” counts only requests sent by {{brand}}. Resets at midnight Pacific time.",
+    "geminiNone": "Google lists no limits for this key's models.",
+    "credit": "Credit",
+    "creditUsed": "{{used}} of {{cap}} used",
+    "creditLeft": "{{left}} left",
+    "noCap": "{{used}} used. No spending cap.",
+    "unknown": "API key limits can't be read here. See <a>the limits page</a>.",
+    "nothing": "No online models connected. Claude Code and API keys show here once set up.",
+    "local": "Local models have no limits."
+  },
+  "updates": {
+    "loading": "Loading…",
+    "notPackaged": "Only the installed app checks for updates.",
+    "checking": "Checking…",
+    "checkFailed": "Couldn't check for updates. {{error}}",
+    "available": "{{brand}} {{version}} is available",
+    "upToDate": "Up to date",
+    "lead": "Your version and what changed in each.",
+    "updatedTo": "Updated to {{version}}",
+    "hadFrom": "You had {{version}}. New changes are marked below.",
+    "newMarked": "New changes are marked below.",
+    "version": "Version",
+    "youHave": "{{brand}} {{version}}",
+    "allReleases": "All releases",
+    "lastChecked": "Last checked {{time}}.",
+    "nextCheck": "Next check possible after {{time}}.",
+    "updating": "Updating…",
+    "updateNow": "Update now",
+    "download": "Download",
+    "checkNow": "Check now",
+    "failed": "Couldn't update. {{error}}",
+    "auto": "Check automatically",
+    "autoHint": "Checks every hour. A bar at the top offers new versions.",
+    "restartNote": "Updating downloads and verifies the new version, then restarts {{brand}}. Your data is kept.",
+    "log": "Update log",
+    "versions_one": "{{count}} version",
+    "versions_other": "{{count}} versions",
+    "collapseAll": "Collapse all",
+    "expandAll": "Expand all",
+    "noHistory": "This copy has no version history.",
+    "releasesOnGitHub": "All releases on GitHub",
+    "new": "New",
+    "smallFixes": "Small fixes",
+    "more_one": "and {{count}} more",
+    "more_other": "and {{count}} more",
+    "whatsNew": "What's new",
+    "downloading": "Downloading {{brand}} {{version}}… {{received}}",
+    "downloadingOf": "Downloading {{brand}} {{version}}… {{received}} of {{total}}",
+    "installing": "Installing {{brand}} {{version}}…",
+    "slow": "The update is taking long. Close this window and start {{brand}} again.",
+    "downloadInstead": "Download instead",
+    "bar": "{{brand}} <b>{{version}}</b> is available. You have {{current}}.",
+    "later": "Later"
+  },
+  "language": {
+    "label": "Language",
+    "pick": "Pick a language",
+    "note": "Chats answer in the language you write in. Untranslated parts show in English."
+  },
+  "games": {
+    "title": "Games",
+    "score": "Score {{score}}",
+    "best": "Best {{best}}",
+    "closeTip": "Close and pause",
+    "noBest": "No best score yet",
+    "paused": "Paused",
+    "over": "Game over",
+    "newBest": "Score {{score}} · New best",
+    "scoreBest": "Score {{score}} · Best {{best}}",
+    "again": "Play again",
+    "resume": "Resume",
+    "start": "Start",
+    "pause": "Pause",
+    "snake": {
+      "title": "Snake",
+      "hint": "Arrows / WASD · Space"
+    },
+    "blocks": {
+      "title": "Blocks",
+      "hint": "←→ Move · ↑ Rotate · ↓ / Enter Drop",
+      "next": "Next",
+      "rows": "Rows",
+      "level": "Level"
+    },
+    "bricks": {
+      "title": "Bricks",
+      "hint": "←→ / AD or mouse · Space",
+      "wall": "Wall {{n}}"
+    }
+  },
+  "removeNameTip": "Remove {{name}}",
+  "searching": "Searching…",
+  "onTip": "The chat can use {{name}}",
+  "offTip": "The chat can't use {{name}}",
+  "on": "On",
+  "deleteNameTip": "Delete {{name}}"
+}

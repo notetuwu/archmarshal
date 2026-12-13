@@ -310,7 +310,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   // Conversation mode: news of a task is marked as coming from it; the conductor's tools are the tasks' (talk.ts).
   // (Its news is said once: a turn started again from this request, for what was sent meanwhile, is the person's.)
   const talk = req.talk;
-  if (talk?.news) { const task = readChat(talk.news); req.from = { chatId: talk.news, title: task?.title || "A task" }; req.talk = { work: talk.work }; }
+  if (talk?.news) { const task = readChat(talk.news); req.from = { chatId: talk.news, title: task?.title || "A task" }; req.talk = { work: talk.work, ...(talk.manner ? { manner: talk.manner } : {}) }; }
 
   // Which apps can help right now: switched on, running, and for this model (mail isn't shown to a model over the
   // internet unless that's allowed). Archmarshal's own tools (own/tools.ts) come with them. The conductor has the same

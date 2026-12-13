@@ -1,12 +1,14 @@
 // Search across every chat: titles and what was said.
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ChatSummary } from "../shared/types";
 import { ago, api } from "./api";
 import { setSearchWords } from "./appViews";
 
 /** `query`: words to look for, handed over (a chat's go_to); a new `n` each time. */
 export function SearchView({ onOpen, query }: { onOpen: (id: string) => void; query?: { q: string; n: number } | null }) {
+  const { t } = useTranslation("common");
   const [q, setQ] = useState(query?.q || "");
   useEffect(() => { if (query) setQ(query.q); }, [query]);
   const [hits, setHits] = useState<ChatSummary[]>([]);
@@ -18,9 +20,9 @@ export function SearchView({ onOpen, query }: { onOpen: (id: string) => void; qu
   }, [q]);
   return (
     <div className="view padded"><div className="inner">
-      <h1>Search</h1>
-      <p className="lead">Finds chats by their title or anything said in them.</p>
-      <div className="search-box" style={{ marginTop: 16 }}><Search /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your chats…" /></div>
+      <h1>{t("search.title")}</h1>
+      <p className="lead">{t("search.lead")}</p>
+      <div className="search-box" style={{ marginTop: 16 }}><Search /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search.placeholder")} /></div>
       <div className="results">
         {hits.map((c) => (
           <button key={c.id} className="result" onClick={() => onOpen(c.id)}>
@@ -28,7 +30,7 @@ export function SearchView({ onOpen, query }: { onOpen: (id: string) => void; qu
             {c.snippet && <small>{c.snippet}</small>}
           </button>
         ))}
-        {!hits.length && <div className="empty">{q ? `Nothing found for "${q}".` : "No chats yet."}</div>}
+        {!hits.length && <div className="empty">{q ? t("search.noMatch", { query: q }) : t("search.empty")}</div>}
       </div>
     </div></div>
   );

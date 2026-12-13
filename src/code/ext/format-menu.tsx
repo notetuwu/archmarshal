@@ -2,15 +2,18 @@
 // file would be formatted with now, and a menu of the ones that can format it, with "Format the file now" and "Format
 // when saving" at its foot) and Settings → Code editor → Formatting's "Formatter by kind of file". The choice itself
 // is ./format-choice.ts; ./format.ts honours it. Nothing of the editor is loaded here.
+import i18n from "i18next";
+import { collator } from "../../i18n/format";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKey, type RefObject } from "react";
 import { AlignLeft, Check, ChevronDown, Undo2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { keysOf, label, run } from "../../commands";
 import type { Editors } from "../cm";
 import type { LspInfo } from "../lsp";
 import { setAutoSave, useAutoSave } from "../autosave";
 import { formattedBy } from "./format-store";
 import {
-  choicesOf, choiceSaid, dirOf, extOf, fixIt, formattersFor, langName, langOf, prettierIn, PRETTIER_KNOWS, serverBy, serverCan, serverName, serverOf,
+  choicesOf, choiceSaid, dirOf, extOf, fixIt, formattersFor, langName, langOf, prettierIn, PRETTIER_KNOWS, serverCan, serverName, serverOf,
   setChoice, useChoices, useFormatVersion, type Choice, type Entry, type ServerNow,
 } from "./format-choice";
 import "../css/format.css";
@@ -90,7 +93,7 @@ function useMenu(wrap: RefObject<HTMLDivElement | null>, prefer: "up" | "down", 
 function Item({ e, on, onPick }: { e: Entry; on: boolean; onPick: (e: Entry) => void }) {
   return (
     <button type="button" role="menuitemradio" aria-checked={on} aria-disabled={e.off ? true : undefined} className={`menu-item${on ? " on" : ""}${e.off ? " off" : ""}`}
-      title={e.off || (e.choice === "auto" ? `Formatted by itself: ${e.hint}` : `Always ${e.choice === "prettier" ? "Prettier" : e.by || e.name} for this kind of file, when it can`)}
+      title={e.off}
       onClick={() => onPick(e)}>
       <span className="grow">{e.name}<small className="menu-hint"> {e.hint}</small></span>
       {on ? <Check className="tick" /> : <span className="tick" />}
@@ -100,6 +103,7 @@ function Item({ e, on, onPick }: { e: Entry; on: boolean; onPick: (e: Entry) => 
 
 /** The status bar's formatter, beside the language's name. `at`: where the file is (for whose Prettier). */
 export function FormatStatus({ path, at, editors, lsp, say }: { path: string; at: { root: string; rel: string } | null; editors: Editors | null; lsp: LspInfo | null; say?: (text: string, ok?: boolean) => void }) {
+  const { t } = useTranslation("codeTools");
   useFormatVersion();
   const saving = useAutoSave();
   const wrap = useRef<HTMLDivElement>(null);
@@ -116,14 +120,12 @@ export function FormatStatus({ path, at, editors, lsp, say }: { path: string; at
   const f = lang ? formattersFor(path, knows && !dir ? false : info, server) : null;
   if (!f || !lang) return null;
   const keys = keysOf("editor.format")[0];
-  const chosen = f.entries.find((e) => e.choice === f.choice);
+  const picked = f.choice === "prettier" ? "Prettier" : serverName(sid);
   const tip = [
-    f.now ? `${lang.name} files are formatted with ${f.now.full}` : `Nothing here formats ${lang.name} files now`,
-    f.choice === "auto" ? " (by itself: Prettier when there is one, else the language server)." : f.unmet ? "." : ` (you picked ${chosen?.name || "it"}).`,
-    f.unmet ? ` You picked ${f.choice === "prettier" ? "Prettier" : serverBy(sid)}, which can't be used now, so they're formatted by themselves.` : "",
-    formattedBy(path) ? ` ${formattedBy(path)}` : "",
-    " Click to pick the formatter.",
-  ].join("");
+    f.now ? t("format.status.tip", { lang: lang.name, formatter: f.now.full }) : t("format.status.noneTip", { lang: lang.name }),
+    ...(f.unmet ? [t("format.status.unmetTip", { choice: picked })] : []),
+    ...(formattedBy(path) ? [formattedBy(path)] : []),
+  ].join("\n");
   const pickIt = (e: Entry) => {
     if (e.off) { m.setOpen(false); if (e.fix) fixIt(e.fix, { restart: () => editors?.lspRestart(path), install: () => editors?.lspInstall(path) }); else say?.(e.off); return; }
     m.setOpen(false);
@@ -133,23 +135,22 @@ export function FormatStatus({ path, at, editors, lsp, say }: { path: string; at
   return (
     <div className="menu-wrap cs-fmt" ref={wrap}>
       <button type="button" className={`cs-status-btn cs-fmt-btn${m.open ? " open" : ""}`} title={tip} aria-haspopup="menu" aria-expanded={m.open} onClick={m.toggle}>
-        <AlignLeft />{f.now ? f.now.name : "No formatter"}
+        <AlignLeft />{f.now ? f.now.name : t("format.status.none")}
       </button>
       {m.open && (
-        <div className={`menu cs-fmt-menu ${m.up ? "up" : "down"}`} role="menu" tabIndex={-1} aria-label={`The formatter for ${lang.name} files`} onKeyDown={m.keys}>
+        <div className={`menu cs-fmt-menu ${m.up ? "up" : "down"}`} role="menu" tabIndex={-1} aria-label={t("format.forLang", { lang: lang.name })} onKeyDown={m.keys}>
           <div className="menu-list">
-            <div className="menu-head"><span>Format {lang.name} files with</span></div>
+            <div className="menu-head"><span>{t("format.pickTitle", { lang: lang.name })}</span></div>
             {f.entries.map((e) => <Item key={e.choice} e={e} on={e.choice === f.choice} onPick={pickIt} />)}
-            {f.entries.length === 1 && <div className="menu-empty">Nothing here formats {lang.name} files: Prettier doesn't know them{sid ? `, and ${serverBy(sid)} doesn't format` : ""}.</div>}
-            {f.unmet && <div className="menu-ask warn">{f.choice === "prettier" ? "Prettier" : serverName(sid || "")} can't format this file now, so it's formatted by itself{f.now ? `, with ${f.now.full}` : ""}.</div>}
+            {f.entries.length === 1 && <div className="menu-empty">{t("format.nothingFormats", { lang: lang.name })}</div>}
+            {f.unmet && <div className="menu-ask warn">{f.now ? t("format.status.unmetWith", { choice: picked, formatter: f.now.full }) : t("format.status.unmet", { choice: picked })}</div>}
           </div>
-          <button type="button" role="menuitem" className="menu-item foot" title="Formats this file with the formatter above" onClick={formatNow}>
-            <AlignLeft /><span className="grow">Format the file now</span>{keys && <span className="cap">{label(keys)}</span>}
+          <button type="button" role="menuitem" className="menu-item foot" onClick={formatNow}>
+            <AlignLeft /><span className="grow">{t("menu.format")}</span>{keys && <span className="cap">{label(keys)}</span>}
           </button>
           <button type="button" role="menuitemcheckbox" aria-checked={saving.format} className={`menu-item cs-fmt-save${saving.format ? " on" : ""}`}
-            title={saving.format ? "Each file is formatted as it's saved (by hand or by itself). Click to stop that." : "Files are formatted only when you ask. Click to have each formatted as it's saved."}
             onClick={() => setAutoSave({ format: !saving.format })}>
-            <span className="grow">Format when saving</span><i />
+            <span className="grow">{t("format.onSave")}</span><i />
           </button>
         </div>
       )}
@@ -157,27 +158,27 @@ export function FormatStatus({ path, at, editors, lsp, say }: { path: string; at
   );
 }
 
-const choiceName = (lang: string, c: Choice) => (c === "auto" ? "By itself" : c === "prettier" ? "Prettier" : serverName(serverOf(lang) || ""));
+const choiceName = (lang: string, c: Choice) => (c === "auto" ? i18n.t("codeTools:format.automatic") : c === "prettier" ? "Prettier" : serverName(serverOf(lang)));
 
 /** Settings → Code editor → Formatting: the kinds of file with a formatter of their own, each with its menu and a way
  *  back to by itself. */
 export function FormatterKinds() {
+  const { t } = useTranslation("codeTools");
   const choices = useChoices();
-  const langs = Object.keys(choices).sort((a, b) => langName(a).localeCompare(langName(b)));
-  const keys = keysOf("editor.pickFormatter")[0];
+  const langs = Object.keys(choices).sort((a, b) => collator().compare(langName(a), langName(b)));
   return (
     <div className="box links cs-fmt-kinds">
       <div className="lsp-row">
-        <span className="lsp-name"><b>Formatter by kind of file</b><small className="muted">{langs.length ? "Every other kind is formatted by itself: Prettier when there is one, else the language server." : "Every kind of file is formatted by itself: Prettier when there is one, else the language server."}</small></span>
+        <span className="lsp-name"><b>{t("format.kinds.label")}</b><small className="muted">{langs.length ? t("format.kinds.othersHint") : t("format.kinds.allHint")}</small></span>
         <span className="lsp-state">
           {langs.map((l) => (
             <span className="cs-fmt-kind" key={l}>
-              <span className="cs-fmt-kind-name" title={`${langName(l)} files ("${l}")`}>{langName(l)}</span>
+              <span className="cs-fmt-kind-name" title={t("format.kinds.langTip", { lang: langName(l), id: l })}>{langName(l)}</span>
               <KindMenu lang={l} choice={choices[l]} />
-              <button type="button" className="icon-btn" title={`Back to by itself for ${langName(l)} files: Prettier when there is one, else the language server`} onClick={() => setChoice(l, "auto")}><Undo2 /></button>
+              <button type="button" className="icon-btn" title={t("format.kinds.resetTip", { lang: langName(l) })} onClick={() => setChoice(l, "auto")}><Undo2 /></button>
             </span>
           ))}
-          {!langs.length && <small className="muted">None has a formatter of its own. To pick one for a kind of file, open such a file and click the formatter's name in the status bar, or use "Pick the formatter for this kind of file"{keys ? ` (${label(keys)})` : ""} in the command palette.</small>}
+          {!langs.length && <small className="muted">{t("format.kinds.empty")}</small>}
         </span>
         <span className="lsp-acts" />
       </div>
@@ -186,19 +187,20 @@ export function FormatterKinds() {
 }
 /** One kind's choice, as a menu. */
 function KindMenu({ lang, choice }: { lang: string; choice: Choice }) {
+  const { t } = useTranslation("codeTools");
   const wrap = useRef<HTMLDivElement>(null);
   const m = useMenu(wrap, "down");
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button type="button" className={`btn small cs-fmt-pick${m.open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={m.open} title={`The formatter for ${langName(lang)} files`} onClick={m.toggle}>
+      <button type="button" className={`btn small cs-fmt-pick${m.open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={m.open} title={t("format.forLang", { lang: langName(lang) })} onClick={m.toggle}>
         <span>{choiceName(lang, choice)}</span><ChevronDown />
       </button>
       {m.open && (
-        <div className={`menu ${m.up ? "up" : "down"}`} role="menu" tabIndex={-1} aria-label={`The formatter for ${langName(lang)} files`} onKeyDown={m.keys}>
+        <div className={`menu ${m.up ? "up" : "down"}`} role="menu" tabIndex={-1} aria-label={t("format.forLang", { lang: langName(lang) })} onKeyDown={m.keys}>
           <div className="menu-list">
             {choicesOf(lang).map((c) => (
               <button type="button" key={c} role="menuitemradio" aria-checked={c === choice} className={`menu-item${c === choice ? " on" : ""}`} onClick={() => { m.setOpen(false); setChoice(lang, c); }}>
-                <span className="grow">{choiceName(lang, c)}{c === "auto" && <small className="menu-hint"> Prettier, else the language server</small>}{c === "server" && <small className="menu-hint"> language server</small>}</span>
+                <span className="grow">{choiceName(lang, c)}{c === "auto" && <small className="menu-hint"> {t("format.hint.autoBoth")}</small>}{c === "server" && <small className="menu-hint"> {t("format.hint.server")}</small>}</span>
                 {c === choice ? <Check className="tick" /> : <span className="tick" />}
               </button>
             ))}

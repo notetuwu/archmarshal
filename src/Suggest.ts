@@ -1,6 +1,6 @@
 // What the person might write next: after an answer the chat's model is asked for it (POST /api/suggest), and the
 // message box shows it in the placeholder's faded letters; Tab puts it in the box to send or change. Gone as soon as
-// something is typed or sent. Switched off in Settings → How it answers (kept in this browser).
+// something is typed or sent. Switched off in Settings → Chat (kept in this browser).
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { post } from "./api";
 

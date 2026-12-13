@@ -4,6 +4,7 @@
 // planner's SearXNG panel, moved here.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Download, ExternalLink, Power, RefreshCw, TriangleAlert } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
 import { api, post } from "./api";
 
 interface Info {
@@ -12,11 +13,11 @@ interface Info {
 }
 type StepState = "done" | "active" | "todo" | "error";
 const STEPS = [
-  { stage: "docker-install", label: "Docker installed", hint: "Runs SearXNG in a sealed box" },
-  { stage: "docker-start", label: "Docker running", hint: "Started when it's needed" },
-  { stage: "pull", label: "SearXNG downloaded", hint: "About 200 MB, once" },
-  { stage: "run", label: "SearXNG running", hint: "Only this computer can reach it" },
-  { stage: "wait", label: "Answering searches", hint: "Apps search through it" },
+  { stage: "docker-install", label: "searxng.steps.dockerInstalled", hint: "searxng.steps.dockerInstalledHint" },
+  { stage: "docker-start", label: "searxng.steps.dockerRunning", hint: "searxng.steps.dockerRunningHint" },
+  { stage: "pull", label: "searxng.steps.downloaded", hint: "searxng.steps.downloadedHint" },
+  { stage: "run", label: "searxng.steps.running", hint: "searxng.steps.runningHint" },
+  { stage: "wait", label: "searxng.steps.answering", hint: "searxng.steps.answeringHint" },
 ];
 
 /** Each step's state: from what's there now, or while a set-up or start runs, from where it has got to. */
@@ -28,7 +29,8 @@ function stepStates(s: Info): StepState[] {
   return there.map((t) => (t ? "done" : "todo"));
 }
 
-export function SearxngPanel({ brand }: { brand: string }) {
+export function SearxngPanel({ brand: _brand }: { brand: string }) {
+  const { t } = useTranslation("settings");
   const [info, setInfo] = useState<Info | null>(null);
   const [failed, setFailed] = useState("");
   const started = useRef(false);
@@ -46,38 +48,38 @@ export function SearxngPanel({ brand }: { brand: string }) {
     if (info && !started.current && !info.busy && info.installed && !info.answering && info.docker !== "missing" && !info.job?.error) { started.current = true; act("start"); }
   }, [info, act]);
 
-  if (!info) return <p className="muted">{failed || "Checking Docker and SearXNG…"}</p>;
+  if (!info) return <p className="muted">{failed || t("searxng.loading")}</p>;
   const states = stepStates(info), job = info.job;
   let msg: React.ReactNode, button: React.ReactNode = null;
   if (busy) msg = <><span className="sx-spin" /> {job!.step}</>;
   else if (job?.error) {
     msg = <span className="warn"><TriangleAlert /> {job.error}</span>;
-    button = <button className="btn small" onClick={() => act(info.installed ? "start" : "install")}><RefreshCw /> Try again</button>;
-  } else if (info.answering) msg = <span className="sx-ok"><Check /> Ready at <code>{info.url}</code>: apps opened inside {brand} search the web through it.</span>;
+    button = <button className="btn small" onClick={() => act(info.installed ? "start" : "install")}><RefreshCw /> {t("common:actions.tryAgain")}</button>;
+  } else if (info.answering) msg = <span className="sx-ok"><Check /> <Trans t={t} i18nKey="searxng.ready" values={{ url: info.url }} components={{ code: <code /> }} /></span>;
   else if (info.installed) {
-    msg = info.docker === "missing" ? "Docker is gone, so SearXNG can't run." : `Set up, but ${info.docker === "ok" ? "SearXNG" : "Docker"} isn't running.`;
-    button = info.docker === "missing" ? <button className="btn primary small" onClick={() => act("install")}><Download /> Install Docker again</button>
-      : <button className="btn primary small" onClick={() => act("start")}><Power /> Start Docker and SearXNG</button>;
+    msg = info.docker === "missing" ? t("searxng.dockerGone") : info.docker === "ok" ? t("searxng.notRunning") : t("searxng.dockerNotRunning");
+    button = info.docker === "missing" ? <button className="btn primary small" onClick={() => act("install")}><Download /> {t("searxng.reinstallDocker")}</button>
+      : <button className="btn primary small" onClick={() => act("start")}><Power /> {t("searxng.start")}</button>;
   } else if (info.docker === "missing" && info.platform !== "win32") {
-    msg = "Install Docker Desktop first, start it once, then set SearXNG up here.";
-    button = <><a className="btn small" href="https://www.docker.com/products/docker-desktop/" target="_blank" rel="noreferrer"><Download /> Get Docker Desktop <ExternalLink /></a><button className="btn primary small" onClick={() => act("install")}>Set up SearXNG</button></>;
+    msg = t("searxng.needDocker");
+    button = <><a className="btn small" href="https://www.docker.com/products/docker-desktop/" target="_blank" rel="noreferrer"><Download /> {t("searxng.getDocker")} <ExternalLink /></a><button className="btn primary small" onClick={() => act("install")}>{t("searxng.setUp")}</button></>;
   } else {
-    msg = info.docker === "missing" ? "Installs Docker Desktop (Windows asks for permission; a restart may be needed), then SearXNG." : "Docker is here: this only downloads and starts SearXNG.";
-    button = <button className="btn primary small" onClick={() => act("install")}><Download /> Set up SearXNG</button>;
+    msg = info.docker === "missing" ? t("searxng.installsDocker") : t("searxng.installsSearxng");
+    button = <button className="btn primary small" onClick={() => act("install")}><Download /> {t("searxng.setUp")}</button>;
   }
   return <>
     <ol className="sx-steps">
       {STEPS.map((x, i) => (
         <li key={x.stage} className={states[i]}>
           <span className="sx-icon">{states[i] === "done" ? <Check /> : states[i] === "active" ? <span className="sx-spin" /> : states[i] === "error" ? <TriangleAlert /> : i + 1}</span>
-          <b>{x.label}</b><small>{x.hint}</small>
+          <b>{t(x.label)}</b><small>{t(x.hint)}</small>
         </li>
       ))}
     </ol>
     <div className="sx-foot">
       <span className="sx-msg">{msg}</span>
       {button}
-      {!busy && info.installed && <button className="link-btn" title="Remove the container, its download and its settings" onClick={() => { if (confirm("Remove SearXNG from this computer? Docker stays.")) act("uninstall"); }}>Remove</button>}
+      {!busy && info.installed && <button className="link-btn" title={t("searxng.removeTip")} onClick={() => { if (confirm(t("searxng.removeConfirm"))) act("uninstall"); }}>{t("common:actions.remove")}</button>}
     </div>
     {failed && <span className="warn">{failed}</span>}
   </>;

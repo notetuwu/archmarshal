@@ -9,13 +9,15 @@ import type { ChatEvent } from "../shared/types";
 import { chatAlerts, setChatAlerts, type ChatAlerts } from "./chatAlerts";
 import { kept } from "./code/files";
 import { setSuggestOn, suggestOn } from "./Suggest";
-import { setTalkPrefs, talkPrefs } from "./voice/Talk";
+import { mannerName, ownInUse, pickManner, setOwnWords, setTalkPrefs, talkPrefs } from "./voice/Talk";
 import { speechState } from "./voice/speak";
 import { setCodeTheme } from "./code/ext/codeTheme-store";
 import { reloadSuggest } from "./code/ext/inlineAi-store";
 import { setAutoSave } from "./code/autosave";
 import { setCrumbsShown } from "./code/Breadcrumbs";
 import { setGitPrefs } from "./code/git-prefs";
+import { currentLanguage, setLanguage } from "./i18n";
+import { isLanguage } from "../shared/languages";
 
 /** What each browser-kept setting is now, by its id in the table. (The editor's stores are read from the browser's
  *  memory as they keep it, so the editor needn't be loaded for this.) */
@@ -29,6 +31,12 @@ export function browserSettings(): Record<string, unknown> {
     "talk.model": talkPrefs().model,
     "talk.listenAlways": talkPrefs().always,
     "talk.deafWhileSpeaking": talkPrefs().deaf,
+    "talk.manner": mannerName(talkPrefs()),
+    "talk.callMe": talkPrefs().address,
+    "talk.mannerWords": ownInUse(talkPrefs())?.text ?? "",
+    "talk.ownManners": talkPrefs().own.map((m) => m.name.replace(/;/g, ",")).join("; "),
+    "talk.tidy": talkPrefs().tidy,
+    "talk.wait": talkPrefs().wait,
     "editor.save": save?.mode === "delay" || save?.mode === "leave" ? save.mode : "off",
     "editor.saveDelay": Math.max(200, Math.min(60000, Number(save?.delay) || 1000)) / 1000,
     "editor.formatOnSave": save?.format === true,
@@ -37,6 +45,7 @@ export function browserSettings(): Record<string, unknown> {
     "editor.reviewModel": typeof git?.reviewModel === "string" ? git.reviewModel : "",
     "editor.codeTheme": typeof theme?.id === "string" ? theme.id : "",
     "editor.codeThemeBackground": theme?.surface !== false,
+    "app.language": currentLanguage(),
   };
 }
 
@@ -60,6 +69,11 @@ export function settingFromChat(ev: Extract<ChatEvent, { type: "setting" }>, onM
     case "talk.model": if (typeof v === "string") setTalkPrefs({ model: v }); break;
     case "talk.listenAlways": if (typeof v === "boolean") setTalkPrefs({ always: v }); break;
     case "talk.deafWhileSpeaking": if (typeof v === "boolean") setTalkPrefs({ deaf: v }); break;
+    case "talk.manner": if (typeof v === "string") pickManner(v); break;
+    case "talk.callMe": if (typeof v === "string") setTalkPrefs({ address: v }); break;
+    case "talk.mannerWords": if (typeof v === "string") setOwnWords(v); break;
+    case "talk.tidy": if (typeof v === "boolean") setTalkPrefs({ tidy: v }); break;
+    case "talk.wait": if (v === "quick" || v === "normal" || v === "patient") setTalkPrefs({ wait: v }); break;
     case "editor.save": if (v === "off" || v === "delay" || v === "leave") setAutoSave({ mode: v }); break;
     case "editor.saveDelay": if (typeof v === "number") setAutoSave({ delay: Math.round(v * 1000) }); break;
     case "editor.formatOnSave": if (typeof v === "boolean") setAutoSave({ format: v }); break;
@@ -68,5 +82,6 @@ export function settingFromChat(ev: Extract<ChatEvent, { type: "setting" }>, onM
     case "editor.reviewModel": if (typeof v === "string") setGitPrefs({ reviewModel: v }); break;
     case "editor.codeTheme": if (typeof v === "string") setCodeTheme({ id: v }); break;
     case "editor.codeThemeBackground": if (typeof v === "boolean") setCodeTheme({ surface: v }); break;
+    case "app.language": if (isLanguage(v)) void setLanguage(v); break;
   }
 }

@@ -1,4 +1,4 @@
-// How the person is told that a chat needs them (Settings → How it answers): not at all, by the island at the top of
+// How the person is told that a chat needs them (Settings → Chat): not at all, by the island at the top of
 // the window (ChatIsland.tsx), or by the island and a notification on the desktop while the window isn't in front.
 // Kept in the browser, as whether it may show notifications is the browser's too.
 import { useSyncExternalStore } from "react";

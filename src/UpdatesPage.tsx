@@ -6,13 +6,16 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Download, ExternalLink, LoaderCircle, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import changelog from "virtual:changelog";
 import { compareVersions, type Change, type Release } from "../shared/update";
+import { Trans, useTranslation } from "react-i18next";
 import { checkNow, installUpdate, seenNews, setAuto, useUpdates } from "./updates";
+import { formatDateTime } from "./i18n/format";
 
 const RELEASES = "https://github.com/notetuwu/archmarshal/releases";
-const time = (ms: number) => new Date(ms).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
-const date = (iso: string) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
+const time = (ms: number) => formatDateTime(ms, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+const date = (iso: string) => (iso ? formatDateTime(new Date(`${iso}T00:00:00Z`), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 
 export function UpdatesPage({ brand }: { brand: string }) {
+  const { t } = useTranslation("settings");
   const { state: s, follow, checking, error } = useUpdates();
   // (What an update brought is shown while this page is open, and only this once: the server is told at once.)
   const [from] = useState(() => s?.updatedFrom ?? null);
@@ -21,35 +24,35 @@ export function UpdatesPage({ brand }: { brand: string }) {
   const waiting = !!s && s.waitUntil > Date.now(), busy = follow !== "idle";
   const auto = !!info?.newer && info.mode !== "manual";
 
-  const status = !s ? <><span className="state" /> Loading…</>
-    : !s.packaged ? <><span className="state down" /> Only the installed app looks for updates (this copy runs from its folder: it's updated with git, the built copy with its Rebuild button).</>
-    : checking ? <><span className="state" /> Asking GitHub…</>
-    : s.error ? <><span className="state down" /> Couldn't check: {s.error}</>
-    : info?.newer ? <><span className="state up" /> <span>{brand} {info.latest} is available</span></>
-    : info ? <><span className="state up" /> Up to date</>
-    : <><span className="state" /> Not checked yet</>;
+  const status = !s ? <><span className="state" /> {t("updates.loading")}</>
+    : !s.packaged ? <><span className="state down" /> {t("updates.notPackaged")}</>
+    : checking ? <><span className="state" /> {t("updates.checking")}</>
+    : s.error ? <><span className="state down" /> {t("updates.checkFailed", { error: s.error })}</>
+    : info?.newer ? <><span className="state up" /> <span>{t("updates.available", { brand, version: info.latest })}</span></>
+    : info ? <><span className="state up" /> {t("updates.upToDate")}</>
+    : <><span className="state" /> {t("status.notChecked")}</>;
 
   return <>
-    <p className="lead">The version that runs, and what changed in each.</p>
-    {from !== null && <div className="log-hero"><span className="log-hero-icon"><Sparkles /></span><div><b>Updated to {version}</b>
-      <div className="muted small">{from ? `You had ${from}. ` : ""}What's new is marked below.</div></div></div>}
+    <p className="lead">{t("updates.lead")}</p>
+    {from !== null && <div className="log-hero"><span className="log-hero-icon"><Sparkles /></span><div><b>{t("updates.updatedTo", { version })}</b>
+      <div className="muted small">{from ? t("updates.hadFrom", { version: from }) : t("updates.newMarked")}</div></div></div>}
     <div className="box upd-box">
-      <div className="upd-row"><div><b>Version</b><div className="muted small">You have {brand} {version}.</div></div>
-        <a className="btn small" href={RELEASES} target="_blank" rel="noreferrer">All releases <ExternalLink /></a></div>
+      <div className="upd-row"><div><b>{t("updates.version")}</b><div className="muted small">{t("updates.youHave", { brand, version })}</div></div>
+        <a className="btn small" href={RELEASES} target="_blank" rel="noreferrer">{t("updates.allReleases")} <ExternalLink /></a></div>
       <div className="upd-row"><div><b className="upd-status">{status}</b>
-          <div className="muted small">{info?.checkedAt ? `Last checked ${time(info.checkedAt)}.` : ""}{waiting ? ` The next check can be after ${time(s!.waitUntil)}.` : ""}</div></div>
+          <div className="muted small">{[info?.checkedAt ? t("updates.lastChecked", { time: time(info.checkedAt) }) : "", waiting ? t("updates.nextCheck", { time: time(s!.waitUntil) }) : ""].filter(Boolean).join(" ")}</div></div>
         <div className="upd-acts">
           {info?.newer && (auto
-            ? <button type="button" className="btn primary small" disabled={busy} onClick={() => void installUpdate()}>{busy ? <LoaderCircle className="spin" /> : <Download />} {busy ? "Updating…" : "Update now"}</button>
-            : <a className="btn primary small" href={info.notesUrl} target="_blank" rel="noreferrer"><Download /> Download</a>)}
-          {s?.packaged && <button type="button" className="btn small" disabled={checking || waiting || busy} onClick={() => void checkNow()}><RefreshCw className={checking ? "spin" : ""} /> Check now</button>}
+            ? <button type="button" className="btn primary small" disabled={busy} onClick={() => void installUpdate()}>{busy ? <LoaderCircle className="spin" /> : <Download />} {busy ? t("updates.updating") : t("updates.updateNow")}</button>
+            : <a className="btn primary small" href={info.notesUrl} target="_blank" rel="noreferrer"><Download /> {t("updates.download")}</a>)}
+          {s?.packaged && <button type="button" className="btn small" disabled={checking || waiting || busy} onClick={() => void checkNow()}><RefreshCw className={checking ? "spin" : ""} /> {t("updates.checkNow")}</button>}
         </div></div>
-      {st?.phase === "error" && <div className="msg-error"><TriangleAlert /> The update didn't go through: {st.error}</div>}
+      {st?.phase === "error" && <div className="msg-error"><TriangleAlert /> {t("updates.failed", { error: st.error })}</div>}
       {error && <div className="msg-error"><TriangleAlert /> {error}</div>}
-      {s?.packaged && <div className="upd-row"><div><label className="check"><input type="checkbox" checked={s.auto} onChange={(e) => void setAuto(e.target.checked)} /> <b>Check automatically</b></label>
-        <div className="muted small">Every hour while the app runs (and when it starts), a bar at the top offers a new version. It backs off when GitHub says to wait.</div></div></div>}
+      {s?.packaged && <div className="upd-row"><div><label className="check"><input type="checkbox" checked={s.auto} onChange={(e) => void setAuto(e.target.checked)} /> <b>{t("updates.auto")}</b></label>
+        <div className="muted small">{t("updates.autoHint")}</div></div></div>}
     </div>
-    <p className="muted small">Update now downloads the new version (checked against GitHub's checksum), installs it and restarts; your data stays where it is. Where the app can't change itself, it opens the download page instead.</p>
+    <p className="muted small">{t("updates.restartNote", { brand })}</p>
     <UpdateLog version={version} from={from} />
   </>;
 }
@@ -62,6 +65,7 @@ const Points = ({ c }: { c: Change }) => <>
 
 /** The update log: newest first; those new since the update (else the newest) start unfolded. */
 function UpdateLog({ version, from }: { version: string; from: string | null }) {
+  const { t } = useTranslation("settings");
   const all = changelog as Release[];
   const isNew = (v: string) => from !== null && (from ? compareVersions(v, from) > 0 && compareVersions(v, version) <= 0 : v === version);
   const fresh = all.filter((r) => isNew(r.version));
@@ -70,14 +74,14 @@ function UpdateLog({ version, from }: { version: string; from: string | null }) 
   const toggle = (v: string, on: boolean) => setOpen((o) => { const n = new Set(o); if (on) n.add(v); else n.delete(v); return n; });
   return (
     <div className="box log-card">
-      <div className="log-bar"><b>Update log</b>{all.length > 0 && <><span className="muted small">{all.length} versions</span>
-        <button type="button" className="link-btn" onClick={() => setOpen(allOpen ? new Set() : new Set(all.map((r) => r.version)))}>{allOpen ? "Fold all" : "Unfold all"}</button></>}</div>
-      {!all.length ? <p className="muted">This copy was built without its version history. <a className="link-btn" href={RELEASES} target="_blank" rel="noreferrer">See all releases on GitHub <ExternalLink /></a></p>
+      <div className="log-bar"><b>{t("updates.log")}</b>{all.length > 0 && <><span className="muted small">{t("updates.versions", { count: all.length })}</span>
+        <button type="button" className="link-btn" onClick={() => setOpen(allOpen ? new Set() : new Set(all.map((r) => r.version)))}>{allOpen ? t("updates.collapseAll") : t("updates.expandAll")}</button></>}</div>
+      {!all.length ? <p className="muted">{t("updates.noHistory")} <a className="link-btn" href={RELEASES} target="_blank" rel="noreferrer">{t("updates.releasesOnGitHub")} <ExternalLink /></a></p>
         : <ol className="log">{all.map((r) => {
           const one = r.changes.length === 1, mark = `${isNew(r.version) ? " new" : ""}${r.version === version ? " current" : ""}`;
           const head = <span className="log-head">
-            <span className="log-top"><span className="log-version">{r.version}</span>{isNew(r.version) && <span className="log-badge new">New</span>}{r.version === version && <span className="log-badge">Installed</span>}<span className="log-date">{date(r.date)}</span></span>
-            <span className="log-title">{r.changes[0]?.subject || "Small fixes"}{r.changes.length > 1 && <span className="muted"> and {r.changes.length - 1} more</span>}</span>
+            <span className="log-top"><span className="log-version">{r.version}</span>{isNew(r.version) && <span className="log-badge new">{t("updates.new")}</span>}{r.version === version && <span className="log-badge">{t("installed")}</span>}<span className="log-date">{date(r.date)}</span></span>
+            <span className="log-title">{r.changes[0]?.subject || t("updates.smallFixes")}{r.changes.length > 1 && <span className="muted"> {t("updates.more", { count: r.changes.length - 1 })}</span>}</span>
           </span>;
           // (A single change is already named in the head: with nothing more to it, there's nothing to fold out.)
           const more = !one ? r.changes.length > 0 : !!(r.changes[0].intro || r.changes[0].groups.length);

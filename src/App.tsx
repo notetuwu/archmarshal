@@ -1,6 +1,7 @@
 // The frame around everything: the sidebar, and next to it the chat, an embedded app, search, settings or the theme.
 // It holds what every view shares: the settings (with the theme), the models, the apps and the list of chats.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { CodeInfo } from "../shared/code";
 import type { ProjectSummary } from "../shared/projects";
 import { FolderPicker } from "./code/FolderPicker";
@@ -31,7 +32,8 @@ import { useUpdates } from "./updates";
 import { goneNote, isTest, keepPlace, opening, placeOf, type Opening } from "./start";
 import { onServerSettings } from "./ownSettings";
 import { setAppView, setFrontApp, setOverlays, setWhere } from "./appViews";
-import { talkingChats, useTalking } from "./voice/Talk";
+import { conversationNow, talkingChats, useTalking, whenSaid } from "./voice/Talk";
+import { i18n } from "./i18n";
 
 export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "project"; id: string };
 
@@ -47,6 +49,7 @@ function applyTheme(t: Theme) {
 }
 
 export function App() {
+  const { t } = useTranslation("common");
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [models, setModels] = useState<ModelList>({ models: [], sources: [] });
   const [apps, setApps] = useState<AppInfo[]>([]);
@@ -136,10 +139,10 @@ export function App() {
   const makeProject = async (folder: string) => {
     setPickingFolder(null);
     try { const p = await post<{ id: string }>("/api/projects", { folder }); pj.refresh(); openProject(p.id); }
-    catch (e) { setProjectNote(`The project couldn't be made: ${(e as Error).message}`); setTimeout(() => setProjectNote(""), 8000); }
+    catch (e) { setProjectNote(t("app.projectFailed", { error: (e as Error).message })); setTimeout(() => setProjectNote(""), 8000); }
   };
   const deleteProject = async (p: ProjectSummary) => {
-    if (!confirm(`Remove the project "${p.name}"? Its chats stay, as ordinary chats, and the folder isn't touched.`)) return;
+    if (!confirm(t("app.removeProjectConfirm", { name: p.name }))) return;
     await api(`/api/projects/${p.id}`, { method: "DELETE" }).catch(() => {});
     if (projectId === p.id) { setProjectId(""); if (view.kind === "project") setView({ kind: "chat", id: null }); }
     pj.refresh(); refreshChats();
@@ -163,11 +166,11 @@ export function App() {
     setTermFocus((was) => ({ id: t.id, n: (was?.n || 0) + 1 }));
     if (!termOpen) { setTermOpen(true); localStorage.setItem("term-open", "1"); }
   };
-  const removeSavedTerm = async (t: SavedTerm) => {
-    if (!confirm(`Remove "${t.name}" from the sidebar? A session it started keeps running.`)) return;
-    await api(`/api/term/saved/${t.id}`, { method: "DELETE" }).catch(() => {});
-    setTermSaved((list) => list.filter((e) => e.id !== t.id));
-    setTermSecrets((ids) => ids.filter((x) => x !== t.id));
+  const removeSavedTerm = async (s: SavedTerm) => {
+    if (!confirm(t("app.removeTerminalConfirm", { name: s.name }))) return;
+    await api(`/api/term/saved/${s.id}`, { method: "DELETE" }).catch(() => {});
+    setTermSaved((list) => list.filter((e) => e.id !== s.id));
+    setTermSecrets((ids) => ids.filter((x) => x !== s.id));
   };
   // The kept terminals, their passwords' ids, and the running sessions, looked at now and then (the sidebar's dots,
   // and what a reload finds).
@@ -213,9 +216,9 @@ export function App() {
   // opens). A chat or an app is looked up before it's shown, with "Opening…" in its place meanwhile, so a new chat never
   // shows first and then jumps; one that's gone gives a new chat and a line saying why.
   const [waiting, setWaiting] = useState<Opening | null>(null);
-  const [startNote, setStartNote] = useState("");
+  const [startNote, setStartNote] = useState<Opening | null>(null);
   const begun = useRef(false);
-  const instead = (o: Opening) => { setWaiting(null); goRef.current({ kind: "chat", id: null }); setStartNote(goneNote(o.view, o.from)); setTimeout(() => setStartNote(""), 9000); };
+  const instead = (o: Opening) => { setWaiting(null); goRef.current({ kind: "chat", id: null }); setStartNote(o); setTimeout(() => setStartNote(null), 9000); };
   const arrive = (o: Opening) => {
     const v = o.view;
     begun.current = true;
@@ -324,7 +327,7 @@ export function App() {
       unreadWas.current = total; setMailUnread(total);
       if (!more || localStorage.getItem("portal-mail-notify") !== "on" || typeof Notification === "undefined" || Notification.permission !== "granted") return;
       const newest = (await api<{ threads: { from: string; subject: string }[] }>(`/api/mail?${new URLSearchParams({ q: "in:inbox is:unread" })}`).catch(() => null))?.threads[0];
-      const shown = new Notification(newest ? newest.from : "New mail", { body: newest ? newest.subject : `${total} unread`, tag: "portal-mail" });
+      const shown = new Notification(newest ? newest.from : i18n.t("common:app.newMail"), { body: newest ? newest.subject : i18n.t("common:app.unreadMail", { count: total }), tag: "portal-mail" });
       shown.onclick = () => { window.focus(); setMailOpened(true); setView({ kind: "mail" }); shown.close(); };
     };
     count();
@@ -333,7 +336,7 @@ export function App() {
   }, [hasMail]);
   // What the chat's mail tools ask Mail to do (src/mailDesk.ts): Mail is loaded for it, and comes to the front when the
   // turn is the person's own message (in the tab they're looking at).
-  useEffect(() => (hasMail ? listenDesk((cmd) => { if (cmd.do !== "report") setMailOpened(true); if (cmd.front && document.visibilityState === "visible") openAppRef.current("mail"); }) : undefined), [hasMail]);
+  useEffect(() => (hasMail ? listenDesk((cmd) => { if (cmd.do !== "report") setMailOpened(true); if (cmd.front && document.visibilityState === "visible") { if (conversationNow()) void whenSaid().then(() => openAppRef.current("mail")); else openAppRef.current("mail"); } }) : undefined), [hasMail]);
 
   const theme = settings?.theme;
   const sendTheme = useCallback((frame: HTMLIFrameElement | null | undefined) => {
@@ -413,7 +416,7 @@ export function App() {
   const [restartNote, setRestartNote] = useState("");
   const restartApp = async (a: AppInfo) => {
     setRestarting(a.id); setRestartNote("");
-    try { const r = await post<{ rebuilt: boolean }>("/api/apps/restart", { url: a.url }); setRestartNote(r.rebuilt ? "Built afresh and restarted." : "Restarted."); reload(a.id); }
+    try { const r = await post<{ rebuilt: boolean }>("/api/apps/restart", { url: a.url }); setRestartNote(r.rebuilt ? t("app.rebuiltRestarted") : t("app.restarted")); reload(a.id); }
     catch (e) { setRestartNote((e as Error).message); }
     setRestarting("");
     setTimeout(() => setRestartNote(""), 8000);
@@ -454,7 +457,7 @@ export function App() {
         onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
         canBeProject={canBeProject} onMakeProject={async (chat) => {
           try { const p = await post<{ id: string }>("/api/projects", { fromChat: chat }); pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(p.id, chat); }
-          catch (e) { setProjectNote(`It couldn't be made a project: ${(e as Error).message}`); setTimeout(() => setProjectNote(""), 8000); }
+          catch (e) { setProjectNote(t("app.makeProjectFailed", { error: (e as Error).message })); setTimeout(() => setProjectNote(""), 8000); }
         }}
         onRenameProject={async (id, name) => { await api(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }).catch(() => {}); pj.refresh(); }}
         onView={go} onOpenApp={openApp} badges={{ mail: mailUnread }} activity={activity.byApp} games={games} onGames={() => setGames((g) => !g)}
@@ -475,8 +478,8 @@ export function App() {
           <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
           <ChatIsland chats={chats} />{/* a chat out of sight that finished, needs you or failed */}
         </div>
-        {waiting && <div className="empty frame-wait"><LoaderCircle className="spin" /> {waiting.view.kind === "chat" ? "Opening the chat…" : `Opening ${apps.find((a) => a.id === (waiting.view.kind === "app" ? waiting.view.id : "mail"))?.name || "the app"}…`}</div>}
-        {startNote && <div className="toasts"><div className="toast"><span>{startNote}</span></div></div>}
+        {waiting && <div className="empty frame-wait"><LoaderCircle className="spin" /> {waiting.view.kind === "chat" ? t("app.openingChat") : ((name) => (name ? t("app.openingApp", { name }) : t("app.openingAnApp")))(apps.find((a) => a.id === (waiting.view.kind === "app" ? waiting.view.id : "mail"))?.name)}</div>}
+        {startNote && <div className="toasts"><div className="toast"><span>{goneNote(startNote.view, startNote.from)}</span></div></div>}
         {parked && <ChatView key={parked.key} hidden chatId={parked.id} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={() => refreshChats()} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={pj.runs[parked.id]}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}{/* the chat talked with, out of sight */}
@@ -488,7 +491,7 @@ export function App() {
         {[pj.projects.find((p) => p.id === parkedProject && p.id !== projectId), shownProject].map((p) => p && <ProjectView key={p.id} onChatsChanged={refreshChats} hidden={view.kind !== "project" || p !== shownProject} project={p} theme={settings.theme} models={models} model={activeModel} apps={apps}
           show={p === shownProject ? projectShow : null} onOpenApp={openApp} onOpenSettings={() => openSettings()}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />)}
-        {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div>}
+        {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> {t("app.openingProject")}</div>}
         {pickingFolder && <FolderPicker recent={pickingFolder} onPick={makeProject} onClose={() => setPickingFolder(null)} />}
         {projectNote && <div className="toasts"><div className="toast warn"><TriangleAlert /><span>{projectNote}</span></div></div>}
         {mailOpened && hasMail && <MailView hidden={view.kind !== "mail"} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
@@ -502,17 +505,17 @@ export function App() {
         {shownApp && (
           <div className="frame-bar">
             <b>{shownApp.name}</b>
-            <span className={`state ${shownApp.running ? "up" : "down"}`}>{shownApp.running ? `running${shownApp.version ? ` · ${shownApp.version}` : ""}` : "not running"}</span>
-            {old && <span className="frame-warn"><TriangleAlert /> This page didn't say it knows it's inside {settings.theme.brand}, so it keeps its own look.</span>}
+            <span className={`state ${shownApp.running ? "up" : "down"}`}>{shownApp.running ? (shownApp.version ? t("app.runningVersion", { version: shownApp.version }) : t("app.running")) : t("app.notRunning")}</span>
+            {old && <span className="frame-warn"><TriangleAlert /> {t("app.oldPage", { brand: settings.theme.brand })}</span>}
             <span className="fill" />
             {restartNote && <span className="muted">{restartNote}</span>}
-            {!shownApp.running && settings.apps.some((e) => e.url === shownApp.url && e.start) && <button className="link-btn" disabled={!!restarting} title="Starts the app in the background (Settings → Apps says how)" onClick={() => startShown(shownApp)}><Play /> {restarting ? "Starting…" : "Start"}</button>}
-            {shownApp.restart && shownApp.running && <button className="link-btn" disabled={!!restarting} title="The app ends and starts again, picking up any update" onClick={() => restartApp(shownApp)}><RotateCw className={restarting ? "spin" : ""} /> {restarting ? "Restarting…" : "Restart"}</button>}
-            <button className="link-btn" onClick={() => reload(shownApp.id)}><RefreshCw /> Reload</button>
-            <a className="link-btn" href={shownApp.url} target="_blank" rel="noreferrer"><ExternalLink /> Open on its own</a>
+            {!shownApp.running && settings.apps.some((e) => e.url === shownApp.url && e.start) && <button className="link-btn" disabled={!!restarting} title={t("app.startTip")} onClick={() => startShown(shownApp)}><Play /> {restarting ? t("app.starting") : t("app.start")}</button>}
+            {shownApp.restart && shownApp.running && <button className="link-btn" disabled={!!restarting} title={t("app.restartTip")} onClick={() => restartApp(shownApp)}><RotateCw className={restarting ? "spin" : ""} /> {restarting ? t("app.restarting") : t("app.restart")}</button>}
+            <button className="link-btn" onClick={() => reload(shownApp.id)}><RefreshCw /> {t("app.reload")}</button>
+            <a className="link-btn" href={shownApp.url} target="_blank" rel="noreferrer"><ExternalLink /> {t("app.openOwn")}</a>
           </div>
         )}
-        {shownApp && !frames[shownApp.id] && <div className="empty frame-wait">{restarting === shownApp.id ? <><LoaderCircle className="spin" /> Starting {shownApp.name}…</> : restartNote || `${shownApp.name} isn't running.`}</div>}
+        {shownApp && !frames[shownApp.id] && <div className="empty frame-wait">{restarting === shownApp.id ? <><LoaderCircle className="spin" /> {t("app.startingApp", { name: shownApp.name })}</> : restartNote || t("app.appNotRunning", { name: shownApp.name })}</div>}
         {apps.filter((a) => frames[a.id] && a.frameUrl).map((a) => {
           const key = frames[a.id].key;
           return (

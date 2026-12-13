@@ -7,17 +7,26 @@
 // engine it runs on, the same one voice input uses: nothing of it comes with the app, and once it's here nothing is
 // sent anywhere.
 //
-//   GET    /api/voice/speech                 → {installed, voice, rate, auto, size, …the download under way}
-//   PUT    /api/voice/speech                 {voice?, rate?, auto?}   what's picked (kept in data/voice/speech.json)
-//   POST   /api/voice/supertonic             downloads it (and the engine, when it isn't here)
-//   DELETE /api/voice/supertonic             stops its download, or removes it (and the engine, when nothing else uses it)
-//   GET    /api/voice/voices                 → [{id, name, language, installed}]
-//   POST   /api/voice/speak                  {text, voice?, rate?} → audio/wav (16-bit, one channel, 44.1 kHz) of that text:
-//                                            a sentence or a few; asked while another is made, it waits its turn
+// Kokoro (kokoro.ts) is the second engine, another download: the more natural voice, English only. With both, each
+// sentence is read by the voice picked for its language (one for English, one for German), and a sentence in a
+// language its voice doesn't speak goes to the other engine.
+//
+//   GET    /api/voice/speech                 → {installed, ready, voice, voiceDe, rate, auto, size, kokoro, …the download}
+//   PUT    /api/voice/speech                 {voice?, voiceDe?, rate?, auto?}   what's picked (data/voice/speech.json);
+//                                            voice: English's (either engine's), voiceDe: German's (Supertonic's)
+//   POST   /api/voice/supertonic|kokoro      downloads it (and the engine, when it isn't here)
+//   DELETE /api/voice/supertonic|kokoro      stops its download, or removes it (and the engine, when nothing else uses it)
+//   GET    /api/voice/voices                 → [{id, name, engine, languages, accent?, gender, installed}]
+//   POST   /api/voice/speak                  {text, voice?, rate?, lang?} → audio/wav (16-bit, one channel) of that text:
+//                                            a sentence or a few; asked while another is made, it waits its turn;
+//                                            lang ("en"/"de"): the language around it, for a sentence too short to tell;
+//                                            voice: for the sentences in a language it speaks (else the picked one's)
 import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { languageOf, sayable, SENTENCE_END, type Lang } from "../shared/sayable";
+import { fetchKokoro, isKokoroVoice, KOKORO_DEFAULT, KOKORO_SIZE, KOKORO_VOICES, kokoroBusy, kokoroHere, kokoroSay, letGoKokoro, removeKokoro } from "./kokoro";
 import { DATA } from "./store";
 import { engineHere, engineUnused, engineUsers, ENGINE_SIZE, fetchEngine, fetchingEngine, lib, save } from "./voice";
 
@@ -43,33 +52,68 @@ const MOST_CHARS = 4000;
 
 export type SpeechVoice = typeof VOICE_IDS[number];
 const isVoice = (v: unknown): v is SpeechVoice => typeof v === "string" && (VOICE_IDS as readonly string[]).includes(v);
-/** The voices: Supertonic names them only by a letter and a number, so they're called that, with what they are. */
-const VOICES = VOICE_IDS.map((id) => ({ id, name: `${id[0] === "F" ? "Female" : "Male"} voice ${id[1]}`, language: "multilingual" }));
+/** The voices: Supertonic names them only by a letter and a number, so they're called that, with what they are;
+ *  Kokoro's by their own names, with their accent. */
+const VOICES = [
+  ...VOICE_IDS.map((id) => ({ id, name: `${id[0] === "F" ? "Female" : "Male"} voice ${id[1]}`, engine: "supertonic", languages: ["en", "de"], gender: id[0] === "F" ? "female" : "male" })),
+  ...KOKORO_VOICES.map((v) => ({ ...v, engine: "kokoro", languages: ["en"] })),
+];
 
 const here = () => FILES.every(([f, n]) => { try { return fs.statSync(path.join(DIR, f)).size === n; } catch { return false; } });
-const ready = () => engineHere() && here();
+/** Each engine, downloaded and runnable. */
+const superReady = () => engineHere() && here(), kokoroReady = () => engineHere() && kokoroHere();
+const ready = () => superReady() || kokoroReady();
 
-// ---- What's picked: the voice, how fast, whether answers are read by themselves --------------------------------------
+// ---- What's picked: the voices, how fast, whether answers are read by themselves -------------------------------------
 
 const PREFS = path.join(DATA, "voice", "speech.json");
-interface Prefs { voice: SpeechVoice; rate: number; auto: boolean }
+/** voice: English's (either engine's; it was the only one before there were two, and stays German's then too);
+ *  voiceDe: German's, once picked; picked: English's voice was chosen by the person (before there was this mark: any
+ *  but the first voice, F1, which was everyone's to start with). */
+interface Prefs { voice: string; voiceDe?: SpeechVoice; picked: boolean; rate: number; auto: boolean }
 function prefs(): Prefs {
   let p: Partial<Prefs> = {};
   try { p = JSON.parse(fs.readFileSync(PREFS, "utf8")); } catch { /* none yet */ }
-  return { voice: isVoice(p.voice) ? p.voice : "F1", rate: clampRate(p.rate), auto: p.auto === true };
+  const voice = isVoice(p.voice) || isKokoroVoice(p.voice) ? p.voice : "F1";
+  return { voice, ...(isVoice(p.voiceDe) ? { voiceDe: p.voiceDe } : {}), picked: typeof p.picked === "boolean" ? p.picked : voice !== "F1", rate: clampRate(p.rate), auto: p.auto === true };
 }
 function clampRate(r: unknown): number { const n = Number(r); return Number.isFinite(n) && n > 0 ? Math.min(2, Math.max(0.5, n)) : 1; }
+function writePrefs(p: Prefs) { fs.mkdirSync(path.dirname(PREFS), { recursive: true }); fs.writeFileSync(PREFS, JSON.stringify(p)); }
 
-// ---- The download -------------------------------------------------------------------------------------------------------
+/** The voice that says a sentence in `lang`: the one asked for when it speaks that language, else the one picked for
+ *  it, else what's there (English: Kokoro's George, else Supertonic; German: Supertonic, else a Kokoro voice, which
+ *  has no German and reads it as English would). Null: nothing is downloaded. */
+function voiceFor(lang: Lang, asked?: string): string | null {
+  const s = superReady(), k = kokoroReady();
+  const usable = (v: unknown): v is string => (isVoice(v) && s) || (isKokoroVoice(v) && k && lang === "en");
+  if (usable(asked)) return asked;
+  const p = prefs();
+  if (lang === "en") return usable(p.voice) ? p.voice : k ? KOKORO_DEFAULT : s ? (p.voiceDe || "F1") : null;
+  const de = p.voiceDe || (isVoice(p.voice) ? p.voice : undefined);
+  if (s) return de || (isKokoroVoice(p.voice) && p.voice[1] === "m" ? "M1" : "F1");
+  return k ? (isKokoroVoice(p.voice) ? p.voice : KOKORO_DEFAULT) : null;
+}
 
-let download: { stage: "engine" | "model"; received: number; total: number; error?: string; stop?: AbortController } | null = null;
+// ---- The downloads (one at a time) ------------------------------------------------------------------------------------
 
-async function fetchSpeech() {
+type Model = "supertonic" | "kokoro";
+let download: { model: Model; stage: "engine" | "model"; received: number; total: number; error?: string; stop?: AbortController } | null = null;
+
+async function fetchSpeech(model: Model) {
   const stop = new AbortController();
-  const d: NonNullable<typeof download> = { stage: "engine", received: 0, total: 0, stop };
+  const d: NonNullable<typeof download> = { model, stage: "engine", received: 0, total: 0, stop };
   download = d;
   try {
     if (!engineHere()) await fetchEngine(d, stop.signal);
+    if (model === "kokoro") {
+      await fetchKokoro(d, stop.signal);
+      download = null;
+      // (Downloaded to be heard: English is read by its calm British voice from now on, unless the person picked
+      // English's voice themselves; German keeps the voice it had.)
+      const p = prefs();
+      if (!isKokoroVoice(p.voice) && !p.picked) writePrefs({ ...p, voice: KOKORO_DEFAULT, voiceDe: p.voiceDe || (isVoice(p.voice) ? p.voice : undefined) });
+      return;
+    }
     Object.assign(d, { stage: "model", received: 0, total: SIZE });
     for (const [f, size] of FILES) {
       const file = path.join(DIR, f);
@@ -84,25 +128,28 @@ async function fetchSpeech() {
     }
     download = null;
   } catch (e) {
-    const why = stop.signal.aborted ? "" : (e as Error).name === "TypeError" ? `${d.stage === "engine" ? "github.com" : "huggingface.co"} couldn't be reached. Are you online?` : (e as Error).message;
+    const why = stop.signal.aborted ? "" : (e as Error).name === "TypeError" ? `${d.stage === "engine" ? "github.com" : model === "kokoro" ? "huggingface.co or github.com" : "huggingface.co"} couldn't be reached. Are you online?` : (e as Error).message;
     if (download === d) download = why ? { ...d, stop: undefined, error: why } : null;
   }
 }
 
-function remove() {
-  if (download && !download.error) download.stop?.abort();
-  download = null;
-  letGo();
-  fs.rmSync(DIR, { recursive: true, force: true });
+function remove(model: Model) {
+  if (download?.model === model) { if (!download.error) download.stop?.abort(); download = null; }
+  if (model === "kokoro") removeKokoro();
+  else { letGo(); fs.rmSync(DIR, { recursive: true, force: true }); }
   engineUnused();
 }
 
+/** What Settings shows. installed and size: Supertonic's (as before there were two); voice and voiceDe: the voices
+ *  that read English and German now. */
 const state = () => {
   const p = prefs();
   return {
-    installed: here(), ready: ready(), size: SIZE, ...p,
+    installed: here(), ready: ready(), size: SIZE, rate: p.rate, auto: p.auto,
+    voice: voiceFor("en") || p.voice, voiceDe: voiceFor("de") || p.voiceDe || "F1",
+    kokoro: { installed: kokoroHere(), size: KOKORO_SIZE },
     voiceEngine: { installed: engineHere(), size: ENGINE_SIZE },
-    ...(download ? { download: { stage: download.stage, received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}),
+    ...(download ? { download: { model: download.model, stage: download.stage, received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}),
   };
 };
 
@@ -192,7 +239,7 @@ function letGo() {
 }
 function idleSoon() {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (!asked.size) letGo(); }, IDLE_MS);
+  idleTimer = setTimeout(() => { if (!asked.size) letGo(); if (!kokoroBusy()) letGoKokoro(); }, IDLE_MS);
   idleTimer.unref();
 }
 
@@ -217,22 +264,14 @@ function model(): Worker {
   return (thread = w);
 }
 
-engineUsers.push({ here, letGo, fetchingEngine: () => download?.stage === "engine" && !download.error });
-
-/** Which language a piece of text is in, for the model: German when it looks German, else English. */
-const GERMAN = /\b(und|der|die|das|ist|nicht|ich|ein|eine|mit|auf|für|den|dem|sich|auch|es|zu|von|wir|sie|du|wie|kann|wird|sind|oder|aber|noch|nur|schon|hier|wenn|dass|bitte|danke)\b/gi;
-const ENGLISH = /\b(the|and|is|are|not|you|with|for|this|that|of|to|it|was|be|have|can|will|or|but|on|in|what|your)\b/gi;
-export function languageOf(text: string): "en" | "de" {
-  const de = (text.match(GERMAN) || []).length + (/[äöüßÄÖÜ]/.test(text) ? 2 : 0), en = (text.match(ENGLISH) || []).length;
-  return de > en ? "de" : "en";
-}
+engineUsers.push({ here: () => here() || kokoroHere(), letGo: () => { letGo(); letGoKokoro(); }, fetchingEngine: () => download?.stage === "engine" && !download.error });
 
 /** Pieces the model takes well: whole sentences, at most about 300 letters each. */
 function pieces(text: string): string[] {
   const out: string[] = [];
   let held = "";
   // (Each sentence alone, so each is said in its own language; as the page splits them, src/voice/speak.ts.)
-  for (const s of text.split(/(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|z\.B|bzw|ca|Nr|Abs|usw)\.)(?<=[.!?…]["')\]]*)\s+(?=[^a-zäöü])|\n+/)) {
+  for (const s of text.split(SENTENCE_END)) {
     // (A short one, "Hello!", goes with the next: alone it's said with a long silence after it.)
     let rest = (held ? `${held} ${s}` : s).trim();
     held = "";
@@ -246,30 +285,53 @@ function pieces(text: string): string[] {
 
 /** The text as sound: each piece in turn (the thread has a line, so requests wait their turn), with a short pause
  *  between them. */
-async function synthesize(text: string, voice: SpeechVoice, rate: number, gone: () => boolean): Promise<{ pcm: Float32Array; rate: number; ms: number }> {
+async function synthesize(text: string, voice: string | undefined, rate: number, gone: () => boolean, around?: Lang): Promise<{ pcm: Float32Array; rate: number; ms: number; voices: string[] }> {
   clearTimeout(idleTimer);
-  const all: Float32Array[] = [];
-  let sr = 44100, ms = 0;
+  const made: { pcm: Float32Array; rate: number }[] = [], voices: string[] = [];
+  let ms = 0;
+  // (The language of the text around a piece: what the page says it is, else the whole text's. A piece that is mostly
+  // a number and a currency has too few words of its own to tell.)
+  const near = around || languageOf(text);
   try {
     for (const p of pieces(text)) {
       // (The page stopped listening: the rest isn't made.)
       if (gone()) break;
-      const r = await new Promise<{ pcm: Float32Array; rate: number; ms: number }>((done, fail) => {
+      const lang = languageOf(p, near), v = voiceFor(lang, voice);
+      if (!v) throw new Error(NOT_SET_UP);
+      // (Either engine reads words only: numbers, dates, money and units go to it as words, shared/sayable.ts.)
+      const r = isKokoroVoice(v) ? await kokoroSay(sayable(p, lang), v, rate) : await new Promise<{ pcm: Float32Array; rate: number; ms: number }>((done, fail) => {
         const id = ++runs;
         asked.set(id, { done, fail });
         // (Speed: Supertonic's own pace is 1.05; the person's rate goes on top of it.)
-        model().postMessage({ type: "run", id, text: p, lang: languageOf(p), voice, speed: 1.05 * rate });
+        model().postMessage({ type: "run", id, text: sayable(p, lang), lang, voice: v, speed: 1.05 * rate });
       });
-      if (all.length) all.push(new Float32Array(Math.round(r.rate * 0.25)));
-      all.push(trim(r.pcm, r.rate)); sr = r.rate; ms += r.ms;
+      made.push({ pcm: trim(r.pcm, r.rate), rate: r.rate }); ms += r.ms;
+      if (!voices.includes(v)) voices.push(v);
     }
   } finally { idleSoon(); }
+  // (One rate for all: Kokoro's 24 kHz is brought to Supertonic's 44.1 kHz when a text has both.)
+  const sr = made.length ? Math.max(...made.map((m) => m.rate)) : 44100;
+  const all: Float32Array[] = [];
+  for (const m of made) {
+    if (all.length) all.push(new Float32Array(Math.round(sr * 0.25)));
+    all.push(m.rate === sr ? m.pcm : resample(m.pcm, m.rate, sr));
+  }
   // (A pause at the end, as between two sentences: the page plays one answer's sentences one after the other.)
   all.push(new Float32Array(Math.round(sr * 0.2)));
   const pcm = new Float32Array(all.reduce((a, b) => a + b.length, 0));
   let at = 0;
   for (const a of all) { pcm.set(a, at); at += a.length; }
-  return { pcm, rate: sr, ms };
+  return { pcm, rate: sr, ms, voices };
+}
+
+/** Sound at a higher rate, each new sample between the two old ones around it. */
+function resample(pcm: Float32Array, from: number, to: number): Float32Array {
+  const out = new Float32Array(Math.round((pcm.length * to) / from));
+  for (let i = 0; i < out.length; i++) {
+    const x = (i * from) / to, a = Math.floor(x), f = x - a;
+    out[i] = (pcm[a] ?? 0) * (1 - f) + (pcm[a + 1] ?? pcm[a] ?? 0) * f;
+  }
+  return out;
 }
 
 /** The silence the model leaves before and after what it says, cut to a twentieth of a second. */
@@ -312,32 +374,35 @@ export async function handleSpeech(method: string, p: string, req: http.Incoming
     if (method === "GET") { json(200, state()); return true; }
     if (method === "PUT") {
       const b = await readBody(req, 2000), now = prefs();
-      const next: Prefs = { voice: isVoice(b.voice) ? b.voice : now.voice, rate: b.rate === undefined ? now.rate : clampRate(b.rate), auto: typeof b.auto === "boolean" ? b.auto : now.auto };
-      fs.mkdirSync(path.dirname(PREFS), { recursive: true });
-      fs.writeFileSync(PREFS, JSON.stringify(next));
+      if (b.voiceDe !== undefined && !isVoice(b.voiceDe)) { json(400, { error: "German is read by a Supertonic voice (F1 to F5, M1 to M5): Kokoro has no German." }); return true; }
+      // (German kept as it was read: picking English's voice doesn't change it.)
+      const de = b.voiceDe ?? now.voiceDe ?? (isVoice(now.voice) ? now.voice : undefined);
+      const voice = isVoice(b.voice) || isKokoroVoice(b.voice) ? b.voice : undefined;
+      writePrefs({ voice: voice || now.voice, ...(de ? { voiceDe: de } : {}), picked: now.picked || !!voice, rate: b.rate === undefined ? now.rate : clampRate(b.rate), auto: typeof b.auto === "boolean" ? b.auto : now.auto });
       json(200, state());
       return true;
     }
   }
-  if (what === "supertonic") {
+  if (what === "supertonic" || what === "kokoro") {
     req.resume();
     if (method === "POST") {
       if (fetchingEngine() && !(download && !download.error)) { json(409, { error: "Voice input's download is fetching the voice engine: wait for it, then try again." }); return true; }
-      if (!download || download.error) void fetchSpeech();
+      if (download && !download.error && download.model !== what) { json(409, { error: "Another download is under way: wait for it, or stop it." }); return true; }
+      if (!download || download.error) void fetchSpeech(what);
       json(200, state());
       return true;
     }
     if (method === "DELETE") {
       // (A download under way is stopped, and what's whole of it stays for next time; a finished one is removed.)
-      if (download && !download.error) { download.stop?.abort(); download = null; }
-      else remove();
+      if (download?.model === what && !download.error) { download.stop?.abort(); download = null; }
+      else remove(what);
       json(200, state());
       return true;
     }
   }
   if (what === "voices" && method === "GET") {
-    const installed = ready();
-    json(200, VOICES.map((v) => ({ ...v, installed })));
+    const s = superReady(), k = kokoroReady();
+    json(200, VOICES.map((v) => ({ ...v, installed: v.engine === "kokoro" ? k : s })));
     return true;
   }
   if (what === "speak" && method === "POST") {
@@ -351,10 +416,10 @@ export async function handleSpeech(method: string, p: string, req: http.Incoming
     let gone = false;
     res.on("close", () => { gone = true; });
     try {
-      const r = await synthesize(text, isVoice(b.voice) ? b.voice : p.voice, b.rate === undefined ? p.rate : clampRate(b.rate), () => gone);
+      const r = await synthesize(text, isVoice(b.voice) || isKokoroVoice(b.voice) ? b.voice : undefined, b.rate === undefined ? p.rate : clampRate(b.rate), () => gone, b.lang === "de" || b.lang === "en" ? b.lang : undefined);
       // (The page may have stopped listening meanwhile: then there's no one to send it to.)
       if (gone) return true;
-      res.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Speech-Ms": String(r.ms) }).end(wav(r.pcm, r.rate));
+      res.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store", "X-Speech-Ms": String(r.ms), "X-Speech-Voice": r.voices.join(",") }).end(wav(r.pcm, r.rate));
     } catch (e) { if (!gone) json(500, { error: (e as Error).message }); }
     return true;
   }

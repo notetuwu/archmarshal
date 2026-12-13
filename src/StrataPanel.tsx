@@ -3,7 +3,10 @@
 // serves one model at a time, so running one stops the one before.
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Download, ExternalLink, Pause, Play, RotateCw, Search, Square, Trash2, X } from "lucide-react";
+import i18n from "i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { api, post } from "./api";
+import { formatNumber, formatTime } from "./i18n/format";
 
 /** file, done, total, rate: the file downloading now, its bytes here and in all, and bytes a second. */
 interface Job { family: string; model: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; file: string; done: number; total: number; rate: number; /** Which of the model's files this is, the bytes of all of them here, and the whole download (0: not known). */ nth?: number; allDone?: number; allTotal?: number; log: string[]; error: string }
@@ -36,6 +39,7 @@ let ctxPlanning: boolean | undefined;
 /** The line under the Context row: what Strata says of the chosen size before a model is started with it, asked a
  *  moment after the size last changed (a typed one is not asked on each key). Not there when Strata can't say. */
 export function ContextPlan({ context }: { context: number }) {
+  const { t } = useTranslation("settings");
   const [plan, setPlan] = useState<CtxPlan | null | "asking">(() => ctxPlans.get(context) ?? null);
   useEffect(() => {
     if (ctxPlans.has(context)) { setPlan(ctxPlans.get(context)!); return; }
@@ -53,15 +57,18 @@ export function ContextPlan({ context }: { context: number }) {
     return () => { gone = true; clearTimeout(timer); clearTimeout(slow); };
   }, [context]);
   if (!plan) return null;
-  if (plan === "asking") return <span className="muted small ctx-plan">Asking Strata about {kTokens(context)}…</span>;
+  if (plan === "asking") return <span className="muted small ctx-plan">{t("strata.ctxPlan.asking", { size: kTokens(context) })}</span>;
   const size = kTokens(plan.context), w = plan.warnings[0];
-  if (!w) return <span className="muted small ctx-plan" title="Strata's plan (strata launch … --plan) says nothing of the card's memory, the RAM or the speed for this model; its start shows them.">{size} with {plan.model}: Strata sees no problem. It doesn't say before a start how much memory that takes.</span>;
-  // (Past what the model was trained on, said short with what to pick instead; Strata's own words are in the tooltip.)
+  if (!w) return <span className="muted small ctx-plan">{t("strata.ctxPlan.fine", { size, model: plan.model })}</span>;
+  // (Past what the model was trained on, said short; Strata's own words are in the tooltip.)
   const trained = /trained on \((\d+)K\)/i.exec(w)?.[1];
-  return <span className="warn small ctx-plan" title={`Strata's plan says:\n${plan.warnings.join("\n")}`}>{size}: {trained ? `more than ${plan.model} was trained on (${trained}k), so Strata stretches it and answers may get less reliable. Pick ${trained}k or less.` : w}{plan.warnings.length > 1 ? ` (and ${plan.warnings.length - 1} more)` : ""}</span>;
+  const text = trained ? t("strata.ctxPlan.stretched", { size, model: plan.model, trained }) : t("strata.ctxPlan.warning", { size, warning: w });
+  return <span className="warn small ctx-plan" title={t("strata.ctxPlan.tip", { warnings: plan.warnings.join("\n") })}>{text}{plan.warnings.length > 1 ? ` ${t("strata.ctxPlan.more", { count: plan.warnings.length - 1 })}` : ""}</span>;
 }
-const gbs = (n: number) => (n / 1e9).toFixed(n >= 1e10 ? 1 : 2);
-const left = (secs: number) => (secs >= 5400 ? `${Math.floor(secs / 3600)} h ${Math.round((secs % 3600) / 60)} min` : secs >= 90 ? `${Math.round(secs / 60)} min` : "about a minute");
+const gbs = (n: number) => formatNumber(n / 1e9, { minimumFractionDigits: n >= 1e10 ? 1 : 2, maximumFractionDigits: n >= 1e10 ? 1 : 2 });
+/** A download's share as a percentage: one decimal under 10%. */
+const pct = (p: number) => formatNumber(p / 100, { style: "percent", maximumFractionDigits: p < 10 ? 1 : 0, minimumFractionDigits: p < 10 ? 1 : 0 });
+const left = (secs: number) => (secs >= 5400 ? i18n.t("settings:strata.left.hours", { hours: Math.floor(secs / 3600), minutes: Math.round((secs % 3600) / 60) }) : secs >= 90 ? i18n.t("settings:strata.left.minutes", { minutes: Math.round(secs / 60) }) : i18n.t("settings:strata.left.minute"));
 /** The graphics card a model's description says it is made for, in GB: "for a 12 to 16 GB graphics card", "for a card
  *  of 32 GB or more", "on 20+ GiB cards", "an NVIDIA card with 16 GB or more". max is Infinity for "or more". null
  *  when the description names none. */
@@ -78,18 +85,19 @@ function madeFor(about: string): { min: number; max: number } | null {
  *  with whatever the graphics card can't hold kept in RAM (slower): so this goes by the card the model was made for,
  *  and without one says only that it runs. */
 function fitOf(m: Model, cardGb: number): [text: string, warn: boolean] {
-  if (m.fit === "disk") return ["not enough disk space", true];
+  if (m.fit === "disk") return [i18n.t("settings:strata.fit.disk"), true];
   const card = madeFor(m.about);
-  if (card && cardGb && card.min > cardGb) return [`made for ${card.min} GB cards: slower on yours`, true];
-  if (m.fit === "tight") return ["tight on this computer", true];
-  if (m.fit === "slower") return ["may run slower here", true];
+  if (card && cardGb && card.min > cardGb) return [i18n.t("settings:strata.fit.bigger", { size: card.min }), true];
+  if (m.fit === "tight") return [i18n.t("settings:strata.fit.tight"), true];
+  if (m.fit === "slower") return [i18n.t("settings:strata.fit.slower"), true];
   if (m.fit !== "fits") return [m.fitWords, !!m.fitWords];
-  return [card && cardGb ? (card.max >= cardGb ? "made for your graphics card" : "fits your graphics card") : "runs on this computer", false];
+  return [card && cardGb ? (card.max >= cardGb ? i18n.t("settings:strata.fit.madeFor") : i18n.t("settings:strata.fit.fits")) : i18n.t("settings:strata.fit.runs"), false];
 }
 interface Plan { family: string; model: string; title: string; sizeGb: number; download: string; warnings: string[] }
 
 /** `children`: the settings that belong to Strata itself (starting its last model, its address), under its status. */
 export function StrataPanel({ onChanged, idle, children }: { onChanged: () => void; /** The setting "keep the model loaded", in minutes (0: always), as the page has it now. */ idle?: number; children?: ReactNode }) {
+  const { t } = useTranslation("settings");
   const [tab, setTab] = useState<"have" | "find">("have");
   const [info, setInfo] = useState<Info | null>(null);
   const [q, setQ] = useState("");
@@ -119,7 +127,7 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [running, idle]);
 
-  if (!info) return <p className="muted">Looking for Strata…</p>;
+  if (!info) return <p className="muted">{t("strata.loading")}</p>;
   const act = async (work: () => Promise<unknown>) => { setNote(""); try { await work(); await load(); onChanged(); } catch (e) { setNote((e as Error).message); } };
   const job = info.job, working = job?.phase === "running", paused = job?.phase === "paused";
   const isJob = (family: string, model: string) => !!job && job.model.toLowerCase() === model.toLowerCase() && (!family || !job.family || job.family === family);
@@ -129,16 +137,15 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
   const run = (family: string, model: string) => act(() => post("/api/strata/run", { family, model }));
   const stop = () => act(() => post("/api/strata/stop", {}));
   const restart = () => act(() => post("/api/strata/restart", {}));
-  const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   /** Take a model away entirely: its files go from the disk and its settings with them. The files another model uses
    *  stay (its run config says which those are); the model running now is stopped first. */
   const away = (m: { id: string }) => (
-    <button className="icon-btn" title={`Take ${m.id} away: its files go from the disk and its settings with them. The model running now is stopped first; the files other models use stay.`}
+    <button className="icon-btn" title={t("strata.deleteTip", { model: m.id })}
       disabled={!info.managed || working || paused}
       onClick={() => {
-        if (!confirm(`Take ${m.id} away? Its files go from the disk and its settings with them, and the model running now is stopped first. The files other models use stay.`)) return;
-        act(() => post<{ gone: number; bytes: number }>("/api/strata/remove", { id: m.id }).then((r) => setNote(`Taken away: ${r.gone} ${r.gone === 1 ? "thing" : "things"}, ${gbs(r.bytes)} GB.`)));
+        if (!confirm(t("strata.deleteConfirm", { model: m.id }))) return;
+        act(() => post<{ gone: number; bytes: number }>("/api/strata/remove", { id: m.id }).then((r) => setNote(t("strata.deleted", { size: gbs(r.bytes) }))));
       }}><Trash2 /></button>
   );
 
@@ -146,14 +153,14 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
   const Get = ({ family, model, have, extra }: { family: string; model: string; have: boolean; extra?: ReactNode }) => {
     if ((working || paused) && isJob(family, model)) return (
       <span className="pull"><i><em style={{ width: `${progress(job).pct ?? 3}%`, ...(paused ? { background: "var(--muted)" } : {}) }} /></i>
-        <small title={job.line}>{paused ? "Paused · " : ""}{((p) => (p != null ? `${p < 10 ? p.toFixed(1) : Math.round(p)}%` : paused ? "" : "Working…"))(progress(job).pct)}</small>
+        <small title={job.line}>{((p) => (p != null ? (paused ? t("strata.pausedAt", { pct: pct(p) }) : pct(p)) : paused ? t("strata.paused") : t("strata.working")))(progress(job).pct)}</small>
         {paused
-          ? <button className="icon-btn" title="Resume: go on with the download from where it stopped" onClick={() => run(job.family, job.model)}><Play /></button>
-          : <button className="icon-btn" title="Pause: stop downloading for now. What's here is kept, and resuming goes on from there (at most about half a gigabyte is fetched again)" onClick={() => act(() => post("/api/strata/pause", {}))}><Pause /></button>}
-        <button className="icon-btn" title="Cancel: give the download up (the pieces already here stay on the disk, so getting the model again goes on from them)" onClick={stop}><X /></button></span>
+          ? <button className="icon-btn" title={t("strata.resumeTip")} onClick={() => run(job.family, job.model)}><Play /></button>
+          : <button className="icon-btn" title={t("strata.pauseTip")} onClick={() => act(() => post("/api/strata/pause", {}))}><Pause /></button>}
+        <button className="icon-btn" title={t("strata.cancelTip")} onClick={stop}><X /></button></span>
     );
     return <span className="row" style={{ flexWrap: "nowrap" }}>
-      <button className="btn small" disabled={working || !info.managed} title={have ? "Start this model. Strata serves one at a time: the one running now stops." : "Download this model, then start it"} onClick={() => run(family, model)}>{have ? <><Play /> Run</> : <><Download /> Get and run</>}</button>
+      <button className="btn small" disabled={working || !info.managed} title={have ? t("strata.runTip") : t("strata.getTip")} onClick={() => run(family, model)}>{have ? <><Play /> {t("strata.run")}</> : <><Download /> {t("strata.get")}</>}</button>
       {extra}
     </span>;
   };
@@ -172,43 +179,45 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
     <div className="box">
     <div className="src">
       <b>Strata</b>
-      <span className={`state ${info.running ? "up" : info.installed ? "down" : ""}`}>{info.running ? `serving ${info.serving[0] || "a model"}` : working ? "starting" : info.installed ? "installed, no model running" : "not installed"}</span>
-      <small>{info.installed ? `${info.version ? `Version ${info.version} · ` : ""}${info.url.replace(/^https?:\/\//, "")} · one model at a time` : "Another way to run models on this computer. It runs Qwen4."}</small>
+      <span className={`state ${info.running ? "up" : info.installed ? "down" : ""}`}>{info.running ? (info.serving[0] ? t("strata.state.serving", { model: info.serving[0] }) : t("strata.state.running")) : working ? t("starting") : info.installed ? t("strata.state.idle") : t("strata.state.notInstalled")}</span>
+      <small>{info.installed ? (info.version ? t("strata.versionAt", { version: info.version, url: info.url.replace(/^https?:\/\//, "") }) : info.url.replace(/^https?:\/\//, "")) : t("strata.about")}</small>
     </div>
     {!info.installed && (
       <div className="box inset">
-        <b>Install Strata</b>
-        <span className="muted">It installs into your own user folder, without administrator rights. The first model you get brings the part for your graphics card with it.</span>
+        <b>{t("strata.install.title")}</b>
+        <span className="muted">{t("strata.install.about")}</span>
         {info.install.canRun ? (
-          <div className="row"><button className="btn primary small" disabled={info.install.phase === "running"} onClick={() => act(() => post("/api/strata/install", {}))}><Download /> {info.install.phase === "running" ? "Installing…" : "Install it now"}</button>
-            <span className="muted" style={{ fontSize: ".88em" }}>Runs the command from Strata's page: <code>{info.install.command}</code></span></div>
-        ) : <span>Run this in a terminal, then come back: <code>{info.install.command}</code></span>}
-        {info.install.phase === "running" && <pre className="log">{info.install.log.slice(-6).join("\n") || "Starting…"}</pre>}
-        {info.install.phase === "error" && <span className="warn">{info.install.error} <a href="https://github.com/Niko1221/Strata/releases/latest" target="_blank" rel="noreferrer">Strata's releases <ExternalLink /></a></span>}
+          <div className="row"><button className="btn primary small" disabled={info.install.phase === "running"} onClick={() => act(() => post("/api/strata/install", {}))}><Download /> {info.install.phase === "running" ? t("installing") : t("strata.install.title")}</button>
+            <span className="muted" style={{ fontSize: ".88em" }}><Trans t={t} i18nKey="strata.install.runs" values={{ command: info.install.command }} components={{ code: <code /> }} /></span></div>
+        ) : <span><Trans t={t} i18nKey="strata.install.manual" values={{ command: info.install.command }} components={{ code: <code /> }} /></span>}
+        {info.install.phase === "running" && <pre className="log">{info.install.log.slice(-6).join("\n") || t("starting")}</pre>}
+        {info.install.phase === "error" && <span className="warn">{info.install.error} <a href="https://github.com/Niko1221/Strata/releases/latest" target="_blank" rel="noreferrer">{t("strata.install.releases")} <ExternalLink /></a></span>}
       </div>
     )}
 
     {info.installed && <>
-      {!info.managed && <span className="muted">Strata's address below is another computer: its models are started and stopped there.</span>}
-      {working && <small className="muted">{job.file
-        ? ((p) => `Downloading${job.nth ? ` file ${job.nth}` : ""}: ${gbs(p.of.done)} of ${gbs(p.of.total)} GB${p.all ? " in all" : ""}${job.rate ? ` · ${(job.rate / 1e6).toFixed(0)} MB/s · ${left((p.of.total - p.of.done) / job.rate)} left` : ""}${p.all ? ` · this file (${job.file}): ${gbs(job.done)} of ${gbs(job.total)} GB` : ` · ${job.file}`}. A model is several files, and each arrives in bursts of about half a gigabyte.`)(progress(job))
-        : job.line || "Starting…"}</small>}
-      {paused && <small className="muted">The download of {job.model} is paused{job.file ? ((p) => ` at ${gbs(p.of.done)} of ${gbs(p.of.total)} GB${p.all ? " in all" : ""}`)(progress(job)) : ""}. What's here is kept.</small>}
-      {job?.phase === "error" && job.error !== "Cancelled" && <span className="warn">{job.model} didn't start: {job.error}</span>}
+      {!info.managed && <span className="muted">{t("strata.remote")}</span>}
+      {working && <small className="muted" title={job.file || undefined}>{job.file
+        ? ((p) => (job.rate
+          ? t("strata.download.rate", { done: gbs(p.of.done), total: gbs(p.of.total), rate: formatNumber(Math.round(job.rate / 1e6)), left: left((p.of.total - p.of.done) / job.rate) })
+          : t("strata.download.plain", { done: gbs(p.of.done), total: gbs(p.of.total) })))(progress(job))
+        : job.line || t("starting")}</small>}
+      {paused && <small className="muted">{job.file ? ((p) => t("strata.download.pausedAt", { model: job.model, done: gbs(p.of.done), total: gbs(p.of.total) }))(progress(job)) : t("strata.download.paused", { model: job.model })}</small>}
+      {job?.phase === "error" && job.error !== "Cancelled" && <span className="warn">{t("strata.failed", { model: job.model, error: job.error })}</span>}
     </>}
     {children}
-    {info.running && info.managed && stopsAt > 0 && !working && <span className="muted small" title="Counted from the last time anything asked the model something: a chat here, code mode, the trip planner. It is never stopped while it answers. Asking it again starts it (about 20 seconds).">{stopsAt > Date.now() + 20_000 ? `Stops at ${clock(stopsAt)} if unused.` : "Unused long enough: it stops within half a minute."}</span>}
+    {info.running && info.managed && stopsAt > 0 && !working && <span className="muted small" title={t("strata.stopsTip")}>{stopsAt > Date.now() + 20_000 ? t("strata.stopsAt", { time: formatTime(stopsAt) }) : t("strata.stopsSoon")}</span>}
     {/* The setting was changed while a model runs: it still has the context it was started with. */}
     {info.running && info.managed && info.context > 0 && info.context !== info.wanted && !working && (
-      <div className="row"><span className="muted small">The running model still has a context of {kTokens(info.context)}; the setting is {kTokens(info.wanted)}.</span>
-        {((m) => m && <button className="btn small" title="Stops the model and starts it again with the context that's set (about 20 seconds)" onClick={() => run(m.family, m.model)}><RotateCw /> Restart it with {kTokens(info.wanted)}</button>)(info.models.find(isOn))}</div>
+      <div className="row"><span className="muted small">{t("strata.ctxRunning", { size: kTokens(info.context) })}</span>
+        {((m) => m && <button className="btn small" title={t("strata.ctxRestartTip")} onClick={() => run(m.family, m.model)}><RotateCw /> {t("strata.ctxRestart", { size: kTokens(info.wanted) })}</button>)(info.models.find(isOn))}</div>
     )}
     </div>
 
     {info.installed && <>
       <div className="tabs">
-        <button className={tab === "have" ? "on" : ""} onClick={() => setTab("have")}>Installed <b className="tab-n">{info.models.length}</b></button>
-        <button className={tab === "find" ? "on" : ""} onClick={() => setTab("find")}>Get a model</button>
+        <button className={tab === "have" ? "on" : ""} onClick={() => setTab("have")}>{t("installed")} <b className="tab-n">{info.models.length}</b></button>
+        <button className={tab === "find" ? "on" : ""} onClick={() => setTab("find")}>{t("strata.findTab")}</button>
       </div>
       {tab === "have" && <div className="box"><div className="rows">
         {info.models.map((m) => {
@@ -216,24 +225,24 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
           return (
             <div className="src" key={m.id}>
               <b>{m.id}</b>
-              {on && !again ? <span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">running</span>
-                <button className="icon-btn" title="Restart it: stops the model and starts it again, laid out anew on the memory that's free now (about 20 seconds). What it's answering is cut off." disabled={!info.managed || working} onClick={restart}><RotateCw /></button>
-                <button className="icon-btn" title="Stop it (frees the graphics memory)" disabled={!info.managed} onClick={stop}><Square /></button>
+              {on && !again ? <span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">{t("strata.state.running")}</span>
+                <button className="icon-btn" title={t("strata.restartTip")} disabled={!info.managed || working} onClick={restart}><RotateCw /></button>
+                <button className="icon-btn" title={t("strata.stopTip")} disabled={!info.managed} onClick={stop}><Square /></button>
                 {away(m)}</span>
                 : <Get family={m.family} model={m.model} have extra={away(m)} />}
-              <small className={m.problem ? "warn" : ""}>{m.problem || (again ? "Starting…" : on ? "In the model menu under Strata" : "Not running · in the model menu, where picking it starts it")}</small>
+              <small className={m.problem ? "warn" : ""}>{m.problem || (again ? t("starting") : on ? t("strata.inMenu") : t("status.notRunning"))}</small>
             </div>
           );
         })}
-        {!info.models.length && <div className="src"><span className="muted">None yet.</span><button className="btn small" onClick={() => setTab("find")}>Get a model</button></div>}
+        {!info.models.length && <div className="src"><span className="muted">{t("noneYet")}</span><button className="btn small" onClick={() => setTab("find")}>{t("strata.findTab")}</button></div>}
         {info.running && !info.models.some(isOn) && (
-          <div className="src"><b>{info.serving[0] || "A model"}</b><span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">running</span><button className="icon-btn" title="Stop it (frees the graphics memory)" disabled={!info.managed} onClick={stop}><Square /></button></span><small>Started outside these settings</small></div>
+          <div className="src"><b>{info.serving[0] || t("strata.unnamed")}</b><span className="row" style={{ flexWrap: "nowrap" }}><span className="state up">{t("strata.state.running")}</span><button className="icon-btn" title={t("strata.stopTip")} disabled={!info.managed} onClick={stop}><Square /></button></span><small>{t("strata.startedElsewhere")}</small></div>
         )}
       </div></div>}
 
       {tab === "find" && <div className="box">
       <div className="search-box">
-        <Search /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder={info.catalogWhole ? "Everything Strata offers: qwen4, coder, 4-bit…" : "Qwen4's builds"} />
+        <Search /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder={info.catalogWhole ? t("strata.findPlaceholder") : t("strata.findQwenPlaceholder")} />
       </div>
       <div className="rows">
         {families.map((list) => {
@@ -242,34 +251,34 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
             <div className="lib" key={f.family}>
               <div className="src">
                 <b>{f.familyTitle}</b>
-                <button className="link-btn" style={{ gridRow: "1 / span 2", gridColumn: 2 }} onClick={() => setOpen((all) => (all.includes(f.family) ? all.filter((x) => x !== f.family) : [...all, f.family]))}>{isOpen ? "Hide sizes" : "Sizes"}</button>
-                <small>{[`${list.length} size${list.length === 1 ? "" : "s"}`, sizes.length ? `${Math.min(...sizes).toFixed(0)}${sizes.length > 1 ? ` to ${Math.max(...sizes).toFixed(0)}` : ""} GB` : "", list.some((m) => m.installed) ? "installed" : ""].filter(Boolean).join(" · ")}</small>
+                <button className="link-btn" style={{ gridRow: "1 / span 2", gridColumn: 2 }} onClick={() => setOpen((all) => (all.includes(f.family) ? all.filter((x) => x !== f.family) : [...all, f.family]))}>{isOpen ? t("hideSizes") : t("sizes")}</button>
+                <small>{[t("strata.family.sizes", { count: list.length }), sizes.length ? (sizes.length > 1 ? t("strata.family.range", { min: formatNumber(Math.min(...sizes), { maximumFractionDigits: 0 }), max: formatNumber(Math.max(...sizes), { maximumFractionDigits: 0 }) }) : t("strata.gb", { size: formatNumber(sizes[0], { maximumFractionDigits: 0 }) })) : "", list.some((m) => m.installed) ? t("installed") : ""].filter(Boolean).join(" · ")}</small>
               </div>
               {isOpen && shown.map((m) => (
                 <div className="src size" key={m.id}>
                   <span>{m.model}</span>
-                  {m.installed && !((working || paused) && isJob(m.family, m.model)) ? <span className="state up">installed</span> : <Get family={m.family} model={m.model} have={false} />}
-                  <small className={fitOf(m, info.gpu?.memGb || 0)[1] ? "warn" : ""}>{[m.sizeGb ? `${m.sizeGb.toFixed(1)} GB to download` : "", fitOf(m, info.gpu?.memGb || 0)[0], m.recommended ? "Strata's pick for this computer" : "", m.experimental ? "experimental" : ""].filter(Boolean).join(" · ")}</small>
+                  {m.installed && !((working || paused) && isJob(m.family, m.model)) ? <span className="state up">{t("installed")}</span> : <Get family={m.family} model={m.model} have={false} />}
+                  <small className={fitOf(m, info.gpu?.memGb || 0)[1] ? "warn" : ""}>{[m.sizeGb ? t("strata.download.size", { size: formatNumber(m.sizeGb, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : "", fitOf(m, info.gpu?.memGb || 0)[0], m.recommended ? t("strata.recommended") : "", m.experimental ? t("strata.experimental") : ""].filter(Boolean).join(" · ")}</small>
                   <small>{m.about}</small>
                 </div>
               ))}
             </div>
           );
         })}
-        {!families.length && <div className="src"><span className="muted">Nothing in Strata's list matches.</span></div>}
+        {!families.length && <div className="src"><span className="muted">{t("strata.noMatch")}</span></div>}
       </div>
 
       {!info.catalogWhole && <>
-        <span className="sub">Another model</span>
-        <span className="muted">Strata's full list couldn't be read, so only Qwen4's builds are above. Anything else it runs can be got by its name.</span>
+        <span className="sub">{t("strata.other.title")}</span>
+        <span className="muted">{t("strata.other.about")}</span>
         <form className="search-box" onSubmit={(e) => { e.preventDefault(); if (tModel) check(); }}>
-          <Search /><input value={q} onChange={(e) => { setQ(e.target.value); setPlan(null); }} placeholder="A size Strata runs (q2_0, iq3_xxs…), with its family first if several have it (qwen q2_0). Enter checks it" />
+          <Search /><input value={q} onChange={(e) => { setQ(e.target.value); setPlan(null); }} placeholder={t("strata.other.placeholder")} />
         </form>
-        {plan === "loading" && <small className="muted">Asking Strata…</small>}
+        {plan === "loading" && <small className="muted">{t("strata.other.checking")}</small>}
         {plan && plan !== "loading" && (
           <div className="src">
             <b>{plan.title}</b><Get family={plan.family} model={plan.model} have={false} />
-            <small>{[plan.sizeGb ? `${plan.sizeGb.toFixed(1)} GB` : "", plan.download].filter(Boolean).join(" · ")}</small>
+            <small>{[plan.sizeGb ? t("strata.gb", { size: formatNumber(plan.sizeGb, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : "", plan.download].filter(Boolean).join(" · ")}</small>
             {plan.warnings.map((w) => <small className="warn" key={w} style={{ whiteSpace: "normal" }}>{w}</small>)}
           </div>
         )}

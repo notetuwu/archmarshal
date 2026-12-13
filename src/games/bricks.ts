@@ -1,4 +1,5 @@
 // Bricks: keep the ball up with the paddle and knock out every brick. Three balls; each cleared wall comes back faster.
+import i18n from "i18next";
 import { box, W, H, type Colors, type Game } from "./game";
 
 const COLS = 8, ROWS = 6, BW = 33, BH = 12, GAP = 3, TOP = 40, LEFT = (W - COLS * (BW + GAP) + GAP) / 2;
@@ -6,8 +7,8 @@ const PW = 56, PH = 8, PY = H - 26, R = 5;
 
 export class Bricks implements Game {
   readonly id = "bricks";
-  readonly title = "Bricks";
-  readonly hint = "←→ / AD or the mouse · Space";
+  get title() { return i18n.t("settings:games.bricks.title"); }
+  get hint() { return i18n.t("settings:games.bricks.hint"); }
   score = 0;
   over = false;
   private bricks: boolean[][] = [];
@@ -88,6 +89,6 @@ export class Bricks implements Game {
     g.fillStyle = c.ink; g.beginPath(); g.arc(this.ball.x, this.ball.y, R, 0, Math.PI * 2); g.fill();
     // The balls left, top left.
     for (let i = 0; i < this.lives; i++) { g.fillStyle = c.muted; g.beginPath(); g.arc(12 + i * 13, 16, 4, 0, Math.PI * 2); g.fill(); }
-    if (this.wall > 1) { g.fillStyle = c.muted; g.font = "600 11px Inter, system-ui, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(`WALL ${this.wall}`, W - 10, 16); g.textAlign = "left"; }
+    if (this.wall > 1) { g.fillStyle = c.muted; g.font = "600 11px Inter, system-ui, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(i18n.t("settings:games.bricks.wall", { n: this.wall }).toLocaleUpperCase(i18n.language), W - 10, 16); g.textAlign = "left"; }
   }
 }

@@ -4,6 +4,7 @@
 // in an ordinary chat they are estimated here.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, LoaderCircle } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ContextUse } from "../shared/types";
 
 interface Props {
@@ -17,6 +18,7 @@ export const tokensShort = (n: number) => (n >= 999_500 ? `${(n / 1_000_000).toF
 const percent = (n: number, of: number) => { const p = of > 0 ? (n / of) * 100 : 0; return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`; };
 
 export function ContextRing({ context, busy, squeezing, open, onOpen, onCompact }: Props) {
+  const { t } = useTranslation("chat");
   const wrap = useRef<HTMLDivElement>(null);
   /** The parts opened to what they're made of (the memory files, the tools). */
   const [shown, setShown] = useState<Set<string>>(new Set());
@@ -50,25 +52,25 @@ export function ContextRing({ context, busy, squeezing, open, onOpen, onCompact 
   const parts = context.parts || [], counted = parts.reduce((n, p) => n + p.tokens, 0);
   // (While a turn works the total grows before its parts are counted again.)
   const since = context.used - counted > context.budget / 200 ? context.used - counted : 0;
-  const rows = [...parts.map((p, i) => ({ ...p, colour: `var(--cx-${(i % 7) + 1})` })), ...(since ? [{ name: "Since it was last counted", tokens: since, colour: "var(--muted)", of: undefined }] : [])];
+  const rows = [...parts.map((p, i) => ({ ...p, colour: `var(--cx-${(i % 7) + 1})` })), ...(since ? [{ name: t("context.since"), tokens: since, colour: "var(--muted)", of: undefined }] : [])];
   const free = Math.max(0, context.budget - context.used), all = Math.max(context.window || 0, context.budget, context.used);
   const toggle = (name: string) => setShown((now) => { const next = new Set(now); if (!next.delete(name)) next.add(name); return next; });
 
   return (
     <div className="menu-wrap cx-wrap" ref={wrap}>
       <button type="button" className={`cp-tool cp-ring${fill >= 0.8 ? " full" : ""}${open ? " open" : ""}`} disabled={busy || squeezing} onClick={() => { onOpen(false); onCompact(); }}
-        title={`This chat fills ${percent(context.used, context.budget)} of what the model reads at once (${tokensShort(context.used)} of ${tokensShort(context.budget)} tokens). When it's full the older messages are summarized by themselves; click to do it now.\n/context shows what fills it.`}>
+        title={t("context.tip", { percent: percent(context.used, context.budget) })}>
         {squeezing ? <LoaderCircle className="spin" /> : (
           <svg viewBox="0 0 20 20" className="ring"><circle cx="10" cy="10" r="7.5" className="track" /><circle cx="10" cy="10" r="7.5" className="used" strokeDasharray={`${fill * 47.1} 47.1`} transform="rotate(-90 10 10)" /></svg>
         )}
         <span>{Math.round(fill * 100)}%</span>
       </button>
       {open && (
-        <div className="menu up cx-pop" role="dialog" aria-label="What fills the context">
-          <div className="menu-head"><span>Context</span><small>{tokensShort(context.used)} of {tokensShort(context.budget)} tokens · {percent(context.used, context.budget)}</small></div>
+        <div className="menu up cx-pop" role="dialog" aria-label={t("context.aria")}>
+          <div className="menu-head"><span>{t("context.title")}</span><small>{t("context.tokens", { used: tokensShort(context.used), budget: tokensShort(context.budget) })} · {percent(context.used, context.budget)}</small></div>
           <div className="cx-bar" aria-hidden="true">
             {rows.map((p) => <i key={p.name} style={{ width: `${(p.tokens / all) * 100}%`, background: p.colour }} />)}
-            {all > context.budget && <b style={{ left: `${(context.budget / all) * 100}%` }} title="Where the older messages are summarized by themselves" />}
+            {all > context.budget && <b style={{ left: `${(context.budget / all) * 100}%` }} title={t("context.limitTip")} />}
           </div>
           <div className="menu-list cx-list">
             {rows.map((p) => (
@@ -83,12 +85,11 @@ export function ContextRing({ context, busy, squeezing, open, onOpen, onCompact 
                 ))}
               </div>
             ))}
-            {!rows.length && <div className="cx-row cx-none"><i /><span className="grow">Not counted yet: it is after the next answer.</span></div>}
-            <div className="cx-row cx-free"><i /><span className="grow">Free</span><span className="cx-n">{tokensShort(free)}</span><span className="cx-p">{percent(free, context.budget)}</span></div>
+            {!rows.length && <div className="cx-row cx-none"><i /><span className="grow">{t("context.notCounted")}</span></div>}
+            <div className="cx-row cx-free"><i /><span className="grow">{t("context.free")}</span><span className="cx-n">{tokensShort(free)}</span><span className="cx-p">{percent(free, context.budget)}</span></div>
           </div>
           <p className="cx-about">
-            {context.harness ? "Counted by Claude Code. " : "Estimated (about three characters a token). "}
-            When it's full, the older messages are summarized by themselves{context.window && context.window > context.budget ? `; the model reads ${tokensShort(context.window)} in all` : ""}. A click on the ring, or /compact, does it now.
+            {context.harness ? t("context.byClaudeCode") : t("context.estimated")} {t("context.auto")}
           </p>
         </div>
       )}

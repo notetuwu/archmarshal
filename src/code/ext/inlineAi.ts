@@ -7,6 +7,7 @@
 // while the completion list is open (a suggestion that's there is hidden behind it). A request under way is dropped
 // as soon as typing goes on or the cursor moves. A file kept from the model (the project's patterns) is never sent.
 // The asking itself and what was chosen are in inlineAi-store.ts; the server's side is server/code/complete.ts.
+import i18n from "i18next";
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, keymap, type Command, type ViewUpdate } from "@codemirror/view";
 import { closeCompletion, completionStatus } from "@codemirror/autocomplete";
@@ -103,12 +104,12 @@ const asker = ViewPlugin.fromClass(class {
     const view = this.view, st = view.state, host = st.facet(hostOf), path = st.facet(fileOf);
     const say = (text: string) => { if (asked) host?.say(text); };
     this.stop();
-    if (st.readOnly) return say("This file can't be changed here, so there's nothing to suggest.");
-    if (st.selection.ranges.length > 1 || !st.selection.main.empty) return say("A suggestion comes at a single cursor: with something selected, or several cursors, there's none.");
+    if (st.readOnly) return say(i18n.t("codeTools:menu.readOnly"));
+    if (st.selection.ranges.length > 1 || !st.selection.main.empty) return say(i18n.t("codeTools:inlineAi.singleCursor"));
     if (completionStatus(st)) { if (!asked) { this.held = true; return; } closeCompletion(view); }
     const where = host && path ? host.locate(path) : null;
-    if (!host || !where) return say("This isn't a file of the folder, so there's nothing to suggest.");
-    if (host.hidden(path)) return say(`"${path.split("/").pop()}" is kept from the model (the project's settings): nothing of it is sent, so there are no suggestions in it.`);
+    if (!host || !where) return say(i18n.t("codeTools:inlineAi.notInFolder"));
+    if (host.hidden(path)) return say(i18n.t("codeTools:inlineAi.hiddenFile", { file: path.split("/").pop() }));
     const pos = st.selection.main.head, doc = st.doc;
     let before = doc.sliceString(Math.max(0, pos - BEFORE), pos), after = doc.sliceString(pos, Math.min(doc.length, pos + AFTER));
     // (Whole lines at the far ends of a long file, so the model doesn't start or stop in the middle of a word.)
@@ -123,7 +124,7 @@ const asker = ViewPlugin.fromClass(class {
     finally { if (this.under === under) this.under = null; }
     // (Only for the text and the place it was asked for: anything typed since has dropped it already.)
     if (under.signal.aborted || view.state.doc !== doc || view.state.selection.main.head !== pos || !view.state.selection.main.empty) return;
-    if (!text) return say("The model had nothing to suggest here.");
+    if (!text) return say(i18n.t("codeTools:inlineAi.nothing"));
     if (!asked && !view.hasFocus) return;
     view.dispatch({ effects: setGhost.of({ pos, text }) });
   }
@@ -163,7 +164,7 @@ setEditorCommands({
       const s = suggestNow().settings;
       // (Without a model there's nothing to switch on: Settings is where one is picked.)
       if (!s.on && !s.model) { run("settings.editor"); return; }
-      void setSuggest({ on: !s.on }).then((err) => { if (err) host?.say(`Suggestions couldn't be switched ${s.on ? "off" : "on"}: ${err}`); });
+      void setSuggest({ on: !s.on }).then((err) => { if (err) host?.say(s.on ? i18n.t("codeTools:inlineAi.offError", { error: err }) : i18n.t("codeTools:inlineAi.onError", { error: err })); });
     });
     return true;
   },

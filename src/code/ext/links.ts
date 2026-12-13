@@ -5,6 +5,7 @@
 // pointer went on meanwhile. The underline goes when Ctrl is let go, the pointer leaves the name or the editor, the
 // text changes or scrolls. Ctrl+click itself is the command "editor.definition" (which, on a definition, shows the
 // references), with the cursor put where the click was. Its look is in ../css/links.css.
+import i18n from "i18next";
 import { StateEffect, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { LSPPlugin } from "@codemirror/lsp-client";
@@ -16,7 +17,7 @@ type Span = { from: number; to: number };
 /** The underlined name, and whether it's the name's own definition (a click shows its references). */
 type Link = Span & { atDef: boolean; name: string; quoted: boolean };
 const setLink = StateEffect.define<Link | null>();
-const linkMark = (l: Link) => Decoration.mark({ class: "cs-link", attributes: { title: l.atDef ? `Click to see where ${l.name} is used` : l.quoted ? "Click to go to what this names" : `Click to go to where ${l.name} is defined` } });
+const linkMark = (l: Link) => Decoration.mark({ class: "cs-link", attributes: { title: l.atDef ? i18n.t("codeTools:links.referencesTip", { name: l.name }) : l.quoted ? i18n.t("codeTools:links.openTip") : i18n.t("codeTools:links.definitionTip", { name: l.name }) } });
 /** How long the pointer rests on a name before the server is asked. */
 const REST_MS = 90;
 /** Ctrl (Cmd on a Mac) alone: with Alt it adds a cursor, with Shift it stretches the selection. */

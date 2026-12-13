@@ -6,6 +6,8 @@
 // order holds. Each entry has a glyph for its kind, the letters that matched marked, its type at the right, and its
 // docs in a panel beside the list (asked for when the entry is chosen: completionItem/resolve). A server's snippets
 // get tab stops, and what an entry brings along (the import of a name from another file) goes in when it's picked.
+import i18n from "i18next";
+import { formatList } from "../../i18n/format";
 import { CharCategory, EditorState as State, Prec, StateEffect, StateField, type ChangeDesc, type ChangeSpec, type EditorState, type Extension, type Text, type TransactionSpec } from "@codemirror/state";
 import { keymap, showTooltip, type EditorView } from "@codemirror/view";
 import { ensureSyntaxTree, language, syntaxTree, type Language } from "@codemirror/language";
@@ -14,7 +16,7 @@ import { LSPPlugin, type LSPClientExtension } from "@codemirror/lsp-client";
 import { showSignatureHelp } from "./hover-signature";
 import type * as lsp from "vscode-languageserver-protocol";
 import { fileOf, hostOf } from "./shared";
-import { KEYWORD_PREFIXES, languageOf, type SnippetDef } from "./snippets-builtin";
+import { KEYWORD_PREFIXES, describe, languageOf, type SnippetDef } from "./snippets-builtin";
 import { preview, toTemplate } from "./snippets-parse";
 import { snippetsFor } from "./snippets-store";
 
@@ -22,10 +24,13 @@ import { snippetsFor } from "./snippets-store";
 /** The protocol's kinds, by number. */
 const KINDS = ["text", "text", "method", "function", "constructor", "field", "variable", "class", "interface", "module", "property", "unit", "value", "enum", "keyword", "snippet",
   "color", "file", "reference", "folder", "enumMember", "constant", "struct", "event", "operator", "type"];
+/** Each kind's name (a key of the codeTools texts), as the icon's tooltip. */
 const KIND_NAMES: Record<string, string> = {
-  text: "Word", method: "Method", function: "Function", constructor: "Constructor", field: "Field", variable: "Variable", class: "Class", interface: "Interface", module: "Module",
-  property: "Property", unit: "Unit", value: "Value", enum: "Enum", keyword: "Keyword", snippet: "Snippet", color: "Colour", file: "File", reference: "Reference", folder: "Folder",
-  enumMember: "Enum member", constant: "Constant", struct: "Struct", event: "Event", operator: "Operator", type: "Type parameter",
+  text: "completion.kind.text", method: "completion.kind.method", function: "completion.kind.function", constructor: "completion.kind.constructor", field: "completion.kind.field",
+  variable: "completion.kind.variable", class: "completion.kind.class", interface: "completion.kind.interface", module: "completion.kind.module", property: "completion.kind.property",
+  unit: "completion.kind.unit", value: "completion.kind.value", enum: "completion.kind.enum", keyword: "completion.kind.keyword", snippet: "completion.kind.snippet",
+  color: "completion.kind.color", file: "completion.kind.file", reference: "completion.kind.reference", folder: "completion.kind.folder", enumMember: "completion.kind.enumMember",
+  constant: "completion.kind.constant", struct: "completion.kind.struct", event: "completion.kind.event", operator: "completion.kind.operator", type: "completion.kind.type",
 };
 const CUBE = '<path d="M8 1.8 13.5 4.9v6.2L8 14.2 2.5 11.1V4.9z"/><path d="M2.7 5 8 8l5.3-3M8 8v6"/>';
 /** The glyphs, drawn on a 16 by 16 grid with the text's colour (completion.css gives each kind its own). */
@@ -222,23 +227,22 @@ function docBox(...parts: (Node | null)[]) {
 function el(tag: string, cls: string, text?: string) { const n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; }
 
 // ---- Snippets ----
-const FROM: Record<SnippetDef["from"], string> = { "built-in": "A snippet that comes with the editor", yours: "One of your snippets", folder: "A snippet of this folder (.vscode)", pack: "" };
 /** A snippet's entry. `before`: the line's text before the typed word (a prefix such as "#region" starts with what
  *  isn't part of a word: it's offered when that's typed before it). */
 function snippetEntry(s: SnippetDef, before: string): Entry | null {
   const lead = /^\W*/.exec(s.prefix)![0].length;
   if (lead && !before.endsWith(s.prefix.slice(0, lead))) return null;
   const c: Completion = {
-    label: s.prefix, detail: s.description, type: "snippet",
+    label: s.prefix, detail: describe(s), type: "snippet",
     apply: (view, completion, from, to) => snippet(toTemplate(s.body, view.state))(view, completion, from - lead, to),
     info: () => docBox(
-      el("div", "cmp-doc-title", s.description),
-      el("div", "cmp-doc-note", s.from === "pack" ? `From the snippet pack "${s.pack?.title}" (Open VSX). Puts in:` : `${FROM[s.from]}. Puts in:`),
+      el("div", "cmp-doc-title", describe(s)),
+      el("div", "cmp-doc-note", s.from === "pack" ? i18n.t("codeTools:completion.fromPack", { pack: s.pack?.title }) : s.from === "yours" ? i18n.t("codeTools:completion.fromYours") : s.from === "folder" ? i18n.t("codeTools:completion.fromFolder") : i18n.t("codeTools:completion.fromBuiltIn")),
       el("pre", "cmp-doc-code", preview(s.body).replace(/\t/g, "  ")),
-      s.prefixes && s.prefixes.length > 1 ? el("div", "cmp-doc-note", `Also typed as ${s.prefixes.filter((p) => p !== s.prefix).join(", ")}.`) : null,
+      s.prefixes && s.prefixes.length > 1 ? el("div", "cmp-doc-note", i18n.t("codeTools:completion.alsoTyped", { prefixes: formatList(s.prefixes.filter((p) => p !== s.prefix), "unit") })) : null,
     ),
   };
-  metas.set(c, { kind: "snippet", tag: s.from === "pack" ? s.pack?.title || "snippet" : "snippet" });
+  metas.set(c, { kind: "snippet", tag: s.from === "pack" ? s.pack?.title || i18n.t("codeTools:completion.snippetTag") : i18n.t("codeTools:completion.snippetTag") });
   return { c, filter: s.prefix, lower: s.prefix.toLowerCase(), sort: "", group: 1, back: lead, keyword: s.from === "built-in" && KEYWORD_PREFIXES.has(s.prefix), ...(s.from === "yours" || s.from === "folder" ? { whose: 0 as const } : s.from === "pack" ? { whose: 1 as const } : {}) };
 }
 
@@ -338,7 +342,7 @@ function serverEntry(item: lsp.CompletionItem, defaults: lsp.CompletionList["ite
       // (Links in the docs open outside, not in place of the app.)
       for (const a of docs.querySelectorAll("a")) { a.target = "_blank"; a.rel = "noreferrer"; }
     }
-    return docBox(old ? el("div", "cmp-doc-note", "Not to be used anymore (deprecated).") : null, sig, docs);
+    return docBox(old ? el("div", "cmp-doc-note", i18n.t("codeTools:completion.deprecated")) : null, sig, docs);
   };
   const c: Completion = {
     label: item.label, type: kind,
@@ -461,7 +465,7 @@ const noneAt = StateEffect.define<number | null>();
 const noneNote = StateField.define<number | null>({
   create: () => null,
   update: (at, tr) => { for (const e of tr.effects) if (e.is(noneAt)) return e.value; return tr.docChanged || tr.selection ? null : at; },
-  provide: (f) => showTooltip.from(f, (at) => (at == null ? null : { pos: at, above: false, create: () => ({ dom: el("div", "cmp-none", "No suggestions here") }) })),
+  provide: (f) => showTooltip.from(f, (at) => (at == null ? null : { pos: at, above: false, create: () => ({ dom: el("div", "cmp-none", i18n.t("codeTools:completion.none")) }) })),
 });
 function sayNone(view: EditorView, pos: number) {
   // (Not while the list is being worked out: after it.)
@@ -485,7 +489,7 @@ export function closeLeftovers(view: EditorView) {
 function glyph(c: Completion) {
   const kind = metas.get(c)?.kind || "text";
   const span = el("span", `cmp-ico k-${kind}`);
-  span.title = KIND_NAMES[kind] || "";
+  span.title = KIND_NAMES[kind] ? i18n.t(KIND_NAMES[kind], { ns: "codeTools" }) : "";
   span.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${GLYPHS[kind] || GLYPHS.text}</svg>`;
   return span;
 }

@@ -7,6 +7,7 @@
 // The time is the AudioContext's own (speak.ts), so a voice held while someone may be starting to talk holds the words
 // too. Without a real voice (the stand-in of talkSpeech.ts) nothing is paced.
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { languageOf, SENTENCE_ENDS, spokenLength, writtenAt, type Lang } from "../../shared/sayable";
 import type { Part } from "../../shared/types";
 
 /** Words appear one by one over a sentence's sound (false: the whole sentence as the voice starts it). Tried both: one
@@ -24,7 +25,16 @@ const FENCE = /^\s*(`{3,}|~{3,})/;
 const SKIPPED = (l: string) => /^\s*\|/.test(l) || /\|\s*$/.test(l) || /^\s*([-*_]\s*){3,}$/.test(l) || /^\s*<\/?[a-z][^>]*>\s*$/i.test(l);
 const OWN = /^\s{0,3}#{1,6}\s|^\s*(?:[-*+]|\d+[.)])\s/;
 /** Where a sentence ends inside a paragraph (as speak.ts's SENTENCE_END, once what follows has begun). */
-const ENDS = /(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|z\.B|bzw|ca|Nr|Abs|usw)\.)(?<=[.!?…]["')\]]*)\s+(?=[^a-zäöü\s])/g;
+const ENDS = SENTENCE_ENDS;
+/** How many letters the voice says for a text, and where in the text it is after `n` of them: the voice says
+ *  "1.964,55 €" in forty-odd letters, so the words are drawn by what's said for them, not by how they're written. */
+const saidCache = new Map<string, { lang: Lang; len: number }>();
+function saidLength(text: string): number {
+  let c = saidCache.get(text);
+  if (!c) { const lang = languageOf(text); c = { lang, len: spokenLength(text, lang) }; if (saidCache.size > 200) saidCache.clear(); saidCache.set(text, c); }
+  return c.len;
+}
+const writtenAfter = (text: string, n: number) => { saidLength(text); return writtenAt(text, saidCache.get(text)!.lang, n); };
 
 /** A part's Markdown in pieces: its blocks (a paragraph, a heading, a list item, a code block, a table), and the
  *  paragraphs and items in sentences. `whole`: no more text will come (else the last piece may still grow, and is left
@@ -162,13 +172,15 @@ export function drawn(parts: Part[], pace: Pace | null | undefined): Part[] {
   const L = pace.line;
   if (L && L.first <= pace.full) {
     const segs = pace.segs.slice(pace.full, L.last + 1);
-    const total = segs.reduce((n, s) => n + s.say.length, 0);
+    // (By what's said: a number takes as long as its words.)
+    const total = segs.reduce((n, s) => n + saidLength(s.say), 0);
     let left = WORD_BY_WORD ? progress(L.t) * total : total;
     for (const s of segs) {
-      if (s.atOnce || s.to === Infinity || left >= s.say.length || !s.say.length) { show(s, s.to); left -= s.say.length; if (left < 0) break; continue; }
+      const len = saidLength(s.say);
+      if (s.atOnce || s.to === Infinity || left >= len || !len) { show(s, s.to); left -= len; if (left < 0) break; continue; }
       const p = parts[s.part];
       if (p?.type === "text") {
-        const c = cutAt(p.text, s.from, s.from + Math.floor((left / s.say.length) * (s.to - s.from)), s.to);
+        const c = cutAt(p.text, s.from, s.from + Math.floor((writtenAfter(s.say, left) / s.say.length) * (s.to - s.from)), s.to);
         if (c.at > s.from) { show(s, c.at); if (c.close) cut.set(s.part, c.close); }
       }
       break;
@@ -214,6 +226,6 @@ export function useSaidLine(): string | null {
   if (!said) return null;
   if (!said.t) return said.text;
   // (A word shows as the voice begins it.)
-  const n = Math.floor(progress(said.t) * said.text.length), sp = said.text.indexOf(" ", n + 1);
+  const n = writtenAfter(said.text, progress(said.t) * saidLength(said.text)), sp = said.text.indexOf(" ", n + 1);
   return !WORD_BY_WORD || sp < 0 ? said.text : `${said.text.slice(0, sp)}…`;
 }

@@ -4,6 +4,7 @@
 // shells found here — the one picked is remembered for the folder in use. A tab can be saved to the sidebar (an SSH
 // session included) and opened from there with a click.
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, Plus, Save, Server, Terminal as TerminalIcon, TriangleAlert, X } from "lucide-react";
 import type { ShellInfo, TermInfo } from "../../shared/term";
 import { api, post } from "../api";
@@ -30,6 +31,7 @@ interface Props {
 const tabOf = (s: TermInfo): Tab => ({ id: s.id, title: s.title, kind: s.kind, ...(s.savedId ? { savedId: s.savedId } : {}), ...(s.shell ? { shell: s.shell } : {}), folder: s.folder });
 
 export function TermDrawer({ open, onClose, folder, focus, onSave, secrets, sessions }: Props) {
+  const { t: tr } = useTranslation("projects");
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState("");
   const [shells, setShells] = useState<ShellInfo[]>([]);
@@ -125,8 +127,8 @@ export function TermDrawer({ open, onClose, folder, focus, onSave, secrets, sess
   const shown = tabs.find((t) => t.id === active);
 
   return (
-    <section className={`term-drawer${open ? "" : " closed"}`} style={{ height: `${h}px` }} aria-label="Terminals">
-      <div className="term-grip" title="Drag to change the height (double-click to put it back)"
+    <section className={`term-drawer${open ? "" : " closed"}`} style={{ height: `${h}px` }} aria-label={tr("drawer.aria")}>
+      <div className="term-grip" title={tr("drawer.resizeTip")}
         onPointerDown={(e) => {
           e.preventDefault();
           const y0 = e.clientY, h0 = h;
@@ -136,24 +138,24 @@ export function TermDrawer({ open, onClose, folder, focus, onSave, secrets, sess
         }}
         onDoubleClick={() => { setH(H_OR); localStorage.setItem("term-h", String(H_OR)); }} />
       <div className="term-bar">
-        <div className="term-tabs" role="tablist" aria-label="Open terminals">
+        <div className="term-tabs" role="tablist" aria-label={tr("drawer.tabsAria")}>
           {tabs.map((t) => (
-            <div key={t.id} role="tab" tabIndex={0} aria-selected={t.id === active} className={`term-tab${t.id === active ? " on" : ""}`} title={`${t.folder}\nMiddle-click closes it`}
+            <div key={t.id} role="tab" tabIndex={0} aria-selected={t.id === active} className={`term-tab${t.id === active ? " on" : ""}`} title={tr("drawer.tabTip", { folder: t.folder })}
               onClick={() => setActive(t.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setActive(t.id); }}
               onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }}
               onAuxClick={(e) => { if (e.button === 1) { e.stopPropagation(); close(t); } }}>
               {t.kind === "ssh" ? <Server /> : <TerminalIcon />}
               <span className="grow">{t.title}</span>
-              <span className="term-x" role="button" tabIndex={-1} title="Close this terminal" aria-label={`Close ${t.title}`}
+              <span className="term-x" role="button" tabIndex={-1} title={tr("drawer.closeTip")} aria-label={tr("drawer.closeAria", { title: t.title })}
                 onClick={(e) => { e.stopPropagation(); close(t); }}><X /></span>
             </div>
           ))}
         </div>
         <div className="term-acts">
           {note && <span className="term-note"><TriangleAlert /> {note}</span>}
-          {shown && <button className="icon-btn" title="Save this terminal to the sidebar, to open it from anywhere" onClick={() => onSave(shown)}><Save /></button>}
+          {shown && <button className="icon-btn" title={tr("drawer.saveTip")} onClick={() => onSave(shown)}><Save /></button>}
           <div className="menu-wrap" ref={menuEl}>
-            <button className="icon-btn" title="New terminal: pick the shell" aria-haspopup="menu" onClick={() => setMenu((m) => !m)}><Plus /></button>
+            <button className="icon-btn" title={tr("drawer.newTip")} aria-haspopup="menu" onClick={() => setMenu((m) => !m)}><Plus /></button>
             {menu && (
               <div className="menu up term-menu" role="menu">
                 {shells.map((s) => (
@@ -161,11 +163,11 @@ export function TermDrawer({ open, onClose, folder, focus, onSave, secrets, sess
                     <TerminalIcon /><span className="grow">{s.label}</span>{s.id === usual && <Check />}
                   </button>
                 ))}
-                {!shells.length && <span className="menu-item quiet">No shell was found here.</span>}
+                {!shells.length && <span className="menu-item quiet">{tr("drawer.noShells")}</span>}
               </div>
             )}
           </div>
-          <button className="icon-btn" title="Fold the terminal (Ctrl+`)" onClick={onClose}><ChevronDown /></button>
+          <button className="icon-btn" title={tr("drawer.collapseTip")} onClick={onClose}><ChevronDown /></button>
         </div>
       </div>
       <div className="term-body">
@@ -177,8 +179,8 @@ export function TermDrawer({ open, onClose, folder, focus, onSave, secrets, sess
         ))}
         {!tabs.length && (
           <div className="term-empty">
-            <TerminalIcon /> No terminal open. <button className="link-btn" onClick={() => setMenu(true)}><Plus /> Open one</button>
-            <span className="muted">— or a saved one from the sidebar, with Ctrl+` to fold this away.</span>
+            <TerminalIcon /> {tr("drawer.empty")} <button className="link-btn" onClick={() => setMenu(true)}><Plus /> {tr("drawer.new")}</button>
+            <span className="muted">{tr("drawer.orSaved")}</span>
           </div>
         )}
       </div>

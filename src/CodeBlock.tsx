@@ -2,6 +2,7 @@
 // (Which fenced block is shown this way and which becomes an artifact is decided in Artifact.tsx.)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 /** The highlighter (highlight.ts), fetched from the page's own files when the first code block shows; until it's
  *  there, and if it can't be had, code is shown uncoloured. */
@@ -82,12 +83,13 @@ export function CodeLines({ lang, text, marks }: { lang: string; text: string; m
 
 /** A code block inside the answer. */
 export function CodeBlock({ lang, text }: { lang: string; text: string }) {
+  const { t } = useTranslation("chat");
   const [copied, copy] = useCopy(text);
   return (
     <div className="codeblock">
       <div className="codeblock-head">
-        <span>{lang || "text"}</span>
-        <button type="button" className="icon-btn" title={copied ? "Copied" : "Copy this code"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
+        <span>{lang || t("art.text")}</span>
+        <button type="button" className="icon-btn" title={copied ? t("common:actions.copied") : t("art.copyTip")} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
       </div>
       <CodeLines lang={lang} text={text} />
     </div>

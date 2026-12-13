@@ -4,6 +4,7 @@
 // as VS Code does. With "Follow the app's theme" this does nothing and the app's own colours (the .tok-* rules)
 // stay. The editor's background and the colours that go with it are codetheme.css's, switched on by a class here.
 // Every editor follows a change at once, the open ones included.
+import i18n from "i18next";
 import { StateEffect, RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
@@ -68,10 +69,10 @@ export const codeTheme: Extension = [plugin, attrs];
 async function pickTheme(view: EditorView) {
   const now = choice().id;
   const items = [
-    { label: "Follow the app's theme", description: now ? "the app's own colours" : "in use", id: "" },
-    ...allThemes().map((t) => ({ label: t.name, description: `${t.kind === "dark" ? "Dark" : "Light"}${t.own ? " · yours" : ""}${t.id === now ? " · in use" : ""}`, id: t.id })),
+    { label: i18n.t("codeTools:themes.app"), description: now ? "" : i18n.t("codeTools:themes.inUse"), id: "" },
+    ...allThemes().map((t) => ({ label: t.name, description: [t.kind === "dark" ? i18n.t("codeTools:themes.dark") : i18n.t("codeTools:themes.light"), ...(t.own ? [i18n.t("codeTools:themes.custom")] : []), ...(t.id === now ? [i18n.t("codeTools:themes.inUse")] : [])].join(" · "), id: t.id })),
   ];
-  const got = await pick("Pick the code colours", items);
+  const got = await pick(i18n.t("codeTools:themes.pickTitle"), items);
   if (got) setCodeTheme({ id: (got as (typeof items)[number]).id });
   view.focus();
 }

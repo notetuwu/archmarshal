@@ -803,7 +803,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       if (tool.startsWith(OURS)) { show(stepOf(id, tool, q.input)); return reply({ behavior: "allow", updatedInput: q.input || {} }); }
       // A file that's kept from the model (the project's settings): refused, whatever is allowed otherwise.
       if (!question && !plan && namesHidden(scope, q.input)) {
-        step.status = "denied"; step.note = "Kept from the model (the project's settings)";
+        step.status = "denied"; step.note = "Private file";
         show(step); r.save();
         return reply({ behavior: "deny", message: "This file is kept from you by the user's settings for this project. Don't try to get at it another way: work without it, and say so if something can't be done without it." });
       }
@@ -892,7 +892,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
           if (!block.is_error) step.output = cut(reportOf(text));
         }
         // (Refused by the harness's own rules: a file the project keeps from the model.)
-        if (block.is_error && /denied by your permission settings/i.test(text) && scope.hide.length) { step.status = "denied"; step.note = "Kept from the model (the project's settings)"; }
+        if (block.is_error && /denied by your permission settings/i.test(text) && scope.hide.length) { step.status = "denied"; step.note = "Private file"; }
         else if (block.is_error && interrupted) step.note = "Stopped";
         else if (block.is_error) step.note = short(text.replace(/^Error:\s*/i, "").split("\n").find((l) => l.trim()) || "", 200); else delete step.note;
         // (Refused, or followed by a word, for going round in circles: said on the step.)

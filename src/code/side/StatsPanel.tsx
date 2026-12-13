@@ -2,6 +2,9 @@
 // It counts when the tab is first shown and when asked again, and says when it did. Shown: the totals, then a table
 // by language (each with its own colour, see stats-langs.ts), by folder, and the biggest files (a click opens one).
 // A project with several folders is counted folder by folder and shown as one, with a menu to look at one alone.
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
+import { collator, formatDateTime, formatList, formatNumber, formatTime } from "../../i18n/format";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, Copy, Lock, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import { api } from "../../api";
@@ -21,22 +24,23 @@ interface Progress { state: "idle" | "listing" | "counting"; done?: number; tota
 type Root = SideProps["roots"][number];
 
 const qs = (root: string) => new URLSearchParams({ root }).toString();
-const num = (n: number) => n.toLocaleString("en-US");
-const things = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+const num = (n: number) => formatNumber(n);
+/** "3 files", "1 line": a count with its word (`key`: a plural key of the codeTools texts). */
+const things = (n: number, key: "stats.files" | "stats.lines") => i18n.t(key, { ns: "codeTools", count: n, n: num(n) });
 /** A part of the whole in percent: one decimal while it's small, "<0.1%" for what would round to nothing. */
 function share(part: number, whole: number): string {
-  if (!whole || !part) return "0%";
-  const p = (part / whole) * 100;
-  return p < 0.1 ? "<0.1%" : p < 10 ? `${p.toFixed(1)}%` : `${Math.round(p)}%`;
+  const pc = (x: number, digits: number) => formatNumber(x, { style: "percent", maximumFractionDigits: digits, minimumFractionDigits: digits });
+  if (!whole || !part) return pc(0, 0);
+  const p = part / whole;
+  return p < 0.001 ? `<${pc(0.001, 1)}` : p < 0.1 ? pc(p, 1) : pc(p, 0);
 }
 /** "14:32" today, "11 Dec, 14:32" otherwise. */
 function when(at: number): string {
-  const d = new Date(at), time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+  return new Date(at).toDateString() === new Date().toDateString() ? formatTime(at) : formatDateTime(at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
-const took = (ms: number) => (ms < 950 ? `${Math.max(0.1, ms / 1000).toFixed(1)} s` : `${Math.round(ms / 1000)} s`);
+const took = (ms: number) => formatNumber(ms < 950 ? Math.max(0.1, ms / 1000) : Math.round(ms / 1000), { style: "unit", unit: "second", unitDisplay: "narrow", maximumFractionDigits: 1 });
 const add = (to: Sum, s: Sum) => { to.files += s.files; to.lines += s.lines; to.code += s.code; to.comment += s.comment; to.blank += s.blank; };
-const bySize = (a: Named, b: Named) => b.lines - a.lines || b.files - a.files || a.name.localeCompare(b.name);
+const bySize = (a: Named, b: Named) => b.lines - a.lines || b.files - a.files || collator().compare(a.name, b.name);
 
 /** What the tab shows: one folder's count, or several as one. */
 interface Shown extends Sum {
@@ -68,17 +72,18 @@ function shownOf(roots: Root[], counts: Record<string, Counted>): Shown | null {
 
 /** The counts as plain text, in columns, for pasting somewhere. */
 function asText(title: string, s: Shown): string {
+  const t = (key: string, o?: Record<string, unknown>) => i18n.t(key, { ns: "codeTools", ...o });
   const table = (head: string, rows: Named[]) => {
-    const cells = [[head, "Files", "Lines", "Code", "Comments", "Blank", "Share"], ...rows.map((r) => [r.name || "(files at the top)", num(r.files), num(r.lines), num(r.code), num(r.comment), num(r.blank), share(r.lines, s.lines)])];
+    const cells = [[head, t("stats.col.files"), t("stats.col.lines"), t("stats.col.code"), t("stats.col.comments"), t("stats.col.blank"), t("stats.col.share")], ...rows.map((r) => [r.name || t("stats.topFiles"), num(r.files), num(r.lines), num(r.code), num(r.comment), num(r.blank), share(r.lines, s.lines)])];
     const w = cells[0].map((_, i) => Math.max(...cells.map((c) => c[i].length)));
     return cells.map((c) => c.map((x, i) => (i ? x.padStart(w[i]) : x.padEnd(w[i]))).join("  ").trimEnd()).join("\n");
   };
   const parts = [
-    `${title}: files and lines of code, counted ${when(s.at)}`,
-    `${things(s.files, "file")}, ${things(s.lines, "line")}: ${num(s.code)} code (${share(s.code, s.lines)}), ${num(s.comment)} comments (${share(s.comment, s.lines)}), ${num(s.blank)} blank (${share(s.blank, s.lines)})`,
-    table("Language", s.langs),
-    table("Folder", s.folders),
-    s.biggest.length ? ["Biggest files", ...s.biggest.map((b) => `${num(b.lines).padStart(num(s.biggest[0].lines).length)}  ${b.path}`)].join("\n") : "",
+    t("stats.text.title", { title, when: when(s.at) }),
+    t("stats.text.totals", { files: things(s.files, "stats.files"), lines: things(s.lines, "stats.lines"), code: num(s.code), codeShare: share(s.code, s.lines), comments: num(s.comment), commentShare: share(s.comment, s.lines), blank: num(s.blank), blankShare: share(s.blank, s.lines) }),
+    table(t("stats.col.language"), s.langs),
+    table(t("stats.col.folder"), s.folders),
+    s.biggest.length ? [t("stats.biggest"), ...s.biggest.map((b) => `${num(b.lines).padStart(num(s.biggest[0].lines).length)}  ${b.path}`)].join("\n") : "",
   ];
   return parts.filter(Boolean).join("\n\n") + "\n";
 }
@@ -94,6 +99,7 @@ function RootMenu({ roots, value, onChange }: { roots: Root[]; value: string; on
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc, true);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc, true); };
   }, [open]);
+  const { t } = useTranslation("codeTools");
   const picked = roots.find((r) => r.path === value);
   const entry = (path: string, name: string, title: string) => (
     <button type="button" key={path || "all"} role="option" aria-selected={path === value} className={`menu-item${path === value ? " on" : ""}`} title={title} onClick={() => { onChange(path); setOpen(false); }}>
@@ -104,14 +110,14 @@ function RootMenu({ roots, value, onChange }: { roots: Root[]; value: string; on
   return (
     <div className="menu-wrap st-pick" ref={wrap}>
       <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        title={picked ? `The counts of ${picked.name} alone. Click to see another folder, or all of them together.` : `The counts of all ${roots.length} folders of the project together. Click to see one alone.`}>
-        <span>{picked ? picked.name : "All folders"}</span><ChevronDown />
+        title={t("stats.folderTip")}>
+        <span>{picked ? picked.name : t("stats.allFolders")}</span><ChevronDown />
       </button>
       {open && (
         <div className="menu down" role="listbox">
           <div className="menu-list">
-            {entry("", "All folders", "Every folder of the project, counted together")}
-            <div className="menu-head"><span>One folder</span><small>{roots.length}</small></div>
+            {entry("", t("stats.allFolders"), t("stats.allFoldersTip"))}
+            <div className="menu-head"><span>{t("stats.oneFolder")}</span><small>{roots.length}</small></div>
             {roots.map((r) => entry(r.path, r.name, r.path))}
           </div>
         </div>
@@ -122,16 +128,17 @@ function RootMenu({ roots, value, onChange }: { roots: Root[]; value: string; on
 
 /** A table of counts: a name with its bar, files, lines and its share of all lines. */
 function Table({ rows, total, colour, what }: { rows: Named[]; total: number; colour: boolean; what: string }) {
+  const { t } = useTranslation("codeTools");
   const most = Math.max(1, ...rows.map((r) => r.lines));
   return (
     <div className="st-table" role="table" aria-label={what}>
-      <div className="st-row st-cols" role="row"><span role="columnheader">{what}</span><span role="columnheader">Files</span><span role="columnheader">Lines</span><span role="columnheader">Share</span></div>
+      <div className="st-row st-cols" role="row"><span role="columnheader">{what}</span><span role="columnheader">{t("stats.col.files")}</span><span role="columnheader">{t("stats.col.lines")}</span><span role="columnheader">{t("stats.col.share")}</span></div>
       {rows.map((r) => {
         const c = colour ? hueOf(r.name) : null;
-        const name = r.name || "Files at the top";
+        const name = r.name || t("stats.topFiles");
         return (
           <div className="st-row" role="row" key={r.name} style={c ? ({ "--st-hue": c.hue, "--st-k": c.strength } as CSSProperties) : undefined}
-            title={`${name}: ${things(r.files, "file")}, ${things(r.lines, "line")}\n${num(r.code)} code, ${num(r.comment)} ${r.comment === 1 ? "comment" : "comments"}, ${num(r.blank)} blank\n${share(r.lines, total)} of all lines`}>
+            title={t("stats.rowTip", { name, files: things(r.files, "stats.files"), lines: things(r.lines, "stats.lines"), code: num(r.code), comments: num(r.comment), blank: num(r.blank), share: share(r.lines, total) })}>
             <span className={`st-name${r.name ? "" : " quiet"}`} role="cell">{c && <i className="st-dot" />}<span>{name}</span></span>
             <span className="st-bar" aria-hidden="true"><em style={{ width: `${r.lines ? Math.max(1.5, (r.lines / most) * 100) : 0}%` }} /></span>
             <span className="st-n" role="cell">{num(r.files)}</span>
@@ -155,6 +162,7 @@ export function StatsPanel(props: SideProps) {
 }
 
 function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
+  const { t } = useTranslation("codeTools");
   const [counts, setCounts] = useState<Record<string, Counted>>({});
   const [busy, setBusy] = useState<{ name: string; progress: Progress | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +187,7 @@ function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
           api<Progress>(`/api/code/x/stats/progress?${qs(r.path)}`).then((p) => { if (run.current === mine && p.state !== "idle") setBusy({ name: r.name, progress: p }); }).catch(() => { /* the count itself says what's wrong */ });
         }, 400);
         try { got[r.path] = await api<Counted>(`/api/code/x/stats?${qs(r.path)}`); }
-        catch (e) { throw new Error(`${list.length > 1 ? `${r.name}: ` : ""}${(e as Error).message || "the server didn't answer."}`); }
+        catch (e) { const why = (e as Error).message || t("inlineAi.noAnswer"); throw new Error(list.length > 1 ? `${r.name}: ${why}` : why); }
         finally { window.clearInterval(timer); }
         if (run.current !== mine) return;
       }
@@ -190,7 +198,7 @@ function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
     } finally {
       if (run.current === mine) setBusy(null);
     }
-  }, [roots]);
+  }, [roots, t]);
 
   // Counted when the tab is first shown, and again when the project's folders aren't the ones counted.
   useEffect(() => {
@@ -203,34 +211,34 @@ function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
   const current = counted?.key === key;
   const seen = useMemo(() => (current ? shownOf(view ? roots.filter((r) => r.path === view) : roots, counts) : null), [current, view, roots, counts]);
   const stale = !!counted && current && counted.changeN !== changeN;
-  const title = view ? roots.find((r) => r.path === view)?.name || "" : roots.length > 1 ? "All folders" : roots[0]?.name || "";
+  const title = view ? roots.find((r) => r.path === view)?.name || "" : roots.length > 1 ? t("stats.allFolders") : roots[0]?.name || "";
 
   const copy = () => {
     if (!seen) return;
     const done = () => { setCopied(true); window.clearTimeout(copiedTimer.current); copiedTimer.current = window.setTimeout(() => setCopied(false), 1600); };
-    const failed = () => say("The counts couldn't be copied: the browser didn't allow it.");
+    const failed = () => say(t("stats.copyError"));
     if (navigator.clipboard) navigator.clipboard.writeText(asText(title, seen)).then(done, failed); else failed();
   };
 
   const p = busy?.progress;
   const doing = !busy ? "" : !p || p.state === "listing"
-    ? `Looking for ${roots.length > 1 ? `${busy.name}'s` : "the"} files…${p?.total ? ` ${num(p.total)} so far` : ""}`
-    : `Counting${roots.length > 1 ? ` ${busy.name}` : ""}… ${num(p.done || 0)} of ${things(p.total || 0, "file")}`;
+    ? (p?.total ? (roots.length > 1 ? t("stats.findingInCount", { name: busy.name, n: num(p.total) }) : t("stats.findingCount", { n: num(p.total) })) : roots.length > 1 ? t("stats.findingIn", { name: busy.name }) : t("stats.finding"))
+    : roots.length > 1 ? t("stats.countingIn", { name: busy.name, done: num(p.done || 0), count: p.total || 0, total: num(p.total || 0) }) : t("stats.counting", { done: num(p.done || 0), count: p.total || 0, total: num(p.total || 0) });
   const langs = seen ? fewOf(seen.langs, all.langs) : [];
   const folders = seen ? fewOf(seen.folders, all.folders) : [];
-  const more = (id: string, n: number, what: string) => n > FEW + 3 && (
-    <button type="button" className="link-btn st-more" onClick={() => setAll((a) => ({ ...a, [id]: !a[id] }))}>{all[id] ? `Show the ${FEW} biggest` : `Show all ${num(n)} ${what}`}</button>
+  const more = (id: string, n: number, showAll: string) => n > FEW + 3 && (
+    <button type="button" className="link-btn st-more" onClick={() => setAll((a) => ({ ...a, [id]: !a[id] }))}>{all[id] ? t("stats.showBiggest", { count: FEW }) : showAll}</button>
   );
   const only = seen ? seen.binary + seen.generated + seen.large + seen.unread : 0;
 
   return (
     <div className="st">
       <div className="st-head">
-        {roots.length > 1 ? <RootMenu roots={roots} value={view} onChange={setView} /> : <span className="st-title">Files and lines</span>}
+        {roots.length > 1 ? <RootMenu roots={roots} value={view} onChange={setView} /> : <span className="st-title">{t("stats.title")}</span>}
         <span className="st-fill" />
-        <button type="button" className="icon-btn" disabled={!seen} title={copied ? "Copied" : "Copy these counts as text (the totals and the tables, in columns), to paste somewhere"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
+        <button type="button" className="icon-btn" disabled={!seen} title={copied ? t("common:actions.copied") : t("stats.copyTip")} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
         <button type="button" className={`icon-btn${stale && !busy ? " st-stale" : ""}`} disabled={!!busy} onClick={() => void count()}
-          title={busy ? "Counting…" : stale ? "Count again: files have changed since the last count" : "Count again (the counts don't follow the files by themselves)"}>
+          title={busy ? t("stats.countingShort") : stale ? t("stats.staleTip") : t("stats.againTip")}>
           <RefreshCw />
         </button>
       </div>
@@ -244,20 +252,20 @@ function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
         )}
         {error && !busy && (
           <div className="cs-note warn" role="alert">
-            <TriangleAlert /><span>The files couldn't be counted: {error}</span>
-            <button type="button" className="btn small" onClick={() => void count()}><RefreshCw /> Try again</button>
+            <TriangleAlert /><span>{t("stats.error", { error })}</span>
+            <button type="button" className="btn small" onClick={() => void count()}><RefreshCw /> {t("common:actions.tryAgain")}</button>
           </div>
         )}
-        {seen && !seen.files && <div className="empty">There are no files to count in {view || roots.length < 2 ? "this folder" : "these folders"}.</div>}
+        {seen && !seen.files && <div className="empty">{view || roots.length < 2 ? t("stats.emptyFolder") : t("stats.emptyFolders")}</div>}
         {seen && seen.files > 0 && (
           <>
             <div className="st-when">
-              Counted at {when(seen.at)}, in {took(seen.took)}{stale ? <>. <button type="button" className="link-btn" disabled={!!busy} onClick={() => void count()}>Files changed since: count again</button></> : "."}
+              {t("stats.counted", { when: when(seen.at), took: took(seen.took) })}{stale && <> <button type="button" className="link-btn" disabled={!!busy} onClick={() => void count()}>{t("stats.recount")}</button></>}
             </div>
-            <section className="box st-totals" aria-label="The totals">
+            <section className="box st-totals" aria-label={t("stats.totals")}>
               <div className="st-figs">
-                <div><b>{num(seen.files)}</b><span>{seen.files === 1 ? "file" : "files"}</span></div>
-                <div><b>{num(seen.lines)}</b><span>{seen.lines === 1 ? "line" : "lines"}</span></div>
+                <div><b>{num(seen.files)}</b><span>{t("stats.fileWord", { count: seen.files })}</span></div>
+                <div><b>{num(seen.lines)}</b><span>{t("stats.lineWord", { count: seen.lines })}</span></div>
               </div>
               {seen.lines > 0 && (
                 <>
@@ -265,37 +273,37 @@ function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
                     <em className="code" style={{ flexGrow: seen.code }} /><em className="comment" style={{ flexGrow: seen.comment }} /><em className="blank" style={{ flexGrow: seen.blank }} />
                   </div>
                   <div className="st-kinds">
-                    <div title="Lines with code on them"><i className="code" /><span>Code</span><b>{num(seen.code)}</b><small>{share(seen.code, seen.lines)}</small></div>
-                    <div title="Lines that are only a comment, or part of one that runs over lines"><i className="comment" /><span>Comments</span><b>{num(seen.comment)}</b><small>{share(seen.comment, seen.lines)}</small></div>
-                    <div title="Lines with nothing on them"><i className="blank" /><span>Blank</span><b>{num(seen.blank)}</b><small>{share(seen.blank, seen.lines)}</small></div>
+                    <div><i className="code" /><span>{t("stats.col.code")}</span><b>{num(seen.code)}</b><small>{share(seen.code, seen.lines)}</small></div>
+                    <div><i className="comment" /><span>{t("stats.col.comments")}</span><b>{num(seen.comment)}</b><small>{share(seen.comment, seen.lines)}</small></div>
+                    <div><i className="blank" /><span>{t("stats.col.blank")}</span><b>{num(seen.blank)}</b><small>{share(seen.blank, seen.lines)}</small></div>
                   </div>
                 </>
               )}
             </section>
 
             {seen.langs.length > 0 && (
-              <section aria-label="By language">
-                <h2 className="st-label"><span>By language</span><small>{num(seen.langs.length)}</small></h2>
-                <Table rows={langs} total={seen.lines} colour what="Language" />
-                {more("langs", seen.langs.length, "languages")}
+              <section aria-label={t("stats.byLanguage")}>
+                <h2 className="st-label"><span>{t("stats.byLanguage")}</span><small>{num(seen.langs.length)}</small></h2>
+                <Table rows={langs} total={seen.lines} colour what={t("stats.col.language")} />
+                {more("langs", seen.langs.length, t("stats.showAllLanguages", { count: seen.langs.length, n: num(seen.langs.length) }))}
               </section>
             )}
             {seen.folders.length > 0 && (
-              <section aria-label="By folder">
-                <h2 className="st-label"><span>By folder</span><small>{num(seen.folders.length)}</small></h2>
-                <Table rows={folders} total={seen.lines} colour={false} what="Folder" />
-                {more("folders", seen.folders.length, "folders")}
+              <section aria-label={t("stats.byFolder")}>
+                <h2 className="st-label"><span>{t("stats.byFolder")}</span><small>{num(seen.folders.length)}</small></h2>
+                <Table rows={folders} total={seen.lines} colour={false} what={t("stats.col.folder")} />
+                {more("folders", seen.folders.length, t("stats.showAllFolders", { count: seen.folders.length, n: num(seen.folders.length) }))}
               </section>
             )}
             {seen.biggest.length > 0 && (
-              <section aria-label="The biggest files">
-                <h2 className="st-label"><span>Biggest files</span><small>{num(seen.biggest.length)}</small></h2>
+              <section aria-label={t("stats.biggest")}>
+                <h2 className="st-label"><span>{t("stats.biggest")}</span><small>{num(seen.biggest.length)}</small></h2>
                 <div className="st-files">
                   {seen.biggest.map((b) => {
                     const c = hueOf(b.lang), dir = dirName(b.path), locked = hidden?.(b.path);
                     return (
                       <button type="button" className="st-file" key={b.path} style={{ "--st-hue": c.hue, "--st-k": c.strength } as CSSProperties} onClick={() => open(b.path)}
-                        title={`Open ${b.path}\n${b.lang}, ${things(b.lines, "line")}${locked ? "\nKept from the model" : ""}`}>
+                        title={`${b.path}\n${b.lang}, ${things(b.lines, "stats.lines")}${locked ? `\n${t("problems.hiddenTip")}` : ""}`}>
                         <i className="st-dot" />
                         <span className="st-file-name"><b>{baseName(b.path)}</b>{locked && <Lock />}{dir && <small>{dir}</small>}</span>
                         <span className="st-n">{num(b.lines)}</span>
@@ -309,15 +317,13 @@ function Stats({ roots, shown, open, say, changeN, hidden }: SideProps) {
             <div className="st-foot">
               {only > 0 && (
                 <p>
-                  {things(only, "file is", "files are")} counted as {only === 1 ? "a file" : "files"} only, without {only === 1 ? "its" : "their"} lines:{" "}
-                  {[seen.binary && `${num(seen.binary)} not text (pictures, fonts and the like)`, seen.generated && `${num(seen.generated)} written by a tool (lock files, minified code)`, seen.large && `${num(seen.large)} over 5 MB`, seen.unread && `${num(seen.unread)} that couldn't be read`].filter(Boolean).join(", ")}.
+                  {t("stats.only", { count: only, n: num(only), list: formatList([seen.binary && t("stats.binary", { n: num(seen.binary) }), seen.generated && t("stats.generated", { n: num(seen.generated) }), seen.large && t("stats.large", { n: num(seen.large) }), seen.unread && t("stats.unread", { n: num(seen.unread) })].filter((x): x is string => !!x), "unit") })}
                 </p>
               )}
               <p>
-                {seen.git ? "What git ignores isn't counted, and neither are" : seen.someGit ? "What git ignores isn't counted (a folder without git is counted whole), and neither are" : "Git doesn't say what to leave out here, so every file is counted, except"}
-                {" "}folders of fetched or built things (node_modules, dist and the like). The counts are of the files as they are saved.
+                {seen.git ? t("stats.skipGit") : seen.someGit ? t("stats.skipSomeGit") : t("stats.skipNoGit")} {t("stats.saved")}
               </p>
-              {seen.cut && <p className="warn">There are more than 300,000 files here: the count stopped there.</p>}
+              {seen.cut && <p className="warn">{t("stats.cut")}</p>}
             </div>
           </>
         )}

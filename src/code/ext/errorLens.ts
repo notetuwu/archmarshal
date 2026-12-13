@@ -8,6 +8,7 @@
 // so the cursor, the selection and copying work as they did. A line folded into another shows its problems on the
 // line it's folded into. Whether it's on is the person's choice, remembered in the browser; off, a class on the page
 // hides it everywhere at once (the wavy underlines stay). Its look is in ../css/errorlens.css.
+import i18n from "i18next";
 import { Prec, RangeSet, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { BlockType, Decoration, EditorView, GutterMarker, ViewPlugin, closeHoverTooltips, gutterLineClass, keymap, layer, showTooltip, type DecorationSet, type LayerMarker, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { forEachDiagnostic, setDiagnosticsEffect, type Diagnostic } from "@codemirror/lint";
@@ -115,10 +116,10 @@ class Message implements LayerMarker {
     const { row } = this, [text, more] = el.children as unknown as HTMLElement[];
     el.className = `cs-lens-msg cs-lens-${row.sev}${this.far ? " cs-lens-far" : ""}`;
     el.dataset.from = String(row.from);
-    el.title = row.more ? `Show this message in full, and the ${row.more} other${row.more > 1 ? "s" : ""} on this line` : "Show this message in full";
+    el.title = row.more ? i18n.t("codeTools:errorLens.showAllTip", { count: row.more }) : i18n.t("codeTools:errorLens.showTip");
     el.style.cssText = `left:${this.left}px;top:${this.top}px;height:${this.height}px;line-height:${this.height}px;--lens-left:${this.left}px`;
     text.className = "cs-lens-text"; text.textContent = row.text;
-    more.className = "cs-lens-more"; more.textContent = row.more ? `+${row.more} more` : "";
+    more.className = "cs-lens-more"; more.textContent = row.more ? i18n.t("codeTools:errorLens.more", { count: row.more }) : "";
   }
 }
 /** Where a line is on screen, asked of the line as it's drawn: `right` is where its text ends, after whatever another
@@ -200,7 +201,7 @@ function tipFor(state: EditorState, lineFrom: number): Tooltip | null {
       for (const { d, at } of found) {
         const item = dom.appendChild(document.createElement("div")), line = view.state.doc.lineAt(Math.min(at, view.state.doc.length));
         item.className = `cm-diagnostic cm-diagnostic-${sevOf(d)}`;
-        item.title = `Go to line ${line.number}, column ${at - line.from + 1}`;
+        item.title = i18n.t("codeTools:errorLens.goTo", { line: line.number, column: at - line.from + 1 });
         item.appendChild(document.createElement("span")).textContent = d.message;
         if (d.source) { const src = item.appendChild(document.createElement("div")); src.className = "cm-diagnosticSource"; src.textContent = d.source; }
         item.onmousedown = (e) => {
@@ -270,12 +271,12 @@ setEditorCommands({
     showOn();
     // (Every editor on the page draws its messages again, or takes them away.)
     for (const dom of document.querySelectorAll<HTMLElement>(".cm-editor")) EditorView.findFromDOM(dom)?.dispatch({ effects: redraw.of(null) });
-    view.state.facet(hostOf)?.say(on ? "Problems are shown in their lines." : "Problems are no longer shown in their lines. They stay underlined.", true);
+    view.state.facet(hostOf)?.say(on ? i18n.t("codeTools:errorLens.onToast") : i18n.t("codeTools:errorLens.offToast"), true);
     return true;
   },
   "editor.problemHere": (view) => {
     const row = rowAt(view.state, view.state.selection.main.head);
-    if (row) open(view, row); else view.state.facet(hostOf)?.say("There is no problem on this line.");
+    if (row) open(view, row); else view.state.facet(hostOf)?.say(i18n.t("codeTools:errorLens.none"));
     return true;
   },
 });

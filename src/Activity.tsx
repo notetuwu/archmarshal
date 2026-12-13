@@ -1,8 +1,10 @@
 // What the apps are busy with (shared/activity.ts): told by their pages (postMessage, App.tsx passes it on here) and
 // by their servers (server-sent events from /api/activity/events). Shown as a filling ring where an app's dot is in
 // the sidebar, and as the island: a pill at the top of the page while the person is looking at something else.
+import { sharedEvents } from "./sharedEvents";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, TriangleAlert } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { type Activity, LINGER, cleanActivity } from "../shared/activity";
 import type { AppInfo } from "../shared/types";
 import { AppIcon } from "./icons";
@@ -22,7 +24,7 @@ export function useActivity() {
 
   // The servers' side, as it changes (EventSource connects again by itself after a restart of the portal).
   useEffect(() => {
-    const src = new EventSource("/api/activity/events");
+    const src = sharedEvents("/api/activity/events");
     src.onmessage = (e) => {
       let ev: any;
       try { ev = JSON.parse(e.data); } catch { return; }
@@ -70,14 +72,15 @@ export function ActivityRing({ a, size = 16 }: { a: Activity; size?: number }) {
 /** The island: the newest activity of an app that isn't on screen, as a pill at the top; hovered, it shows the line
  *  more and the others. Clicked, it opens the app. */
 export function ActivityIsland({ list, apps, hiddenApp, onOpen }: { list: Activity[]; apps: AppInfo[]; hiddenApp: string; onOpen: (app: string) => void }) {
+  const { t } = useTranslation("common");
   const shown = list.filter((a) => a.app !== hiddenApp);
   const [wide, setWide] = useState(false);
   if (!shown.length) return null;
   const top = shown[0], others = shown.slice(1), app = (id: string) => apps.find((x) => x.id === id);
-  const pct = (a: Activity) => (a.state === "done" ? "Done" : a.state === "error" ? "Failed" : a.progress != null ? `${Math.round(a.progress * 100)}%` : "");
+  const pct = (a: Activity) => (a.state === "done" ? t("activity.done") : a.state === "error" ? t("activity.failed") : a.progress != null ? `${Math.round(a.progress * 100)}%` : "");
   return (
     <div className={`island ${top.state}${wide ? " wide" : ""}`} onMouseEnter={() => setWide(true)} onMouseLeave={() => setWide(false)}>
-      <button className="island-main" onClick={() => onOpen(top.app)} title={`Open ${app(top.app)?.name || top.app}`}>
+      <button className="island-main" onClick={() => onOpen(top.app)} title={t("activity.openTip", { app: app(top.app)?.name || top.app })}>
         <span className="island-icon"><AppIcon name={app(top.app)?.icon} /></span>
         <span className="island-text"><b>{top.label}</b>{wide && top.detail && <small>{top.detail}</small>}</span>
         {pct(top) && <span className="island-pct">{pct(top)}</span>}

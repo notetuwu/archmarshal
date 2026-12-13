@@ -4,6 +4,7 @@
 // options are remembered (kept, files.ts). Something else can hand it text: a window event "cs:types" with {text}.
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, TextCursorInput, TriangleAlert, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { CodeLines, useCopy } from "../../CodeBlock";
 import { baseName, kept } from "../files";
 import type { SideProps } from "./types";
@@ -26,12 +27,12 @@ function remembered(): Kept {
   };
 }
 
-/** The options, as tick boxes: what each says, and what it means (the tooltip). */
+/** The options, as tick boxes: what each says, and what it means (the tooltip); keys of the codeTools texts. */
 const OPTIONS: { key: OptionKey; label: string; title: string }[] = [
-  { key: "missing", label: "Missing keys are null", title: "A key that some items of a list don't have. Off: it may be left out (x?: T). On: it's always there and may be null (x: T | null)." },
-  { key: "readonly", label: "Read-only fields", title: "Fields that can't be set again once the object is made (readonly, val, let, frozen), in the language's own words." },
-  { key: "exported", label: "Seen from other files", title: "Each type can be used from other files (export, pub, public). Off: it stays in its own file or package." },
-  { key: "formats", label: "Notice dates and UUIDs", title: "Text that is a date, a time or a UUID gets the language's type for it instead of plain text." },
+  { key: "missing", label: "types.option.missing", title: "types.option.missingTip" },
+  { key: "readonly", label: "types.option.readonly", title: "types.option.readonlyTip" },
+  { key: "exported", label: "types.option.exported", title: "types.option.exportedTip" },
+  { key: "formats", label: "types.option.formats", title: "types.option.formatsTip" },
 ];
 
 /** (The code view calls a tab as a function, so the tab itself has to be a component of its own to keep its state.) */
@@ -40,14 +41,15 @@ export function TypesPanel(props: SideProps) {
 }
 
 function Types({ active, editors, say }: SideProps) {
-  const [text, setText] = useState(() => { const t = waiting || ""; waiting = null; return t; });
+  const { t } = useTranslation("codeTools");
+  const [text, setText] = useState(() => { const got = waiting || ""; waiting = null; return got; });
   const [name, setName] = useState("");
   const [opts, setOpts] = useState(remembered);
   const box = useRef<HTMLTextAreaElement>(null);
   const change = (patch: Partial<Kept>) => setOpts((o) => { const next = { ...o, ...patch }; kept.set(KEY, next); return next; });
 
   useEffect(() => {
-    const take = (e: Event) => { const t = (e as CustomEvent<{ text?: unknown }>).detail?.text; waiting = null; if (typeof t === "string") { setText(t); box.current?.focus(); } };
+    const take = (e: Event) => { const got = (e as CustomEvent<{ text?: unknown }>).detail?.text; waiting = null; if (typeof got === "string") { setText(got); box.current?.focus(); } };
     window.addEventListener("cs:types", take);
     return () => window.removeEventListener("cs:types", take);
   }, []);
@@ -68,14 +70,14 @@ function Types({ active, editors, say }: SideProps) {
   const useSelection = () => {
     const sel = active && editors ? editors.selection(active) : "";
     if (sel.trim()) setText(sel);
-    else say(active ? `Nothing is selected in ${file}. Select an object there first.` : "Open a file and select an object in it first.");
+    else say(active ? t("types.noSelection", { file }) : t("types.noFile"));
   };
   const insert = () => {
     if (!active || !editors || !code) return;
     // (The type appearing in the file says it worked; only when it couldn't be put in is there something to say.)
     const before = editors.docText(active);
     editors.replaceSelection(active, code);
-    if (editors.docText(active) === before) say(before == null ? `${file} isn't open as text, so the type can't be put into it. Copy it instead.` : `${file} can't be changed here, so nothing was inserted. Copy the type instead.`);
+    if (editors.docText(active) === before) say(before == null ? t("types.notText", { file }) : t("types.readOnly", { file }));
   };
   /** Puts the cursor in the box where the reading stopped. */
   const showPlace = () => { if (result.ok || !box.current) return; box.current.focus(); box.current.setSelectionRange(Math.min(text.length, result.pos), Math.min(text.length, result.pos + 1)); };
@@ -84,16 +86,16 @@ function Types({ active, editors, say }: SideProps) {
     <div className="ty">
       <LangMenu value={opts.lang} onChange={(id) => change({ lang: id })} />
       <label className="field ty-name">
-        <span>The type's name</span>
-        <input value={name} spellCheck={false} placeholder={out?.suggested || "Root"} onChange={(e) => setName(e.target.value)} title="What the outermost type is called. Left empty, it's named after what the object was assigned to (const user = … gives User), or Root. The types inside it are named after their keys." />
+        <span>{t("types.name")}</span>
+        <input value={name} spellCheck={false} placeholder={out?.suggested || "Root"} onChange={(e) => setName(e.target.value)} title={t("types.nameTip")} />
       </label>
       <div className="ty-in">
-        <textarea ref={box} value={text} spellCheck={false} wrap="off" aria-label="The object to make a type from" aria-invalid={!result.ok && !result.empty}
-          placeholder={'Paste an object here: JSON, or as it\'s written in JavaScript.\n\n{ id: 1, name: "Ada", tags: ["a"] }'} onChange={(e) => setText(e.target.value)} />
+        <textarea ref={box} value={text} spellCheck={false} wrap="off" aria-label={t("types.inputAria")} aria-invalid={!result.ok && !result.empty}
+          placeholder={'{ id: 1, name: "Ada", tags: ["a"] }'} onChange={(e) => setText(e.target.value)} />
         <div className="ty-in-foot">
           <button type="button" className="btn small" onClick={useSelection} disabled={!active || !editors}
-            title={active ? `Take what's selected in ${file} as the object` : "Takes what's selected in the open file as the object. No file is open."}>Use the selection</button>
-          {text && <button type="button" className="icon-btn" title="Empty the box" onClick={() => { setText(""); box.current?.focus(); }}><X /></button>}
+            title={active ? t("types.useSelectionTip", { file }) : t("types.noFileTip")}>{t("types.useSelection")}</button>
+          {text && <button type="button" className="icon-btn" title={t("common:actions.clear")} onClick={() => { setText(""); box.current?.focus(); }}><X /></button>}
         </div>
       </div>
       {lang.uses.length > 0 && (
@@ -101,9 +103,9 @@ function Types({ active, editors, say }: SideProps) {
           {OPTIONS.filter((o) => lang.uses.includes(o.key)).map((o) => {
             const on = o.key === "missing" ? opts.missing === "nullable" : opts[o.key];
             return (
-              <label className="check" key={o.key} title={o.title}>
+              <label className="check" key={o.key} title={t(o.title)}>
                 <input type="checkbox" checked={on} onChange={(e) => change(o.key === "missing" ? { missing: e.target.checked ? "nullable" : "optional" } : { [o.key]: e.target.checked })} />
-                <span>{o.label}</span>
+                <span>{t(o.label)}</span>
               </label>
             );
           })}
@@ -112,21 +114,21 @@ function Types({ active, editors, say }: SideProps) {
       {!result.ok && !result.empty && (
         <div className="cs-note warn ty-error" role="alert">
           <TriangleAlert />
-          <span>Line {result.line}, column {result.col}: {result.message} <button type="button" className="link-btn" title="Put the cursor in the box where the reading stopped" onClick={showPlace}>Show where</button></span>
+          <span>{t("types.errorAt", { line: result.line, col: result.col, message: result.message })} <button type="button" className="link-btn" onClick={showPlace}>{t("types.showWhere")}</button></span>
         </div>
       )}
       {out ? (
-        <div className={`codeblock ty-out${result.ok ? "" : " stale"}`} title={result.ok ? undefined : "The type as it was before the mistake"}>
+        <div className={`codeblock ty-out${result.ok ? "" : " stale"}`} title={result.ok ? undefined : t("types.staleTip")}>
           <div className="codeblock-head">
-            <span>{lang.name}{out.types > 1 ? `, ${out.types} types` : ""}</span>
-            <button type="button" className="icon-btn" title={copied ? "Copied" : "Copy the type"} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
+            <span>{out.types > 1 ? t("types.langCount", { lang: lang.name, count: out.types }) : lang.name}</span>
+            <button type="button" className="icon-btn" title={copied ? t("common:actions.copied") : t("types.copy")} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
             <button type="button" className="icon-btn" disabled={!active || !editors} onClick={insert}
-              title={active ? `Insert at the cursor in ${file} (in place of what's selected there)` : "Inserts the type at the cursor of the open file. No file is open."}><TextCursorInput /></button>
+              title={active ? t("types.insertTip", { file }) : t("types.noFileTip")}><TextCursorInput /></button>
           </div>
           <CodeLines lang={out.hl} text={code.replace(/\n$/, "")} />
         </div>
       ) : !result.ok && result.empty && (
-        <div className="ty-empty">The type shows here as you type. Lists of objects become one type that fits them all, and what's nested gets a type of its own.</div>
+        <div className="ty-empty">{t("types.empty")}</div>
       )}
     </div>
   );
@@ -135,6 +137,7 @@ function Types({ active, editors, say }: SideProps) {
 /** The language, picked from a menu as the model is (ModelMenu.tsx): a find field, groups, a tick on the chosen one;
  *  the arrow keys and Enter work from the find field. */
 function LangMenu({ value, onChange }: { value: LangId; onChange: (id: LangId) => void }) {
+  const { t } = useTranslation("codeTools");
   const [open, setOpen] = useState(false), [find, setFind] = useState(""), [up, setUp] = useState(false), [at, setAt] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -162,7 +165,7 @@ function LangMenu({ value, onChange }: { value: LangId; onChange: (id: LangId) =
   }, [open]);
 
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = LANGS.filter((l) => words.every((w) => `${l.name} ${l.group}`.toLowerCase().includes(w)));
+  const shown = LANGS.filter((l) => words.every((w) => `${l.name} ${t(l.group)}`.toLowerCase().includes(w)));
   const groups = [...new Set(shown.map((l) => l.group))];
   const picked = LANGS.find((l) => l.id === value) || LANGS[0];
   const show = () => { setFind(""); setAt(Math.max(0, LANGS.findIndex((l) => l.id === value))); setOpen(true); };
@@ -176,16 +179,16 @@ function LangMenu({ value, onChange }: { value: LangId; onChange: (id: LangId) =
     <div className="menu-wrap ty-lang" ref={wrap}>
       <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); show(); } }}
-        title="The language the type is written in">
+        title={t("types.langTip")}>
         <span>{picked.name}</span><ChevronDown />
       </button>
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">
-          <input className="menu-find" autoFocus placeholder="Find a language…" value={find} spellCheck={false} onKeyDown={keys} onChange={(e) => { setFind(e.target.value); setAt(0); }} />
+          <input className="menu-find" autoFocus placeholder={t("types.findLang")} aria-label={t("types.findLang")} value={find} spellCheck={false} onKeyDown={keys} onChange={(e) => { setFind(e.target.value); setAt(0); }} />
           <div className="menu-list">
             {groups.map((g) => (
               <div key={g}>
-                <div className="menu-head"><span>{g}</span></div>
+                <div className="menu-head"><span>{t(g)}</span></div>
                 {shown.filter((l) => l.group === g).map((l) => {
                   const i = shown.indexOf(l);
                   return (
@@ -196,7 +199,7 @@ function LangMenu({ value, onChange }: { value: LangId; onChange: (id: LangId) =
                 })}
               </div>
             ))}
-            {!shown.length && <div className="menu-empty">No language fits that.</div>}
+            {!shown.length && <div className="menu-empty">{t("types.noLang")}</div>}
           </div>
         </div>
       )}

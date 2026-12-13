@@ -4,6 +4,7 @@
 // the cursor from parameter to parameter, and goes when the cursor leaves the call, on Escape, or when the editor
 // loses the keyboard. A function with several forms says which one is shown ("1 of 2"): the arrows beside it, or the
 // Up and Down keys (round from the last to the first), go through them. (The LSP client has one of its own, which shows the function's doc only.)
+import i18n from "i18next";
 import { Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, keymap, showTooltip, type Command, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { completionStatus } from "@codemirror/autocomplete";
@@ -76,9 +77,9 @@ function draw(view: EditorView, s: Shown): HTMLElement {
       // (The editor keeps the keyboard, so the box stays.)
       b.addEventListener("mousedown", (e) => { e.preventDefault(); step(view, by); });
     };
-    btn(CHEVRON_UP, "The form before this one (Up)", -1);
-    nav.appendChild(el("span", "cs-sig-n", `${active + 1} of ${n}`));
-    btn(CHEVRON_DOWN, "The next form of this function (Down)", 1);
+    btn(CHEVRON_UP, i18n.t("codeTools:hover.prevSignature"), -1);
+    nav.appendChild(el("span", "cs-sig-n", i18n.t("codeTools:hover.signatureOf", { n: active + 1, total: n })));
+    btn(CHEVRON_DOWN, i18n.t("codeTools:hover.nextSignature"), 1);
   }
   if (param?.documentation) {
     const row = el("div", "cs-sig-param cs-md");
@@ -139,7 +140,7 @@ const asker = ViewPlugin.fromClass(class {
     const view = this.view, pos = view.state.selection.main.head;
     const say = (text: string) => { if (context.triggerKind === 1) view.state.facet(hostOf)?.say(text); };
     if (!plugin.client.connected) return;
-    if (plugin.client.serverCapabilities && !plugin.client.serverCapabilities.signatureHelpProvider) return say("This file's language server doesn't tell the parameters of a call.");
+    if (plugin.client.serverCapabilities && !plugin.client.serverCapabilities.signatureHelpProvider) return say(i18n.t("codeTools:hover.noSignatureHelp"));
     if (this.req) this.req.drop = true;
     const req = (this.req = { pos, drop: false });
     try { plugin.client.sync(); } catch { return; }
@@ -155,9 +156,9 @@ const asker = ViewPlugin.fromClass(class {
         view.dispatch({ effects: setShown.of({ data: r, active, pos: alike ? cur!.pos : req.pos }) });
       } else {
         if (cur) view.dispatch({ effects: setShown.of(null) });
-        say("There are no parameters to show here: the cursor isn't inside a call.");
+        say(i18n.t("codeTools:hover.notInCall"));
       }
-    }, (e) => { if (!req.drop) say(`The parameters couldn't be asked for: ${e?.message || e}`); });
+    }, (e) => { if (!req.drop) say(i18n.t("codeTools:hover.signatureError", { error: e?.message || String(e) })); });
   }
   destroy() { clearTimeout(this.timer); if (this.req) this.req.drop = true; }
 });

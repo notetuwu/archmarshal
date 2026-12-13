@@ -2,6 +2,7 @@
 // they're doing right now, for every part of the page that shows or changes it: the editor (inlineAi.ts), the status
 // bar's item (inlineAi-status.tsx) and Settings → Code editor (../settings/AiSettings.tsx). Nothing of the editor
 // is loaded by this file, so Settings can use it before a file was ever opened.
+import i18n from "i18next";
 import { useSyncExternalStore } from "react";
 import { api, put } from "../../api";
 
@@ -30,7 +31,7 @@ function set(patch: Partial<SuggestNow>) { now = { ...now, ...patch }; for (cons
 let asked: Promise<void> | null = null;
 /** Reads what was chosen from the server, once. */
 export function loadSuggest(): Promise<void> {
-  return (asked ??= api<{ settings: Suggest }>(AT).then((r) => set({ settings: r.settings, loaded: true, unread: "" }), (e) => { asked = null; set({ unread: (e as Error).message || "The server didn't answer." }); }));
+  return (asked ??= api<{ settings: Suggest }>(AT).then((r) => set({ settings: r.settings, loaded: true, unread: "" }), (e) => { asked = null; set({ unread: (e as Error).message || i18n.t("codeTools:inlineAi.noAnswer") }); }));
 }
 loadSuggest();
 /** Reads what was chosen again (a chat changed it for the person: src/ownSettings.ts). */

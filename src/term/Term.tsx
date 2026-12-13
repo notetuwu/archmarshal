@@ -2,6 +2,8 @@
 // on the server, so this can lose its connection (a reload, a restart of the server) and say so: what comes back is
 // replayed from the server's kept output; what's gone for good offers to start again.
 import { useEffect, useRef, useState } from "react";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import { LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import type { Terminal as XTerm, ITheme } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
@@ -42,6 +44,7 @@ function themeFromVars(): ITheme {
 const fontPx = () => parseFloat(getComputedStyle(document.body).fontSize) || 13;
 
 export function Term({ tab, active, onRestart, canAuth, onNote }: Props) {
+  const { t: tr } = useTranslation("projects");
   const holder = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm | null>(null), fit = useRef<FitAddon | null>(null);
   const ws = useRef<WebSocket | null>(null);
@@ -112,7 +115,7 @@ export function Term({ tab, active, onRestart, canAuth, onNote }: Props) {
             let m: TermEvent;
             try { m = JSON.parse(e.data); } catch { return; }
             if (m.t === "hello") { if (!m.alive) setNet("end"); }
-            else if (m.t === "exit") { t.write(`\r\n\x1b[90m[The shell ended${m.code ? `, code ${m.code}` : ""}]\x1b[0m\r\n`); setNet("end"); }
+            else if (m.t === "exit") { t.write(`\r\n\x1b[90m${m.code ? i18n.t("projects:term.endedCode", { code: m.code }) : i18n.t("projects:term.ended")}\x1b[0m\r\n`); setNet("end"); }
             else if (m.t === "gone") setNet("gone");
             else if (m.t === "note") onNoteRef.current?.(m.text);
           } else t.write(new Uint8Array(e.data));
@@ -152,12 +155,12 @@ export function Term({ tab, active, onRestart, canAuth, onNote }: Props) {
   return (
     <div className="term-pane">
       <div className="term-holder" ref={holder} />
-      {(net === "wait" || net === "retry") && <span className={`term-net${net === "retry" ? " retry" : ""}`}>{net === "wait" ? <LoaderCircle className="spin" /> : <LoaderCircle className="spin" />} {net === "wait" ? "Connecting…" : "Reconnecting…"}</span>}
-      {net === "end" && <span className="term-net end">The shell ended</span>}
+      {(net === "wait" || net === "retry") && <span className={`term-net${net === "retry" ? " retry" : ""}`}>{net === "wait" ? <LoaderCircle className="spin" /> : <LoaderCircle className="spin" />} {net === "wait" ? tr("term.connecting") : tr("term.reconnecting")}</span>}
+      {net === "end" && <span className="term-net end">{tr("term.exited")}</span>}
       {net === "gone" && (
         <div className="term-gone">
-          <TriangleAlert /> <span>This terminal is gone — the server it ran on restarted.</span>
-          <button className="btn" onClick={() => onRestart(tab)}><RotateCw /> Start it again</button>
+          <TriangleAlert /> <span>{tr("term.gone")}</span>
+          <button className="btn" onClick={() => onRestart(tab)}><RotateCw /> {tr("term.restart")}</button>
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@
 // theme's places — the accent the liveliest colour, the surfaces from the picture's own tones — with every pair that
 // carries text checked for readability (the WCAG ratios) and nudged until it passes. Pure functions over pixel data,
 // so they can be tried without a browser.
+import i18n from "i18next";
 import type { ThemeColors } from "../shared/theme";
 
 // ---------- colour maths ----------
@@ -156,14 +157,17 @@ export function enforceAccentInk(c: ThemeColors): string {
   return best();
 }
 
-/** The pairs that carry text, with what each needs. The Theme page shows these and offers to fix a failing one. */
-export const CHECKS: { label: string; a: keyof ThemeColors; b: keyof ThemeColors; need: number }[] = [
-  { label: "Text on the background", a: "ink", b: "bg", need: 4.5 },
-  { label: "Text on panels", a: "ink", b: "panel", need: 4.5 },
-  { label: "Quiet text on the background", a: "muted", b: "bg", need: 4.5 },
-  { label: "Accent on the background", a: "accent", b: "bg", need: 3 },
-  { label: "Text on accent", a: "accentInk", b: "accent", need: 4.5 },
+/** The pairs that carry text, with what each needs. The Theme page shows these and offers to fix a failing one.
+ *  (`label` is read in the language shown: a whole key of the `common` texts each.) */
+const CHECK_KEYS: { labelKey: string; a: keyof ThemeColors; b: keyof ThemeColors; need: number }[] = [
+  { labelKey: "contrast.inkOnBg", a: "ink", b: "bg", need: 4.5 },
+  { labelKey: "contrast.inkOnPanel", a: "ink", b: "panel", need: 4.5 },
+  { labelKey: "contrast.mutedOnBg", a: "muted", b: "bg", need: 4.5 },
+  { labelKey: "contrast.accentOnBg", a: "accent", b: "bg", need: 3 },
+  { labelKey: "contrast.inkOnAccent", a: "accentInk", b: "accent", need: 4.5 },
 ];
+export const CHECKS: { label: string; a: keyof ThemeColors; b: keyof ThemeColors; need: number }[] = CHECK_KEYS.map(({ labelKey, ...k }) =>
+  Object.defineProperty({ ...k } as { label: string; a: keyof ThemeColors; b: keyof ThemeColors; need: number }, "label", { get: () => i18n.t(labelKey, { ns: "common" }), enumerable: true }));
 export function contrastReport(c: ThemeColors) {
   return CHECKS.map((k) => { const ratio = contrast(c[k.a], c[k.b]); return { ...k, ratio, ok: ratio >= k.need }; });
 }
@@ -195,7 +199,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("That picture wouldn't open."));
+    img.onerror = () => reject(new Error(i18n.t("contrast.openError", { ns: "common" })));
     img.src = src;
   });
 }
@@ -203,7 +207,7 @@ export function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error("The picture couldn't be read."));
+    r.onerror = () => reject(new Error(i18n.t("contrast.readError", { ns: "common" })));
     r.readAsDataURL(file);
   });
 }

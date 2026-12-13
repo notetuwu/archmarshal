@@ -375,7 +375,7 @@ const intoProject: OwnTool = {
 const SETTINGS: Record<string, string> = {
   local: "local models (Ollama, Strata, other local servers)", ollama: "Ollama", strata: "Strata", cloud: "online models (Claude Code, API keys, other servers)", usage: "usage and limits",
   chat: "chat (default model, context, instructions, notifications)", voice: "voice input and reading aloud", talk: "conversation mode", search: "web search", apps: "apps", skills: "skills",
-  accounts: "Google accounts (Mail, Drive)", editor: "the code editor", keys: "keyboard shortcuts", lsp: "language servers", start: "what shows when Archmarshal opens", theme: "the theme", updates: "updates",
+  accounts: "Google accounts (Mail, Drive)", editor: "the code editor", keys: "keyboard shortcuts", lsp: "language servers", start: "what shows when Archmarshal opens", language: "the language the page is shown in", theme: "the theme", updates: "updates",
 };
 const PLACES = ["chat", "project", "app", "mail", "search", "settings", "terminal", "new_chat"];
 

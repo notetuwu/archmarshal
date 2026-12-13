@@ -16,6 +16,7 @@ import { formatView } from "./ext/format";
 import { lspCompletion } from "./ext/completion";
 import { lspHover } from "./ext/hover";
 import type * as lsp from "vscode-languageserver-protocol";
+import i18n from "i18next";
 import type { LspList, LspServerInfo } from "../../shared/editor";
 import { api, post } from "../api";
 import { peekOpen, type PeekFill, type PeekPlace } from "./ext/peek";
@@ -143,7 +144,7 @@ class Files extends Workspace {
   updateFile(uri: string, update: TransactionSpec) { const f = this.getFile(uri); if (f) this.conn.host.apply(f.path, update); }
   async displayFile(uri: string) {
     const path = await nameFor(uri, this.conn.host, this.conn.owner.open());
-    if (!path) { this.conn.host.say(`That's in ${fromUri(uri)}, which isn't one of this view's folders.`); return null; }
+    if (!path) { this.conn.host.say(i18n.t("code:lsp.outside", { path: fromUri(uri) })); return null; }
     return this.conn.host.display(path);
   }
 }
@@ -299,18 +300,18 @@ class Conn {
   async start() {
     this.state = "starting"; this.message = ""; this.host.changed();
     let info: LspServerInfo | undefined;
-    try { info = (await lspList(this.root)).servers.find((s) => s.id === this.server.id); } catch (e) { return this.fail(`The server isn't answering: ${(e as Error).message}`); }
+    try { info = (await lspList(this.root)).servers.find((s) => s.id === this.server.id); } catch (e) { return this.fail(i18n.t("code:lsp.serverDown", { error: (e as Error).message })); }
     if (info) this.server = info;
     if (!info?.ready) { this.state = info?.installing ? "installing" : "missing"; this.message = info?.error || ""; this.host.changed(); return; }
     const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/code/lsp/ws?${new URLSearchParams({ server: this.server.id, root: this.root })}`);
     this.ws = ws;
     const transport: Transport = {
-      send: (m) => { if (ws.readyState !== WebSocket.OPEN) throw new Error("The language server isn't connected."); ws.send(m); },
+      send: (m) => { if (ws.readyState !== WebSocket.OPEN) throw new Error(i18n.t("code:lsp.notConnected")); ws.send(m); },
       subscribe: (h) => { this.handlers.add(h); },
       unsubscribe: (h) => { this.handlers.delete(h); },
     };
     ws.onmessage = (ev) => this.heard(String(ev.data));
-    ws.onclose = () => { if (this.ws === ws && this.state !== "off") this.fail(this.message || `The ${this.server.name} language server stopped.`); };
+    ws.onclose = () => { if (this.ws === ws && this.state !== "off") this.fail(this.message || i18n.t("code:lsp.stopped", { name: this.server.name })); };
     ws.onopen = () => {
       this.client.connect(transport);
       this.client.initializing.then(() => {
@@ -318,7 +319,7 @@ class Conn {
         this.state = "ready"; this.host.changed();
         for (const f of this.workspace.files) this.host.attach(f.path, this.client.plugin(f.uri, f.languageId));
         this.touched();
-      }, (e) => this.fail(`It didn't start: ${e?.message || e}`));
+      }, (e) => this.fail(i18n.t("code:lsp.startError", { error: e?.message || e })));
     };
   }
   /** What the server sends: its own requests to the client are answered here (the client only takes replies and
@@ -534,8 +535,8 @@ export function createLsp(host: LspHost) {
         }
         n += edits.length;
       }
-      if (skipped.length) host.say(`${skipped.length === 1 ? "One file" : `${skipped.length} files`} weren't changed, because they're outside this view's folders: ${skipped.slice(0, 3).map(baseName).join(", ")}${skipped.length > 3 ? "…" : ""}`);
-      else if (onDisk) host.say(`Changed ${n} ${n === 1 ? "place" : "places"} in ${byUri.size} ${byUri.size === 1 ? "file" : "files"}. ${onDisk === 1 ? "One of them wasn't open, so it was" : `${onDisk} of them weren't open, so they were`} saved straight away.`);
+      if (skipped.length) host.say(i18n.t("code:lsp.edit.skipped", { count: skipped.length }));
+      else if (onDisk) host.say(`${i18n.t("code:lsp.edit.changed", { count: byUri.size })} ${i18n.t("code:lsp.edit.saved", { count: onDisk })}`);
       return n;
     },
   };
@@ -572,13 +573,14 @@ export function createLsp(host: LspHost) {
    *  (some answer for a keyword with the name it introduces); `nothing`: what's said when there's nothing to go to. */
   function about(view: EditorView, what: string) {
     const s = spotAt(view.state, view.state.selection.main.head), n = s.text;
+    void what;
     const nothing =
-      s.kind === "blank" ? `There's no name at the cursor: put it on one to find its ${what}.`
-        : s.kind === "comment" ? `That's in a comment: put the cursor on a name in the code to find its ${what}.`
-          : s.kind === "keyword" ? `"${n}" is a word of the language, not a name: it has no ${what}.`
-            : s.kind === "string" ? `That's in a string: it has no ${what}.`
+      s.kind === "blank" ? i18n.t("code:lsp.spot.blank")
+        : s.kind === "comment" ? i18n.t("code:lsp.spot.comment")
+          : s.kind === "keyword" ? i18n.t("code:lsp.spot.keyword", { word: n })
+            : s.kind === "string" ? i18n.t("code:lsp.spot.string")
               : null;
-    return { name: s.kind === "name" ? n : "this", nothing, off: s.kind !== "name" && s.kind !== "string" };
+    return { name: n, nothing, off: s.kind !== "name" && s.kind !== "string" };
   }
   const CAP = { definition: "definitionProvider", typeDefinition: "typeDefinitionProvider", implementation: "implementationProvider" } as const;
   /** Where the name at the cursor leads (definition, type definition, implementations): gone to when it's one place,
@@ -589,7 +591,7 @@ export function createLsp(host: LspHost) {
     const p = self.ready(view);
     if (!p) return noServer(view);
     const what = kind === "typeDefinition" ? "type definition" : kind;
-    if (p.client.serverCapabilities && !p.client.serverCapabilities[CAP[kind]]) return host.say(`This file's language server can't find ${what}s.`);
+    if (p.client.serverCapabilities && !p.client.serverCapabilities[CAP[kind]]) return host.say(kind === "definition" ? i18n.t("code:lsp.cant.definition") : kind === "typeDefinition" ? i18n.t("code:lsp.cant.typeDefinition") : i18n.t("code:lsp.cant.implementation"));
     const head = view.state.selection.main.head, uri = p.uri, pos = p.toPosition(head), { name, nothing, off } = about(view, what);
     if (off && nothing) return host.say(nothing);
     p.client.sync();
@@ -602,53 +604,53 @@ export function createLsp(host: LspHost) {
       // the place the cursor is on isn't somewhere to go.)
       const locs = kind === "definition" ? all : all.filter((l) => !covers(l, uri, pos));
       if (!locs.length) {
-        if (all.length) return tell(kind === "implementation" ? `${name} has no other implementations: this is it.` : `This is ${name}'s type: it's defined right here.`);
+        if (all.length) return tell(kind === "implementation" ? i18n.t("code:lsp.found.onlyImplementation", { name }) : i18n.t("code:lsp.found.ownType", { name }));
         return tell(nothing || (
-          kind === "definition" ? `No definition of ${name} found: it may be built in, or the language server doesn't know it.`
-            : kind === "typeDefinition" ? `No type definition of ${name} found: its type is built in (a number, a string, …) or written out where it's used, or ${name} is a type itself (Go to definition leads to it).`
-              : `No implementations of ${name} found: only interfaces, abstract members and classes that others extend have them.`));
+          kind === "definition" ? i18n.t("code:lsp.found.noDefinition", { name })
+            : kind === "typeDefinition" ? i18n.t("code:lsp.found.noTypeDefinition", { name })
+              : i18n.t("code:lsp.found.noImplementation", { name })));
       }
       if (locs.length === 1 && !fill) await goTo(view, locs[0]); else await choose(view, locs, what, fill || undefined);
-    } catch (e) { tell(`The ${what} couldn't be found: ${(e as Error)?.message || e}`); }
+    } catch (e) { tell(i18n.t("code:lsp.found.error", { error: (e as Error)?.message || e })); }
   }
   /** Where the name at the cursor is used, in a peek (`fromDefinition`: asked for its definition while on it). */
   function references(view: EditorView, fromDefinition = false) {
     const p = self.ready(view);
     if (!p) return noServer(view);
-    if (p.client.serverCapabilities && !p.client.serverCapabilities.referencesProvider) return host.say("This file's language server can't find references.");
+    if (p.client.serverCapabilities && !p.client.serverCapabilities.referencesProvider) return host.say(i18n.t("code:lsp.cant.references"));
     const uri = p.uri, pos = p.toPosition(view.state.selection.main.head), { name, nothing, off } = about(view, "references");
     if (off && nothing) return host.say(nothing);
     p.client.sync();
     const fill = peekOpen(view, "reference");
     p.client.request<lsp.ReferenceParams, lsp.Location[] | null>("textDocument/references", { textDocument: { uri }, position: pos, context: { includeDeclaration: true } }).then(
-      (r) => !r?.length ? fill(nothing || `No references to ${name} found.`)
+      (r) => !r?.length ? fill(nothing || i18n.t("code:lsp.found.noReferences", { name }))
         // (A string's "references" are the string itself.)
-        : r.length === 1 && covers(r[0], uri, pos) ? fill(nothing || (fromDefinition ? `This is where ${name} is defined, and it isn't used anywhere.` : `This is the only place ${name} is named: it isn't used anywhere else.`))
+        : r.length === 1 && covers(r[0], uri, pos) ? fill(nothing || (fromDefinition ? i18n.t("code:lsp.found.unused", { name }) : i18n.t("code:lsp.found.onlyHere", { name })))
           : choose(view, r, "reference", fill),
-      (e) => fill(`The references couldn't be found: ${e?.message || e}`));
+      (e) => fill(i18n.t("code:lsp.found.referencesError", { error: e?.message || e })));
   }
   const noServer = (view: EditorView) => {
     const path = [...files.entries()].find(([, x]) => x.file.getView() === view)?.[0], info = path ? self.info(path) : null;
-    host.say(!info ? "There's no language server for this kind of file." : info.state === "missing" ? `${info.name} isn't understood yet: install its language server (in the status bar, or Settings → Language servers).` : info.state === "starting" ? `The ${info.name} language server is still starting.` : info.message || `The ${info.name} language server isn't running.`);
+    host.say(!info ? i18n.t("code:lsp.none") : info.state === "missing" ? i18n.t("code:lsp.missing", { name: info.name }) : info.state === "starting" ? i18n.t("code:lsp.starting", { name: info.name }) : info.message || i18n.t("code:lsp.notRunning", { name: info.name }));
   };
   async function rename(view: EditorView) {
     const p = self.ready(view);
     if (!p) return noServer(view);
     const head = view.state.selection.main.head, spot = spotAt(view.state, head);
     let word = spot.word;
-    if (!word || (spot.kind !== "name" && spot.kind !== "string")) return host.say(spot.kind === "comment" ? "That's in a comment: put the cursor on a name in the code to rename it." : spot.kind === "keyword" ? `"${spot.text}" is a word of the language: it can't be renamed.` : "Put the cursor on a name to rename it.");
+    if (!word || (spot.kind !== "name" && spot.kind !== "string")) return host.say(spot.kind === "comment" ? i18n.t("code:lsp.rename.comment") : spot.kind === "keyword" ? i18n.t("code:lsp.rename.keyword", { word: spot.text }) : i18n.t("code:lsp.rename.blank"));
     // (When the server can say beforehand whether it can be renamed, and what the name is, it's asked.)
     const rp = p.client.serverCapabilities?.renameProvider;
     if (rp && typeof rp === "object" && rp.prepareProvider) {
       p.client.sync();
       let why = "";
       const r = await ask<lsp.PrepareRenameResult | null>(p.client, "textDocument/prepareRename", { textDocument: { uri: p.uri }, position: p.toPosition(head) }, 3000, (m) => (why = m));
-      if (r === null || why) return host.say(`${spot.kind === "string" ? "This string" : spot.text} can't be renamed${why ? `: ${why.replace(/\.$/, "")}` : ""}.`);
+      if (r === null || why) return host.say(spot.kind === "string" ? (why ? i18n.t("code:lsp.rename.stringWhy", { reason: why }) : i18n.t("code:lsp.rename.string")) : (why ? i18n.t("code:lsp.rename.cantWhy", { name: spot.text, reason: why }) : i18n.t("code:lsp.rename.cant", { name: spot.text })));
       const range = r && ("range" in r ? r.range : "start" in r ? r : null);
       if (range && view.state.doc === p.syncedDoc) { const from = p.fromPosition(range.start), to = p.fromPosition(range.end); if (from < to) word = { from, to }; }
     }
     const old = view.state.sliceDoc(word.from, word.to);
-    const { close, result } = showDialog(view, { label: `Rename ${old} to`, input: { name: "name", value: old }, focus: true, submitLabel: "Rename", class: "cs-rename", top: true });
+    const { close, result } = showDialog(view, { label: i18n.t("code:lsp.rename.label", { name: old }), input: { name: "name", value: old }, focus: true, submitLabel: i18n.t("common:actions.rename"), class: "cs-rename", top: true });
     const form = await result;
     view.dispatch({ effects: close });
     const name = (form?.elements.namedItem("name") as HTMLInputElement | null)?.value.trim();
@@ -656,10 +658,10 @@ export function createLsp(host: LspHost) {
     p.client.sync();
     try {
       const edit = await p.client.request<lsp.RenameParams, lsp.WorkspaceEdit | null>("textDocument/rename", { textDocument: { uri: p.uri }, position: p.toPosition(word.from), newName: name });
-      if (!edit) return host.say(`${old} can't be renamed.`);
+      if (!edit) return host.say(i18n.t("code:lsp.rename.cant", { name: old }));
       const n = await owner.applyEdit(edit);
-      if (n > 0 && !(edit.changes && Object.keys(edit.changes).length > 1) && !(edit.documentChanges && edit.documentChanges.length > 1)) host.say(`Renamed ${n} ${n === 1 ? "place" : "places"}.`);
-    } catch (e) { host.say(`It couldn't be renamed: ${(e as Error)?.message || e}`); }
+      if (n > 0 && !(edit.changes && Object.keys(edit.changes).length > 1) && !(edit.documentChanges && edit.documentChanges.length > 1)) host.say(i18n.t("code:lsp.rename.done", { count: n }));
+    } catch (e) { host.say(i18n.t("code:lsp.rename.error", { error: (e as Error)?.message || e })); }
     view.focus();
   }
 

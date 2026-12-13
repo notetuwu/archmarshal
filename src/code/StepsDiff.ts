@@ -1,5 +1,6 @@
 // Code mode's steps, the parts that are not drawn: what changed between two texts line by line, a command's output
 // made readable, and small words (a file's name, how long something took).
+import { formatNumber } from "../i18n/format";
 
 /** A line of a change: kept, added or removed; or `skip`, a stretch of kept lines left out (`count` of them). */
 export type DiffRow = { kind: "same" | "add" | "del"; text: string } | { kind: "skip"; count: number };
@@ -64,16 +65,14 @@ export function cleanOutput(text: string) {
 /** A file's name without its folders. */
 export const nameOf = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 
-/** How long something took: "340 ms", "1.2 s", "2 min 5 s". */
+/** How long something took: "340 ms", "1.2 sec", "2 min 5 sec" (as the language writes them). */
 export function howLong(ms: number) {
-  if (ms < 1000) return `${Math.max(1, Math.round(ms))} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
+  const u = (n: number, unit: string, digits = 0) => formatNumber(n, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: digits });
+  if (ms < 1000) return u(Math.max(1, Math.round(ms)), "millisecond");
+  if (ms < 60_000) return u(ms / 1000, "second", ms < 10_000 ? 1 : 0);
   const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ""}`;
+  return s % 60 ? `${u(Math.floor(s / 60), "minute")} ${u(s % 60, "second")}` : u(Math.floor(s / 60), "minute");
 }
-
-/** "1 read", "3 reads". */
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const LANGS: Record<string, string> = {
   ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript", js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript",

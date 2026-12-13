@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaseSensitive, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, LoaderCircle, Lock, RefreshCw, Regex, Replace, ReplaceAll, Search, TriangleAlert, WholeWord, X } from "lucide-react";
 import { baseName, dirName, fileKind, getFile, kept, saveFile } from "../files";
+import { useTranslation } from "react-i18next";
 import { keysOf, label } from "../../commands";
+import { collator, formatNumber } from "../../i18n/format";
 import type { SideProps } from "./types";
 import { changesFor, preview, shownOf, withChanges, wrongWith, type Ask, type Found, type Match } from "./search-core";
 
@@ -19,9 +21,6 @@ type Row = { g: Group; m?: Match };
 const idOf = (r: Row) => (r.m ? `${r.g.key}\n${r.m.line}:${r.m.col}` : r.g.key);
 type Opts = Pick<Ask, "matchCase" | "wholeWord" | "regex">;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
-/** Files in the order the tree has them: "gen2" before "gen10". */
-const byPath = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const newId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const send = (path: string, body: unknown, signal?: AbortSignal) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 
@@ -31,6 +30,10 @@ export function SearchPanel(props: SideProps) {
 }
 
 function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, badge }: SideProps) {
+  const { t } = useTranslation("codeTools");
+  /** "5 results", "3 files": counts as the summary and notes use them. */
+  const results = (n: number) => t("search.results", { count: n, n: formatNumber(n) });
+  const filesN = (n: number) => t("search.files", { count: n, n: formatNumber(n) });
   const [query, setQuery] = useState("");
   const [to, setTo] = useState("");
   const [opts, setOpts] = useState<Opts>(() => ({ matchCase: false, wholeWord: false, regex: false, ...kept.get<Partial<Opts>>("code-search-opts", {}) }));
@@ -65,7 +68,7 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
     if (!query || wrong || !roots.length) { setFound(null); setBusy(false); setError(""); return; }
     const ctl = new AbortController(), id = newId();
     let sent = false;
-    const t = window.setTimeout(async () => {
+    const timer = window.setTimeout(async () => {
       setBusy(true);
       // The open files as the editor has them (not a commit's file or a page: those aren't files of the folder).
       const texts: { root: number; path: string; text: string }[] = [];
@@ -87,18 +90,18 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
         const res = await send("/api/code/x/search", { id, roots: roots.map((r) => r.path), ...ask, include, exclude, open: texts, fresh }, ctl.signal);
         const data = (await res.json().catch(() => null)) as (Found & { error?: string }) | null;
         if (ctl.signal.aborted || data?.cancelled) return;
-        if (!res.ok || !data) throw new Error(data?.error || "The search didn't work. Try it again.");
-        setFound({ groups: data.files.map((f) => ({ key: (roots[f.root]?.prefix || "") + f.path, root: roots[f.root]?.path || "", rel: f.path, matches: f.matches })).sort((x, y) => (x.root === y.root ? byPath.compare(x.rel, y.rel) : 0)), count: data.count, more: data.more, looked: data.looked, query });
+        if (!res.ok || !data) throw new Error(data?.error || t("search.failed"));
+        setFound({ groups: data.files.map((f) => ({ key: (roots[f.root]?.prefix || "") + f.path, root: roots[f.root]?.path || "", rel: f.path, matches: f.matches })).sort((x, y) => (x.root === y.root ? collator().compare(x.rel, y.rel) : 0)), count: data.count, more: data.more, looked: data.looked, query });
         setError("");
       } catch (e) {
         if (ctl.signal.aborted) return;
         setFound(null);
-        setError(e instanceof TypeError ? "The search didn't get through: the server isn't answering. Try it again in a moment." : (e as Error).message);
+        setError(e instanceof TypeError ? t("search.noServer") : (e as Error).message);
       } finally { sent = false; if (!ctl.signal.aborted) setBusy(false); }
     }, atOnce.current ? 0 : 280);
     atOnce.current = false;
     return () => {
-      clearTimeout(t); ctl.abort();
+      clearTimeout(timer); ctl.abort();
       // (The server doesn't see that nobody waits anymore: it's told.)
       if (sent) send("/api/code/x/search/cancel", { id }).catch(() => {});
     };
@@ -121,8 +124,8 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
   // Shown: the keyboard goes to the field, with what's in it selected (typing starts a new search).
   useEffect(() => {
     if (!shown) return;
-    const t = window.setTimeout(() => { if (!listEl.current?.contains(document.activeElement)) { queryEl.current?.focus(); queryEl.current?.select(); } }, 60);
-    return () => clearTimeout(t);
+    const timer = window.setTimeout(() => { if (!listEl.current?.contains(document.activeElement)) { queryEl.current?.focus(); queryEl.current?.select(); } }, 60);
+    return () => clearTimeout(timer);
   }, [shown]);
   /** The keyboard came to the field from a file's text without a click on the field (the tab's key, the palette): what's
    *  selected in that file is what is looked for. */
@@ -235,17 +238,19 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
     const queue = [...what];
     await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => { for (let w = queue.shift(); w; w = queue.shift()) await one(w); }));
     setReplacing(false);
-    const parts = [done ? `Replaced ${plural(done, "result")} in ${plural(files, "file")}.` : "Nothing was replaced."];
-    if (unsaved) parts.push(unsaved === files ? (files === 1 ? "It's open in the editor and not saved yet." : "They're open in the editor and not saved yet.") : `${unsaved} of them ${unsaved === 1 ? "is" : "are"} open in the editor and not saved yet.`);
-    if (missed) parts.push(`${plural(missed, "result")} had changed since the search and ${missed === 1 ? "was" : "were"} left alone.`);
-    if (failed.length) parts.push(`${failed.length === 1 ? `"${baseName(failed[0])}"` : plural(failed.length, "file")} couldn't be changed.`);
+    const parts = [done ? t("search.replacedToast", { results: results(done), files: filesN(files) }) : t("search.nothingReplaced")];
+    if (unsaved) parts.push(t("search.unsaved", { count: unsaved }));
+    if (missed) parts.push(t("search.missed", { count: missed }));
+    if (failed.length) parts.push(failed.length === 1 ? t("search.failedOne", { file: baseName(failed[0]) }) : t("search.failedMany", { count: failed.length }));
     say(parts.join(" "));
     searchNow();
   };
   const replaceAll = () => {
     if (!found?.count || replacing) return;
-    const n = `${found.more ? "the first " : found.count === 1 ? "the " : "all "}${plural(found.count, "result")} in ${plural(found.groups.length, "file")}`;
-    if (!confirm(to ? `Replace ${n} with "${to}"?\n\nFiles that aren't open in the editor are changed on disk.` : `Take out ${n}? (Nothing is put in their place.)\n\nFiles that aren't open in the editor are changed on disk.`)) return;
+    const ask = to
+      ? (found.more ? t("search.replaceFirstConfirm", { count: found.count, to }) : t("search.replaceConfirm", { count: found.count, to }))
+      : (found.more ? t("search.removeFirstConfirm", { count: found.count }) : t("search.removeConfirm", { count: found.count }));
+    if (!confirm(`${ask}\n\n${t("search.onDisk")}`)) return;
     replace(found.groups.map((g) => ({ g, matches: g.matches })));
   };
   const fieldKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -256,78 +261,80 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
   };
 
   const key = keysOf("side.search")[0];
-  const scope = roots.length > 1 ? `the project's ${roots.length} folders` : "the folder";
-  const sum = !found ? "" : !found.count ? "" : found.more === "many" ? `Too many results: the first ${found.count.toLocaleString("en")} are shown, in ${plural(found.groups.length, "file")}.`
-    : found.more === "slow" ? `It took too long: the ${plural(found.count, "result")} found so far, in ${plural(found.groups.length, "file")}, are shown. Narrow the search.`
-    : `${plural(found.count, "result")} in ${plural(found.groups.length, "file")}`;
+  const sum = !found ? "" : !found.count ? "" : found.more === "many" ? t("search.tooMany", { count: found.count, n: formatNumber(found.count) })
+    : found.more === "slow" ? t("search.tooSlow", { count: found.count, n: formatNumber(found.count) })
+    : t("search.summary", { results: results(found.count), files: filesN(found.groups.length) });
 
   return (
     <div className="srch">
       <div className="srch-fields">
         <div className={`srch-field${wrong ? " bad" : ""}`}>
           <Search />
-          <input ref={queryEl} value={query} spellCheck={false} placeholder="Search" aria-label="Search in all files" title={`What to look for in every file of ${scope}${key ? ` (${label(key)})` : ""}`}
+          <input ref={queryEl} value={query} spellCheck={false} placeholder={t("search.placeholder")} aria-label={t("search.aria")} title={key ? t("search.keyTip", { key: label(key) }) : t("search.aria")}
             onChange={(e) => setQuery(e.target.value)} onKeyDown={fieldKeys} onPointerDown={() => { byPointer.current = document.activeElement !== queryEl.current; }} onFocus={seed} />
           <span className="srch-opts">
-            {query && <button type="button" className="icon-btn" title="Clear the search" onClick={() => { setQuery(""); queryEl.current?.focus(); }}><X /></button>}
-            <button type="button" className={`icon-btn${opts.matchCase ? " on" : ""}`} aria-pressed={opts.matchCase} title={opts.matchCase ? "Capitals count: only text written exactly like this is found. Click to find it in any case" : "Match case: find only text with the same capitals"} onClick={() => flip("matchCase")}><CaseSensitive /></button>
-            <button type="button" className={`icon-btn${opts.wholeWord ? " on" : ""}`} aria-pressed={opts.wholeWord} title={opts.wholeWord ? "Only whole words are found. Click to find it inside longer words too" : "Whole word: don't find it inside a longer word"} onClick={() => flip("wholeWord")}><WholeWord /></button>
-            <button type="button" className={`icon-btn${opts.regex ? " on" : ""}`} aria-pressed={opts.regex} title={opts.regex ? "What's typed is a regular expression. Click to look for it as plain text" : "Regular expression: what's typed is a pattern (\\d+, foo|bar), not plain text"} onClick={() => flip("regex")}><Regex /></button>
+            {query && <button type="button" className="icon-btn" title={t("search.clearTip")} onClick={() => { setQuery(""); queryEl.current?.focus(); }}><X /></button>}
+            <button type="button" className={`icon-btn${opts.matchCase ? " on" : ""}`} aria-pressed={opts.matchCase} title={t("search.matchCase")} onClick={() => flip("matchCase")}><CaseSensitive /></button>
+            <button type="button" className={`icon-btn${opts.wholeWord ? " on" : ""}`} aria-pressed={opts.wholeWord} title={t("search.wholeWord")} onClick={() => flip("wholeWord")}><WholeWord /></button>
+            <button type="button" className={`icon-btn${opts.regex ? " on" : ""}`} aria-pressed={opts.regex} title={t("search.regex")} onClick={() => flip("regex")}><Regex /></button>
           </span>
         </div>
         <div className="srch-line">
           <div className="srch-field">
             <Replace />
-            <input value={to} spellCheck={false} placeholder="Replace with" aria-label="Replace with" title={`What to put in place of what's found${opts.regex ? " ($1 is the pattern's first group, $& all that was found)" : ""}. Each result and each file then has a button that replaces it; with nothing here, Replace all takes the results out`}
+            <input value={to} spellCheck={false} placeholder={t("search.replacePlaceholder")} aria-label={t("search.replacePlaceholder")} title={opts.regex ? t("search.replaceRegexTip") : undefined}
               onChange={(e) => setTo(e.target.value)} onKeyDown={fieldKeys} />
           </div>
           <span className="srch-acts">
-            <button type="button" className="icon-btn" disabled={!found?.count || replacing} title={found?.count ? `Replace ${found.count === 1 ? "the result" : `all ${found.count.toLocaleString("en")} results`}${to ? "" : " with nothing"} (it asks first; Ctrl+Alt+Enter)` : "Replace all results (there are none yet)"} onClick={replaceAll}>{replacing ? <LoaderCircle className="spin" /> : <ReplaceAll />}</button>
-            <button type="button" className={`icon-btn${more ? " on" : ""}`} aria-expanded={more} title={more ? "Hide the fields for which files to look in" : `Which files to look in, and which to leave out${include || exclude ? " (set now)" : ""}`} onClick={() => { kept.set("code-search-more", !more); setMore(!more); }}><Ellipsis />{!more && (include || exclude) && <i />}</button>
+            <button type="button" className="icon-btn" disabled={!found?.count || replacing} title={t("search.replaceAllTip")} onClick={replaceAll}>{replacing ? <LoaderCircle className="spin" /> : <ReplaceAll />}</button>
+            <button type="button" className={`icon-btn${more ? " on" : ""}`} aria-expanded={more} title={more ? t("search.hideFiltersTip") : include || exclude ? t("search.filtersSetTip") : t("search.showFiltersTip")} onClick={() => { kept.set("code-search-more", !more); setMore(!more); }}><Ellipsis />{!more && (include || exclude) && <i />}</button>
           </span>
         </div>
         {more && <>
-          <label className="srch-glob"><span>Files to include</span>
-            <input value={include} spellCheck={false} placeholder="src, *.ts, docs/**/*.md" title="Only look in these: names, folders or patterns, with commas between. Empty: every file" onChange={(e) => setInclude(e.target.value)} onKeyDown={fieldKeys} /></label>
-          <label className="srch-glob"><span>Files to leave out</span>
-            <input value={exclude} spellCheck={false} placeholder="*.min.js, tests" title="Don't look in these: names, folders or patterns, with commas between. What git ignores, and folders like node_modules, are always left out" onChange={(e) => setExclude(e.target.value)} onKeyDown={fieldKeys} /></label>
+          <label className="srch-glob"><span>{t("search.include")}</span>
+            <input value={include} spellCheck={false} placeholder="src, *.ts, docs/**/*.md" title={t("search.includeTip")} onChange={(e) => setInclude(e.target.value)} onKeyDown={fieldKeys} /></label>
+          <label className="srch-glob"><span>{t("search.exclude")}</span>
+            <input value={exclude} spellCheck={false} placeholder="*.min.js, tests" title={t("search.excludeTip")} onChange={(e) => setExclude(e.target.value)} onKeyDown={fieldKeys} /></label>
         </>}
       </div>
-      {wrong ? <div className="cs-note warn"><TriangleAlert /><span>That isn't a regular expression: {wrong}</span></div>
-        : error ? <div className="cs-note warn"><TriangleAlert /><span>{error}</span><button type="button" className="link-btn" onClick={searchNow}>Try again</button></div>
-        : !query ? <div className="cs-note"><span>Type to search in every file of {scope}. What git ignores, and folders like node_modules, are left out.</span></div>
-        : !found ? <div className="cs-note"><LoaderCircle className="spin" /><span>Searching…</span></div>
-        : !found.count ? <div className="cs-note"><span>{found.more === "slow" ? `It took too long to look for “${found.query}”, and nothing was found by then.${opts.regex ? " A simpler pattern may get there." : ""}` : `Nothing found for “${found.query}” in ${plural(found.looked, "file")}.`}{found.more === "slow" ? "" : include || exclude ? " Check which files are included and left out." : opts.matchCase || opts.wholeWord ? " The switches in the field narrow it." : ""}</span>{busy && <LoaderCircle className="spin" />}</div>
+      {wrong ? <div className="cs-note warn"><TriangleAlert /><span>{t("search.badRegex", { error: wrong })}</span></div>
+        : error ? <div className="cs-note warn"><TriangleAlert /><span>{error}</span><button type="button" className="link-btn" onClick={searchNow}>{t("common:actions.tryAgain")}</button></div>
+        : !query ? <div className="cs-note"><span>{roots.length > 1 ? t("search.emptyFolders", { count: roots.length }) : t("search.emptyFolder")}</span></div>
+        : !found ? <div className="cs-note"><LoaderCircle className="spin" /><span>{t("search.searching")}</span></div>
+        : !found.count ? <div className="cs-note"><span>{[
+          found.more === "slow" ? t("search.slowNothing", { query: found.query }) : t("search.nothing", { query: found.query, count: found.looked, n: formatNumber(found.looked) }),
+          ...(found.more === "slow" ? (opts.regex ? [t("search.simplerPattern")] : []) : include || exclude ? [t("search.checkFilters")] : opts.matchCase || opts.wholeWord ? [t("search.checkOptions")] : []),
+        ].join(" ")}</span>{busy && <LoaderCircle className="spin" />}</div>
         : (
           <div className={`srch-sum${found.more ? " warn" : ""}`}>
             <span aria-live="polite">{sum}</span>
-            {busy && <LoaderCircle className="spin" aria-label="Searching…" />}
-            <button type="button" className="icon-btn" title="Search again (files open in the editor are searched as they are there)" onClick={searchNow}><RefreshCw /></button>
-            <button type="button" className="icon-btn" title={allFolded ? "Unfold all files" : "Fold all files, to see which have results"} onClick={() => setFolded(allFolded ? new Set() : new Set(found.groups.map((g) => g.key)))}>{allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}</button>
+            {busy && <LoaderCircle className="spin" aria-label={t("search.searching")} />}
+            <button type="button" className="icon-btn" title={t("search.againTip")} onClick={searchNow}><RefreshCw /></button>
+            <button type="button" className="icon-btn" title={allFolded ? t("problems.expandAllTip") : t("problems.collapseAllTip")} onClick={() => setFolded(allFolded ? new Set() : new Set(found.groups.map((g) => g.key)))}>{allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}</button>
           </div>
         )}
       {!wrong && !error && !!rows.length && (
-        <div className="cs-tree srch-list" ref={listEl} tabIndex={0} role="tree" aria-label="Search results" onKeyDown={listKeys} onFocus={(e) => { if (at < 0 && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) go(0); }}>
+        <div className="cs-tree srch-list" ref={listEl} tabIndex={0} role="tree" aria-label={t("search.resultsAria")} onKeyDown={listKeys} onFocus={(e) => { if (at < 0 && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) go(0); }}>
           {rows.map((r, i) => {
             const on = i === at;
             if (!r.m) {
               const g = r.g, name = baseName(g.key), dir = dirName(g.key), { Icon, tint } = fileKind(name), shut = folded.has(g.key);
               return (
-                <div key={g.key} role="treeitem" aria-expanded={!shut} aria-selected={on} className={`cs-row srch-file${on ? " sel" : ""}`} title={`${g.key}\n${plural(g.matches.length, "result")}`} onClick={() => { go(i); fold(g.key); }}>
+                <div key={g.key} role="treeitem" aria-expanded={!shut} aria-selected={on} className={`cs-row srch-file${on ? " sel" : ""}`} title={`${g.key}\n${results(g.matches.length)}`} onClick={() => { go(i); fold(g.key); }}>
                   <ChevronRight className={`cs-chev${shut ? "" : " open"}`} /><Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{name}</span>{dir && <small>{dir}</small>}
-                  {hidden?.(g.key) && <span className="cs-lock" title="The model can't read or change this"><Lock /></span>}
+                  {hidden?.(g.key) && <span className="cs-lock" title={t("problems.hiddenTip")}><Lock /></span>}
                   <span className="srch-end">
                     <b>{g.matches.length}</b>
-                    {!!to && <button type="button" className="icon-btn" disabled={replacing} title={`Replace ${g.matches.length === 1 ? "the result" : `the ${g.matches.length} results`} in ${name} with "${to}"`} onClick={(e) => { e.stopPropagation(); replace([{ g, matches: g.matches }]); }}><ReplaceAll /></button>}
+                    {!!to && <button type="button" className="icon-btn" disabled={replacing} title={t("search.replaceFileTip", { file: name })} onClick={(e) => { e.stopPropagation(); replace([{ g, matches: g.matches }]); }}><ReplaceAll /></button>}
                   </span>
                 </div>
               );
             }
             const m = r.m, next = to ? preview(m, ask, to) : null, s = shownOf(m, fit, next?.length || 0), was = s.text.slice(s.at, s.at + m.len);
             return (
-              <div key={idOf(r)} role="treeitem" aria-selected={on} className={`cs-row srch-match${on ? " sel" : ""}`} title={`Line ${m.line}: open ${baseName(r.g.key)} there`} onClick={() => { go(i); pick(r); }}>
+              <div key={idOf(r)} role="treeitem" aria-selected={on} className={`cs-row srch-match${on ? " sel" : ""}`} title={t("search.lineTip", { line: m.line })} onClick={() => { go(i); pick(r); }}>
                 <span className="srch-text">{s.cut && "…"}{s.text.slice(0, s.at)}{next != null ? <><del>{was}</del><ins>{next}</ins></> : <mark>{was}</mark>}{s.text.slice(s.at + m.len)}</span>
-                {!!to && <span className="srch-end"><button type="button" className="icon-btn" disabled={replacing} title={`Replace this one with "${next ?? to}" (Ctrl+Shift+1 in the list)`} onClick={(e) => { e.stopPropagation(); go(i); replace([{ g: r.g, matches: [m] }]); }}><Replace /></button></span>}
+                {!!to && <span className="srch-end"><button type="button" className="icon-btn" disabled={replacing} title={t("search.replaceOneTip")} onClick={(e) => { e.stopPropagation(); go(i); replace([{ g: r.g, matches: [m] }]); }}><Replace /></button></span>}
               </div>
             );
           })}

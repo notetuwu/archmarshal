@@ -8,22 +8,23 @@
 // folder, one line says what is. It keeps up as the servers report, and as files change on disk (the model's turn).
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleX, Info, LoaderCircle, Lock, Search, TriangleAlert, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api";
+import { collator, formatList, formatNumber } from "../../i18n/format";
 import { run } from "../../commands";
 import { baseName, dirName, fileKind, kept } from "../files";
 import type { LspReach, Problem } from "../lsp";
 import type { SideProps } from "./types";
 
 type Sev = "error" | "warning" | "info";
+/** Each kind's mark, its name (a key of the codeTools texts) and its place in the order. */
 const SEV: Record<Sev, { Icon: typeof CircleX; name: string; rank: number }> = {
-  error: { Icon: CircleX, name: "Error", rank: 0 },
-  warning: { Icon: TriangleAlert, name: "Warning", rank: 1 },
-  info: { Icon: Info, name: "Hint", rank: 2 },
+  error: { Icon: CircleX, name: "problems.error", rank: 0 },
+  warning: { Icon: TriangleAlert, name: "problems.warning", rank: 1 },
+  info: { Icon: Info, name: "problems.hint", rank: 2 },
 };
 /** A problem's kind as it's listed: a server's "info" and "hint" are one, the quietest. */
 const sevOf = (p: Problem): Sev => (p.severity === "error" || p.severity === "warning" ? p.severity : "info");
-const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 /** More rows than this aren't drawn (the field narrows them down). */
 const MAX_ROWS = 1500;
 
@@ -35,6 +36,7 @@ type Row =
 export function ProblemsPanel(props: SideProps) { return <Problems {...props} />; }
 
 function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, badge }: SideProps) {
+  const { t } = useTranslation("codeTools");
   const [list, setList] = useState<Problem[]>([]);
   const [reach, setReach] = useState<{ servers: LspReach[]; rest: { n: number; exts: string[] } }>({ servers: [], rest: { n: 0, exts: [] } });
   const [query, setQuery] = useState("");
@@ -55,7 +57,7 @@ function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, 
   useEffect(() => {
     if (!wanted || !editors || !rootsKey) return;
     const n = ++feedN.current;
-    const t = window.setTimeout(async () => {
+    const timer = window.setTimeout(async () => {
       const exts = editors.lspExts().join(",");
       const parts = await Promise.all(roots.map((r) => api<{ files: string[]; more: boolean }>(`/api/code/x/problems/files?${new URLSearchParams({ root: r.path, exts })}`)
         .then((f) => ({ files: f.files.map((p) => r.prefix + p), more: f.more }), () => ({ files: [] as string[], more: true }))));
@@ -63,7 +65,7 @@ function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, 
       editors.lspProject(parts.flatMap((p) => p.files));
       setListed({ more: parts.some((p) => p.more) });
     }, listed ? 1500 : 0);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
     // (`listed` only says whether this is the first time, which doesn't wait.)
   }, [wanted, editors, rootsKey, changeN]); // eslint-disable-line react-hooks/exhaustive-deps
   // (They're let go when the view is.)
@@ -80,8 +82,8 @@ function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, 
   }, [editors]);
   useEffect(() => {
     look();
-    const t = window.setInterval(look, shown ? 500 : 3000);
-    return () => clearInterval(t);
+    const timer = window.setInterval(look, shown ? 500 : 3000);
+    return () => clearInterval(timer);
   }, [shown, look]);
 
   const errors = useMemo(() => list.filter((p) => p.severity === "error").length, [list]);
@@ -96,7 +98,7 @@ function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, 
     const byFile = new Map<string, Problem[]>();
     for (const p of shownList) { const l = byFile.get(p.path); if (l) l.push(p); else byFile.set(p.path, [p]); }
     const files = [...byFile].map(([path, l]) => ({ path, l, errors: l.filter((p) => p.severity === "error").length }))
-      .sort((a, b) => Number(!a.errors) - Number(!b.errors) || byName.compare(a.path, b.path));
+      .sort((a, b) => Number(!a.errors) - Number(!b.errors) || collator().compare(a.path, b.path));
     const rows: Row[] = [], ids = new Set<string>();
     for (const f of files) {
       const id = `f:${f.path}`, isOpen = !folded.has(id);
@@ -145,30 +147,29 @@ function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, 
 
   // ---- What it covers, in one line when it isn't every file ----
   const missing = reach.servers.filter((r) => r.state === "missing");
-  const all = reach.servers.filter((r) => r.all).map((r) => r.name);
   const checking = reach.servers.some((r) => r.checking);
-  const rest = reach.rest, kinds = rest.exts.map((e) => `.${e}`).join(", ").replace(/, ([^,]*)$/, " and $1");
+  const rest = reach.rest, kinds = formatList(rest.exts.map((e) => `.${e}`));
   const cover = !editors || !listed ? "" : missing.length
-    ? `${missing.map((r) => r.name).join(", ")} ${missing.length === 1 ? "isn't" : "aren't"} understood yet: install ${missing.length === 1 ? "its language server" : "their language servers"} to list ${missing.length === 1 ? "its" : "their"} problems.`
-      : rest.n ? `${count(rest.n, `${kinds} file is`, `${kinds} files are`)} checked only while ${rest.n === 1 ? "it's" : "they're"} open${all.length ? "; the rest, always" : ""}.`
-        : !reach.servers.length ? "None of the folder's files is of a kind a language server is there for."
-        : listed.more ? "The folder has more files than are checked here." : "";
+    ? t("problems.cover.missing", { count: missing.length, names: formatList(missing.map((r) => r.name)) })
+      : rest.n ? t("problems.cover.openOnly", { count: rest.n, n: formatNumber(rest.n), kinds })
+        : !reach.servers.length ? t("problems.cover.none")
+        : listed.more ? t("problems.cover.more") : "";
 
   const draw = (r: Row) => {
     const on = r.id === sel ? " sel" : "";
     if (r.t === "file") {
       const { Icon, tint } = fileKind(r.path), dir = dirName(r.path);
       return (
-        <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row pb-file${r.path === active ? " on" : ""}${on}`} title={`${r.path}\n${count(r.n, "problem", "problems")}${r.errors ? `, ${count(r.errors, "error", "errors")}` : ""}`} onClick={() => { setSel(r.id); fold(r.id); }}>
+        <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row pb-file${r.path === active ? " on" : ""}${on}`} title={`${r.path}\n${[t("problems.fileProblems", { count: r.n, n: formatNumber(r.n) }), ...(r.errors ? [t("problems.errors", { count: r.errors, n: formatNumber(r.errors) })] : [])].join(", ")}`} onClick={() => { setSel(r.id); fold(r.id); }}>
           <ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{baseName(r.path)}{dir && <small> {dir}</small>}</span>
-          {hidden?.(r.path) && <span className="cs-lock" title="Kept from the model"><Lock /></span>}<b className="pb-n">{r.n.toLocaleString()}</b>
+          {hidden?.(r.path) && <span className="cs-lock" title={t("problems.hiddenTip")}><Lock /></span>}<b className="pb-n">{formatNumber(r.n)}</b>
         </div>
       );
     }
     const p = r.p, s = SEV[sevOf(p)], first = p.message.split("\n")[0];
     return (
-      <div key={r.id} role="treeitem" className={`cs-row pb-item${on}`} title={`${s.name}: ${p.message}${p.source ? `\n${p.source}` : ""}\n${p.path}:${p.line}:${p.col}${p.open ? "" : "\n(As the file is on disk: it isn't open.)"}\nClick to go there`} onClick={() => { setSel(r.id); go(p); }}>
-        <i className="cs-guide" /><s.Icon className={`cs-ico pb-${sevOf(p)}`} aria-label={s.name} />
+      <div key={r.id} role="treeitem" className={`cs-row pb-item${on}`} title={`${t(s.name)}: ${p.message}${p.source ? `\n${p.source}` : ""}\n${p.path}:${p.line}:${p.col}${p.open ? "" : `\n${t("problems.fromDisk")}`}`} onClick={() => { setSel(r.id); go(p); }}>
+        <i className="cs-guide" /><s.Icon className={`cs-ico pb-${sevOf(p)}`} aria-label={t(s.name)} />
         <span className="cs-label pb-msg">{first}</span>
         <small>{p.source && <span className="pb-src">{p.source}</span>}<span className="pb-at">{p.line}:{p.col}</span></small>
       </div>
@@ -180,36 +181,36 @@ function Problems({ roots, active, open, editors, wake, changeN, shown, hidden, 
       <div className="pb-top">
         <div className="cs-find">
           <Search />
-          <input ref={findEl} value={query} spellCheck={false} placeholder="Filter the problems" aria-label="Filter the problems by their words, their file or who found them" title="Show only the problems with these words, in a file of this name, or found by this (ts, 2322)"
+          <input ref={findEl} value={query} spellCheck={false} placeholder={t("problems.filterPlaceholder")} aria-label={t("problems.filterPlaceholder")} title={t("problems.filterTip")}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } else if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); const r = drawn[0]; if (r) { setSel(r.id); listEl.current?.focus(); } } }} />
-          {query && <button type="button" className="icon-btn" title="Show all of them again (Esc)" onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button>}
+          {query && <button type="button" className="icon-btn" title={t("problems.clearTip")} onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button>}
         </div>
-        <button type="button" className={`icon-btn${errorsOnly ? " on" : ""}`} aria-pressed={errorsOnly} title={errorsOnly ? "Showing errors only. Click to show the warnings and hints too" : "Show errors only (the warnings and hints are hidden while it's on)"}
+        <button type="button" className={`icon-btn${errorsOnly ? " on" : ""}`} aria-pressed={errorsOnly} title={errorsOnly ? t("problems.showAllTip") : t("problems.errorsOnlyTip")}
           onClick={() => { setErrorsOnly(!errorsOnly); kept.set("code-problems-errors", !errorsOnly); }}><CircleX /></button>
-        <button type="button" className="icon-btn" disabled={!files.length} title={allFolded ? "Unfold every file, to see its problems" : "Fold every file, to see only which files have problems"} onClick={foldAll}>{allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}</button>
+        <button type="button" className="icon-btn" disabled={!files.length} title={allFolded ? t("problems.expandAllTip") : t("problems.collapseAllTip")} onClick={foldAll}>{allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}</button>
       </div>
       <div className="pb-sum">
-        <span title={count(errors, "error", "errors")}><CircleX className="pb-error" />{errors.toLocaleString()}</span>
-        <span title={count(warnings, "warning", "warnings")}><TriangleAlert className="pb-warning" />{warnings.toLocaleString()}</span>
-        <span title={`${count(hints, "hint", "hints")}: what could be tidied, such as a name that's never used`}><Info className="pb-info" />{hints.toLocaleString()}</span>
-        {checking && <span className="pb-checking" title="The language servers are going through the files…"><LoaderCircle className="spin" />Checking…</span>}
+        <span title={t("problems.errors", { count: errors, n: formatNumber(errors) })}><CircleX className="pb-error" />{formatNumber(errors)}</span>
+        <span title={t("problems.warnings", { count: warnings, n: formatNumber(warnings) })}><TriangleAlert className="pb-warning" />{formatNumber(warnings)}</span>
+        <span title={t("problems.hints", { count: hints, n: formatNumber(hints) })}><Info className="pb-info" />{formatNumber(hints)}</span>
+        {checking && <span className="pb-checking"><LoaderCircle className="spin" />{t("problems.checking")}</span>}
       </div>
       {cover && (
         <div className="cs-note pb-cover">
           <span>{cover}</span>
-          {missing.length > 0 && <button type="button" className="link-btn" onClick={() => run("settings.lsp")}>Language servers</button>}
+          {missing.length > 0 && <button type="button" className="link-btn" onClick={() => run("settings.lsp")}>{t("problems.languageServers")}</button>}
         </div>
       )}
       {!list.length
-        ? <div className="cs-note"><span>{!editors || (checking && !listed) ? "Looking for problems…" : "No problems found."}</span></div>
+        ? <div className="cs-note"><span>{!editors || (checking && !listed) ? t("problems.looking") : t("problems.none")}</span></div>
         : !drawn.length
-          ? <div className="cs-note"><span>{q ? `No problem matches “${query.trim()}”.` : "There are no errors: only warnings and hints, which are hidden."}</span></div>
+          ? <div className="cs-note"><span>{q ? t("problems.noMatch", { query: query.trim() }) : t("problems.noErrors")}</span></div>
           : (
-            <div ref={listEl} className="cs-tree pb-tree" role="tree" tabIndex={0} aria-label="Problems" onKeyDown={keys} onClick={() => listEl.current?.focus({ preventScroll: true })}
+            <div ref={listEl} className="cs-tree pb-tree" role="tree" tabIndex={0} aria-label={t("problems.aria")} onKeyDown={keys} onClick={() => listEl.current?.focus({ preventScroll: true })}
               onFocus={(e) => { if (!sel && drawn[0] && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) setSel(drawn[0].id); }}>
               {drawn.map(draw)}
-              {rows.rows.length > MAX_ROWS && <div className="cs-row note"><span className="cs-label">…and {(rows.rows.length - MAX_ROWS).toLocaleString()} more rows. Filter, or fold some files, to get to them.</span></div>}
+              {rows.rows.length > MAX_ROWS && <div className="cs-row note"><span className="cs-label">{t("problems.moreRows", { count: rows.rows.length - MAX_ROWS, n: formatNumber(rows.rows.length - MAX_ROWS) })}</span></div>}
             </div>
           )}
     </>

@@ -22,16 +22,22 @@
 // listening, sending and speaking from where it is (its chat stays loaded behind the other views, App.tsx), shown in the
 // island at the top (ChatIsland.tsx, from `useConversation`). It takes them places from there too (go_to, an app's
 // tool that shows its page). When its chat can't stay (deleted, its tab closed), it ends, and the island says so.
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { AudioLines, Check, CircleHelp, LoaderCircle, Mic, MicOff, ShieldQuestion, Square, TriangleAlert, Volume2, X } from "lucide-react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { AudioLines, Check, ChevronDown, CircleHelp, LoaderCircle, Mic, MicOff, Plus, ShieldQuestion, Square, Trash2, TriangleAlert, Volume2, X } from "lucide-react";
 import type { ChatMessage, ModelList } from "../../shared/types";
+import { ADDRESS_MOST, MANNERS, NAME_MOST, OWN_COUNT, OWN_MOST, sampleOf, type MannerPreset, type MannerTurn } from "../../shared/manner";
 import type { ChatRun } from "../../shared/projects";
 import { api } from "../api";
 import { Projects } from "../projects/runs";
 import { ModelPick } from "../code/settings/AiSettings";
 import { isSpeaking, onSpeaking, pauseSpeaking, resumeSpeaking, speak, speakable, speakLines, stopSpeaking, voiceIsReal, voiceReady } from "./talkSpeech";
 import { Pace, segsOf, type Seg } from "./pace";
+import { languageOf } from "../../shared/sayable";
 import { Listener, noWords, talkLog, type Hearing } from "./listen";
+import { tidy } from "./tidy";
+import { joinSaid } from "../../shared/voicetext";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import "../code/css/inlineai.css";
 
 // ---- What the person chose (Settings → Conversation mode), kept in the browser -------------------------------------
@@ -42,9 +48,59 @@ export interface TalkPrefs {
   always: boolean;
   /** While a reply is spoken, nothing is listened to (open speakers the echo canceller can't keep out). */
   deaf: boolean;
+  /** The manner it speaks in (shared/manner.ts): a preset's id, or "own:<id>" for one of the person's own. */
+  manner: string;
+  /** How it addresses the person ("sir", a name; "" for nothing). Every manner uses it. */
+  address: string;
+  /** The person's own manners. */
+  own: OwnManner[];
+  /** What's said is sent without its "um"s and words said twice (tidy.ts). */
+  tidy: boolean;
+  /** How long a pause sends what was said. */
+  wait: Wait;
 }
+export interface OwnManner { id: string; name: string; text: string }
 const KEY = "portal-talk";
-const clean = (v: Partial<TalkPrefs> | null): TalkPrefs => ({ model: typeof v?.model === "string" ? v.model : "", always: v?.always !== false, deaf: v?.deaf === true });
+const cleanOwn = (v: unknown): OwnManner[] => (Array.isArray(v) ? v : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && typeof m.text === "string")
+  .slice(0, OWN_COUNT).map((m) => ({ id: m.id.slice(0, 40), name: m.name.slice(0, NAME_MOST), text: m.text.slice(0, OWN_MOST) }));
+export type Wait = "quick" | "normal" | "patient";
+/** The waits: its name, what it means, and how far it stretches the listener's pauses (listen.ts, endAfter). */
+export const WAITS: [Wait, string, string, number][] = [
+  ["quick", "talkSettings.waitOptions.quick", "talkSettings.waitOptions.quickHint", 0.65],
+  ["normal", "talkSettings.waitOptions.normal", "talkSettings.waitOptions.normalHint", 1],
+  ["patient", "talkSettings.waitOptions.patient", "talkSettings.waitOptions.patientHint", 2],
+];
+const clean = (v: Partial<TalkPrefs> | null): TalkPrefs => {
+  const own = cleanOwn(v?.own), m = typeof v?.manner === "string" ? v.manner : "";
+  const manner = MANNERS.some((x) => x.id === m) || own.some((x) => `own:${x.id}` === m) ? m : "plain";
+  return { model: typeof v?.model === "string" ? v.model : "", always: v?.always !== false, deaf: v?.deaf === true, tidy: v?.tidy !== false, wait: WAITS.some((w) => w[0] === v?.wait) ? v!.wait! : "normal", manner, address: typeof v?.address === "string" ? v.address.slice(0, ADDRESS_MOST) : "", own };
+};
+/** The person's own manner in use, if it's one of theirs. */
+export const ownInUse = (p: TalkPrefs) => p.own.find((x) => `own:${x.id}` === p.manner);
+/** The manner in use, by its name (a preset's, or the person's own). */
+export const mannerName = (p: TalkPrefs) => ownInUse(p)?.name || MANNERS.find((x) => x.id === p.manner)?.name || "Plain";
+/** A preset's name, line and sample as the page shows them, by its id (shared/manner.ts keeps the English the model reads). */
+const PRESET_KEYS: Record<string, { name: string; about: string; sample: string; sampleAddressed: string }> = {
+  plain: { name: "manner.presets.plain.name", about: "manner.presets.plain.about", sample: "manner.presets.plain.sample", sampleAddressed: "manner.presets.plain.sampleAddressed" },
+  butler: { name: "manner.presets.butler.name", about: "manner.presets.butler.about", sample: "manner.presets.butler.sample", sampleAddressed: "manner.presets.butler.sampleAddressed" },
+  friendly: { name: "manner.presets.friendly.name", about: "manner.presets.friendly.about", sample: "manner.presets.friendly.sample", sampleAddressed: "manner.presets.friendly.sampleAddressed" },
+  terse: { name: "manner.presets.terse.name", about: "manner.presets.terse.about", sample: "manner.presets.terse.sample", sampleAddressed: "manner.presets.terse.sampleAddressed" },
+  teacher: { name: "manner.presets.teacher.name", about: "manner.presets.teacher.about", sample: "manner.presets.teacher.sample", sampleAddressed: "manner.presets.teacher.sampleAddressed" },
+  wry: { name: "manner.presets.wry.name", about: "manner.presets.wry.about", sample: "manner.presets.wry.sample", sampleAddressed: "manner.presets.wry.sampleAddressed" },
+};
+const presetName = (m: MannerPreset) => (PRESET_KEYS[m.id] ? i18n.t(PRESET_KEYS[m.id].name, { ns: "voice" }) : m.name);
+const presetAbout = (m: MannerPreset) => (PRESET_KEYS[m.id] ? i18n.t(PRESET_KEYS[m.id].about, { ns: "voice" }) : m.about);
+/** What "Play sample" says, with how it addresses the person. */
+const presetSample = (m: MannerPreset, address: string) => (!PRESET_KEYS[m.id] ? sampleOf(m, address)
+  : address.trim() ? i18n.t(PRESET_KEYS[m.id].sampleAddressed, { ns: "voice", address: address.trim() }) : i18n.t(PRESET_KEYS[m.id].sample, { ns: "voice" }));
+/** The manner in use, by its name as the page shows it. */
+const shownMannerName = (p: TalkPrefs) => { const preset = MANNERS.find((x) => x.id === p.manner); return ownInUse(p)?.name || (preset ? presetName(preset) : i18n.t("voice:manner.presets.plain.name")); };
+/** What a turn tells the server of the manner (none: Plain, nobody addressed). */
+const mannerTurn = (p: TalkPrefs): MannerTurn | undefined => {
+  const own = ownInUse(p), address = p.address.trim();
+  if (!own && p.manner === "plain" && !address) return undefined;
+  return own ? { preset: "plain", own: own.text, name: own.name, ...(address ? { address } : {}) } : { preset: p.manner, ...(address ? { address } : {}) };
+};
 const readPrefs = () => { try { return clean(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { return clean(null); } };
 let prefs = readPrefs();
 const subs = new Set<() => void>();
@@ -56,32 +112,200 @@ export function setTalkPrefs(next: Partial<TalkPrefs>) {
 }
 export const useTalkPrefs = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, talkPrefs);
 
+// ---- The person's own manners ----
+/** A name not taken by a preset or another of theirs ("Butler (mine)", "Butler (mine 2)"). */
+function freeName(want: string, but = ""): string {
+  const taken = (n: string) => MANNERS.some((m) => m.name.toLowerCase() === n.toLowerCase()) || prefs.own.some((m) => m.id !== but && m.name.toLowerCase() === n.toLowerCase());
+  const base = want.trim().slice(0, NAME_MOST - 4) || i18n.t("voice:manner.defaultName");
+  if (!taken(base)) return base;
+  for (let i = 2; ; i++) if (!taken(`${base} ${i}`)) return `${base} ${i}`;
+}
+/** A new manner of their own, starting from the words of the one in use (or `text`), and used. Undefined: there are as
+ *  many as can be kept. */
+export function newOwnManner(text?: string): OwnManner | undefined {
+  if (prefs.own.length >= OWN_COUNT) return undefined;
+  const own = ownInUse(prefs), preset = MANNERS.find((m) => m.id === prefs.manner);
+  const m: OwnManner = { id: Math.random().toString(36).slice(2, 10), name: freeName(own ? i18n.t("voice:manner.copyName", { name: own.name }) : preset && preset.id !== "plain" ? i18n.t("voice:manner.ownName", { name: presetName(preset) }) : i18n.t("voice:manner.defaultName")), text: (text ?? own?.text ?? preset?.text ?? "").slice(0, OWN_MOST) };
+  setTalkPrefs({ own: [...prefs.own, m], manner: `own:${m.id}` });
+  return m;
+}
+/** Changes one of their own. */
+export function changeOwnManner(id: string, patch: Partial<Pick<OwnManner, "name" | "text">>) {
+  setTalkPrefs({ own: prefs.own.map((m) => (m.id !== id ? m : { ...m, ...(patch.text !== undefined ? { text: patch.text.slice(0, OWN_MOST) } : {}), ...(patch.name !== undefined ? { name: patch.name.slice(0, NAME_MOST) } : {}) })) });
+}
+/** Deletes one of their own; the conversation goes back to Plain if it was in use. */
+export function deleteOwnManner(id: string) {
+  setTalkPrefs({ own: prefs.own.filter((m) => m.id !== id), ...(prefs.manner === `own:${id}` ? { manner: "plain" } : {}) });
+}
+/** Picks a manner by its name or a preset's id (a chat's setting_change). */
+export function pickManner(name: string) {
+  const low = name.trim().toLowerCase(), preset = MANNERS.find((m) => m.id === low || m.name.toLowerCase() === low), own = prefs.own.find((m) => m.name.toLowerCase() === low);
+  if (preset || own) setTalkPrefs({ manner: preset ? preset.id : `own:${own!.id}` });
+}
+/** The words of their own manner in use; with a preset in use, a manner of their own is made of them. */
+export function setOwnWords(text: string) {
+  const own = ownInUse(prefs);
+  if (own) changeOwnManner(own.id, { text }); else newOwnManner(text);
+}
+
 /** Settings → Conversation mode. */
 export function TalkSettings({ onNote }: { onNote: (note: string) => void }) {
+  const { t } = useTranslation("voice");
   const p = useTalkPrefs();
   const [models, setModels] = useState<ModelList | null>(null), [failed, setFailed] = useState("");
   useEffect(() => { api<ModelList>("/api/models").then(setModels, (e) => setFailed((e as Error).message)); }, []);
   const picked = models?.models.find((m) => m.id === p.model);
   return <>
-    <p className="lead">Talk with a chat while it has the work done in the background. Switch it on in the message box (Talk, beside the microphone). The reply is spoken as it's written and shown as text. The chat's own model does the tasks; another model can do the talking, so a local model can work while you talk.</p>
+    <p className="lead">{t("talkSettings.lead")}</p>
     <div className="box ai-set">
       <div className="ai-set-rows">
         <div className="ai-set-row">
-          <span>Model for conversation</span>
-          <ModelPick models={models} failed={failed} value={p.model} onChange={(model) => { setTalkPrefs({ model }); onNote("Saved"); }} none="The chat's own model" what="talks"
-            about="The model you talk with. It answers in a sentence or two and hands the work to tasks that the chat's own model does. A quick model over the internet answers fastest while a local model works." />
+          <span>{t("talkSettings.model")}</span>
+          <ModelPick models={models} failed={failed} value={p.model} onChange={(model) => { setTalkPrefs({ model }); onNote(t("common:actions.saved")); }} none={t("talkSettings.modelNone")} aria={(model) => model ? t("talkSettings.modelAria", { model }) : t("talkSettings.modelAriaNone")}
+            about={t("talkSettings.modelAbout")} />
         </div>
       </div>
-      {p.model && models && !picked && <span className="ai-set-warn"><TriangleAlert />That model isn't among the ones that answer right now: the chat's own model talks until it's back.</span>}
-      {picked?.starts && <span className="ai-set-warn"><TriangleAlert />Strata isn't running {picked.name}: talking would start it, in place of the model it runs (the one that may be doing the work).</span>}
-      <label className="check" title="The microphone stays on while conversation mode is on: it hears when you start and stop talking, sends what you said when you pause, and stops talking when you talk over it. Mute in the bar closes the microphone."><input type="checkbox" checked={p.always} onChange={(e) => { setTalkPrefs({ always: e.target.checked }); onNote("Saved"); }} /> Listen all the time</label>
-      <span className="muted small">{p.always ? "Talk whenever you like; talking over a reply stops it. What you say is turned into text on this computer." : "Off: you hold Ctrl+Space or click the microphone each time you talk. Talking while it speaks cuts it off."}</span>
+      {p.model && models && !picked && <span className="ai-set-warn"><TriangleAlert />{t("talkSettings.modelGone")}</span>}
+      {picked?.starts && <span className="ai-set-warn"><TriangleAlert />{t("talkSettings.modelStarts", { model: picked.name })}</span>}
+      <label className="check"><input type="checkbox" checked={p.always} onChange={(e) => { setTalkPrefs({ always: e.target.checked }); onNote(t("common:actions.saved")); }} /> {t("talkSettings.always")}</label>
+      <span className="muted small">{t("talkSettings.alwaysHint")}</span>
       {p.always && <>
-        <label className="check" title="For speakers it hears itself through: while a reply is spoken, the microphone hears nothing, and you stop the reply with Stop in the bar or Ctrl+Space. With headphones, leave this off."><input type="checkbox" checked={p.deaf} onChange={(e) => { setTalkPrefs({ deaf: e.target.checked }); onNote("Saved"); }} /> Don't listen while it speaks</label>
-        <span className="muted small">Only if it cuts itself off when you use speakers. Then Stop or Ctrl+Space interrupts it.</span>
+        <label className="check"><input type="checkbox" checked={p.deaf} onChange={(e) => { setTalkPrefs({ deaf: e.target.checked }); onNote(t("common:actions.saved")); }} /> {t("talkSettings.deaf")}</label>
+        <span className="muted small">{t("talkSettings.deafHint")}</span>
+      </>}
+      {p.always && <div className="ai-set-rows">
+        <div className="ai-set-row">
+          <span>{t("talkSettings.wait")}</span>
+          <div className="seg" role="group" aria-label={t("talkSettings.wait")}>
+            {WAITS.map(([w, n, about]) => <button type="button" key={w} className={p.wait === w ? "on" : ""} aria-pressed={p.wait === w} title={t(about)} onClick={() => { setTalkPrefs({ wait: w }); onNote(t("common:actions.saved")); }}>{t(n)}</button>)}
+          </div>
+        </div>
+      </div>}
+      {p.always && <span className="muted small">{t(WAITS.find((w) => w[0] === p.wait)?.[2] || "talkSettings.waitOptions.normalHint")}</span>}
+      <label className="check"><input type="checkbox" checked={p.tidy} onChange={(e) => { setTalkPrefs({ tidy: e.target.checked }); onNote(t("common:actions.saved")); }} /> {t("talkSettings.tidy")}</label>
+    </div>
+    <h2>{t("manner.heading")}</h2>
+    <MannerSettings onNote={onNote} />
+  </>;
+}
+
+/** Settings → Conversation mode → Manner: how it speaks (a preset or one of the person's own), what it calls them, and
+ *  their own manners' words. Saved as they're changed; typing shows "Saved" a moment after the last key. */
+function MannerSettings({ onNote }: { onNote: (note: string) => void }) {
+  const { t } = useTranslation("voice");
+  const p = useTalkPrefs(), own = ownInUse(p), preset = MANNERS.find((m) => m.id === p.manner);
+  const [voice, setVoice] = useState(false), [hearing, setHearing] = useState(false);
+  useEffect(() => { void voiceReady().then(setVoice); return onSpeaking((on) => { if (!on) setHearing(false); }); }, []);
+  const typed = useRef(0);
+  const saved = (now = false) => { window.clearTimeout(typed.current); if (now) onNote(t("common:actions.saved")); else typed.current = window.setTimeout(() => onNote(t("common:actions.saved")), 700); };
+  const hear = (m: MannerPreset) => {
+    if (hearing) { stopSpeaking(); setHearing(false); return; }
+    setHearing(true);
+    void speak(presetSample(m, p.address), { interrupt: true }).finally(() => setHearing(false));
+  };
+  const name = own?.name.trim().toLowerCase();
+  const taken = !!own && (!name || MANNERS.some((m) => m.name.toLowerCase() === name) || p.own.some((m) => m.id !== own.id && m.name.trim().toLowerCase() === name));
+  return (
+    <div className="box ai-set">
+      <span className="muted small">{t("manner.lead")}</span>
+      <div className="ai-set-rows">
+        <div className="ai-set-row">
+          <span>{t("manner.label")}</span>
+          <MannerPick p={p} voice={voice} onPick={(manner) => { setTalkPrefs({ manner }); saved(true); }} onNew={() => { newOwnManner(); saved(true); }} />
+        </div>
+        <div className="ai-set-row">
+          <span>{t("manner.address")}</span>
+          <input className="talk-callme" value={p.address} maxLength={ADDRESS_MOST} placeholder={t("manner.addressPlaceholder")} aria-label={t("manner.address")}
+            onChange={(e) => { setTalkPrefs({ address: e.target.value }); saved(); }} />
+        </div>
+      </div>
+      {!own && preset && <div className="row">
+        <span className="muted small grow">{presetAbout(preset)}</span>
+        {voice && <button type="button" className="link-btn" onClick={() => hear(preset)}>{hearing ? t("common:actions.stop") : t("manner.playSample")}</button>}
+        {p.own.length < OWN_COUNT && <button type="button" className="link-btn" onClick={() => { newOwnManner(); saved(true); }}>{t("manner.customize")}</button>}
+      </div>}
+      {own && <>
+        <label className="field">{t("manner.name")}
+          <input value={own.name} maxLength={NAME_MOST} onChange={(e) => { changeOwnManner(own.id, { name: e.target.value }); saved(); }} />
+        </label>
+        {taken && <span className="ai-set-warn"><TriangleAlert />{own.name.trim() ? t("manner.nameTaken") : t("manner.nameEmpty")}</span>}
+        <label className="field">{t("manner.text")}
+          <textarea rows={4} value={own.text} maxLength={OWN_MOST} placeholder={t("manner.textPlaceholder")}
+            onChange={(e) => { changeOwnManner(own.id, { text: e.target.value }); saved(); }} />
+        </label>
+        <div className="row">
+          <span className="muted small grow">{t("manner.charCount", { count: own.text.length, max: OWN_MOST })}</span>
+          <button type="button" className="icon-btn" title={t("manner.deleteTip", { name: own.name })} onClick={() => { if (confirm(t("manner.deleteConfirm", { name: own.name }))) { deleteOwnManner(own.id); saved(true); } }}><Trash2 /></button>
+        </div>
       </>}
     </div>
-  </>;
+  );
+}
+
+/** The manner, as the voices' menu is: the presets (each with Hear it), the person's own, and "Write your own". */
+function MannerPick({ p, voice, onPick, onNew }: { p: TalkPrefs; voice: boolean; onPick: (manner: string) => void; onNew: () => void }) {
+  const { t } = useTranslation("voice");
+  const [open, setOpen] = useState(false), [up, setUp] = useState(false), [hearing, setHearing] = useState<string | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => onSpeaking((on) => { if (!on) setHearing(null); }), []);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    // (Escape closes the menu, not the settings window it's in.)
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setOpen(false); wrap.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc, true); };
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open || !wrap.current) return;
+    const menu = wrap.current.querySelector<HTMLElement>(".menu");
+    if (!menu) return;
+    const r = wrap.current.getBoundingClientRect(), box = (wrap.current.closest(".set-body") || document.documentElement).getBoundingClientRect();
+    const above = r.top - box.top, below = box.bottom - r.bottom, upward = above > below;
+    setUp(upward);
+    menu.style.setProperty("--menu-room", `${Math.max((upward ? above : below) - 8, 120)}px`);
+  }, [open]);
+  const hear = (m: MannerPreset) => {
+    if (hearing === m.id) { stopSpeaking(); return; }
+    setHearing(m.id);
+    void speak(presetSample(m, p.address), { interrupt: true }).finally(() => setHearing((h) => (h === m.id ? null : h)));
+  };
+  const choose = (manner: string) => { onPick(manner); setOpen(false); wrap.current?.querySelector("button")?.focus(); };
+  const arrows = (e: ReactKeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...(wrap.current?.querySelectorAll<HTMLElement>(".speech-voice-pick, .menu-item.foot") || [])];
+    if (!items.length) return;
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[(at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + items.length) % items.length].focus();
+  };
+  const item = (id: string, name: string, about: string, preset?: MannerPreset) => (
+    <div key={id} className={`menu-item speech-voice${p.manner === id ? " on" : ""}`}>
+      <button type="button" role="option" aria-selected={p.manner === id} className="speech-voice-pick" title={about} onClick={() => choose(id)}>
+        <span className="grow">{name}</span>{p.manner === id ? <Check className="tick" /> : <span className="tick" />}
+      </button>
+      {preset && voice && <button type="button" className="icon-btn" onClick={() => hear(preset)} title={hearing === id ? t("common:actions.stop") : t("manner.playSample")}>{hearing === id ? <Square /> : <Volume2 />}</button>}
+    </div>
+  );
+  return (
+    <div className="menu-wrap ai-model-wrap" ref={wrap} onKeyDown={arrows}>
+      <button type="button" className={`btn ai-model${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{shownMannerName(p)}</span><ChevronDown />
+      </button>
+      {open && (
+        <div className={`menu ${up ? "up" : "down"}`} role="listbox">
+          <div className="menu-list">
+            <div className="menu-head"><span>{t("manner.presetsHead")}</span></div>
+            {MANNERS.map((m) => item(m.id, presetName(m), presetAbout(m), m))}
+            {p.own.length > 0 && <div className="menu-head"><span>{t("manner.yoursHead")}</span></div>}
+            {p.own.map((m) => item(`own:${m.id}`, m.name, m.text || t("manner.empty")))}
+          </div>
+          {p.own.length < OWN_COUNT && <button type="button" className="menu-item foot" onClick={() => { onNew(); setOpen(false); }}><Plus /><span className="grow">{t("manner.newFrom", { name: shownMannerName(p) })}</span></button>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ---- Who holds the microphone ---------------------------------------------------------------------------------------
@@ -142,6 +366,13 @@ function sayAloud(text: string) {
   saying.push(e); lastSaid = text; changed();
   void speak(text).finally(() => { const i = saying.indexOf(e); if (i >= 0) saying.splice(i, 1); changed(); });
 }
+/** Over once what was handed to the voice is said, or after `most` ms: a conversation says where it takes the person
+ *  before the view changes. (A line just arrived is handed to the voice a moment later, so it looks after a beat.) */
+export const whenSaid = (most = 5000) => new Promise<void>((done) => {
+  const t0 = Date.now();
+  const look = () => { if (!saying.length || Date.now() - t0 >= most) done(); else setTimeout(look, 80); };
+  setTimeout(look, 300);
+});
 /** Pieces of a reply (pace.ts) said by a real voice, and drawn as they're said: `at` is where the first of them is
  *  among the reply's pieces. A short piece goes with the next one, as speak.ts joins short sentences. */
 function sayPaced(pace: Pace, at: number, segs: Seg[]) {
@@ -158,8 +389,10 @@ function sayPaced(pace: Pace, at: number, segs: Seg[]) {
   if (!lines.length) return;
   const text = lines.map((l) => l.text).join(" "), e = { text }, last = lines[lines.length - 1].last;
   saying.push(e); lastSaid = text; changed();
+  // (The reply's language so far: a line that is mostly a number and a currency is said in it.)
+  const lang = languageOf(pace.segs.map((s) => s.say).join(" "));
   // (The log has when each line's sound starts, how long it lasts, and when it's over: what the drawing keeps to.)
-  void speakLines(lines.map((l) => ({ text: l.text, begin: (t) => { talkLog("line-on", `${t.dur.toFixed(2)}s ${l.text}`); pace.begin(l.first, l.last, l.text, t); }, end: () => { talkLog("line-off", l.text); pace.end(l.last); } })))
+  void speakLines(lines.map((l) => ({ text: l.text, begin: (t) => { talkLog("line-on", `${t.dur.toFixed(2)}s ${l.text}`); pace.begin(l.first, l.last, l.text, t); }, end: () => { talkLog("line-off", l.text); pace.end(l.last); } })), { lang })
     // (Said, or stopped: what was handed to the voice shows whole either way.)
     .finally(() => { pace.end(last); const i = saying.indexOf(e); if (i >= 0) saying.splice(i, 1); changed(); });
 }
@@ -198,14 +431,15 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
   chatId: string | null; model: string; models: ModelList; busy: boolean; messages: (ChatMessage & { live?: boolean; error?: string })[]; voice: VoiceLike;
   /** What the view knows its answers by: the answer at `i` is drawn paced under `${paceKey}:${i}` (pace.ts). */
   paceKey: string;
-  /** Sends it; a sentence saying why not, when it can't be sent now. */
-  send: (text: string, news?: News) => string | void;
+  /** Sends it; why not, when it can't be sent now (no model picked, or still answering). */
+  send: (text: string, news?: News) => "noModel" | "busy" | void;
   /** Says the message at `at` again, as `text` (what follows it goes): false when that can't be done now. */
   redo: (at: number, text: string) => boolean;
   /** Stops the turn being written (this chat's only). */
   stopReply: () => void;
   onOpenSettings: () => void;
 }) {
+  const { t, t: tr } = useTranslation("voice");
   const p = useTalkPrefs();
   const [on, setOn] = useState(() => !!chatId && onIn.has(chatId));
   const talker = p.model && models.models.some((m) => m.id === p.model) ? p.model : model;
@@ -250,6 +484,15 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
   const recentSaid = useRef("");
   /** It holds what it says because someone may be starting to talk. */
   const paused = useRef(false);
+  /** A sound alone only holds the voice; the reply is dropped once words were made out. (Seen on 2026-12-13 in the
+   *  person's own log: of 88 turns, a dozen replies were dropped before a word of them was said, by a sound in which
+   *  the recogniser then heard nothing, "60 loud, 11 voiced", and the conversation fell silent.) After this long with
+   *  no words, the voice goes on. */
+  const HOLD_MS = 3500;
+  const holdTimer = useRef(0);
+  /** Things being said that aren't text yet, and what was said just before one of them began (it goes with it). */
+  const under = useRef(0), carry = useRef("");
+  const goOn = (why: string) => { window.clearTimeout(holdTimer.current); if (paused.current) { paused.current = false; resumeSpeaking(); talkLog("resume", why, lis.current?.at); } };
   /** Stops what's being said, and the rest of this answer isn't said. */
   const hush = () => {
     silence();
@@ -289,14 +532,15 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
   const fresh = (answerAt: number) => { if (follow.current) { recentSaid.current = `${recentSaid.current.slice(-2000)} ${follow.current.all}`; follow.current.pace?.reveal(); } follow.current = null; from.current = answerAt; };
   /** What was said, sent: into the message it adds to, or as a new one. */
   const deliver = async (text: string) => {
-    const t = text.trim();
-    talkLog("deliver", `${t} | busy=${now.current.busy} on=${now.current.on} merge=${!!merge.current}`, lis.current?.at);
+    const t = talkPrefs().tidy ? tidy(text) : text.trim();
+    talkLog("deliver", `${t}${t !== text.trim() ? ` (heard: ${text.trim()})` : ""} | busy=${now.current.busy} on=${now.current.on} merge=${!!merge.current}`, lis.current?.at);
     if (!t) return;
     setNote("");
     const m = merge.current;
     merge.current = null;
     if (m) {
-      const all = `${m.text} ${t}`;
+      // (Said in two goes with a pause between: one message, joined where it plainly went on.)
+      const all = joinSaid(m.text, t);
       for (let i = 0; i < 60; i++) {
         if (now.current.redo(m.at, all)) { fresh(m.at + 1); lastSent.current = { at: m.at, text: all }; talkLog("redo", all, lis.current?.at); return; }
         await new Promise((r) => setTimeout(r, 50));
@@ -308,7 +552,7 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
     talkLog("send", t, lis.current?.at);
     fresh(n.messages.length + 1);
     const why = n.send(t);
-    if (why) { talkLog("not-sent", why, lis.current?.at); setNote(`${why} (You said: “${t}”)`); }
+    if (why) { talkLog("not-sent", why, lis.current?.at); setNote(why === "busy" ? i18n.t("voice:talk.notSentBusy", { said: t }) : i18n.t("voice:talk.notSentNoModel", { said: t })); }
   };
   /** Something to say in the bar (a recording that heard nothing, say). */
   const [note, setNote] = useState("");
@@ -350,16 +594,29 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
       level: (v) => { if (lis.current === l) level(v); },
       start: () => {
         if (lis.current !== l) return;
+        under.current++;
         setPhase("maybe");
-        if (isSpeaking()) { paused.current = true; pauseSpeaking(); talkLog("pause", "", l.at); }
+        if (isSpeaking()) {
+          paused.current = true; pauseSpeaking(); talkLog("pause", "", l.at);
+          window.clearTimeout(holdTimer.current);
+          holdTimer.current = window.setTimeout(() => goOn("no words were made out"), HOLD_MS);
+        }
       },
-      sure: () => { if (lis.current !== l) return; setPhase("sure"); cutIn(); },
-      text: (t) => { if (lis.current === l) setHeardText(t); },
+      // (Sure it's a voice, by its sound: the reply is cut off only when there are words too.)
+      sure: (t) => { if (lis.current !== l) return; setPhase("sure"); if (t && !noWords(t) && !echo(t)) { window.clearTimeout(holdTimer.current); cutIn(); } },
+      text: (t) => {
+        if (lis.current !== l) return;
+        setHeardText(t);
+        if (t && !noWords(t) && !echo(t) && (paused.current || now.current.busy)) { window.clearTimeout(holdTimer.current); cutIn(); }
+      },
       nothing: () => {
         talkLog("nothing", "", l.at);
         if (lis.current !== l) return;
+        under.current = Math.max(0, under.current - 1);
         setPhase(""); setHeardText("");
-        if (paused.current) { paused.current = false; resumeSpeaking(); talkLog("resume", "", l.at); }
+        goOn("nothing was said");
+        // (What was kept for more that didn't come goes now.)
+        if (carry.current && !under.current) { const kept = carry.current; carry.current = ""; void deliver(kept); return; }
         // (The turn was stopped for more that then didn't come: what they had said is asked again.)
         const m = merge.current;
         if (m) { merge.current = null; void (async () => { for (let i = 0; i < 60; i++) { if (now.current.redo(m.at, m.text)) { fresh(m.at + 1); return; } await new Promise((r) => setTimeout(r, 50)); } })(); }
@@ -368,16 +625,25 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
       said: (t) => {
         talkLog("said", `${t}${lis.current !== l ? " (not the listener in use: dropped)" : ""}`, l.at);
         if (lis.current !== l) return;
-        setPhase(""); setHeardText("");
+        under.current = Math.max(0, under.current - 1);
+        if (!under.current) { setPhase(""); setHeardText(""); }
+        // (A sound that came to no words: the voice goes on where it was held.)
+        if (noWords(t)) { goOn("it came to no words"); if (carry.current && !under.current) { const kept = carry.current; carry.current = ""; void deliver(kept); } return; }
+        window.clearTimeout(holdTimer.current);
         if (paused.current) cutIn();
-        void deliver(t);
+        const all = carry.current ? joinSaid(carry.current, t) : t;
+        carry.current = "";
+        // (They're talking again already: it isn't sent in two halves, it goes with what comes.)
+        if (under.current) { carry.current = all; talkLog("carry", all, l.at); return; }
+        void deliver(all);
       },
     }, {
       strict: () => recently(AFTER_MS),
+      patience: () => WAITS.find((w) => w[0] === talkPrefs().wait)?.[3] ?? 1,
       deaf: () => now.current.deaf && recently(AFTER_MS),
       echo,
     });
-    lis.current = l;
+    lis.current = l; under.current = 0; carry.current = "";
     void l.open();
     return () => { l.close(); if (lis.current === l) lis.current = null; if (paused.current) { paused.current = false; resumeSpeaking(); } };
   }, [listening, retry]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -433,7 +699,7 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
         if (f.pace) sayPaced(f.pace, at0, fresh); else sayAloud(say);
       }
     }
-    if (done && !f.all && last.error && !f.lines.has("error")) { f.lines.add("error"); f.pace?.reveal(); sayAloud("That didn't work. The reason is in the chat."); }
+    if (done && !f.all && last.error && !f.lines.has("error")) { f.lines.add("error"); f.pace?.reveal(); sayAloud(t("talk.failedSay")); }
   }, [on, active, messages]); // eslint-disable-line react-hooks/exhaustive-deps
   // (Another conversation took the microphone, or the mode was left: the rest of this one's answer isn't said, and shows.)
   useEffect(() => { if (on && !active && held && follow.current) silence(); }, [on, active, held]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -486,7 +752,7 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
 
   // ---- What a turn is sent with ----
   /** The part of a message's body that makes it a turn of the conversation. */
-  const turn = (n?: News) => ({ model: talker, tools: true, research: false, talk: { work: model, ...(n ? { news: n.taskId } : {}) } });
+  const turn = (n?: News) => { const m = mannerTurn(p); return { model: talker, tools: true, research: false, talk: { work: model, ...(n ? { news: n.taskId } : {}), ...(m ? { manner: m } : {}) } }; };
   /** What was said by push to talk (voice/Voice.tsx), or `talk:heard` for a test: sent as the person's message. */
   const heard = (text: string) => { talkLog("heard", `${text}${noWords(text) ? " (no words: dropped)" : ""}`); if (!noWords(text)) void deliver(text); };
   useEffect(() => {
@@ -499,41 +765,39 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
   // ---- What shows ----
   const button = (
     <button type="button" className={`cp-tool cp-mode cp-talk${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle()}
-      title={on ? "Conversation mode is on: talk, and it answers aloud; the work goes to tasks in the background. Click to leave it (the microphone closes)."
-        : p.always ? "Conversation mode: talk with this chat as with a person. The microphone stays on, it answers aloud, you can talk over it, and it has the work done in the background."
-        : "Conversation mode: talk with this chat (click the microphone or hold Ctrl+Space), hear its replies, and let it have the work done in the background while you go on talking."}>
-      <AudioLines /><span className="cp-label">Talk</span>
+      title={on ? t("talk.leaveTip") : t("talk.tip")}>
+      <AudioLines /><span className="cp-label">{t("talk.label")}</span>
     </button>
   );
   const meter = <span className="cp-voice-meter" aria-hidden="true"><i /><i /><i /><i /></span>;
   /** The message box's microphone while it listens all the time: shows it's open and how loud, and mutes it. */
   const mic = on && active && p.always ? (
     <button type="button" ref={micEl} className={`cp-tool cp-voice${listening && hear?.s !== "error" ? " rec" : ""}`} aria-pressed={!muted} onClick={() => setMuted((m) => !m)}
-      title={muted ? "The microphone is off. Click to listen again." : "The microphone is on while conversation mode is: just talk. Click to mute it (it closes; nothing is heard until you unmute)."}>
+      title={muted ? t("talk.unmute") : t("talk.mute")}>
       {muted ? <MicOff /> : <Mic />}{listening && hear?.s === "listening" && meter}
     </button>
   ) : null;
   const ptt = voice.state === "recording" || voice.state === "asking";
   const err = hear?.s === "error";
   type Shown = [typeof Mic, string, boolean, Conversation["kind"]];
-  const [Icon, words, metered, kind]: Shown = !active ? [AudioLines, "Paused: you're talking with another chat", false, "paused"]
+  const [Icon, words, metered, kind]: Shown = !active ? [AudioLines, t("talk.status.paused"), false, "paused"]
     : p.always ? (
-      err ? [TriangleAlert, hear!.note || "The microphone can't be used.", false, "warn"]
-      : muted ? [MicOff, "Muted: the microphone is off", false, "muted"]
-      : !hear || hear.s === "opening" ? [LoaderCircle, "Opening the microphone…", false, "opening"]
-      : wrapping && !phase ? [LoaderCircle, "Getting your words…", false, "getting"]
-      : phase ? [Mic, heardText ? `Hearing you: ${heardText}` : "Hearing you…", true, "hearing"]
-      : speaking ? [Volume2, p.deaf ? "Speaking… Stop or Ctrl+Space cuts it off" : "Speaking… talk to cut it off", false, "speaking"]
-      : busy ? [LoaderCircle, "Thinking…", false, "thinking"]
+      err ? [TriangleAlert, hear!.note || t("talk.status.micError"), false, "warn"]
+      : muted ? [MicOff, t("talk.status.muted"), false, "muted"]
+      : !hear || hear.s === "opening" ? [LoaderCircle, t("talk.status.opening"), false, "opening"]
+      : wrapping && !phase ? [LoaderCircle, t("talk.status.getting"), false, "getting"]
+      : phase ? [Mic, heardText ? t("talk.status.hearingText", { heard: heardText }) : t("talk.status.hearing"), true, "hearing"]
+      : speaking ? [Volume2, t("talk.status.speaking"), false, "speaking"]
+      : busy ? [LoaderCircle, t("talk.status.thinking"), false, "thinking"]
       : note ? [TriangleAlert, note, false, "warn"]
-      : [Mic, "Listening", true, "listening"])
-    : ptt ? [Mic, voice.state === "asking" ? "Opening the microphone…" : "Listening… let go or click the microphone when you're done", true, "hearing"]
-    : voice.state === "wrapping" ? [LoaderCircle, "Getting your words…", false, "getting"]
-    : busy ? [LoaderCircle, "Thinking…", false, "thinking"]
-    : speaking ? [Volume2, "Speaking… talk to cut it off", false, "speaking"]
+      : [Mic, t("talk.status.listening"), true, "listening"])
+    : ptt ? [Mic, voice.state === "asking" ? t("talk.status.opening") : t("talk.status.recording"), true, "hearing"]
+    : voice.state === "wrapping" ? [LoaderCircle, t("talk.status.getting"), false, "getting"]
+    : busy ? [LoaderCircle, t("talk.status.thinking"), false, "thinking"]
+    : speaking ? [Volume2, t("talk.status.speaking"), false, "speaking"]
     : note ? [TriangleAlert, note, false, "warn"]
-    : [AudioLines, "Talk: click the microphone or hold Ctrl+Space", false, "push"];
-  const nameOf = (id: string) => models.models.find((m) => m.id === id)?.name || id.slice(id.indexOf("::") + 2) || "no model";
+    : [AudioLines, t("talk.status.push"), false, "push"];
+  const nameOf = (id: string) => models.models.find((m) => m.id === id)?.name || id.slice(id.indexOf("::") + 2) || t("talk.noModel");
   const shownTasks = tasks.filter((t) => t.state !== "idle" || touched.current.has(t.chatId)).slice(-4);
   const device = lis.current?.device;
   // The model that talks, said in the bar and picked there: it's easy to take the chat's own model (in the message box,
@@ -547,38 +811,52 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
     document.addEventListener("pointerdown", out, true); document.addEventListener("keydown", esc, true);
     return () => { document.removeEventListener("pointerdown", out, true); document.removeEventListener("keydown", esc, true); };
   }, [pick]);
+  // (The menu stays in the window: moved left when the button sits far right, and no taller than the room above it.)
+  useLayoutEffect(() => {
+    const m = pick ? withEl.current?.querySelector<HTMLElement>(".menu") : null;
+    if (!m || !withEl.current) return;
+    m.style.setProperty("--menu-room", `${Math.max(withEl.current.getBoundingClientRect().top - 16, 160)}px`);
+    const over = m.getBoundingClientRect().right - (window.innerWidth - 8);
+    if (over > 0) m.style.setProperty("--menu-left", `${-over}px`);
+  }, [pick]);
   const bar = on && (
     <div className="talk-bar" ref={barEl} role="status" aria-live="polite">
       <span className={`talk-now${metered || phase ? " rec" : ""}${err || (Icon === TriangleAlert) ? " warn" : ""}`}
-        title={`You talk with ${nameOf(talker)}; the tasks are done by ${nameOf(model)} (the chat's model). Settings → Conversation mode picks the one you talk with${p.always ? ", and whether it listens all the time" : ""}.${device ? `\nMicrophone: ${device}` : ""}`}>
+        title={`${t("talk.withTip", { talker: nameOf(talker), model: nameOf(model) })}${device ? `\n${t("talk.deviceTip", { device })}` : ""}`}>
         <Icon className={Icon === LoaderCircle ? "spin" : undefined} />{metered && meter} <span className="talk-words">{words}</span>
       </span>
       {active && (
         <span className="talk-with" ref={withEl}>
           <button type="button" className="link-btn" aria-haspopup="menu" aria-expanded={pick} onClick={() => setPick(!pick)}
-            title={`You talk with ${nameOf(talker)}. The tasks it hands out are done by ${nameOf(model)}, the chat's model in the message box. Click to pick the one you talk with.`}>with {nameOf(talker)}</button>
+            title={t("talk.pickTip")}>{p.manner !== "plain" ? t("talk.withManner", { model: nameOf(talker), manner: shownMannerName(p) }) : t("talk.with", { model: nameOf(talker) })}</button>
           {pick && (
             <div className="menu up" role="menu">
-              <div className="menu-head"><span>The model you talk with</span></div>
-              <button type="button" role="menuitem" className={`menu-item${!p.model ? " on" : ""}`} onClick={() => { setTalkPrefs({ model: "" }); setPick(false); }}><span className="grow">The chat's own ({nameOf(model)})</span></button>
+              {/* (Its manner first, a short list, from the next reply on: Settings → Conversation mode has the rest.) */}
+              <div className="menu-head"><span>{t("talk.mannerHead")}</span></div>
+              {[...MANNERS.map((m) => [m.id, presetName(m), presetAbout(m)]), ...p.own.map((m) => [`own:${m.id}`, m.name, t("talk.ownManner")])].map(([id, name, about]) => (
+                <button key={id} type="button" role="menuitem" title={about} className={`menu-item${p.manner === id ? " on" : ""}`} onClick={() => { setTalkPrefs({ manner: id }); setPick(false); }}><span className="grow">{name}</span></button>
+              ))}
+              <div className="menu-head"><span>{t("talk.modelHead")}</span></div>
+              <button type="button" role="menuitem" className={`menu-item${!p.model ? " on" : ""}`} onClick={() => { setTalkPrefs({ model: "" }); setPick(false); }}><span className="grow">{t("talk.chatModel", { model: nameOf(model) })}</span></button>
               {models.models.map((m) => <button key={m.id} type="button" role="menuitem" className={`menu-item${p.model === m.id ? " on" : ""}`} onClick={() => { setTalkPrefs({ model: m.id }); setPick(false); }}><span className="grow">{m.name}</span></button>)}
             </div>
           )}
         </span>
       )}
-      {!active && <button type="button" className="link-btn" title="Talk with this chat again: it takes the microphone and the voice back from the other one" onClick={() => { stopSpeaking(); hold(me); }}>Talk here</button>}
-      {active && ((err && hear?.fix === "settings") || (!err && Icon === TriangleAlert && /Settings/.test(note))) && <button type="button" className="link-btn" onClick={onOpenSettings}>Open Settings</button>}
-      {active && err && hear?.fix === "retry" && <button type="button" className="link-btn" onClick={() => setRetry((n) => n + 1)}>Try again</button>}
+      {!active && <button type="button" className="link-btn" onClick={() => { stopSpeaking(); hold(me); }}>{t("talk.talkHere")}</button>}
+      {active && ((err && hear?.fix === "settings") || (!err && Icon === TriangleAlert && note === t("input.notInstalled"))) && <button type="button" className="link-btn" onClick={onOpenSettings}>{t("talk.openSettings")}</button>}
+      {active && err && hear?.fix === "retry" && <button type="button" className="link-btn" onClick={() => setRetry((n) => n + 1)}>{t("common:actions.tryAgain")}</button>}
       {shownTasks.length > 0 && <span className="talk-tasks">{shownTasks.map((t) => {
         const T = t.state === "working" ? LoaderCircle : t.state === "waiting" ? (/your answer/i.test(t.doing) ? CircleHelp : ShieldQuestion) : t.state === "error" ? TriangleAlert : Check;
-        const state = t.state === "working" ? `working${t.doing ? `: ${t.doing}` : ""}` : t.state === "waiting" ? t.doing || "waits for you" : t.state === "error" ? `failed: ${t.doing}` : "done";
-        return <button key={t.chatId} type="button" className={`talk-task ${t.state}`} title={`${t.title}: ${state}. Click to show it${t.state === "waiting" ? " and answer there" : ""}.`} onClick={() => openChat(t.chatId)}><T className={t.state === "working" ? "spin" : undefined} /> <span>{t.title}</span></button>;
+        const o = { title: t.title, doing: t.doing, error: t.doing };
+        const state = t.state === "working" ? (t.doing ? tr("talk.task.workingOn", o) : tr("talk.task.working", o)) : t.state === "waiting" ? (t.doing ? tr("talk.task.waitingOn", o) : tr("talk.task.waiting", o)) : t.state === "error" ? tr("talk.task.failed", o) : tr("talk.task.done", o);
+        return <button key={t.chatId} type="button" className={`talk-task ${t.state}`} title={state} onClick={() => openChat(t.chatId)}><T className={t.state === "working" ? "spin" : undefined} /> <span>{t.title}</span></button>;
       })}</span>}
-      {textOnly && <button type="button" className="link-btn talk-mute" title="There's no voice on this computer to speak the replies, so they're shown as text only. Settings → Voice downloads one (it runs on this computer)." onClick={() => { setTextOnly(false); onOpenSettings(); }}>Replies are text only: install a voice under Settings → Voice</button>}
+      {textOnly && <button type="button" className="link-btn talk-mute" title={t("talk.installVoiceTip")} onClick={() => { setTextOnly(false); onOpenSettings(); }}>{t("talk.installVoice")}</button>}
       <span className="fill" />
-      {active && (speaking || busy) && <button type="button" className="icon-btn" title={`Stop the reply${p.always ? " (Ctrl+Space)" : ""}: it stops talking and writing. Its tasks keep working.`} onClick={stopAll}><Square /></button>}
-      {active && p.always && !err && <button type="button" className={`icon-btn${muted ? " on" : ""}`} aria-pressed={muted} title={muted ? "Unmute: the microphone opens again" : "Mute: the microphone closes (the browser's recording sign goes off) and nothing is heard until you unmute. Conversation mode stays on."} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</button>}
-      <button type="button" className="btn small" title="Leave conversation mode: the microphone closes, the chat goes on as before, and the tasks keep working" onClick={() => toggle(false)}><X /> Leave</button>
+      {active && (speaking || busy) && <button type="button" className="icon-btn" title={p.always ? t("talk.stopKeyTip") : t("talk.stopTip")} onClick={stopAll}><Square /></button>}
+      {active && p.always && !err && <button type="button" className={`icon-btn${muted ? " on" : ""}`} aria-pressed={muted} title={muted ? t("talk.unmute") : t("talk.mute")} onClick={() => setMuted((m) => !m)}>{muted ? <MicOff /> : <Mic />}</button>}
+      <button type="button" className="btn small" title={t("talk.leaveTip")} onClick={() => toggle(false)}><X /> {t("talk.leave")}</button>
     </div>
   );
   // ---- What the island shows, while this one holds the microphone ----
@@ -603,7 +881,7 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
       if (w.chatId && [...views.values()].includes(w.chatId)) return;
       if (w.chatId) onIn.delete(w.chatId);
       if (!holder) stopSpeaking();
-      ended = { text: `Its chat was closed, so ${w.talker} stopped listening.`, at: Date.now() };
+      ended = { text: i18n.t("voice:talk.ended"), at: Date.now() };
       changed();
     }, 2000);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

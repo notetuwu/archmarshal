@@ -15,6 +15,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { EditorSelection, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, closeHoverTooltips } from "@codemirror/view";
 import { LSPPlugin } from "@codemirror/lsp-client";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
 import type * as lsp from "vscode-languageserver-protocol";
 import { AlignLeft, ClipboardPaste, Command, Component, Copy, CornerDownRight, FileType, MessageCircleQuestion, MessageSquarePlus, Pencil, ScanSearch, Scissors, Search, Shapes, TextSelect, Waypoints } from "lucide-react";
 import { keysOf, label, run, setEditorCommands } from "../../commands";
@@ -24,7 +26,7 @@ import { ask, judge, locsOf, spotAt, type Spot } from "./here";
 
 // ---- What the menu's own commands do ----
 const say = (view: EditorView, text: string) => view.state.facet(hostOf)?.say(text);
-const LOCKED = "This file is only shown here: it can't be changed.";
+const locked = () => i18n.t("codeTools:menu.readOnly");
 /** What cut and copy take: what's selected, or (nothing selected) the lines the cursors are on, whole. */
 function taken(state: EditorState) {
   const parts: string[] = [], ranges: { from: number; to: number }[] = [];
@@ -38,28 +40,28 @@ function taken(state: EditorState) {
   }
   return { text: parts.join(state.lineBreak) + state.lineBreak, ranges };
 }
-const clipboardSays = (e: unknown) => ((e as Error)?.name === "NotAllowedError" ? "the browser doesn't allow it here" : (e as Error)?.message || String(e));
+const clipboardSays = (e: unknown) => ((e as Error)?.name === "NotAllowedError" ? i18n.t("codeTools:menu.clipboardBlocked") : (e as Error)?.message || String(e));
 function copy(view: EditorView) {
   const { text } = taken(view.state);
-  navigator.clipboard.writeText(text).catch((e) => say(view, `It couldn't be copied (${clipboardSays(e)}). Ctrl+C in the text still works.`));
+  navigator.clipboard.writeText(text).catch((e) => say(view, i18n.t("codeTools:menu.copyError", { error: clipboardSays(e) })));
   return true;
 }
 function cut(view: EditorView) {
   const state = view.state;
-  if (state.readOnly) { say(view, LOCKED); return true; }
+  if (state.readOnly) { say(view, locked()); return true; }
   const { text, ranges } = taken(state);
   navigator.clipboard.writeText(text).then(
     // (Taken out once it's safely copied, and only if nothing changed meanwhile.)
     () => { if (view.state === state) view.dispatch({ changes: ranges, scrollIntoView: true, userEvent: "delete.cut" }); },
-    (e) => say(view, `It couldn't be cut (${clipboardSays(e)}). Ctrl+X in the text still works.`),
+    (e) => say(view, i18n.t("codeTools:menu.cutError", { error: clipboardSays(e) })),
   );
   return true;
 }
 function paste(view: EditorView) {
-  if (view.state.readOnly) { say(view, LOCKED); return true; }
+  if (view.state.readOnly) { say(view, locked()); return true; }
   navigator.clipboard.readText().then(
     (text) => { if (text && !view.state.readOnly) view.dispatch(view.state.replaceSelection(text.replace(/\r\n?/g, "\n")), { scrollIntoView: true, userEvent: "input.paste" }); },
-    (e) => say(view, `The clipboard couldn't be read (${clipboardSays(e)}). Ctrl+V in the text still works.`),
+    (e) => say(view, i18n.t("codeTools:menu.pasteError", { error: clipboardSays(e) })),
   );
   return true;
 }
@@ -81,13 +83,13 @@ function toSide(tab: string, event: string, detail: Record<string, string>) {
 }
 function searchThis(view: EditorView) {
   const query = subject(view.state).split("\n")[0].trim();
-  if (!query) { say(view, "Select some text, or put the cursor on a name, to search for it in all files."); return true; }
+  if (!query) { say(view, i18n.t("codeTools:menu.searchNothing")); return true; }
   toSide("search", "cs:search", { query });
   return true;
 }
 function typeOfSelection(view: EditorView) {
   const sel = view.state.selection.main, text = view.state.sliceDoc(sel.from, sel.to);
-  if (!text.trim()) { say(view, "Select an object (JSON, or one written in code) to make a type from it."); return true; }
+  if (!text.trim()) { say(view, i18n.t("codeTools:menu.typeNothing")); return true; }
   toSide("types", "cs:types", { text });
   return true;
 }
@@ -149,7 +151,7 @@ class Probe {
         if (rp && typeof rp === "object" && rp.prepareProvider) {
           let why = "";
           asks.push(ask<lsp.PrepareRenameResult | null>(client, "textDocument/prepareRename", at, 5000, (m) => (why = m)).then((r) => {
-            if (why || r === null) { this.facts.renameOff = `${spot.text} can't be renamed${why ? `: ${why.replace(/\.$/, "")}` : ""}.`; this.changed(); }
+            if (why || r === null) { this.facts.renameOff = why ? i18n.t("codeTools:menu.renameError", { name: spot.text, error: why }) : i18n.t("codeTools:menu.renameOff", { name: spot.text }); this.changed(); }
           }));
         }
       }
@@ -177,77 +179,77 @@ function planOf(probe: Probe): Plan {
 function entriesFor(view: EditorView, probe: Probe, plan: Plan): (Entry | null)[] {
   const state = view.state, sel = state.selection.main;
   const plugin = LSPPlugin.get(view), server = plugin && plugin.client.connected ? plugin.client : null, caps = server?.serverCapabilities;
-  const word = state.wordAt(sel.head), has = !sel.empty, locked = state.readOnly ? LOCKED : "";
+  const word = state.wordAt(sel.head), has = !sel.empty, locked = state.readOnly ? i18n.t("codeTools:menu.readOnly") : "";
   /** A language server's entry: there has to be a server, it has to know how, and (for a name's) a name there. */
-  const asks = (cap: keyof lsp.ServerCapabilities, how: string, named = true) =>
-    !server ? "This needs a language server, and none is running for this file."
-      : caps && !caps[cap] ? `This file's language server can't ${how}.`
-        : named && !word ? "The cursor isn't on a name."
+  const asks = (cap: keyof lsp.ServerCapabilities, cant: string, named = true) =>
+    !server ? i18n.t("codeTools:menu.noServer")
+      : caps && !caps[cap] ? cant
+        : named && !word ? i18n.t("codeTools:menu.notOnName")
           : "";
   const this_ = subject(state).split("\n")[0].trim(), short = this_.length > 24 ? `${this_.slice(0, 23)}…` : this_;
   // Why each of the server's entries leads nowhere here, from its answers ("": it leads somewhere, or isn't known yet).
   const f = probe.facts, n = probe.spot.text, atDef = probe.facts.def ? probe.atDefinition() : false;
   const types = probe.otherTypes(), impls = probe.otherImpls();
-  const defOff = asks("definitionProvider", "find definitions")
-    || (f.def && !f.def.length ? `No definition of ${n} found: it may be built in, or the language server doesn't know it.` : "")
-    || (atDef ? `This is where ${n} is defined. Ctrl+click or F12 here shows where it's used.` : "");
-  const typeOff = asks("typeDefinitionProvider", "find type definitions")
-    || (!types || types.length ? "" : !f.type!.length ? `No type definition of ${n} found: its type is built in (a number, a string, …) or written out where it's used, or ${n} is a type itself.` : `${n}'s type is defined where ${n} is: Go to definition leads there.`);
-  const implOff = asks("implementationProvider", "find implementations")
-    || (!impls || impls.length ? "" : !f.impl!.length ? `${n} has no implementations: only interfaces, abstract members and classes that others extend have them.` : `${n} has no other implementations: ${atDef ? "this is it" : "its definition is the only one"}.`);
-  const refsOff = asks("referencesProvider", "find references") || (f.refs && !f.refs.length ? `No references to ${n} found.` : "");
+  const defOff = asks("definitionProvider", i18n.t("codeTools:menu.cantDefinition"))
+    || (f.def && !f.def.length ? i18n.t("codeTools:menu.noDefinition", { name: n }) : "")
+    || (atDef ? i18n.t("codeTools:menu.atDefinition", { name: n }) : "");
+  const typeOff = asks("typeDefinitionProvider", i18n.t("codeTools:menu.cantTypeDefinition"))
+    || (!types || types.length ? "" : !f.type!.length ? i18n.t("codeTools:menu.noTypeDefinition", { name: n }) : i18n.t("codeTools:menu.typeHere", { name: n }));
+  const implOff = asks("implementationProvider", i18n.t("codeTools:menu.cantImplementation"))
+    || (!impls || impls.length ? "" : !f.impl!.length ? i18n.t("codeTools:menu.noImplementations", { name: n }) : i18n.t("codeTools:menu.noOtherImplementations", { name: n }));
+  const refsOff = asks("referencesProvider", i18n.t("codeTools:menu.cantReferences")) || (f.refs && !f.refs.length ? i18n.t("codeTools:menu.noReferences", { name: n }) : "");
   const go: Record<string, Entry> = {
-    "editor.definition": { id: "editor.definition", icon: CornerDownRight, title: "Go to definition", off: defOff },
-    "editor.typeDefinition": { id: "editor.typeDefinition", icon: Shapes, title: "Go to type definition", off: typeOff },
-    "editor.implementation": { id: "editor.implementation", icon: Component, title: "Go to implementations", off: implOff },
-    "editor.references": { id: "editor.references", icon: Waypoints, title: "Find all references", off: refsOff, tip: "Shows every place it's used, in a box under this line" },
-    "editor.peekDefinition": { id: "editor.peekDefinition", icon: ScanSearch, title: "Peek at the definition", off: defOff, tip: "Shows the definition's code in a box under this line, without leaving the file" },
-    "editor.peekImplementation": { id: "editor.peekImplementation", icon: ScanSearch, title: "Peek at the implementations", off: implOff, tip: "Shows the implementations' code in a box under this line, without leaving the file" },
+    "editor.definition": { id: "editor.definition", icon: CornerDownRight, title: i18n.t("codeTools:menu.definition"), off: defOff },
+    "editor.typeDefinition": { id: "editor.typeDefinition", icon: Shapes, title: i18n.t("codeTools:menu.typeDefinition"), off: typeOff },
+    "editor.implementation": { id: "editor.implementation", icon: Component, title: i18n.t("codeTools:menu.implementations"), off: implOff },
+    "editor.references": { id: "editor.references", icon: Waypoints, title: i18n.t("codeTools:menu.references"), off: refsOff, tip: i18n.t("codeTools:menu.referencesTip") },
+    "editor.peekDefinition": { id: "editor.peekDefinition", icon: ScanSearch, title: i18n.t("codeTools:menu.peekDefinition"), off: defOff, tip: i18n.t("codeTools:menu.peekDefinitionTip") },
+    "editor.peekImplementation": { id: "editor.peekImplementation", icon: ScanSearch, title: i18n.t("codeTools:menu.peekImplementations"), off: implOff, tip: i18n.t("codeTools:menu.peekImplementationsTip") },
   };
   const order = plan.atDef
     ? ["editor.references", "editor.implementation", "editor.peekImplementation", "editor.typeDefinition", "editor.definition", "editor.peekDefinition"]
     : ["editor.definition", "editor.typeDefinition", "editor.implementation", "editor.references", "editor.peekDefinition", "editor.peekImplementation"];
   const nav = order.filter((id) => plan.shown.has(id)).map((id) => go[id]);
-  const rename: Entry[] = plan.shown.has("editor.rename") ? [{ id: "editor.rename", icon: Pencil, title: "Rename the symbol…", off: locked || asks("renameProvider", "rename") || f.renameOff || "" }] : [];
+  const rename: Entry[] = plan.shown.has("editor.rename") ? [{ id: "editor.rename", icon: Pencil, title: i18n.t("codeTools:menu.rename"), off: locked || asks("renameProvider", i18n.t("codeTools:menu.cantRename")) || f.renameOff || "" }] : [];
   return [
     ...nav,
     ...(nav.length ? [null] : []),
     ...rename,
-    { id: "editor.format", icon: AlignLeft, title: "Format the file", off: formatOff(state, view), tip: "Prettier formats it when it knows the kind of file, else its language server" },
-    ...(has ? [{ id: "editor.formatSelection", icon: AlignLeft, title: "Format the selection", off: formatOff(state, view, true), tip: "Prettier formats what's selected (and what it needs around it), else the language server" }] : []),
+    { id: "editor.format", icon: AlignLeft, title: i18n.t("codeTools:menu.format"), off: formatOff(state, view), tip: i18n.t("codeTools:menu.formatTip") },
+    ...(has ? [{ id: "editor.formatSelection", icon: AlignLeft, title: i18n.t("codeTools:menu.formatSelection"), off: formatOff(state, view, true), tip: i18n.t("codeTools:menu.formatTip") }] : []),
     {
-      id: "editor.allMatches", icon: TextSelect, title: "Change all occurrences", off: locked || (has || word ? "" : "Select some text, or put the cursor on a name, first."),
-      tip: "Puts a cursor on every place this text is in the file, so they're all changed at once",
+      id: "editor.allMatches", icon: TextSelect, title: i18n.t("codeTools:menu.allMatches"), off: locked || (has || word ? "" : i18n.t("codeTools:menu.selectFirst")),
+      tip: i18n.t("codeTools:menu.allMatchesTip"),
       before: (v) => { const s = v.state.selection.main, w = s.empty ? v.state.wordAt(s.head) : null; if (w) v.dispatch({ selection: EditorSelection.single(w.from, w.to) }); },
     },
     null,
-    { id: "editor.cut", icon: Scissors, title: "Cut", keys: "Ctrl+X", off: locked },
-    { id: "editor.copy", icon: Copy, title: "Copy", keys: "Ctrl+C", off: "" },
-    { id: "editor.paste", icon: ClipboardPaste, title: "Paste", keys: "Ctrl+V", off: locked },
+    { id: "editor.cut", icon: Scissors, title: i18n.t("codeTools:menu.cut"), keys: "Ctrl+X", off: locked },
+    { id: "editor.copy", icon: Copy, title: i18n.t("codeTools:menu.copy"), keys: "Ctrl+C", off: "" },
+    { id: "editor.paste", icon: ClipboardPaste, title: i18n.t("codeTools:menu.paste"), keys: "Ctrl+V", off: locked },
     null,
     {
-      id: "editor.searchSelection", icon: Search, title: short ? `Search for "${short}" in all files` : "Search for this in all files", off: this_ ? "" : "Select some text, or put the cursor on a name, first.",
-      tip: "Opens the search tab with this text, and lists every file it's in",
+      id: "editor.searchSelection", icon: Search, title: short ? i18n.t("codeTools:menu.searchFor", { text: short }) : i18n.t("codeTools:menu.search"), off: this_ ? "" : i18n.t("codeTools:menu.selectFirst"),
     },
     {
-      id: "editor.typeFromSelection", icon: FileType, title: "Make a type from the selection", off: sel.empty || !state.sliceDoc(sel.from, sel.to).trim() ? "Select an object first (JSON, or one written in code)." : "",
-      tip: "Opens the types tab with what's selected, and writes the TypeScript type it has",
+      id: "editor.typeFromSelection", icon: FileType, title: i18n.t("codeTools:menu.makeType"), off: sel.empty || !state.sliceDoc(sel.from, sel.to).trim() ? i18n.t("codeTools:menu.makeTypeOff") : "",
+      tip: i18n.t("codeTools:menu.makeTypeTip"),
     },
     {
-      id: "chat.addRef", icon: MessageSquarePlus, title: "Add to the chat", off: state.facet(hostOf)?.hidden(state.facet(fileOf)) ? "This file is kept from the model (the project's settings), so it can't go to the chat." : "",
-      tip: has ? "Adds the selected lines to the message box of the chat beside the code, as a reference that goes along with your next message" : "Adds this file to the message box of the chat beside the code, as a reference that goes along with your next message",
+      id: "chat.addRef", icon: MessageSquarePlus, title: i18n.t("codeTools:menu.addToChat"), off: state.facet(hostOf)?.hidden(state.facet(fileOf)) ? i18n.t("codeTools:menu.hiddenFile") : "",
+      tip: has ? i18n.t("codeTools:menu.addLinesTip") : i18n.t("codeTools:menu.addFileTip"),
     },
     {
-      id: "editor.ask", icon: MessageCircleQuestion, title: "Ask about this…", off: state.facet(hostOf)?.hidden(state.facet(fileOf)) ? "This file is kept from the model (the project's settings), so it can't be asked about." : "",
-      tip: has ? "Opens a small box under the selection to ask a model a quick question about it" : "Opens a small box under this line (or the function it's in) to ask a model a quick question about it",
+      id: "editor.ask", icon: MessageCircleQuestion, title: i18n.t("codeTools:menu.ask"), off: state.facet(hostOf)?.hidden(state.facet(fileOf)) ? i18n.t("codeTools:menu.hiddenFile") : "",
+      tip: has ? i18n.t("codeTools:menu.askSelectionTip") : i18n.t("codeTools:menu.askLineTip"),
     },
     null,
-    { id: "palette", icon: Command, title: "Command palette…", off: "", tip: "Every command there is, to find by name" },
+    { id: "palette", icon: Command, title: i18n.t("codeTools:menu.palette"), off: "" },
   ];
 }
 
 // ---- The menu ----
 function Menu({ view, probe, x, y, below, close }: { view: EditorView; probe: Probe; x: number; y: number; /** The line's height when opened at the cursor: the menu goes above the line when there's no room under it. */ below: number; close: (focus: boolean) => void }) {
+  const { t } = useTranslation("codeTools");
   const [plan] = useState(() => planOf(probe));
   // (Answers that come while it's open grey what they rule out.)
   const [, redraw] = useReducer((k: number) => k + 1, 0);
@@ -305,7 +307,7 @@ function Menu({ view, probe, x, y, below, close }: { view: EditorView; probe: Pr
   };
   useEffect(() => { el.current?.querySelector(".menu-item.at")?.scrollIntoView({ block: "nearest" }); }, [at]);
   return (
-    <div ref={el} className="menu cs-ctx cs-code-ctx" role="menu" aria-label="What to do with the code here" tabIndex={-1} style={place ? place : { left: 0, top: 0, visibility: "hidden" }}
+    <div ref={el} className="menu cs-ctx cs-code-ctx" role="menu" aria-label={t("menu.aria")} tabIndex={-1} style={place ? place : { left: 0, top: 0, visibility: "hidden" }}
       onKeyDown={keys} onContextMenu={(ev) => ev.preventDefault()} onMouseLeave={() => setAt(-1)} onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) close(false); }} aria-activedescendant={at >= 0 ? `cs-code-ctx-${at}` : undefined}>
       {rows.map((e, i) => {
         if (!e) return <hr key={i} />;

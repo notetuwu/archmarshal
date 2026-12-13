@@ -1,4 +1,5 @@
 // Blocks: falling pieces of four squares; fill a row and it clears. Faster every ten rows.
+import i18n from "i18next";
 import { box, gridLines, type Colors, type Game } from "./game";
 
 const COLS = 10, ROWS = 20, CELL = 18, SIDE = COLS * CELL + 14;
@@ -20,8 +21,8 @@ const turn = (s: Shape): Shape => s[0].map((_, x) => s.map((row) => row[x]).reve
 
 export class Blocks implements Game {
   readonly id = "blocks";
-  readonly title = "Blocks";
-  readonly hint = "←→ move · ↑ turn · ↓ / Enter drop";
+  get title() { return i18n.t("settings:games.blocks.title"); }
+  get hint() { return i18n.t("settings:games.blocks.hint"); }
   score = 0;
   over = false;
   /** Each cell: 0 empty, else the piece kind + 1 (its colour). */
@@ -124,9 +125,9 @@ export class Blocks implements Game {
     shape.forEach((row, dy) => row.forEach((v, dx) => { if (v && y + dy >= 0) this.cell(g, (x + dx) * CELL, (y + dy) * CELL, colors[kind]); }));
     // Beside the board: what comes next, the rows and the level.
     g.fillStyle = c.muted; g.font = "600 11px Inter, system-ui, sans-serif"; g.textBaseline = "top";
-    g.fillText("NEXT", SIDE, 10);
+    g.fillText(i18n.t("settings:games.blocks.next").toLocaleUpperCase(i18n.language), SIDE, 10);
     SHAPES[this.next].forEach((row, dy) => row.forEach((v, dx) => { if (v) this.cell(g, SIDE + dx * 16, 30 + dy * 16, colors[this.next], 16); }));
-    g.fillText("ROWS", SIDE, 90); g.fillText("LEVEL", SIDE, 140);
+    g.fillText(i18n.t("settings:games.blocks.rows").toLocaleUpperCase(i18n.language), SIDE, 90); g.fillText(i18n.t("settings:games.blocks.level").toLocaleUpperCase(i18n.language), SIDE, 140);
     g.fillStyle = c.ink; g.font = "700 18px Inter, system-ui, sans-serif";
     g.fillText(String(this.lines), SIDE, 106); g.fillText(String(this.level), SIDE, 156);
   }

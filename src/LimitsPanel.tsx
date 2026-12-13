@@ -3,7 +3,10 @@
 // credit. Models on this computer have none.
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import i18n from "i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { api, put } from "./api";
+import { formatNumber, formatRelative } from "./i18n/format";
 
 interface UsageLimit { name: string; percent: number; resetsAt?: number; near?: boolean }
 type Limit = number | null;
@@ -14,27 +17,23 @@ interface Limits {
   unknown: ("anthropic" | "openai")[];
 }
 
-/** "in 3 h", "in 2 days": when a limit starts afresh. */
+/** "Resets in 3 hours": when a limit starts afresh. */
 function until(at?: number) {
   if (!at) return "";
-  const mins = Math.round((at - Date.now()) / 60000);
-  if (mins <= 0) return "starts afresh now";
-  if (mins < 90) return `starts afresh in ${mins} min`;
-  if (mins < 36 * 60) return `starts afresh in ${Math.round(mins / 60)} h`;
-  return `starts afresh in ${Math.round(mins / 1440)} days`;
+  return i18n.t("settings:limits.resets", { when: formatRelative(Math.max(at, Date.now())) });
 }
-const amount = (n: Limit | undefined) => (n === undefined ? "" : n === null ? "none" : n === -1 ? "no limit" : n.toLocaleString());
 /** A bar's colour: calm until it matters (from 80% used, or when the service calls it close), red only when it's used up. */
 const tone = (percent: number, near = false) => (percent >= 100 ? "out" : percent >= 80 || near ? "near" : "");
-const money = (n: number, currency = "USD") => n.toLocaleString(undefined, { style: "currency", currency, maximumFractionDigits: 2 });
+const money = (n: number, currency = "USD") => formatNumber(n, { style: "currency", currency, maximumFractionDigits: 2 });
 
 export function LimitsPanel({ brand }: { brand: string }) {
+  const { t } = useTranslation("settings");
   const [l, setL] = useState<Limits | null>(null);
   const [loading, setLoading] = useState(false);
   const [project, setProject] = useState<string | null>(null);
   const load = useCallback((fresh = false) => { setLoading(true); return api<Limits>(`/api/limits${fresh ? "?fresh=1" : ""}`).then(setL).catch(() => {}).finally(() => setLoading(false)); }, []);
   useEffect(() => { load(); }, [load]);
-  if (!l) return <p className="muted">{loading ? "Asking each service…" : "Couldn't be read."}</p>;
+  if (!l) return <p className="muted">{loading ? t("limits.loading") : t("limits.failed")}</p>;
   const c = l.claude, g = l.gemini, o = l.openrouter;
   const nothing = !c && !g && !o && !l.unknown.length;
 
@@ -42,26 +41,26 @@ export function LimitsPanel({ brand }: { brand: string }) {
     <div className="rows">
       {c && (
         <div className="lim">
-          <div className="lim-head"><b>Claude Code</b>{c.usage ? <span className="chip">{c.usage.plan ? `${c.usage.plan[0].toUpperCase()}${c.usage.plan.slice(1)} plan` : "your plan"}</span> : <span className="state down">limits not readable</span>}</div>
+          <div className="lim-head"><b>Claude Code</b>{c.usage ? <span className="chip">{c.usage.plan ? t("limits.plan", { plan: `${c.usage.plan[0].toUpperCase()}${c.usage.plan.slice(1)}` }) : t("limits.yourPlan")}</span> : <span className="state down">{t("limits.unavailable")}</span>}</div>
           {c.usage ? <>
             {c.usage.limits.map((x) => (
               <div className="lim-bar" key={x.name}>
                 <span>{x.name[0].toUpperCase() + x.name.slice(1)}</span>
                 <i><em className={tone(x.percent, x.near)} style={{ width: `${Math.min(100, Math.max(0, x.percent))}%` }} /></i>
-                <small>{Math.round(x.percent)}% used{x.resetsAt ? ` · ${until(x.resetsAt)}` : ""}</small>
+                <small>{[t("limits.used", { pct: formatNumber(Math.round(x.percent) / 100, { style: "percent" }) }), until(x.resetsAt)].filter(Boolean).join(" · ")}</small>
               </div>
             ))}
-            {c.usage.extra && <small className="muted">Extra usage beyond the plan: {money(c.usage.extra.used, c.usage.extra.currency)} of {money(c.usage.extra.cap, c.usage.extra.currency)} this month{c.usage.extra.reached ? " (reached)" : ""}.</small>}
-          </> : <small className="muted">Claude Code is on this computer, but it didn't give any plan limits: it may not be signed in (run <code>claude</code> in a terminal once), or it's signed in with an API key, which has no plan.</small>}
+            {c.usage.extra && <small className="muted">{t(c.usage.extra.reached ? "limits.extraReached" : "limits.extra", { used: money(c.usage.extra.used, c.usage.extra.currency), cap: money(c.usage.extra.cap, c.usage.extra.currency) })}</small>}
+          </> : <small className="muted"><Trans t={t} i18nKey="limits.noPlan" components={{ code: <code /> }} /></small>}
         </div>
       )}
       {g && (
         <div className="lim">
-          <div className="lim-head"><b>Google Gemini</b>{g.limits && <span className="chip">{g.limits.billing === true ? "billing on: paid limits" : g.limits.billing === false ? "free tier" : "tier unknown"}</span>}
-            <span className="fill" /><span className="muted" style={{ fontSize: ".86em" }}>project</span>
-            <input className="lim-project" value={project ?? g.project} onChange={(e) => setProject(e.target.value)} placeholder="its ID or number" spellCheck={false}
+          <div className="lim-head"><b>Google Gemini</b>{g.limits && <span className="chip">{g.limits.billing === true ? t("limits.paid") : g.limits.billing === false ? t("limits.free") : t("limits.tierUnknown")}</span>}
+            <span className="fill" /><span className="muted" style={{ fontSize: ".86em" }}>{t("limits.project")}</span>
+            <input className="lim-project" value={project ?? g.project} onChange={(e) => setProject(e.target.value)} placeholder={t("limits.projectPlaceholder")} spellCheck={false}
               onBlur={async () => { if (project !== null && project.trim() !== g.project) { await put("/api/settings", { ai: { geminiProject: project.trim() } }).catch(() => {}); setProject(null); load(true); } }}
-              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} title="The Google Cloud project your Gemini key is in (AI Studio shows it next to the key). Empty: the project of your Google sign-in ID." /></div>
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} title={t("limits.projectTip")} /></div>
           {g.note && <small className={g.limits ? "muted" : "warn"}>{g.note}</small>}
           {g.limits && (g.limits.models.length ? <>
             {g.limits.models.map((m) => {
@@ -70,33 +69,33 @@ export function LimitsPanel({ brand }: { brand: string }) {
                 <div className="lim-bar" key={m.model}>
                   <span title={m.model}>{m.model}</span>
                   <i>{day > 0 && <em className={tone(percent)} style={{ width: `${Math.min(100, percent)}%` }} />}</i>
-                  <small>{day ? `${m.used.toLocaleString()} of ${day.toLocaleString()} today` : m.perDay === -1 ? "no daily limit" : `${m.used.toLocaleString()} today`}{typeof m.perMinute === "number" && m.perMinute > 0 ? ` · ${m.perMinute.toLocaleString()} a minute` : ""}</small>
+                  <small>{[day ? t("limits.ofToday", { used: formatNumber(m.used), cap: formatNumber(day) }) : m.perDay === -1 ? t("limits.noDaily") : t("limits.today", { used: formatNumber(m.used) }), typeof m.perMinute === "number" && m.perMinute > 0 ? t("limits.perMinute", { n: formatNumber(m.perMinute) }) : ""].filter(Boolean).join(" · ")}</small>
                 </div>
               );
             })}
-            <small className="muted">The models this key can use on this tier, with the requests each may have. Google doesn't say how many were made, so “today” counts what {brand} itself sent; the day {until(g.limits.resetsAt)} (midnight Pacific time).</small>
-          </> : <small className="muted">Google listed no limits for the models this key can use.</small>)}
+            <small className="muted">{t("limits.geminiNote", { brand })}</small>
+          </> : <small className="muted">{t("limits.geminiNone")}</small>)}
         </div>
       )}
       {o && (
         <div className="lim">
-          <div className="lim-head"><b>OpenRouter</b>{"freeTier" in o && o.freeTier && <span className="chip">free tier</span>}</div>
+          <div className="lim-head"><b>OpenRouter</b>{"freeTier" in o && o.freeTier && <span className="chip">{t("limits.free")}</span>}</div>
           {"note" in o ? <small className="warn">{o.note}</small>
-            : o.cap ? <div className="lim-bar"><span>Credit</span><i><em className={tone((o.used / o.cap) * 100)} style={{ width: `${Math.min(100, (o.used / o.cap) * 100)}%` }} /></i><small>{money(o.used)} of {money(o.cap)} used{o.left !== null ? ` · ${money(o.left)} left` : ""}</small></div>
-            : <small className="muted">{money(o.used)} used so far; the key has no spending cap.</small>}
+            : o.cap ? <div className="lim-bar"><span>{t("limits.credit")}</span><i><em className={tone((o.used / o.cap) * 100)} style={{ width: `${Math.min(100, (o.used / o.cap) * 100)}%` }} /></i><small>{[t("limits.creditUsed", { used: money(o.used), cap: money(o.cap) }), o.left !== null ? t("limits.creditLeft", { left: money(o.left) }) : ""].filter(Boolean).join(" · ")}</small></div>
+            : <small className="muted">{t("limits.noCap", { used: money(o.used) })}</small>}
         </div>
       )}
       {l.unknown.map((id) => (
         <div className="lim" key={id}>
           <div className="lim-head"><b>{id === "anthropic" ? "Anthropic" : "OpenAI"}</b></div>
-          <small className="muted">An API key doesn't let its limits or balance be read: see <a href={id === "anthropic" ? "https://console.anthropic.com/settings/limits" : "https://platform.openai.com/settings/organization/limits"} target="_blank" rel="noreferrer">its own page</a>.</small>
+          <small className="muted"><Trans t={t} i18nKey="limits.unknown" components={{ a: <a href={id === "anthropic" ? "https://console.anthropic.com/settings/limits" : "https://platform.openai.com/settings/organization/limits"} target="_blank" rel="noreferrer" /> }} /></small>
         </div>
       ))}
-      {nothing && <div className="lim"><small className="muted">Nothing connected has limits. Models on this computer are never limited; Claude Code and API keys show here once they're set up.</small></div>}
+      {nothing && <div className="lim"><small className="muted">{t("limits.nothing")}</small></div>}
     </div>
     <div className="row">
-      <button className="link-btn" disabled={loading} onClick={() => load(true)}><RefreshCw className={loading ? "spin" : ""} /> {loading ? "Asking…" : "Look again"}</button>
-      <span className="muted" style={{ fontSize: ".86em" }}>Models on this computer have no limits. {brand} reads these from each service; nothing is counted here.</span>
+      <button className="link-btn" disabled={loading} onClick={() => load(true)}><RefreshCw className={loading ? "spin" : ""} /> {loading ? t("lsp.loading") : t("common:actions.refresh")}</button>
+      <span className="muted" style={{ fontSize: ".86em" }}>{t("limits.local")}</span>
     </div>
   </>;
 }

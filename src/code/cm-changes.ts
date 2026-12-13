@@ -7,6 +7,7 @@
 import { RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, WidgetType, gutter, keymap } from "@codemirror/view";
 import { Chunk } from "@codemirror/merge";
+import i18n from "i18next";
 import { fileOf, hostOf } from "./ext/shared";
 import { gitDo } from "./git-types";
 
@@ -105,7 +106,7 @@ class Peek extends WidgetType {
     const box = document.createElement("div"), head = box.appendChild(document.createElement("div")), body = box.appendChild(document.createElement("div"));
     box.className = "cs-peek"; head.className = "cs-peek-head"; body.className = "cs-peek-body";
     const label = head.appendChild(document.createElement("span"));
-    label.textContent = `Change ${this.n} of ${this.of} since the last commit`;
+    label.textContent = i18n.t("code:cmChanges.label", { n: this.n, count: this.of });
     const go = (step: number) => {
       const { chunks } = view.state.field(changes), c = chunks[(this.n - 1 + step + chunks.length) % chunks.length];
       if (!c) return;
@@ -113,11 +114,11 @@ class Peek extends WidgetType {
       view.dispatch({ effects: [setPeek.of(pos), EditorView.scrollIntoView(pos, { y: "center" })] });
     };
     head.append(
-      button("up", "The change before this one", () => go(-1), this.of < 2),
-      button("down", "The change after this one", () => go(1), this.of < 2),
-      button("undo", "Revert this change: the lines are as the last commit has them again (one step to undo, Ctrl+Z)", () => revert(view, this.at), !this.canRevert),
-      button("plus", this.canStage ? "Stage this change: only these lines go into the next commit, the file's other changes stay out" : "Only a change of a file the last commit has can be staged on its own", () => void stage(view, this.at), !this.canStage),
-      button("x", "Close (Esc)", () => view.dispatch({ effects: setPeek.of(null) })),
+      button("up", i18n.t("code:cmChanges.previous"), () => go(-1), this.of < 2),
+      button("down", i18n.t("code:cmChanges.next"), () => go(1), this.of < 2),
+      button("undo", i18n.t("code:cmChanges.revert"), () => revert(view, this.at), !this.canRevert),
+      button("plus", this.canStage ? i18n.t("code:cmChanges.stage") : i18n.t("code:cmChanges.cantStage"), () => void stage(view, this.at), !this.canStage),
+      button("x", i18n.t("common:actions.closeEscTip"), () => view.dispatch({ effects: setPeek.of(null) })),
     );
     const row = (cls: string, sign: string, text: string) => { const d = body.appendChild(document.createElement("div")); d.className = cls; d.dataset.sign = sign; d.textContent = text || " "; };
     for (const l of this.was) row("cs-peek-del", "−", l);
@@ -145,7 +146,7 @@ async function stage(view: EditorView, pos: number) {
   const text = orig.sliceString(0, c.fromA) + insert + orig.sliceString(Math.min(c.toA, orig.length));
   try {
     const r = await gitDo(at.root, "stagechange", { path: at.rel, head: orig.toString(), text });
-    host.say(r.said || "Staged that change.", true);
+    host.say(r.said || i18n.t("code:cmChanges.staged"), true);
     if (view.state.field(peek) != null) view.dispatch({ effects: setPeek.of(null) });
   } catch (e) { host.say((e as Error).message); }
 }

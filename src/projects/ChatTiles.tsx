@@ -6,6 +6,7 @@
 // moved to another tile is the same chat, with what was typed in it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { ChevronDown, Columns2, Plus, Rows2, X } from "lucide-react";
 import { RenameField } from "./Rename";
 import { ChatMenu, type ChatEntry } from "./ChatMenu";
@@ -52,6 +53,7 @@ export function ChatTiles({ ctx }: { ctx: TilesCtx }) {
 
 /** A tile, or a split with its children and a line to drag between each two. */
 function NodeView({ ctx, node, dragging, setDragging }: { ctx: TilesCtx; node: Node; dragging: string | null; setDragging: (key: string | null) => void }) {
+  const { t } = useTranslation("projects");
   const box = useRef<HTMLDivElement>(null);
   if (node.kind === "pane") return <Tile ctx={ctx} group={node} dragging={dragging} setDragging={setDragging} />;
   const row = node.dir === "row";
@@ -69,7 +71,7 @@ function NodeView({ ctx, node, dragging, setDragging }: { ctx: TilesCtx; node: N
     <div className={`cs-splitbox${row ? "" : " stacked"}`} ref={box}>
       {node.kids.map((kid, i) => (
         <div key={kid.id} className="cs-kid" style={{ flex: `${node.sizes[i] || 1} 1 0` }}>
-          {i > 0 && <div className={`cs-split${row ? "" : " flat"}`} role="separator" aria-orientation={row ? "vertical" : "horizontal"} title="Drag to share the room differently (double-click: half each)" onPointerDown={drag(i - 1)} onDoubleClick={() => ctx.evenOut(node.id, i - 1)} />}
+          {i > 0 && <div className={`cs-split${row ? "" : " flat"}`} role="separator" aria-orientation={row ? "vertical" : "horizontal"} title={t("tiles.resizeTip")} onPointerDown={drag(i - 1)} onDoubleClick={() => ctx.evenOut(node.id, i - 1)} />}
           <NodeView ctx={ctx} node={kid} dragging={dragging} setDragging={setDragging} />
         </div>
       ))}
@@ -78,6 +80,7 @@ function NodeView({ ctx, node, dragging, setDragging }: { ctx: TilesCtx; node: N
 }
 
 function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Group; dragging: string | null; setDragging: (key: string | null) => void }) {
+  const { t: tr } = useTranslation("projects");
   const { space } = ctx;
   const tabsEl = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
   /** Where the dragged tab would land in this tile: among the tabs (before which one), or on the chat (which part). */
@@ -121,12 +124,6 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
     watch.observe(el);
     return () => watch.disconnect();
   }, [keys, names]);
-  const outOfSight = () => {
-    const el = tabsEl.current;
-    if (!el) return 0;
-    const r = el.getBoundingClientRect();
-    return [...el.querySelectorAll(".cs-tab")].filter((t) => { const b = t.getBoundingClientRect(); return b.left < r.left - 1 || b.right > r.right + 1; }).length;
-  };
 
   const isTab = (e: React.DragEvent) => e.dataTransfer.types.includes(DRAG);
   /** Which part of the chat the pointer is over: an edge (when a tile can go there), else the middle. */
@@ -142,7 +139,7 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
   };
 
   return (
-    <section className={`cs-group pj-tile${focused ? " focused" : ""}`} aria-label="Chats" onMouseDownCapture={() => { if (!focused) ctx.focusGroup(group.id); }} onFocusCapture={() => { if (!focused) ctx.focusGroup(group.id); }}>
+    <section className={`cs-group pj-tile${focused ? " focused" : ""}`} aria-label={tr("tiles.aria")} onMouseDownCapture={() => { if (!focused) ctx.focusGroup(group.id); }} onFocusCapture={() => { if (!focused) ctx.focusGroup(group.id); }}>
       <div className="cs-tabbar">
         <div className="cs-tabs" ref={tabsEl} role="tablist" onWheel={(e) => { if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}
           onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); if (e.target === e.currentTarget) setBefore(group.tabs.length); } }} onDragLeave={(e) => { if (e.target === e.currentTarget) setBefore(null); }}
@@ -150,7 +147,7 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
           {group.tabs.map((t, i) => {
             const fixed = ctx.fixed(t.path), name = ctx.title(t.path), rename = ctx.rename?.(t.path);
             return (
-              <div key={t.path} role="tab" tabIndex={0} aria-selected={t.path === active} draggable={!fixed && naming !== t.path} title={rename ? `${name}\nDouble-click to rename` : name}
+              <div key={t.path} role="tab" tabIndex={0} aria-selected={t.path === active} draggable={!fixed && naming !== t.path} title={rename ? tr("tiles.tabTip", { name }) : name}
                 className={`cs-tab pj-tab${t.path === active ? " on" : ""}${fixed ? " fixed" : ""}${before === i ? " drop-before" : ""}${dragging === t.path ? " dragged" : ""}`}
                 onDragStart={(e) => { e.dataTransfer.setData(DRAG, t.path); e.dataTransfer.effectAllowed = "move"; setDragging(t.path); }} onDragEnd={() => { setDragging(null); setBefore(null); }}
                 onDragOver={(e) => { if (isTab(e)) { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setBefore(e.clientX < r.left + r.width / 2 ? i : i + 1); } }}
@@ -160,7 +157,7 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
                 {ctx.mark(t.path)}
                 {naming === t.path && rename ? <RenameField title={name} onDone={(n) => { setNaming(null); if (n) rename(n); }} />
                   : <span className="cs-tab-name" onDoubleClick={rename ? (e) => { e.stopPropagation(); setNaming(t.path); } : undefined}>{name}</span>}
-                {!fixed && <button type="button" className="icon-btn cs-tab-x" tabIndex={-1} title="Close this tab (the chat stays in the project). Or middle-click the tab." onClick={(e) => { e.stopPropagation(); ctx.close(t.path); }}><X /><i /></button>}
+                {!fixed && <button type="button" className="icon-btn cs-tab-x" tabIndex={-1} title={tr("tiles.closeTip")} onClick={(e) => { e.stopPropagation(); ctx.close(t.path); }}><X /><i /></button>}
               </div>
             );
           })}
@@ -169,10 +166,10 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
         <div className="cs-tabtools">
           {(crowded || listing) && (
             <button type="button" className={`icon-btn pj-tabs-more${listing ? " on" : ""}`} aria-haspopup="menu" aria-expanded={!!listing}
-              title={`All ${group.tabs.length} tabs of this tile: the strip can't show them in full. Go to one`} onMouseEnter={(e) => { const n = outOfSight(); e.currentTarget.title = `All ${group.tabs.length} tabs of this tile (${n ? `${n} out of sight` : "their names cut short"}): go to one`; }}
+              title={tr("tiles.allTabsTip", { count: group.tabs.length })}
               onClick={(e) => { const b = e.currentTarget; setListing((w) => (w ? null : b)); }}><ChevronDown /><b>{group.tabs.length}</b></button>
           )}
-          <button type="button" className="icon-btn" title="New chat in this project" onClick={() => ctx.add(group.id)}><Plus /></button>
+          <button type="button" className="icon-btn" title={tr("tiles.newChatTip")} onClick={() => ctx.add(group.id)}><Plus /></button>
         </div>
       </div>
       <div className="pj-tile-body" ref={body}>
@@ -183,15 +180,15 @@ function Tile({ ctx, group, dragging, setDragging }: { ctx: TilesCtx; group: Gro
           </div>
         )}
       </div>
-      {listing && <ChatMenu anchor={listing} right label="The tabs of this tile" groups={[{ name: "Tabs in this tile", note: String(group.tabs.length), entries: group.tabs.map((t) => ({ ...ctx.entry(t.path), front: t.path === active })) }]}
+      {listing && <ChatMenu anchor={listing} right label={tr("tiles.menuAria")} groups={[{ name: tr("tiles.tabs"), note: String(group.tabs.length), entries: group.tabs.map((t) => ({ ...ctx.entry(t.path), front: t.path === active })) }]}
         onPick={(e) => ctx.go(e.key)} onClose={() => setListing(null)} />}
       {menu && createPortal(
         <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
-          {([[Columns2, "Split right", "right"], [Rows2, "Split down", "down"]] as const).map(([Icon, label, edge]) => (
-            <button key={label} type="button" className="menu-item" disabled={!many} title={!many ? "Open another chat in this tile first: its only tab has nothing to split off" : undefined} onClick={() => { const key = menu.key; setMenu(null); ctx.move(key, { edge, of: group.id }); }}><Icon /><span className="grow">{label}</span></button>
+          {([[Columns2, tr("tiles.splitRight"), "right"], [Rows2, tr("tiles.splitDown"), "down"]] as const).map(([Icon, label, edge]) => (
+            <button key={edge} type="button" className="menu-item" disabled={!many} title={!many ? tr("tiles.splitOffTip") : undefined} onClick={() => { const key = menu.key; setMenu(null); ctx.move(key, { edge, of: group.id }); }}><Icon /><span className="grow">{label}</span></button>
           ))}
           <hr />
-          <button type="button" className="menu-item" onClick={() => { const key = menu.key; setMenu(null); ctx.close(key); }}><X /><span className="grow">Close</span><span className="cap">middle-click</span></button>
+          <button type="button" className="menu-item" onClick={() => { const key = menu.key; setMenu(null); ctx.close(key); }}><X /><span className="grow">{tr("common:actions.close")}</span><span className="cap">{tr("tiles.middleClick")}</span></button>
         </div>,
         document.body,
       )}

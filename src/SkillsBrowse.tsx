@@ -4,13 +4,16 @@
 // from its repository as its row is shown (server/skills.ts).
 import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, LoaderCircle, Search } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, post } from "./api";
+import { formatNumber } from "./i18n/format";
 import type { SkillRef } from "./SkillReader";
 
 interface Listing { source: string; skillId: string; name: string; installs: number; installed: boolean; page: string }
-/** Topics to start from: the name on the button, and the word the directory is asked (it matches skill names). */
-const TOPICS: [string, string][] = [["Coding", "code"], ["Code review", "review"], ["Debugging", "debug"], ["Testing", "test"], ["Frontend design", "design"], ["Writing", "write"], ["Documents", "docs"], ["Data", "data"], ["Git", "git"], ["Research", "research"]];
-const count = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+/** Topics to start from: the key of the name on the button, and the word the directory is asked (it matches skill
+ *  names, in English). */
+const TOPICS: [string, string][] = [["skillsBrowse.topics.coding", "code"], ["skillsBrowse.topics.review", "review"], ["skillsBrowse.topics.debugging", "debug"], ["skillsBrowse.topics.testing", "test"], ["skillsBrowse.topics.design", "design"], ["skillsBrowse.topics.writing", "write"], ["skillsBrowse.topics.documents", "docs"], ["skillsBrowse.topics.data", "data"], ["skillsBrowse.topics.git", "git"], ["skillsBrowse.topics.research", "research"]];
+const count = (n: number) => formatNumber(n, { notation: "compact", maximumFractionDigits: 1 });
 
 // Descriptions are asked for a few at a time (each makes the server look into a repository), and kept while the page is open.
 const known = new Map<string, string>();
@@ -30,13 +33,15 @@ function describe(s: Listing): Promise<string> {
   });
 }
 function About({ s }: { s: Listing }) {
+  const { t } = useTranslation("settings");
   const [text, setText] = useState<string | null>(known.get(`${s.source}/${s.skillId}`) ?? null);
   useEffect(() => { let on = true; describe(s).then((t) => { if (on) setText(t); }); return () => { on = false; }; }, [s]);
-  return <small title={text || ""}>{text === null ? "Reading what it's for…" : text || "It doesn't say what it is for."}</small>;
+  return <small title={text || ""}>{text === null ? t("skillsBrowse.describing") : text || t("skills.noDescription")}</small>;
 }
 
 /** `onInstalled`: a skill was got (the list of the ones here is read again). */
 export function SkillsBrowse({ onInstalled, onRead }: { onInstalled: () => void; /** Open one to read. */ onRead: (s: SkillRef) => void }) {
+  const { t } = useTranslation("settings");
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState("");
   const [list, setList] = useState<Listing[] | "loading">("loading");
@@ -65,30 +70,30 @@ export function SkillsBrowse({ onInstalled, onRead }: { onInstalled: () => void;
   return <>
     <div className="box">
       <form className="search-box" onSubmit={(e) => { e.preventDefault(); look(q.trim()); }}>
-        <Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the directory: code review, Power BI, React, writing… then Enter" aria-label="Search the skills directory" />
+        <Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("skillsBrowse.placeholder")} aria-label={t("skillsBrowse.placeholder")} />
       </form>
       <div className="row">
-        {TOPICS.map(([name, word]) => <button key={name} className={`btn small${asked === name ? " on" : ""}`} onClick={() => { setQ(""); look(word, name); }}>{name}</button>)}
+        {TOPICS.map(([name, word]) => <button key={name} className={`btn small${asked === name ? " on" : ""}`} onClick={() => { setQ(""); look(word, name); }}>{t(name)}</button>)}
       </div>
-      <span className="sub">{!asked ? "Most installed" : TOPICS.some(([name]) => name === asked) ? `${asked}: most installed first` : `Skills for “${asked}”`}</span>
+      <span className="sub">{!asked ? t("skillsBrowse.top") : TOPICS.some(([name]) => name === asked) ? t("skillsBrowse.topic", { topic: t(asked) }) : t("skillsBrowse.for", { words: asked })}</span>
       <div className="rows">
-        {list === "loading" && <div className="src"><span className="muted"><LoaderCircle className="spin" /> Asking the directory…</span></div>}
+        {list === "loading" && <div className="src"><span className="muted"><LoaderCircle className="spin" /> {t("searching")}</span></div>}
         {Array.isArray(list) && list.map((s) => {
           const key = `${s.source}/${s.skillId}`;
           return (
             <div className="src" key={key}>
-              <b><button className="skill-name" title={`Read ${s.name} before installing it`} onClick={() => onRead({ name: s.name, source: s.source, skillId: s.skillId })}>{s.name}</button> <span className="chip" title="How often it was installed through the directory. A sign of how widely it's used, not a review of its quality.">{count(s.installs)} installs</span></b>
-              {s.installed ? <span className="state up">installed</span>
-                : <button className="btn small" disabled={!!getting} onClick={() => install(s)}>{getting === key ? <><LoaderCircle className="spin" /> Getting…</> : <><Download /> Install</>}</button>}
+              <b><button className="skill-name" title={t("skills.readTip", { name: s.name })} onClick={() => onRead({ name: s.name, source: s.source, skillId: s.skillId })}>{s.name}</button> <span className="chip" title={t("skillsBrowse.installsTip")}>{t("skillsBrowse.installs", { count: s.installs, n: count(s.installs) })}</span></b>
+              {s.installed ? <span className="state up">{t("installed")}</span>
+                : <button className="btn small" disabled={!!getting} onClick={() => install(s)}>{getting === key ? <><LoaderCircle className="spin" /> {t("installing")}</> : <><Download /> {t("common:actions.install")}</>}</button>}
               <About s={s} />
-              <small><a className="link-btn" href={s.page} target="_blank" rel="noreferrer" title="Its page in the directory">{s.source} <ExternalLink /></a></small>
+              <small><a className="link-btn" href={s.page} target="_blank" rel="noreferrer" title={t("skillsBrowse.pageTip")}>{s.source} <ExternalLink /></a></small>
             </div>
           );
         })}
-        {Array.isArray(list) && !list.length && !note && <div className="src"><span className="muted">Nothing by those words. Try fewer or other ones.</span></div>}
+        {Array.isArray(list) && !list.length && !note && <div className="src"><span className="muted">{t("skillsBrowse.empty")}</span></div>}
       </div>
       {note && <span className="warn">{note}</span>}
-      <span className="muted small">From skills.sh, a public directory of skills kept in GitHub repositories; what you type is sent to it. The number is installs, the nearest thing to a rating it has. Anyone can publish a skill, and a skill is text the model follows: prefer well-known authors, and open its page when in doubt. Many were written for coding tools that can run commands; here the chat follows their instructions but runs nothing.</span>
+      <span className="muted small">{t("skillsBrowse.source")}</span>
     </div>
   </>;
 }

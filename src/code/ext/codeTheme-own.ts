@@ -8,14 +8,15 @@ import type { ThemeData, ThemeRule, ThemeUi } from "./codeTheme-match";
 
 /** The editor's own colours that can be changed. */
 export type UiKey = "bg" | "fg" | "selection" | "line" | "number" | "numberActive" | "cursor";
-export const UI_PARTS: { key: UiKey; name: string; about: string }[] = [
-  { key: "bg", name: "Background", about: "Behind the code" },
-  { key: "fg", name: "Plain text", about: "Code no rule colours" },
-  { key: "selection", name: "Selection", about: "Behind what's selected" },
-  { key: "line", name: "Current line", about: "Behind the line the cursor is on" },
-  { key: "number", name: "Line numbers", about: "At the left" },
-  { key: "numberActive", name: "The current line's number", about: "At the left, on the cursor's line" },
-  { key: "cursor", name: "Cursor", about: "The blinking line" },
+/** `name` and `about` are keys of the codeTools texts (the theme editor shows them). */
+export const UI_PARTS: { key: UiKey; name: string; about?: string }[] = [
+  { key: "bg", name: "themeEditor.ui.bg" },
+  { key: "fg", name: "themeEditor.ui.fg", about: "themeEditor.ui.fgHint" },
+  { key: "selection", name: "themeEditor.ui.selection" },
+  { key: "line", name: "themeEditor.ui.line", about: "themeEditor.ui.lineHint" },
+  { key: "number", name: "themeEditor.ui.number" },
+  { key: "numberActive", name: "themeEditor.ui.numberActive" },
+  { key: "cursor", name: "themeEditor.ui.cursor" },
 ];
 
 export interface OwnLook { color?: string; /** 1 italic, 2 bold (bits); unset: as the theme it started from has it. */ style?: number }
@@ -27,31 +28,31 @@ export interface OwnTheme {
   ui: Partial<Record<UiKey, string>>;
 }
 
-/** A kind of code: what it's called, an example, the names of what it colours in a theme's rules (a rule is of the
+/** A kind of code: what it's called (a key of the codeTools texts), an example, the names of what it colours in a theme's rules (a rule is of the
  *  kind whose name its own starts with; the longest wins), the rules added for it when the theme has none, and a
  *  piece of code of the kind as a theme sees it (to show the colour it has now). */
 export interface Kind { id: string; name: string; eg: string; scopes: string[]; roots: string; stack: string }
 const ts = (s: string) => `source.ts ${s.split(" ").map((x) => `${x}.ts`).join(" ")}`;
 export const KINDS: Kind[] = [
-  { id: "kw", name: "Keywords", eg: "if return const class", scopes: ["keyword", "storage", "keyword.operator.new", "keyword.operator.expression", "keyword.operator.delete", "keyword.operator.instanceof", "keyword.operator.typeof", "keyword.operator.void", "keyword.operator.in", "keyword.operator.of"], roots: "keyword.control, keyword.other, storage.type, storage.modifier, keyword.operator.new, keyword.operator.expression", stack: ts("keyword.control.flow") },
-  { id: "fn", name: "Functions", eg: "greet() test()", scopes: ["entity.name.function", "support.function", "variable.function", "meta.function-call", "entity.name.method"], roots: "entity.name.function, support.function, variable.function", stack: ts("meta.function-call entity.name.function") },
-  { id: "type", name: "Types and classes", eg: "User Greeter string", scopes: ["entity.name.type", "entity.name.class", "entity.name.namespace", "entity.other.inherited-class", "support.class", "support.type", "entity.name.struct", "entity.name.enum", "entity.name.interface"], roots: "entity.name.type, entity.name.class, entity.other.inherited-class, support.class, support.type.primitive, support.type.builtin", stack: ts("meta.type.annotation entity.name.type") },
-  { id: "vari", name: "Variables", eg: "user total", scopes: ["variable"], roots: "variable.other.readwrite, variable.other.object", stack: ts("variable.other.readwrite") },
-  { id: "param", name: "Parameters", eg: "(user, options)", scopes: ["variable.parameter"], roots: "variable.parameter", stack: ts("meta.parameters variable.parameter") },
-  { id: "prop", name: "Properties and keys", eg: "user.name  \"key\":", scopes: ["variable.other.property", "variable.other.object.property", "variable.other.member", "variable.object.property", "support.variable.property", "meta.object-literal.key", "support.type.property-name", "meta.property-name"], roots: "variable.other.property, variable.object.property, support.variable.property, meta.object-literal.key, support.type.property-name", stack: ts("variable.other.property") },
-  { id: "const", name: "Constants", eg: "LIMIT Color.Red", scopes: ["constant", "variable.other.constant", "variable.other.enummember", "support.constant"], roots: "variable.other.constant, variable.other.enummember, support.constant", stack: ts("variable.other.constant") },
-  { id: "self", name: "this and super", eg: "this self super", scopes: ["variable.language"], roots: "variable.language", stack: ts("variable.language.this") },
-  { id: "str", name: "Strings", eg: "\"text\" 'text'", scopes: ["string", "punctuation.definition.string"], roots: "string", stack: ts("string.quoted.double") },
-  { id: "esc", name: "Escapes in strings", eg: "\\n \\t \\u00e9", scopes: ["constant.character.escape", "constant.character"], roots: "constant.character.escape", stack: ts("string.quoted.double constant.character.escape") },
-  { id: "re", name: "Regular expressions", eg: "/^\\s*$/", scopes: ["string.regexp", "constant.other.character-class", "keyword.operator.quantifier.regexp", "keyword.control.anchor.regexp", "keyword.operator.or.regexp", "constant.character.escape.backslash.regexp"], roots: "string.regexp", stack: ts("string.regexp") },
-  { id: "num", name: "Numbers", eg: "42 3.14 0xff", scopes: ["constant.numeric", "keyword.other.unit"], roots: "constant.numeric", stack: ts("constant.numeric.decimal") },
-  { id: "lit", name: "true, false, null", eg: "true null undefined", scopes: ["constant.language"], roots: "constant.language", stack: ts("constant.language.boolean.true") },
-  { id: "com", name: "Comments", eg: "// a note", scopes: ["comment", "punctuation.definition.comment"], roots: "comment, punctuation.definition.comment", stack: ts("comment.line.double-slash") },
-  { id: "op", name: "Operators", eg: "= + => &&", scopes: ["keyword.operator", "storage.type.function.arrow"], roots: "keyword.operator", stack: ts("keyword.operator.assignment") },
-  { id: "punct", name: "Punctuation", eg: "; , . { }", scopes: ["punctuation", "meta.brace"], roots: "punctuation, meta.brace", stack: ts("punctuation.terminator.statement") },
-  { id: "tag", name: "Tags", eg: "<div> <Button>", scopes: ["entity.name.tag", "support.class.component"], roots: "entity.name.tag", stack: "text.html.basic meta.tag.html entity.name.tag.html" },
-  { id: "attr", name: "Attributes", eg: "class= href=", scopes: ["entity.other.attribute-name"], roots: "entity.other.attribute-name", stack: "text.html.basic meta.tag.html meta.attribute.html entity.other.attribute-name.html" },
-  { id: "heading", name: "Headings", eg: "# In Markdown", scopes: ["markup.heading", "entity.name.section"], roots: "markup.heading, entity.name.section", stack: "text.html.markdown markup.heading.markdown heading.1.markdown entity.name.section.markdown" },
+  { id: "kw", name: "themeEditor.kind.kw", eg: "if return const class", scopes: ["keyword", "storage", "keyword.operator.new", "keyword.operator.expression", "keyword.operator.delete", "keyword.operator.instanceof", "keyword.operator.typeof", "keyword.operator.void", "keyword.operator.in", "keyword.operator.of"], roots: "keyword.control, keyword.other, storage.type, storage.modifier, keyword.operator.new, keyword.operator.expression", stack: ts("keyword.control.flow") },
+  { id: "fn", name: "themeEditor.kind.fn", eg: "greet() test()", scopes: ["entity.name.function", "support.function", "variable.function", "meta.function-call", "entity.name.method"], roots: "entity.name.function, support.function, variable.function", stack: ts("meta.function-call entity.name.function") },
+  { id: "type", name: "themeEditor.kind.type", eg: "User Greeter string", scopes: ["entity.name.type", "entity.name.class", "entity.name.namespace", "entity.other.inherited-class", "support.class", "support.type", "entity.name.struct", "entity.name.enum", "entity.name.interface"], roots: "entity.name.type, entity.name.class, entity.other.inherited-class, support.class, support.type.primitive, support.type.builtin", stack: ts("meta.type.annotation entity.name.type") },
+  { id: "vari", name: "themeEditor.kind.vari", eg: "user total", scopes: ["variable"], roots: "variable.other.readwrite, variable.other.object", stack: ts("variable.other.readwrite") },
+  { id: "param", name: "themeEditor.kind.param", eg: "(user, options)", scopes: ["variable.parameter"], roots: "variable.parameter", stack: ts("meta.parameters variable.parameter") },
+  { id: "prop", name: "themeEditor.kind.prop", eg: "user.name  \"key\":", scopes: ["variable.other.property", "variable.other.object.property", "variable.other.member", "variable.object.property", "support.variable.property", "meta.object-literal.key", "support.type.property-name", "meta.property-name"], roots: "variable.other.property, variable.object.property, support.variable.property, meta.object-literal.key, support.type.property-name", stack: ts("variable.other.property") },
+  { id: "const", name: "themeEditor.kind.const", eg: "LIMIT Color.Red", scopes: ["constant", "variable.other.constant", "variable.other.enummember", "support.constant"], roots: "variable.other.constant, variable.other.enummember, support.constant", stack: ts("variable.other.constant") },
+  { id: "self", name: "themeEditor.kind.self", eg: "this self super", scopes: ["variable.language"], roots: "variable.language", stack: ts("variable.language.this") },
+  { id: "str", name: "themeEditor.kind.str", eg: "\"text\" 'text'", scopes: ["string", "punctuation.definition.string"], roots: "string", stack: ts("string.quoted.double") },
+  { id: "esc", name: "themeEditor.kind.esc", eg: "\\n \\t \\u00e9", scopes: ["constant.character.escape", "constant.character"], roots: "constant.character.escape", stack: ts("string.quoted.double constant.character.escape") },
+  { id: "re", name: "themeEditor.kind.re", eg: "/^\\s*$/", scopes: ["string.regexp", "constant.other.character-class", "keyword.operator.quantifier.regexp", "keyword.control.anchor.regexp", "keyword.operator.or.regexp", "constant.character.escape.backslash.regexp"], roots: "string.regexp", stack: ts("string.regexp") },
+  { id: "num", name: "themeEditor.kind.num", eg: "42 3.14 0xff", scopes: ["constant.numeric", "keyword.other.unit"], roots: "constant.numeric", stack: ts("constant.numeric.decimal") },
+  { id: "lit", name: "themeEditor.kind.lit", eg: "true null undefined", scopes: ["constant.language"], roots: "constant.language", stack: ts("constant.language.boolean.true") },
+  { id: "com", name: "themeEditor.kind.com", eg: "// a note", scopes: ["comment", "punctuation.definition.comment"], roots: "comment, punctuation.definition.comment", stack: ts("comment.line.double-slash") },
+  { id: "op", name: "themeEditor.kind.op", eg: "= + => &&", scopes: ["keyword.operator", "storage.type.function.arrow"], roots: "keyword.operator", stack: ts("keyword.operator.assignment") },
+  { id: "punct", name: "themeEditor.kind.punct", eg: "; , . { }", scopes: ["punctuation", "meta.brace"], roots: "punctuation, meta.brace", stack: ts("punctuation.terminator.statement") },
+  { id: "tag", name: "themeEditor.kind.tag", eg: "<div> <Button>", scopes: ["entity.name.tag", "support.class.component"], roots: "entity.name.tag", stack: "text.html.basic meta.tag.html entity.name.tag.html" },
+  { id: "attr", name: "themeEditor.kind.attr", eg: "class= href=", scopes: ["entity.other.attribute-name"], roots: "entity.other.attribute-name", stack: "text.html.basic meta.tag.html meta.attribute.html entity.other.attribute-name.html" },
+  { id: "heading", name: "themeEditor.kind.heading", eg: "# In Markdown", scopes: ["markup.heading", "entity.name.section"], roots: "markup.heading, entity.name.section", stack: "text.html.markdown markup.heading.markdown heading.1.markdown entity.name.section.markdown" },
 ];
 const BY_SCOPE: [string, string][] = KINDS.flatMap((k) => k.scopes.map((s): [string, string] => [s, k.id])).sort((a, b) => b[0].length - a[0].length);
 

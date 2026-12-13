@@ -2,23 +2,29 @@
 // and stops talking, and hands each thing they say to the server's recogniser (server/voice.ts) as a recording of its
 // own: the same recordings the message box's microphone makes, so the sound never leaves this computer.
 //
-// Telling talk from everything else is plain code on what the microphone gives, in frames of 20 ms at 16 kHz:
+// Telling talk from everything else, in frames of 20 ms at 16 kHz:
 //   - loud enough: above the room's own level (followed as it changes: down at once, up slowly) by a margin, and above
 //     a least level that is low enough for a quiet microphone;
-//   - voiced: the frame repeats itself at a voice's pitch, 80 to 400 Hz (normalised autocorrelation). A cough, a knock
-//     or a rustle mostly isn't;
-//   - long enough: most of the last 200 ms loud, some of it voiced. Stricter while a reply is being spoken (`strict`):
-//     most of 240 ms, a larger margin, more of it voiced.
+//   - speech, by a voice activity model run in the page (vad.ts: Silero VAD, worked out in plain code, its numbers
+//     fetched when the microphone opens): every 32 ms, how likely that is someone speaking. Its last three pieces
+//     (96 ms) all speech, and some of the last 200 ms loud. Stricter while a reply is being spoken (`strict`): four
+//     pieces, more of 240 ms loud, a larger margin. A fan, typing, a click, a knock, a door, breathing don't start it
+//     (measured: noise that started the plain rule 2 to 15 times a minute starts it none), a voice under a loud fan
+//     does, and sooner;
+//   - without the model (its numbers couldn't be fetched): voiced, the frame repeating itself at a voice's pitch, 80 to
+//     400 Hz (normalised autocorrelation), most of the last 200 ms loud and some of it voiced.
 // Half a second from before that moment goes along, so the first word isn't cut. What starts this way is only
-// "maybe talk" until the recogniser's text has a word that isn't the reply's own (`echo`), or it has gone on for over
-// a second; a maybe that ends is dropped (`nothing`). The recording runs until the person has been quiet for a while,
-// and how long depends on what was heard so far (endAfter): shorter after a whole sentence, longer after a fragment
-// or a trailing "and".
+// "maybe talk" until the recogniser's text has a word that isn't the reply's own (`echo`), or there has been over a
+// second of speech; a maybe that ends is dropped (`nothing`). The recording runs until the person has been quiet for a
+// while (by the model: typing or a fan going on doesn't keep it open), and how long depends on what was heard so far
+// (endAfter): shorter after a whole sentence, longer after a fragment or a trailing "and".
 //
-// Why no voice activity model: one in the page would need a runtime that isn't installed (onnxruntime-web, its files
-// fetched), and one on the server hears the sound a quarter second late, too slow to stop a reply at once. The
-// recogniser's words confirm what this starts.
+// The model can't tell the reply's own voice coming back through the microphone from the person's: the browser's echo
+// canceller, the larger margin while it speaks, and the recogniser's words (`echo`) do that.
+import { GOES_ON } from "../../shared/voicetext";
 import { MIC, RATE, TAP, downTo16k, micRefused } from "./Voice";
+import i18n from "i18next";
+import { Vad, VAD_NUMBERS, fromHalf } from "./vad";
 
 export type Hearing = "opening" | "listening" | "hearing" | "error";
 export interface ListenHooks {
@@ -42,6 +48,8 @@ export interface ListenHooks {
 export interface ListenOpts {
   /** A reply is being spoken: be stricter. */
   strict(): boolean;
+  /** How long it waits for more, as a factor (1: Normal). */
+  patience?(): number;
   /** Hear nothing now ("Don't listen while it speaks", while it speaks). */
   deaf(): boolean;
   /** Whether this text is the reply's own words coming back through the microphone. */
@@ -51,22 +59,28 @@ export interface ListenOpts {
 const FRAME = RATE / 50, KEEP = 25, SEND_FRAMES = 12, MOST_FRAMES = 50 * 90;
 /** How loud talk must be above the room (as a factor of its level), and the least it must be anyway. */
 const MARGIN = 3.2, MARGIN_STRICT = 4.5, LEAST = 0.0012;
-/** Voiced: the frame's autocorrelation at some pitch lag reaches this. */
+/** Voiced: the frame's autocorrelation at some pitch lag reaches this (the plain rule, while the model isn't there). */
 const VOICED = 0.5;
+/** The voice activity model's word on a piece: speech from this on; still talk (for the end of it) from this on. */
+const SPEECH = 0.5, STILL = 0.3;
 /** A maybe ends (nothing) after this many quiet frames; one that goes on this long is talk without words. */
 const MAYBE_QUIET = 20, SURE_FRAMES = 60;
+/** A maybe with this many frames of speech (by the model) is heard out when it ends, not dropped. */
+const SHORT_SPEECH = 8;
 
-/** Words that mean more is coming: after one, it waits longer before it sends. */
-const GOES_ON = new Set(["and", "or", "but", "so", "because", "then", "the", "a", "an", "to", "of", "with", "that", "if", "when", "uh", "um", "erm", "like",
-  "und", "oder", "aber", "also", "weil", "dann", "der", "die", "das", "ein", "eine", "mit", "dass", "wenn", "äh", "ähm"]);
-/** How long a quiet spell ends what's said, by what was heard so far (ms). */
-export function endAfter(text: string): number {
+/** How long a quiet spell ends what's said, by what was heard so far (ms). `patience` stretches it (the person's
+ *  choice: 1 is Normal). Someone who has been describing something at length stops to think between sentences, so a
+ *  long one is given longer. */
+export function endAfter(text: string, patience = 1): number { return Math.round(endBase(text) * patience); }
+function endBase(text: string): number {
   const t = text.trim();
   if (!t) return 1200;
   const words = t.split(/\s+/), last = words[words.length - 1].toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
-  if (/(,|;|:|…|\.\.\.|-)$/.test(t) || GOES_ON.has(last)) return 2000;
-  if (/[.!?]["')\]]*$/.test(t)) return words.length <= 2 ? 1000 : 650;
-  return words.length <= 3 ? 1500 : 1100;
+  // (After a word that means more is coming, GOES_ON: "I think we should", "I was thinking about". The model puts a full
+  // stop after it all the same, so that isn't taken for the end; a question mark is.)
+  if (/(,|;|:|…|\.\.\.|-)$/.test(t) || (GOES_ON.has(last) && !/[?!]["')\]]*$/.test(t))) return 2500;
+  if (/[.!?]["')\]]*$/.test(t)) return words.length <= 2 ? 1000 : words.length >= 25 ? 1400 : 950;
+  return words.length <= 3 ? 1500 : 1400;
 }
 /** Text that is no words at all, or only a sound ("Hm.", "Uh"). */
 export const noWords = (t: string) => !/\p{L}{2,}/u.test(t) || /^\s*(h+m+|m+h+m+|u+h+m*|u+m+|ä+h+m*|e+h+|a+h+|o+h+)[.!?,…\s]*$/iu.test(t);
@@ -88,6 +102,12 @@ export function talkLog(ev: string, x?: string, a = 0) {
 
 const api = (path: string, init?: RequestInit) => fetch(`/api/voice${path}`, init);
 
+/** The voice activity model's numbers (vad.ts), fetched once for the page; null when they can't be had (the plain rule
+ *  decides alone then). `vadFile.get` is what fetches them (a test gives them from a file). */
+export const vadFile = { get: async (): Promise<ArrayBuffer> => { const r = await fetch("/voice/silero-vad-16k.f16"); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); } };
+let numbers: Promise<Float32Array | null> | null = null;
+const vadNumbers = () => (numbers ||= vadFile.get().then((b) => { const n = fromHalf(b); if (n.length !== VAD_NUMBERS) throw new Error("not the model"); return n; }).catch((e) => { talkLog("vad", `The voice activity model couldn't be had (${(e as Error).message}): the plain rule decides.`); numbers = null; return null; }));
+
 interface Utterance {
   id: string; events?: EventSource; pending: Int16Array[]; sending: Promise<unknown>; text: string;
   sure: boolean; frames: number; speech: number; voiced: number; quiet: number; gone: boolean; strict: boolean;
@@ -102,6 +122,12 @@ export class Listener {
   private floor = 0;
   private peak = 0;
   private recent: { loud: boolean; voiced: boolean }[] = [];
+  /** The voice activity model (null until its numbers are here), the 16 kHz sound waiting for its next 512, and what
+   *  it said for the last pieces (newest last). */
+  private vad: Vad | null = null;
+  private piece = new Float32Array(512);
+  private filled = 0;
+  private probs: number[] = [];
   private before: Int16Array[] = [];
   private carry: Int16Array = new Int16Array(0);
   private tail = new Float32Array(FRAME * 2);
@@ -117,15 +143,16 @@ export class Listener {
     this.hooks.state("opening");
     // (The page's sound is made now, while the click that opened it still counts as the person's.)
     let ctx: AudioContext;
-    try { ctx = this.ctx = new AudioContext(); } catch (e) { return this.fail(`Sound can't be used in this page: ${(e as Error).message}`); }
-    if (!navigator.mediaDevices?.getUserMedia) return this.fail("This browser doesn't let a page use the microphone here. (It needs the page to be opened at 127.0.0.1 or localhost.)");
+    try { ctx = this.ctx = new AudioContext(); } catch (e) { return this.fail(i18n.t("voice:listen.soundError", { error: (e as Error).message })); }
+    if (!navigator.mediaDevices?.getUserMedia) return this.fail(i18n.t("voice:input.noMicApi"));
     // (Not answered: the browser has as many connections open to the server as it allows, three for each of
     // Archmarshal's pages, and makes this one wait; said rather than "Opening…" for ever.)
     const set = await Promise.race([api("").then((x) => x.json(), () => null), new Promise((r) => setTimeout(() => r("late"), 6000))]) as { available?: boolean } | "late" | null;
     if (this.closed) return;
-    if (set === "late") return this.fail("Archmarshal's server doesn't answer this page. With several Archmarshal tabs open the browser holds requests back: close the others, then try again.", "retry");
-    if (set?.available === false) return this.fail("Voice input isn't installed: download Parakeet or Whisper under Settings → Voice. It runs on this computer.", "settings");
+    if (set === "late") return this.fail(i18n.t("voice:listen.serverLate"), "retry");
+    if (set?.available === false) return this.fail(i18n.t("voice:input.notInstalled"), "settings");
     void api("/warm").catch(() => {});
+    void vadNumbers().then((n) => { if (n && !this.closed) { this.vad = new Vad(n); talkLog("vad", "the voice activity model hears"); } });
     try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC }); }
     catch (e) { return this.fail(micRefused(e), "retry"); }
     if (this.closed) { for (const t of this.stream.getTracks()) t.stop(); return; }
@@ -140,10 +167,10 @@ export class Listener {
       tap.port.onmessage = (e) => { if (!this.closed) this.take(down([e.data as Float32Array])); };
       src.connect(tap);
       // (The microphone was taken away: unplugged, or the system's privacy switch.)
-      for (const t of this.stream.getAudioTracks()) t.onended = () => { if (!this.closed) this.fail("The microphone went away (unplugged, or switched off in the system).", "retry"); };
+      for (const t of this.stream.getAudioTracks()) t.onended = () => { if (!this.closed) this.fail(i18n.t("voice:listen.micGone"), "retry"); };
       talkLog("open", `${ctx.sampleRate} Hz, ${this.stream.getAudioTracks()[0]?.label || "?"}`);
       this.hooks.state("listening");
-    } catch (e) { this.fail(`The microphone couldn't be listened to: ${(e as Error).message}`, "retry"); }
+    } catch (e) { this.fail(i18n.t("voice:listen.listenError", { error: (e as Error).message }), "retry"); }
   }
 
   /** Closes the microphone (the browser's recording sign goes off), and drops what was being heard. */
@@ -183,8 +210,9 @@ export class Listener {
     this.tail.copyWithin(0, FRAME);
     for (let i = 0; i < FRAME; i++) { const v = (f[i] - mean) / 32768; this.tail[FRAME + i] = v; sum += v * v; }
     const rms = Math.sqrt(sum / FRAME);
+    if (this.vad) this.hear(this.tail.subarray(FRAME));
     this.peak = Math.max(this.peak, rms);
-    if (this.n === 100 && this.peak === 0) { this.fail("The microphone gives no sound at all. Check which microphone the browser uses (the icon beside the address) and that it isn't muted in the system's sound settings.", "retry"); return; }
+    if (this.n === 100 && this.peak === 0) { this.fail(i18n.t("voice:input.silent"), "retry"); return; }
     // The room's own level: followed down at once, up slowly (about ten seconds to double), not while someone talks.
     if (!this.floor) this.floor = Math.max(rms, 0.0002);
     else if (rms < this.floor) this.floor += (rms - this.floor) * 0.3;
@@ -192,7 +220,11 @@ export class Listener {
     this.floor = Math.max(this.floor, 0.0002);
     const strict = this.opts.strict(), deaf = this.opts.deaf();
     const loud = rms > Math.max(this.floor * (strict ? MARGIN_STRICT : MARGIN), LEAST);
-    const voiced = loud && this.voiced();
+    // Speech: by the model when it's here (what it said of the last 32 ms), else voiced by the plain rule. Still talk,
+    // for the end of it: by the model a lower bar (a soft ending); without it, loud is enough.
+    const p = this.probs.length ? this.probs[this.probs.length - 1] : 0;
+    const voiced = loud && (this.vad ? p >= SPEECH : this.voiced());
+    const heard = loud && (!this.vad || p >= STILL);
     if (this.n % 2 === 0) this.hooks.level(deaf ? 0 : Math.max(0, Math.min(1, Math.log10(rms / this.floor) / 1.5)));
     this.recent.push({ loud, voiced });
     if (this.recent.length > 14) this.recent.shift();
@@ -202,18 +234,41 @@ export class Listener {
     if (!u) {
       if (deaf) return;
       const look = this.recent.slice(strict ? -12 : -10), l = look.filter((x) => x.loud).length, v = look.filter((x) => x.voiced).length;
-      if (loud && (strict ? l >= 9 && v >= 5 : l >= 7 && v >= 3)) this.begin();
+      if (this.vad) {
+        // The model's last pieces all speech (96 ms; 128 ms while a reply is spoken), and loud enough above the room
+        // for some of the last 200 ms (240 ms).
+        const k = strict ? 4 : 3, last = this.probs.slice(-k);
+        if (loud && last.length === k && last.every((x) => x >= SPEECH) && l >= (strict ? 6 : 4)) this.begin();
+      } else if (loud && (strict ? l >= 9 && v >= 5 : l >= 7 && v >= 3)) this.begin();
       return;
     }
     u.frames++;
     u.pending.push(f);
-    if (loud) { u.speech++; u.quiet = 0; } else u.quiet++;
+    if (heard) { u.quiet = 0; if (this.vad ? voiced : loud) u.speech++; } else u.quiet++;
     if (voiced) u.voiced++;
     if (strict) u.strict = true;
     if (u.pending.length >= SEND_FRAMES) this.send(u);
     if (!u.sure && ((u.speech >= SURE_FRAMES && !this.opts.echo(u.text)) || (voiced && u.text && this.talk(u, u.text)))) this.confirm(u);
-    if (!u.sure) { if (u.quiet >= MAYBE_QUIET) { talkLog("nothing", u.text, this.at); this.drop(); this.hooks.nothing(); } return; }
-    if (u.quiet * 20 >= endAfter(u.text) || u.frames >= MOST_FRAMES) this.end(u);
+    if (!u.sure) {
+      if (u.quiet < MAYBE_QUIET) return;
+      // A maybe that ended: with the model, one that was speech for a while is heard out by the recogniser (a short
+      // "Wait." or "What's up?" is over before its words come back, and was dropped); else it's dropped.
+      if (this.vad && u.voiced >= SHORT_SPEECH) this.end(u);
+      else { talkLog("nothing", u.text, this.at); this.drop(); this.hooks.nothing(); }
+      return;
+    }
+    if (u.quiet * 20 >= endAfter(u.text, this.opts.patience?.() ?? 1) || u.frames >= MOST_FRAMES) this.end(u);
+  }
+
+  /** The voice activity model hears the frame's sound: every 512 samples, how likely it's speech. */
+  private hear(x: Float32Array) {
+    let at = 0;
+    while (at < x.length) {
+      const n = Math.min(512 - this.filled, x.length - at);
+      this.piece.set(x.subarray(at, at + n), this.filled);
+      this.filled += n; at += n;
+      if (this.filled === 512) { this.filled = 0; this.probs.push(this.vad!.step(this.piece)); if (this.probs.length > 8) this.probs.shift(); }
+    }
   }
 
   /** Whether the last 40 ms repeat themselves at a voice's pitch. */
@@ -250,7 +305,7 @@ export class Listener {
         } else if (m.error) talkLog("error", m.error, this.at);
       };
       this.send(u);
-    }, (e) => { if (!u.gone) { this.drop(); this.hooks.nothing(); this.hooks.state("error", `What you said couldn't be heard: ${(e as Error).message}`, "retry"); } });
+    }, (e) => { if (!u.gone) { this.drop(); this.hooks.nothing(); this.hooks.state("error", i18n.t("voice:input.transcribeError", { error: (e as Error).message }), "retry"); } });
   }
 
   /** Whether what's heard is the person talking: words that aren't the reply's own; while a reply is spoken, also a
@@ -262,7 +317,7 @@ export class Listener {
 
   private confirm(u: Utterance) {
     u.sure = true;
-    talkLog("sure", `${u.text} (${u.speech} loud, ${u.voiced} voiced)`, this.at);
+    talkLog("sure", `${u.text} (${u.speech} ${this.vad ? "speech" : "loud"}, ${u.voiced} voiced)`, this.at);
     this.hooks.sure(u.text);
   }
 

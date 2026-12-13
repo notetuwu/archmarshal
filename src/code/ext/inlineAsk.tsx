@@ -20,9 +20,11 @@ import { isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode } from "@lezer/common";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import i18n from "i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { ArrowUp, BetweenHorizontalStart, Check, Copy, Lock, MessageCircleQuestion, Replace, Square, SquarePen, TriangleAlert, X } from "lucide-react";
 import type { ModelList } from "../../../shared/types";
-import { keysOf, label, run, setEditorCommands } from "../../commands";
+import { run, setEditorCommands } from "../../commands";
 import { CodeLines, textOf, useCopy, type Node } from "../../CodeBlock";
 import { ModelMenu } from "../../ModelMenu";
 import { fileOf, hostOf } from "./shared";
@@ -44,7 +46,7 @@ function savedHeight(view: EditorView) {
   const n = Number(localStorage.getItem(KEY));
   return n >= MIN_H ? n : Math.round(view.defaultLineHeight * 16);
 }
-const friendly = (e: unknown) => { const m = (e as Error)?.message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? "The server isn't answering. It may be starting again: ask once more in a moment." : m; };
+const friendly = (e: unknown) => { const m = (e as Error)?.message || String(e); return /failed to fetch|networkerror|load failed/i.test(m) ? i18n.t("codeTools:ask.noServer") : m; };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** What a model wrote before its answer, between think tags, isn't part of it. */
 const answerOf = (a: string) => a.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").replace(/^[\s\S]*?<\/think>/, "").replace(/^\s+/, "");
@@ -146,7 +148,7 @@ class AskModel {
   /** What's sent along with every question: the code as it is now, and some of the file around it. */
   private context(): Omit<AskReq, "model" | "turns" | "question"> | string {
     const a = this.where();
-    if (!a) return "The box isn't on the code any more.";
+    if (!a) return i18n.t("codeTools:ask.detached");
     const st = this.view.state, doc = st.doc, path = st.facet(fileOf), host = st.facet(hostOf), at = host?.locate(path);
     const first = doc.lineAt(a.from), last = lastLine(a, doc);
     let code = st.sliceDoc(a.from, a.to);
@@ -169,7 +171,7 @@ class AskModel {
   async send(text: string) {
     const q = text.trim();
     if (!q || this.busy || this.locked || this.continuing) return;
-    if (!this.modelId) { this.note = "Pick a model first: the menu beside Send."; return this.changed(); }
+    if (!this.modelId) { this.note = i18n.t("codeTools:ask.pickModel"); return this.changed(); }
     const ctx = this.context();
     const t: Turn = { q, a: "", state: "asking", error: "", model: this.modelId, id: "", ctrl: new AbortController() };
     const earlier = this.answered().map((x) => ({ q: x.q, a: answerOf(x.a) }));
@@ -215,15 +217,15 @@ class AskModel {
   put(code: string, below: boolean) {
     const a = this.where(), view = this.view, st = view.state, host = st.facet(hostOf);
     if (!a) return;
-    if (st.readOnly) { host?.say("This file is only shown here: it can't be changed."); return; }
+    if (st.readOnly) { host?.say(i18n.t("codeTools:menu.readOnly")); return; }
     const text = code.replace(/\r\n?/g, "\n");
     if (below) {
       const end = lastLine(a, st.doc).to;
       view.dispatch({ changes: { from: end, insert: `\n${text}` }, annotations: isolateHistory.of("full"), userEvent: "input" });
-      host?.say(`Put in under line ${st.doc.lineAt(end).number}. Ctrl+Z takes it out again.`, true);
+      host?.say(i18n.t("codeTools:ask.insertedToast", { line: st.doc.lineAt(end).number }), true);
     } else {
       view.dispatch({ changes: { from: a.from, to: a.to, insert: text }, effects: setRange.of({ from: a.from, to: a.from + text.length }), annotations: isolateHistory.of("full"), userEvent: "input" });
-      host?.say(`Replaced. Ctrl+Z brings back what was there.`, true);
+      host?.say(i18n.t("codeTools:ask.replacedToast"), true);
     }
   }
 
@@ -232,7 +234,7 @@ class AskModel {
     if (this.continuing) return;
     this.stop();
     const turns = this.answered().map((t) => ({ q: t.q, a: answerOf(t.a), model: t.model }));
-    if (!turns.length) { this.note = "Ask something first: a chat is made of the questions and their answers."; return this.changed(); }
+    if (!turns.length) { this.note = i18n.t("codeTools:ask.askFirst"); return this.changed(); }
     const ctx = this.context();
     if (typeof ctx === "string") { this.note = ctx; return this.changed(); }
     this.continuing = true; this.note = "";
@@ -242,14 +244,14 @@ class AskModel {
       const r = await toChat({ ...about, model: this.modelId, turns });
       const host = this.view.state.facet(hostOf), pj = projectsNow();
       this.close(false);
-      if (!pj) { host?.say("The chat is made: it's in the list of chats.", true); return; }
+      if (!pj) { host?.say(i18n.t("codeTools:ask.chatCreatedToast"), true); return; }
       pj.refresh();
       // (A chat of a project is shown in its project, once the page's list of projects has it.)
       if (r.project) for (let i = 0; i < 40 && !projectsNow()?.byChat.has(r.chatId); i++) await new Promise((ok) => setTimeout(ok, 150));
       (projectsNow() || pj).openChat(r.chatId);
     } catch (e) {
       this.continuing = false;
-      this.note = `It couldn't be made a chat: ${friendly(e)}`;
+      this.note = i18n.t("codeTools:ask.chatError", { error: friendly(e) });
       this.changed();
     }
   }
@@ -272,7 +274,7 @@ function openAsk(view: EditorView): boolean {
     was.m.stop(); was.m.closed = true;
   }
   const name = path.split("/").pop() || path;
-  const locked = host?.hidden(path) ? `${name} is kept from the model (the project's settings): nothing of it is sent, so it can't be asked about here.` : "";
+  const locked = host?.hidden(path) ? i18n.t("codeTools:ask.hiddenFile", { file: name }) : "";
   const m = new AskModel(view, r.kind, r.name, locked);
   // (The box about the name under the pointer would lie over it.)
   view.dispatch({ effects: [setAsk.of({ m, from: r.from, to: r.to }), closeHoverTooltips] });
@@ -336,6 +338,7 @@ export const inlineAsk: Extension = [askField, askView, Prec.high(escape)];
 
 // ---- The box ----
 function AskBox({ m, dom }: { m: AskModel; dom: HTMLElement }) {
+  const { t } = useTranslation("codeTools");
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   useEffect(() => m.sub(redraw), [m]);
   const box = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), log = useRef<HTMLDivElement>(null);
@@ -393,22 +396,25 @@ function AskBox({ m, dom }: { m: AskModel; dom: HTMLElement }) {
 
   const lines = m.lines(), busy = m.busy, list = models?.models || [];
   const picked = list.find((x) => x.id === m.modelId), modelName = picked?.name || m.modelId.slice(m.modelId.indexOf("::") + 2);
-  const where = !lines ? "" : lines.from === lines.to ? `line ${lines.from}` : `lines ${lines.from}–${lines.to}`;
-  const what = m.kind === "function" ? <><b>{m.name || "the function"}</b> <span>· {where}</span></> : <b>{m.kind === "selection" ? `the selection, ${where}` : where}</b>;
+  const one = !!lines && lines.from === lines.to, at = { line: lines?.from, from: lines?.from, to: lines?.to };
+  const parts = { b: <b />, span: <span /> };
+  const head = !lines ? <Trans t={t} i18nKey="ask.head.none" components={parts} />
+    : m.kind === "function" ? (m.name ? <Trans t={t} i18nKey="ask.head.function" values={{ ...at, name: m.name }} components={parts} /> : <Trans t={t} i18nKey="ask.head.functionUnnamed" values={at} components={parts} />)
+      : m.kind === "selection" ? (one ? <Trans t={t} i18nKey="ask.head.selectionLine" values={at} components={parts} /> : <Trans t={t} i18nKey="ask.head.selectionLines" values={at} components={parts} />)
+        : one ? <Trans t={t} i18nKey="ask.head.line" values={at} components={parts} /> : <Trans t={t} i18nKey="ask.head.lines" values={at} components={parts} />;
   // What to do instead, when nothing can be asked as it stands.
   const hint = m.locked ? null
-    : unread ? `The models couldn't be listed: ${unread}`
-      : models && !list.length ? "No model answers right now. Start one (Ollama, Strata, a server of your own) or add one under Settings → Models, then pick it below."
-        : !m.modelId ? "Pick the model that answers: the menu beside Send."
-          : models && !picked && m.turns.at(-1)?.state !== "error" ? `${modelName} isn't answering right now (its server isn't running). Start it, or pick another model below.`
+    : unread ? t("ask.modelsError", { error: unread })
+      : models && !list.length ? t("ask.noModels")
+        : !m.modelId ? t("ask.pickModel")
+          : models && !picked && m.turns.at(-1)?.state !== "error" ? t("ask.modelDown", { model: modelName })
             : "";
   const readOnly = m.view.state.readOnly;
   const send = () => { void m.send(m.draft); };
   const keys = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy) send(); }
   };
-  const ask = keysOf("editor.ask")[0];
-  const answered = m.turns.some((t) => answerOf(t.a).trim() && t.state !== "error" && !t.ctrl);
+  const answered = m.turns.some((x) => answerOf(x.a).trim() && x.state !== "error" && !x.ctrl);
   return (
     <div ref={box} className="cs-ask-in" tabIndex={-1} style={{ ["--cs-ask-h" as string]: `${m.height}px` }}
       onKeyDown={(e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); m.close(true); } }}
@@ -416,34 +422,34 @@ function AskBox({ m, dom }: { m: AskModel; dom: HTMLElement }) {
       onContextMenu={(e) => e.stopPropagation() /* (the browser's own menu, to copy from an answer) */}>
       <div className="cs-ask-head">
         <MessageCircleQuestion />
-        <span className="cs-ask-what" title={`A quick question about ${m.kind === "function" ? `${m.name || "the function"}, ${where}` : m.kind === "selection" ? `the selection, ${where}` : where}, answered here. Nothing of it is saved unless you continue in a chat.`}>Ask about {what}</span>
+        <span className="cs-ask-what" title={t("ask.headTip")}>{head}</span>
         <button type="button" className="btn small cs-ask-cont" disabled={!answered || m.continuing}
-          title={answered ? "Continue in a chat: this conversation becomes a chat (of the project, when the folder is one), with the code as its first message's context. This box closes." : "Ask something first: a chat is made of the questions and their answers"}
+          title={answered ? t("ask.continueTip") : t("ask.askFirst")}
           onMouseDown={(e) => e.preventDefault()} onClick={() => void m.toChat()}>
-          <SquarePen /><span>{m.continuing ? "Making the chat…" : "Continue in a chat"}</span>
+          <SquarePen /><span>{m.continuing ? t("ask.continuing") : t("ask.continue")}</span>
         </button>
-        <button type="button" className="icon-btn" title={`Close this box and go back to the text (Escape). The conversation isn't kept${answered ? ": Continue in a chat keeps it" : ""}.`}
+        <button type="button" className="icon-btn" title={t("common:actions.closeEscTip")}
           onMouseDown={(e) => e.preventDefault()} onClick={() => m.close(true)}><X /></button>
       </div>
       {(m.turns.length > 0 || m.locked) && (
         <div className="cs-ask-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 12; }}>
           {m.locked && <div className="cs-ask-locked"><Lock /><span>{m.locked}</span></div>}
-          {m.turns.map((t, i) => {
-            const text = answerOf(t.a), blocks = t.state === "done" ? blocksOf(text) : [];
+          {m.turns.map((turn, i) => {
+            const text = answerOf(turn.a), blocks = turn.state === "done" ? blocksOf(text) : [];
             return (
               <Fragment key={i}>
-                <div className="rc-msg me">{t.q}</div>
+                <div className="rc-msg me">{turn.q}</div>
                 <div className="rc-msg ai">
                   {text && <AnswerText text={text} />}
-                  {!text && (t.state === "asking" || t.state === "thinking") && <div className="muted dots">{t.state === "thinking" ? "Thinking" : "Asking"}</div>}
-                  {t.state === "error" && <div className="msg-error"><TriangleAlert /><span>{t.error || "No answer came."}</span></div>}
-                  {t.state === "stopped" && <div className="cs-ask-quiet">{t.error ? `Cut off: ${t.error}` : text ? "Stopped here." : "Stopped before it answered."}</div>}
+                  {!text && (turn.state === "asking" || turn.state === "thinking") && <div className="muted dots">{turn.state === "thinking" ? t("ask.thinking") : t("ask.asking")}</div>}
+                  {turn.state === "error" && <div className="msg-error"><TriangleAlert /><span>{turn.error || t("ask.noAnswer")}</span></div>}
+                  {turn.state === "stopped" && <div className="cs-ask-quiet">{turn.error ? t("ask.stoppedError", { error: turn.error }) : text ? t("ask.stopped") : t("ask.stoppedEarly")}</div>}
                   {blocks.length === 1 && !readOnly && (
                     <div className="cs-ask-acts">
-                      <button type="button" className="btn small" title={`Puts this code in place of ${m.kind === "selection" ? "what's selected" : m.kind === "function" ? "the function" : "the line"} (${where}). Ctrl+Z takes it back.`}
-                        onMouseDown={(e) => e.preventDefault()} onClick={() => m.put(blocks[0].text, false)}><Replace /> {m.kind === "selection" ? "Replace the selection" : m.kind === "function" ? "Replace the function" : "Replace the line"}</button>
-                      <button type="button" className="btn small" title={`Puts this code on new lines under ${where}. Ctrl+Z takes it out again.`}
-                        onMouseDown={(e) => e.preventDefault()} onClick={() => m.put(blocks[0].text, true)}><BetweenHorizontalStart /> Insert below</button>
+                      <button type="button" className="btn small" title={t("ask.undoTip")}
+                        onMouseDown={(e) => e.preventDefault()} onClick={() => m.put(blocks[0].text, false)}><Replace /> {m.kind === "selection" ? t("ask.replaceSelection") : m.kind === "function" ? t("ask.replaceFunction") : t("ask.replaceLine")}</button>
+                      <button type="button" className="btn small" title={t("ask.undoTip")}
+                        onMouseDown={(e) => e.preventDefault()} onClick={() => m.put(blocks[0].text, true)}><BetweenHorizontalStart /> {t("ask.insertBelow")}</button>
                     </div>
                   )}
                 </div>
@@ -452,18 +458,18 @@ function AskBox({ m, dom }: { m: AskModel; dom: HTMLElement }) {
           })}
         </div>
       )}
-      {m.turns.length > 0 && <div className="cs-ask-grip" title="Drag to make the conversation taller or shorter" onPointerDown={drag} />}
+      {m.turns.length > 0 && <div className="cs-ask-grip" title={t("git.resizeTip")} onPointerDown={drag} />}
       {(hint || m.note) && <div className={`cs-ask-note${m.note || (hint && models) ? " warn" : ""}`}>{(m.note || hint) && <TriangleAlert />}<span>{m.note || hint}</span></div>}
       <form className="cp-box" onSubmit={(e) => { e.preventDefault(); if (busy) m.stop(); else send(); }} onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); field.current?.focus(); } }}>
-        <textarea ref={field} rows={1} value={m.draft} disabled={!!m.locked} aria-label="Your question about the code"
-          placeholder={m.locked ? "Nothing of this file is sent to a model." : m.turns.length ? "Ask more about it…" : `Ask about ${m.kind === "function" ? (m.name || "this function") : m.kind === "selection" ? "the selection" : "this line"}…`}
+        <textarea ref={field} rows={1} value={m.draft} disabled={!!m.locked} aria-label={t("ask.questionAria")}
+          placeholder={m.locked ? t("ask.lockedPlaceholder") : m.turns.length ? t("ask.followUpPlaceholder") : t("ask.placeholder")}
           onChange={(e) => { m.draft = e.target.value; redraw(); }} onKeyDown={keys} />
         <div className="cp-tools">
           <ModelMenu models={models || { models: [], sources: [] }} value={m.modelId} onOpenSettings={() => run("settings.open")}
             onChange={(id) => { m.modelId = id; setAskModelId(id); m.note = ""; redraw(); field.current?.focus(); }} />
           <span className="cp-tools-fill" />
           <button type={busy ? "button" : "submit"} className={`rc-send${busy ? " stop" : ""}`} disabled={!busy && (!m.draft.trim() || !m.modelId || !!m.locked || m.continuing)}
-            title={busy ? "Stop the answer (what came of it stays)" : `Ask (Enter; Shift+Enter for a new line)${ask ? `. ${label(ask)} in the text comes back here` : ""}`}
+            title={busy ? t("common:actions.stop") : t("ask.sendTip")}
             onClick={busy ? () => m.stop() : undefined}>{busy ? <Square /> : <ArrowUp />}</button>
         </div>
       </form>
@@ -483,12 +489,13 @@ function Fence({ node, children }: { node?: Node; children?: ReactNode }) {
   return <Block lang={lang} text={textOf(code).replace(/\n$/, "")} />;
 }
 function Block({ lang, text }: { lang: string; text: string }) {
+  const { t } = useTranslation("codeTools");
   const [copied, copy] = useCopy(text);
   return (
     <div className="codeblock">
       <div className="codeblock-head">
         <span>{lang || "text"}</span>
-        <button type="button" className="icon-btn" title={copied ? "Copied" : "Copy this code"} onMouseDown={(e) => e.preventDefault()} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
+        <button type="button" className="icon-btn" title={copied ? t("common:actions.copied") : t("ask.copyCode")} onMouseDown={(e) => e.preventDefault()} onClick={copy}>{copied ? <Check /> : <Copy />}</button>
       </div>
       <CodeLines lang={lang} text={text} />
     </div>

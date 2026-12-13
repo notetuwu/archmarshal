@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Pencil, RotateCcw, Shrink, Split, Square, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
+import { Trans, useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
 import type { AppInfo, Chat, ChatEvent, ChatMessage, ContextUse, Focus, GoPlace, ModelList, Part, Picture, Research, WebSource } from "../shared/types";
@@ -10,7 +11,7 @@ import { ARTIFACT_WIDE, Artifacts, Fence, fileKey, FilePanel, isPage, projectOf,
 import { act, CardView, type CardHost } from "./cards";
 import { AppIcon } from "./icons";
 import { isSkillNotice, noticeDone, noticesDone, SkillNotice } from "./SkillNotice";
-import { sizeOf, TextReader } from "./TextReader";
+import { linesIn, sizeOf, TextReader } from "./TextReader";
 import { isStep, Trail, type Step } from "./Trail";
 import { StepsFiles } from "./code/StepsCode";
 import { useStepsMode } from "./code/StepsMode";
@@ -22,7 +23,7 @@ import { queueDrop, queueSend, QueueStack } from "./projects/Queue";
 import { TestsLine } from "./projects/tests";
 import { useVoice } from "./voice/Voice";
 import { answerText, ReadAloudButton, useReadAlong, useReadAloudShown } from "./voice/ReadAloud";
-import { useTalk, type News } from "./voice/Talk";
+import { useTalk, whenSaid, type News } from "./voice/Talk";
 import { usePaced } from "./voice/pace";
 import { leaving, screenNow } from "./appViews";
 import type { Queued } from "../shared/projects";
@@ -42,6 +43,7 @@ import { browserSettings, settingFromChat } from "./ownSettings";
 import { Mark } from "./Mark";
 import { openPictures } from "./PictureView";
 import { MadeCard, OwnAsk } from "./Made";
+import { formatList, formatNumber } from "./i18n/format";
 import { SentRefs, splitRefs, useChatRefs } from "./code/chatRef";
 
 interface Props {
@@ -58,8 +60,9 @@ interface Props {
   project?: {
     id: string; name: string; folder: string; onActivity: (a: CodeSpaceProps["activity"]) => void; onOpen: (o: NonNullable<CodeSpaceProps["open"]>) => void;
     /** A new chat that isn't made yet (it is with its first message): makes it, in the project's folder or in a
-     *  separate copy of it, and says which chat it is. `apart`: start out in a separate copy, and why. */
-    create?: (place: "folder" | "worktree", model: string, allow?: CodeAllow) => Promise<string>; apart?: string;
+     *  separate copy of it, and says which chat it is. `apart`: start out in a separate copy (another chat of the
+     *  project is working). */
+    create?: (place: "folder" | "worktree", model: string, allow?: CodeAllow) => Promise<string>; apart?: boolean;
     /** The new chat was made elsewhere (Keep going makes its own, in a separate copy): which chat it is. */
     started?: (chatId: string) => void;
     /** The mode a new chat starts in (the project's). */
@@ -117,6 +120,7 @@ async function shrink(file: File): Promise<Picture> {
 }
 
 export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, onChat, onChanged, onOpenApp, onOpenSettings, onAppChanged, ask, side, project: inProject, run: runSaid, onProject, onCanBeProject }: Props) {
+  const { t } = useTranslation("chat");
   const [messages, setMessages] = useState<Shown[]>([]);
   const [text, setText] = useState(inProject?.text || "");
   const [attached, setAttached] = useState<Attached[]>([]);
@@ -237,7 +241,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     if (!id.current || making) return;
     setMaking(true);
     try { const p = await post<{ id: string }>("/api/projects", { fromChat: id.current, folder: code.folder }); setOfProject(p.id); onProject?.(p.id); }
-    catch (e) { setFileNote(`It couldn't be made a project: ${(e as Error).message}`); }
+    catch (e) { setFileNote(t("project.makeError", { error: (e as Error).message })); }
     setMaking(false);
   };
   const run = runSaid || (id.current ? allRuns[id.current] : undefined);
@@ -263,7 +267,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     });
     requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
   } });
-  const talk = useTalk({ chatId: id.current, paceKey: readKey, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => { const why = !model ? "No model is picked for this chat: pick one in the message box, then say it again." : busy && (!viaRun.current || !id.current) ? "This chat is still answering: wait for it or press Stop, then say it again." : ""; if (!why) void send(said, [], undefined, undefined, news); return why; },
+  const talk = useTalk({ chatId: id.current, paceKey: readKey, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => { const why = !model ? "noModel" as const : busy && (!viaRun.current || !id.current) ? "busy" as const : undefined; if (!why) void send(said, [], undefined, undefined, news); return why; },
     redo: (at, said) => { if (!canEdit(at)) return false; void send(said, [], at, true); return true; }, stopReply: () => stopTurn() });
   talkNow.current = talk;
   useCommands(side ? null : formEl, side ? {} : { "chat.talk": () => talk.toggle() });
@@ -272,16 +276,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const refs = useChatRefs({ form: formEl, box, on: !side, onNote: setFileNote });
   const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject ? { ...inProject, loopable: !!inProject.create && !!inProject.started && !id.current } : undefined,
     rowEnd: (looping) => <>{looping ? (
-      <span className="steps-place on fixed" title="A chat that keeps going always works on its own copy of the project, so it can't disturb the project or its other chats while you're away. You bring what it built over when it's done."><Files /> <span>In a separate copy</span></span>
+      <span className="steps-place on fixed" title={t("place.loopTip")}><Files /> <span>{t("place.separate")}</span></span>
     ) : inProject?.create && !id.current ? (
       <button type="button" className={`steps-place${apart ? " on" : ""}`} aria-pressed={apart} onClick={() => setApart((a) => !a)}
-        title={apart ? `In a separate copy: it works on its own copy of the project, so it can't disturb other chats. You bring its changes over when it's done.${inProject.apart ? ` (${inProject.apart})` : ""} Click to work in the folder itself.`
-          : "In the folder: it changes the project's files directly. Click to have it work on its own copy of the project instead, so it can't disturb other chats; you bring its changes over when it's done."}>
-        {apart ? <><Files /> <span>In a separate copy</span></> : <><Folder /> <span>In the folder</span></>}
+        title={apart ? (inProject.apart ? t("place.separateBusyTip") : t("place.separateTip")) : t("place.folderTip")}>
+        {apart ? <><Files /> <span>{t("place.separate")}</span></> : <><Folder /> <span>{t("place.folder")}</span></>}
       </button>
     ) : !inProject && !ofProject && onProject && id.current && lockedNow.current && (
-      <button type="button" className="steps-to-project" disabled={making} title="Make this chat a project: its folder with several chats that can work at the same time, each with its own model, and send each other messages" onClick={makeProject}>
-        {making ? <LoaderCircle className="spin" /> : <FolderKanban />} <span>Make it a project</span>
+      <button type="button" className="steps-to-project" disabled={making} title={t("project.makeTip")} onClick={makeProject}>
+        {making ? <LoaderCircle className="spin" /> : <FolderKanban />} <span>{t("project.make")}</span>
       </button>
     )}{refs.chips}</> });
   const sharp = useSharpen({ text, setText, model, folder: code.on ? code.folder : undefined, project: inProject?.id || ofProject || undefined, box, onNote: setFileNote, most: MOST_TYPED });
@@ -321,19 +324,19 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       } catch { skipped.push(f.name); }
     }
     setAttached((now) => [...now, ...add].slice(0, MOST_FILES));
-    setFileNote(skipped.length ? `Not added: ${skipped.join(", ")}. Pictures and text files (up to 300 KB) can be attached for now.` : "");
+    setFileNote(skipped.length ? t("attach.skipped", { files: formatList(skipped) }) : "");
   }
   /** A long text pasted into the box: attached as a text file ("Pasted text", "Pasted text 2"…) instead. Says so when
    *  it can't be, and then nothing is pasted (the box would cut it off without a word). */
   function attachPaste(pasted: string) {
-    const t = pasted.replace(/\r\n?/g, "\n");
-    if (t.length > MOST_TEXT) return setFileNote("Not added: the pasted text is longer than 300,000 characters. Paste a part of it, or attach it as a file in pieces.");
+    const whole = pasted.replace(/\r\n?/g, "\n");
+    if (whole.length > MOST_TEXT) return setFileNote(t("attach.pasteTooLong", { max: formatNumber(MOST_TEXT) }));
     setAttached((now) => {
       const full = now.length >= MOST_FILES, names = new Set(now.map((f) => f.name));
-      setFileNote(full ? `Not added: the pasted text would be attachment ${MOST_FILES + 1}, and ${MOST_FILES} is the most. Remove one first.` : "");
+      setFileNote(full ? t("attach.tooMany", { count: MOST_FILES }) : "");
       if (full) return now;
       let n = 1; while (names.has(n === 1 ? "Pasted text" : `Pasted text ${n}`)) n++;
-      return [...now, { name: n === 1 ? "Pasted text" : `Pasted text ${n}`, text: t, pasted: true }];
+      return [...now, { name: n === 1 ? "Pasted text" : `Pasted text ${n}`, text: whole, pasted: true }];
     });
   }
   /** The attachment being read (its place in `attached`), in the reader. */
@@ -380,7 +383,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       const chat = id.current;
       if (!viaRun.current || !chat) return;
       setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null); setFileNote("");
-      queueSend(chat, q, images).catch((e) => { setText((now) => now || what); setFileNote(`It couldn't be queued: ${(e as Error).message}`); });
+      queueSend(chat, q, images).catch((e) => { setText((now) => now || what); setFileNote(t("queue.error", { error: (e as Error).message })); });
       return;
     }
     // (In conversation mode the conversation model answers and never works in the folder: code mode needn't be ready.)
@@ -399,7 +402,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           setMessages([{ role: "user", text: q, ...(images.length ? { images } : {}), at: Date.now() }]);
           inProject.started?.(r.chatId);
         }
-      } catch (e) { setFileNote(`It couldn't be started: ${(e as Error).message}`); }
+      } catch (e) { setFileNote(t("loop.startError", { error: (e as Error).message })); }
       busyNow.current = false; setStarting(false);
       return;
     }
@@ -408,7 +411,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     if (retryAt == null && loopOpen(loop) && id.current) {
       if (!what.trim()) return;
       setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null);
-      loopSay(id.current, q).then(() => setFileNote("Told. It gets this with its next round."), (e) => { setText((now) => now || what); setFileNote(`It couldn't be told: ${(e as Error).message}`); });
+      loopSay(id.current, q).then(() => setFileNote(t("loop.told")), (e) => { setText((now) => now || what); setFileNote(t("loop.tellError", { error: (e as Error).message })); });
       return;
     }
     const research = deep && web && !code.on;
@@ -417,7 +420,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // (The first message of a new chat of a project: the chat is made now, where it was said to work.)
     if (inProject?.create && !id.current) {
       try { id.current = await inProject.create(apart ? "worktree" : "folder", model, code.body?.allow); }
-      catch (e) { busyNow.current = false; setFileNote(`The chat couldn't be started: ${(e as Error).message}`); return; }
+      catch (e) { busyNow.current = false; setFileNote(t("chatStartError", { error: (e as Error).message })); return; }
     }
     if (retryAt == null) { setText(""); setAttached([]); if (fromBox) refs.clear(); setReading(null); setFileNote(""); }
     setBusy(true); setDeep(false); stick.current = true; artAuto.current = { opened: new Set(), closed: false };
@@ -486,7 +489,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       // (A chat of a project is shown in its project, once the page's list of projects has it.)
       if (r.project) { projectsNow.current.refresh(); for (let i = 0; i < 40 && !projectsNow.current.byChat.has(r.chatId); i++) await new Promise((ok) => setTimeout(ok, 150)); }
       projectsNow.current.openChat(r.chatId);
-    } catch (e) { setFileNote(`It couldn't be continued in a new chat: ${(e as Error).message}`); }
+    } catch (e) { setFileNote(t("fork.error", { error: (e as Error).message })); }
     setForking(false);
   };
   /** One line of the answer as it comes: into the answer being written. */
@@ -498,7 +501,11 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // the frame goes there (App.tsx), unless they've gone elsewhere meanwhile. The conversation they talk with follows
     // them out of sight (the island), so it takes them places from there too.
     // (Where they were is kept first: "go back" goes there, appViews.ts.)
-    else if (ev.type === "go") { if (inSightNow.current || talkNow.current?.leads) { leaving(); window.dispatchEvent(new CustomEvent<GoPlace>("archmarshal-go", { detail: ev.to })); } }
+    else if (ev.type === "go") {
+      // (In a conversation it has said where it's going before the view changes.)
+      const to = ev.to, goNow = () => { leaving(); window.dispatchEvent(new CustomEvent<GoPlace>("archmarshal-go", { detail: to })); };
+      if (talkNow.current?.leads) void whenSaid().then(goNow); else if (inSightNow.current) goNow();
+    }
     else if (ev.type === "tool" || ev.type === "research" || ev.type === "code") edit((m) => {
       const parts = [...(m.parts || [])], at = parts.findIndex((p) => p.type === ev.type && p.id === ev.part.id);
       if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
@@ -571,7 +578,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   /** A queued message comes back into the message box, to be changed (and sent again). */
   const unqueue = (q: Queued) => {
     if (!id.current) return;
-    queueDrop(id.current, q.id).then(() => { setText((now) => (now ? `${q.text}\n${now}` : q.text)); box.current?.focus(); }, (e) => setFileNote(`It was already picked up: ${(e as Error).message}`));
+    queueDrop(id.current, q.id).then(() => { setText((now) => (now ? `${q.text}\n${now}` : q.text)); box.current?.focus(); }, (e) => setFileNote(t("queue.pickedUp", { error: (e as Error).message })));
   };
   const queued = id.current && queue.length > 0 && <QueueStack chatId={id.current} queue={queue} onEdit={unqueue} onError={(why) => setFileNote(why)} />;
   useEffect(() => {
@@ -612,15 +619,15 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   async function squeeze(keep = "") {
     const say = setFileNote;
     if (squeezing) return;
-    if (!id.current) return say("There is nothing to summarize yet.");
-    if (busy || busyNow.current) return say("It's working right now: summarize when it's through.");
+    if (!id.current) return say(t("compact.nothing"));
+    if (busy || busyNow.current) return say(t("compact.busy"));
     setSqueezing(true); setFileNote("");
     try {
       const r = await post<{ done: boolean; summary: string; context: ContextUse | null }>(`/api/chats/${id.current}/compact`, { model, ...(code.on ? { code: true, keep } : {}) });
       if (r.context?.harness) setCodeContext(r.context); else if (r.context) setContext(r.context);
       if (r.done) setMessages((all) => (all.at(-1)?.role === "assistant" ? [...all.slice(0, -1), { ...all.at(-1)!, parts: [...(all.at(-1)!.parts || []), { type: "summary", text: r.summary }] }] : all));
-      else say("There is nothing older to summarize: the last exchange stays as it is.");
-    } catch (e) { say(`It couldn't be summarized: ${(e as Error).message}`); }
+      else say(t("compact.nothing"));
+    } catch (e) { say(t("compact.error", { error: (e as Error).message })); }
     setSqueezing(false);
   }
   /** The chat's helpers (code mode's Task tool), for the pill in the message box and the map it opens. */
@@ -634,35 +641,35 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const lastAnswer = () => [...messages].reverse().find((m) => m.role === "assistant" && (m.parts || []).some((p) => p.type === "text" && p.text.trim()));
   const answerText = (m: Shown | undefined) => (m?.parts || []).flatMap((p) => (p.type === "text" ? [p.text.trim()] : [])).filter(Boolean).join("\n\n");
   const commands: SlashCommand[] = [
-    { name: "compact", group: "Chat", about: "Summarize the conversation so far to make room", ...(code.on ? { hint: "[what to keep]" } : {}), run: (arg) => void squeeze(arg) },
-    { name: "context", group: "Chat", about: "What fills the model's context right now", run: () => { if (ring) setRingOpen(true); else setFileNote("Nothing is counted yet: the context shows after the first answer."); } },
-    { name: "clear", also: ["new", "reset"], group: "Chat", about: "Start a new chat (this one stays under Chats)", run: () => runCommand("chat.new") },
-    { name: "model", group: "Chat", hint: "[name]", about: "Pick the model that answers", run: (arg) => {
+    { name: "compact", group: t("slash.group"), about: t("slash.compact"), ...(code.on ? { hint: t("slash.compactHint") } : {}), run: (arg) => void squeeze(arg) },
+    { name: "context", group: t("slash.group"), about: t("slash.context"), run: () => { if (ring) setRingOpen(true); else setFileNote(t("slash.contextEmpty")); } },
+    { name: "clear", also: ["new", "reset"], group: t("slash.group"), about: t("slash.clear"), run: () => runCommand("chat.new") },
+    { name: "model", group: t("slash.group"), hint: t("slash.modelHint"), about: t("slash.model"), run: (arg) => {
       if (!arg) return formEl.current?.querySelector<HTMLButtonElement>(".model-btn")?.click();
       const words = arg.toLowerCase().split(/\s+/), hit = models.models.filter((m) => words.every((w) => `${m.name} ${m.provider} ${m.id}`.toLowerCase().includes(w)));
-      if (hit.length) { onModel(hit[0].id); setFileNote(`${hit[0].name} answers from now on.`); } else setFileNote(`No model is called “${arg}”. /model alone opens the list.`);
+      if (hit.length) { onModel(hit[0].id); setFileNote(t("slash.modelPicked", { model: hit[0].name })); } else setFileNote(t("slash.modelNotFound", { name: arg }));
     } },
-    { name: "usage", also: ["cost", "limits"], group: "Chat", about: "How much of each AI is left (Settings)", run: () => runCommand("settings.usage") },
-    { name: "copy", group: "Chat", about: "Copy the last answer", run: () => { const t = answerText(lastAnswer()); if (!t) return setFileNote("There is no answer to copy yet."); navigator.clipboard.writeText(t).then(() => setFileNote("Copied the last answer."), () => setFileNote("It couldn't be copied.")); } },
-    { name: "export", group: "Chat", about: "Save this conversation as a Markdown file", run: () => {
-      if (!messages.length) return setFileNote("There is nothing to save yet.");
-      const md = `# ${title.current || "Chat"}\n\n` + messages.map((m) => `## ${m.role === "user" ? "You" : theme.brand}\n\n${m.role === "user" ? (m.text || "").trim() : answerText(m)}`).join("\n\n") + "\n";
+    { name: "usage", also: ["cost", "limits"], group: t("slash.group"), about: t("slash.usage"), run: () => runCommand("settings.usage") },
+    { name: "copy", group: t("slash.group"), about: t("slash.copy"), run: () => { const said = answerText(lastAnswer()); if (!said) return setFileNote(t("slash.copyNone")); navigator.clipboard.writeText(said).then(() => setFileNote(t("common:actions.copied")), () => setFileNote(t("slash.copyError"))); } },
+    { name: "export", group: t("slash.group"), about: t("slash.export"), run: () => {
+      if (!messages.length) return setFileNote(t("slash.exportEmpty"));
+      const md = `# ${title.current || t("slash.exportTitle")}\n\n` + messages.map((m) => `## ${m.role === "user" ? t("slash.exportYou") : theme.brand}\n\n${m.role === "user" ? (m.text || "").trim() : answerText(m)}`).join("\n\n") + "\n";
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = `${(title.current || "chat").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "chat"}.md`;
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     } },
-    { name: "rename", group: "Chat", hint: "<name>", about: "Give this chat another name", run: (arg) => {
-      if (!id.current) return setFileNote("The chat gets its name with its first message.");
-      if (!arg) return setFileNote("Say the name after it: /rename The new name");
-      api(`/api/chats/${id.current}`, { method: "PATCH", body: JSON.stringify({ title: arg }) }).then(() => { title.current = arg.slice(0, 80); onChanged(); setFileNote("Renamed."); }, (e) => setFileNote(`It couldn't be renamed: ${(e as Error).message}`));
+    { name: "rename", group: t("slash.group"), hint: t("slash.renameHint"), about: t("slash.rename"), run: (arg) => {
+      if (!id.current) return setFileNote(t("slash.renameNoChat"));
+      if (!arg) return setFileNote(t("slash.renameNoName"));
+      api(`/api/chats/${id.current}`, { method: "PATCH", body: JSON.stringify({ title: arg }) }).then(() => { title.current = arg.slice(0, 80); onChanged(); setFileNote(t("slash.renamed")); }, (e) => setFileNote(t("slash.renameError", { error: (e as Error).message })));
     } },
     ...(code.on && code.setMode ? [
-      { name: "plan", group: "Chat", about: "Plan mode: it only reads and proposes a plan for you to approve", run: () => code.setMode!("plan") },
-      { name: "auto", group: "Chat", about: "Auto mode: it works without asking, a safety check stops what's risky", run: () => code.setMode!("edits") },
+      { name: "plan", group: t("slash.group"), about: t("slash.plan"), run: () => code.setMode!("plan") },
+      { name: "auto", group: t("slash.group"), about: t("slash.auto"), run: () => code.setMode!("edits") },
     ] satisfies SlashCommand[] : []),
-    { name: "settings", also: ["config"], group: "Chat", about: "Open Settings", run: () => runCommand("settings.open") },
-    { name: "keybindings", also: ["keys"], group: "Chat", about: "Open the keyboard shortcuts", run: () => runCommand("settings.keys") },
-    { name: "help", group: "Chat", about: "List every command", run: () => { setText("/"); box.current?.focus(); } },
+    { name: "settings", also: ["config"], group: t("slash.group"), about: t("slash.settings"), run: () => runCommand("settings.open") },
+    { name: "keybindings", also: ["keys"], group: t("slash.group"), about: t("slash.keybindings"), run: () => runCommand("settings.keys") },
+    { name: "help", group: t("slash.group"), about: t("slash.help"), run: () => { setText("/"); box.current?.focus(); } },
   ];
   // What they might write next, offered in the empty box after an answer (Tab takes it).
   const lastShown = messages[messages.length - 1];
@@ -697,37 +704,37 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         <div className="cp-attach">
           {!code.row && refs.chips}
           {attached.map((f, i) => ("picture" in f ? (
-            <span key={i} className="cp-file pic" role="button" tabIndex={0} title={`${f.name}: click to see it large`}
+            <span key={i} className="cp-file pic" role="button" tabIndex={0} title={t("attach.pictureTip")}
               onClick={() => viewPic(f)}
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); viewPic(f); } }}>
               <img src={picSrc(f.picture)} alt={f.name} />
-              <button type="button" title="Remove" onClick={(e) => { e.stopPropagation(); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
+              <button type="button" title={t("common:actions.remove")} onClick={(e) => { e.stopPropagation(); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
             </span>
           ) : (
-            <span key={i} className="cp-file text" role="button" tabIndex={0} title={`${f.name} (${sizeOf(f.text)}): click to read it`}
+            <span key={i} className="cp-file text" role="button" tabIndex={0} title={t("attach.fileTip", { name: f.name, size: sizeOf(f.text) })}
               onClick={() => setReading(i)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setReading(i); } }}>
-              <FileText /> {f.name}{f.pasted && <small> · {sizeOf(f.text).split(",")[0]}</small>}
-              <button type="button" title="Remove" onClick={(e) => { e.stopPropagation(); setReading(null); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
+              <FileText /> {f.name}{f.pasted && <small> · {linesIn(f.text)}</small>}
+              <button type="button" title={t("common:actions.remove")} onClick={(e) => { e.stopPropagation(); setReading(null); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
             </span>
           )))}
           {fileNote && <span className="cp-note">{fileNote}</span>}
           {sharp.note}
-          {attached.some((f) => "picture" in f) && picked?.vision === false && <span className="cp-note">{picked.name} doesn't say it can look at pictures; pick another model if it can't.</span>}
+          {attached.some((f) => "picture" in f) && picked?.vision === false && <span className="cp-note">{t("attach.noVision", { model: picked.name })}</span>}
         </div>
       )}
       {focus && (
-        <span className="cp-focus" title={`Questions are about "${focus.label}" until you take this away`}>
-          <AppIcon name={apps.find((a) => a.id === focus.app)?.icon} /> About <b>{focus.label}</b>
-          <button type="button" title="Not about this any more" onClick={() => setFocus(null)}><X /></button>
+        <span className="cp-focus" title={t("focus.tip", { item: focus.label })}>
+          <AppIcon name={apps.find((a) => a.id === focus.app)?.icon} /> <Trans t={t} i18nKey="focus.label" values={{ item: focus.label }} components={{ b: <b /> }} />
+          <button type="button" title={t("common:actions.remove")} onClick={() => setFocus(null)}><X /></button>
         </span>
       )}
       {code.row}
       {voice.preview && (
-        <div className={`cp-voice-layer${voice.preview.final ? " final" : ""}`} aria-live="polite" title={voice.preview.final ? "Being turned into text…" : "What's been heard so far. Stop (click the microphone, or Enter) and it becomes text you can change; Esc throws it away."}>
-          {text.slice(0, voice.preview.from)}<em>{text.slice(0, voice.preview.from) && !/\s$/.test(text.slice(0, voice.preview.from)) ? " " : ""}{voice.preview.text || (voice.preview.final ? "" : "Listening…")}</em>{text.slice(voice.preview.to)}
+        <div className={`cp-voice-layer${voice.preview.final ? " final" : ""}`} aria-live="polite" title={voice.preview.final ? t("voicePreview.finalTip") : t("voicePreview.tip")}>
+          {text.slice(0, voice.preview.from)}<em>{text.slice(0, voice.preview.from) && !/\s$/.test(text.slice(0, voice.preview.from)) ? " " : ""}{voice.preview.text || (voice.preview.final ? "" : t("voicePreview.listening"))}</em>{text.slice(voice.preview.to)}
         </div>
       )}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={suggest.placeholder ? suggest.placeholder : code.answering ? code.answerHint : code.loop ? "What should be built? Say it roughly; it works out the rest" : loopOpen(loop) ? "Tell it something for its next round…" : busy && viaRun.current ? "Write the next message: it's picked up as soon as it can be…" : inProject?.create && !id.current ? `What should be done in ${inProject.name}?` : code.on ? code.placeholder : deep && web ? "What should be researched?" : `Message ${theme.brand}…`}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={suggest.placeholder ? suggest.placeholder : code.answering ? code.answerHint : code.loop ? t("box.loopPlaceholder") : loopOpen(loop) ? t("box.notePlaceholder") : busy && viaRun.current ? t("box.placeholder") : inProject?.create && !id.current ? t("box.taskPlaceholder") : !code.on && deep && web ? t("box.researchPlaceholder") : t("box.placeholder")}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
@@ -737,43 +744,41 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         onKeyDown={(e) => { if (talk.keys(e) || voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e) || suggest.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       {code.loop && <LoopStartRow models={models} model={model} opts={loopOpt} onOpts={setLoopOpt} />}
       <div className="cp-tools">
-        <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
+        <label className="cp-tool" title={t("attach.tip")}><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
         {talk.mic || voice.button}
         {!side && talk.button}
         {sharp.button}
         {models.models.length
           ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
-          : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> No models found: open Settings</button>}
+          : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> {t("box.noModels")}</button>}
         {ring && ring.used > 0 && <ContextRing context={ring} busy={busy} squeezing={squeezing} open={ringOpen} onOpen={setRingOpen} onCompact={() => void squeeze()} />}
         <HelpersPill helpers={helpers} title={title.current} model={model} context={ring} modelName={(id) => models.models.find((x) => x.id === id)?.name || ""} />
         <span className="cp-tools-fill" />
         {/* With Code on there is one mode control (two in an ordinary chat: the Code switch and its mode): a turn in
             a folder uses neither the apps' tools nor deep research, so those two switches come back with Code off. */}
         {!code.on && <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} onClick={() => { if (!web) return onOpenSettings(); if (!deep) code.off(); setDeep((d) => !d); }}
-          title={!web ? "Deep research needs web search, which isn't set up yet: click to open Settings (Web search)."
-            : deep ? "Deep research is on for your next message: it's researched on the web (a few minutes) and answered with a report that lists every source. Click to switch off."
-            : "Deep research: have your next message researched on the web and answered with a report that lists every source it used."}>
-          <Telescope /><span className="cp-label">Deep research</span>
+          title={!web ? t("deep.needsWebTip") : deep ? t("deep.onTip") : t("deep.tip")}>
+          <Telescope /><span className="cp-label">{t("deep.label")}</span>
         </button>}
         {code.button}
         {code.mode}
         {!code.on && <button type="button" className={`cp-tool cp-mode${agent ? " on" : ""}`} onClick={toggleAgent}
-          title={agent ? "Agent: the model can use your apps' tools. Click for plain chat." : "Chat: the model only talks. Click to let it use your apps."}>
-          {agent ? <><Bot /><span className="cp-label">Agent</span></> : <><MessageCircle /><span className="cp-label">Chat</span></>}
+          title={agent ? t("mode.agentTip") : t("mode.chatTip")}>
+          {agent ? <><Bot /><span className="cp-label">{t("mode.agent")}</span></> : <><MessageCircle /><span className="cp-label">{t("mode.chat")}</span></>}
         </button>}
         {/* One button: while it works and there's nothing to send, it stops; as soon as something is written (or an
             answer picked), it sends that. */}
-        {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title="Send your answer (Enter)"><ArrowUp /></button>
-          : busy && (!(text.trim() || attached.length) || !viaRun.current || code.answering) ? <button type="button" className="rc-send stop" title="Stop what it's doing. It goes on with your next waiting message, if there is one." onClick={stopTurn}><Square /></button>
-          : busy ? <button type="submit" className="rc-send" title="Send (Enter): it waits in the queue above and is picked up as soon as the model can take it"><ArrowUp /></button>
-          : starting ? <button type="button" className="rc-send" disabled title="Starting it…"><LoaderCircle className="spin" /></button>
-          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : code.loop ? "Start it (Enter): it works on this by itself, in a separate copy, until it's done" : "Send (Enter) · new line with Shift+Enter"} disabled={(!text.trim() && !attached.length && !refs.pinned) || (code.loop && !text.trim()) || !model || !code.ready || sharp.busy}><ArrowUp /></button>}
+        {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title={t("send.answerTip")}><ArrowUp /></button>
+          : busy && (!(text.trim() || attached.length) || !viaRun.current || code.answering) ? <button type="button" className="rc-send stop" title={code.on ? t("send.stopCodeTip") : t("send.stopTip")} onClick={stopTurn}><Square /></button>
+          : busy ? <button type="submit" className="rc-send" title={t("send.queueTip")}><ArrowUp /></button>
+          : starting ? <button type="button" className="rc-send" disabled title={t("send.starting")}><LoaderCircle className="spin" /></button>
+          : <button type="submit" className="rc-send" title={code.on && code.why ? code.why : code.loop ? t("send.startTip") : t("send.tip")} disabled={(!text.trim() && !attached.length && !refs.pinned) || (code.loop && !text.trim()) || !model || !code.ready || sharp.busy}><ArrowUp /></button>}
       </div>
       {read && "text" in read && (
         <TextReader title={read.name} text={read.text} onClose={() => setReading(null)}
           actions={text.length + read.text.length + 1 <= MOST_TYPED && (
-            <button type="button" className="btn small" title="Put this text into the message box as if you had typed it, and drop the attachment" onClick={() => unattach(reading!)}>Put it in the message</button>
+            <button type="button" className="btn small" onClick={() => unattach(reading!)}>{t("attach.insert")}</button>
           )} />
       )}
     </form>
@@ -784,8 +789,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       <div className="chat-log side-empty"><div className="side-hints">
         <div className="side-intro">
           <span className="side-badge"><Sparkles /></span>
-          <b>Ask about this conversation</b>
-          <span className="muted">Anything about <i>{side.focus.label}</i>. It's kept under Chats like any other chat.</span>
+          <b>{t("side.title")}</b>
+          <span className="muted"><Trans t={t} i18nKey="side.lead" values={{ item: side.focus.label }} components={{ i: <i /> }} /></span>
         </div>
         {side.hints.map((h) => <button key={h} onClick={() => send(h, [])} disabled={!model}><span>{h}</span><ArrowRight /></button>)}
       </div></div>
@@ -797,13 +802,13 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       <div className={`welcome${inProject?.below ? " pj-home" : ""}`}>
         <div className={`mark${inProject ? " pj-mark" : ""}`}>{inProject ? <><FolderOpen /> {inProject.name}</> : <><Mark /> {theme.brand}</>}</div>
         {inProject?.under}
-        <p className="tagline">{inProject?.below ? "Say what should be done: it starts a new chat. The chats of this project are below." : inProject ? "A new chat in this project. Say what should be done; other chats of the project can work at the same time." : code.on ? "Works in a folder on this computer: it reads, changes and runs things there, and you see every step." : theme.tagline}</p>
+        <p className="tagline">{inProject?.below ? t("welcome.projectHome") : inProject ? t("welcome.projectNew", { project: inProject.name }) : code.on ? t("welcome.code") : theme.tagline}</p>
         {talk.bar}{composer}
-        {code.loop && !sharpenUsed() && <p className="loop-tip">Tip: Sharpen it first (the wand in the box). It turns a rough ask into a clear one that you can still change.</p>}
+        {code.loop && !sharpenUsed() && <p className="loop-tip">{t("welcome.sharpenTip")}</p>}
         {inProject?.below}
         <div className="suggest">
           {!code.on && agent && usable.flatMap((a) => a.examples).slice(0, 4).map((e) => <button key={e} onClick={() => send(e, [])}>{e}</button>)}
-          {!code.on && agent && !usable.length && <span className="muted">No app is running right now, so there are no tools to use.</span>}
+          {!code.on && agent && !usable.length && <span className="muted">{t("welcome.noApps")}</span>}
         </div>
       </div>
     </div>, hidden,
@@ -812,7 +817,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   return code.wrap(
     <div className={`chat${side ? " side" : ""}${art ? " with-art" : ""}${code.on ? " coding" : ""}`} hidden={hidden} data-chat={id.current || undefined}>
       <div className="chat-main"><HelperMapHost.Provider value={helperMap}>
-        {quietChat && !loop && <button type="button" className={`icon-btn quiet-mark${loud ? "" : " on"}`} aria-pressed={!loud} title={loud ? "This chat is quiet, and you're shown everything it says all the same. Click to fold away what it says between its steps." : "Quiet: what it says between its steps is folded away here. Click to see everything."} onClick={toggleLoud}><VolumeX /></button>}
+        {quietChat && !loop && <button type="button" className={`icon-btn quiet-mark${loud ? "" : " on"}`} aria-pressed={!loud} title={loud ? t("quiet.hideTip") : t("quiet.showTip")} onClick={toggleLoud}><VolumeX /></button>}
         <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
           <div className="chat-col">
             {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} retry={canRetry(i) ? () => retry(i) : undefined}
@@ -838,6 +843,7 @@ type Editing = { on: boolean; coding: boolean; start: () => void; cancel: () => 
 /** What they sent: the pictures, the text files as chips, and what they wrote. And, when the answer to it never came,
  *  a quiet Retry under it; Edit under it on the pointer. */
 function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editing }) {
+  const { t } = useTranslation("chat");
   const { said: all, files, refs } = split(m.text || "");
   // A message another chat of the project sent: said so above it, in that chat's colour, and a click shows that chat.
   const projects = useContext(Projects), from = m.from, sender = from && projects.byChat.get(from.chatId);
@@ -848,16 +854,16 @@ function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editin
   return (
     <>
       <div className={`rc-msg me${from ? " from" : ""}`} >
-        {from && <button type="button" className="from-chat" title="Another chat of this project sent this. Click to show that chat." onClick={() => projects.openChat(from.chatId)}><i /> From <b>{sender?.title || from.title}</b></button>}
+        {from && <button type="button" className="from-chat" title={t("asked.fromTip", { chat: sender?.title || from.title })} onClick={() => projects.openChat(from.chatId)}><i /> <Trans t={t} i18nKey="asked.from" values={{ chat: sender?.title || from.title }} components={{ b: <b /> }} /></button>}
         {(m.images?.length || files.length || refs.length) ? (
           <div className="sent-files">
             {(m.images || []).map((p, i) => (
-              <button key={i} type="button" className="sent-pic" title="A picture you sent. Click to see it large."
+              <button key={i} type="button" className="sent-pic" title={t("attach.pictureTip")}
                 onClick={() => openPictures(m.images!.map((x) => ({ src: picSrc(x) })), i)}>
                 <img src={picSrc(p)} alt="" />
               </button>
             ))}
-            {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={`${f.name} (${sizeOf(f.text)}): click to read it`} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
+            {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={t("attach.fileTip", { name: f.name, size: sizeOf(f.text) })} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
             {refs.length > 0 && <SentRefs refs={refs} />}
           </div>
         ) : null}
@@ -867,8 +873,8 @@ function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editin
       {(retry || edit) && (
         <div className={`rc-acts me${retry ? " shown" : ""}`}>
           {edit && <button type="button" className="icon-btn" onClick={edit.start}
-            title={`Edit: change this message and send it again. What came after it is dropped, and it answers anew.${edit.coding ? " Files that the dropped steps changed stay as they are now." : ""}`}><Pencil /></button>}
-          {retry && <button type="button" className="link-btn rc-retry" onClick={retry} title="Send your message again: the answer that never came is replaced by the new one."><RotateCcw /> Retry</button>}
+            title={edit.coding ? t("asked.editCodeTip") : t("asked.editTip")}><Pencil /></button>}
+          {retry && <button type="button" className="link-btn rc-retry" onClick={retry}><RotateCcw /> {t("common:actions.tryAgain")}</button>}
         </div>
       )}
     </>
@@ -877,19 +883,20 @@ function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editin
 
 /** A message of theirs being changed, in its place: Enter (or Send) sends it anew, Escape (or Cancel) leaves it as it was. */
 function EditAsked({ said, edit }: { said: string; edit: Editing }) {
+  const { t } = useTranslation("chat");
   const [now, setNow] = useState(said);
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = "auto"; el.style.height = `${Math.min(320, el.scrollHeight + 2)}px`; } }, [now]);
   useEffect(() => { const el = box.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, []);
   return (
     <form className="rc-msg me editing" onSubmit={(e) => { e.preventDefault(); edit.send(now); }}>
-      <textarea ref={box} rows={1} value={now} maxLength={MOST_TYPED} aria-label="Your message, to change and send again" onChange={(e) => setNow(e.target.value)}
+      <textarea ref={box} rows={1} value={now} maxLength={MOST_TYPED} aria-label={t("edit.aria")} onChange={(e) => setNow(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); edit.cancel(); } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); edit.send(now); } }} />
       <div className="rc-edit-foot">
-        {edit.coding && <span className="muted">Files changed after this message stay as they are.</span>}
+        {edit.coding && <span className="muted">{t("edit.filesNote")}</span>}
         <span className="fill" />
-        <button type="button" className="btn small" title="Leave the message as it was (Esc)" onClick={edit.cancel}>Cancel</button>
-        <button type="submit" className="btn small primary" disabled={!now.trim() && !!said} title="Send it changed (Enter): what came after it is dropped, and it answers anew">Send</button>
+        <button type="button" className="btn small" title={t("common:actions.cancelEscTip")} onClick={edit.cancel}>{t("common:actions.cancel")}</button>
+        <button type="submit" className="btn small primary" disabled={!now.trim() && !!said} title={t("edit.sendTip")}>{t("common:actions.send")}</button>
       </div>
     </form>
   );
@@ -902,6 +909,7 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: 
   /** "Continue in a new chat from here" under it, on the pointer (and whether that's being done). */ fork?: { busy: boolean; go: () => void };
   /** What it's known by for reading aloud (Read aloud under it), and in conversation mode for drawing it as it's said. */ readKey: string;
   /** It grew without the chat's messages changing (drawn as it's said): the chat follows it down when it was at the end. */ onGrow?: () => void }) {
+  const { t } = useTranslation("chat");
   // In conversation mode, what the voice hasn't said yet isn't drawn (voice/pace.ts); the message itself is whole.
   const { parts, paced } = usePaced(readKey, m.parts || []);
   useLayoutEffect(() => { if (paced) onGrow?.(); });
@@ -918,7 +926,7 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: 
     const last = !!m.live && i === parts.length - 1;
     // (Quiet: what it said between its steps is left out, so the steps around it read as one run.)
     if (quiet && p.type === "text" && i !== lastText) return;
-    if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title="You sent this while it was working; it was picked up here">{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <button key={n} type="button" className="sent-pic" title="A picture you sent. Click to see it large." onClick={() => openPictures(p.images!.map((y) => ({ src: picSrc(y) })), n)}><img src={picSrc(x)} alt="" /></button>)}</div>}{split(p.text).said}</div>); return; }
+    if (p.type === "queued") { trail(); shown.push(<div key={i} className="rc-msg me queued-in" title={t("answer.queuedTip")}>{(p.images || []).length > 0 && <div className="sent-files">{p.images!.map((x, n) => <button key={n} type="button" className="sent-pic" title={t("attach.pictureTip")} onClick={() => openPictures(p.images!.map((y) => ({ src: picSrc(y) })), n)}><img src={picSrc(x)} alt="" /></button>)}</div>}{split(p.text).said}</div>); return; }
     // (A helper's own steps are shown with the helper, in the map the message box's pill opens: code/Helpers.tsx.)
     if (p.type === "code" && ofHelper(p)) return;
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
@@ -933,9 +941,9 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: 
     <>
       <div className="rc-msg ai">
         {shown}
-        {(m.live || paced) && !parts.length && <span className="muted dots">Thinking</span>}
+        {(m.live || paced) && !parts.length && <span className="muted dots">{t("answer.thinking")}</span>}
         {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
-        {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>Cut off: Archmarshal's server stopped while this was being written. Send your message again.</span></div>}
+        {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>{t("answer.cutOff")}</span></div>}
         {research && <Sources r={research} />}
         {!m.live && <StepsFiles parts={parts} />}
         {!m.live && host && <TestsLine chatId={host.chatId} at={m.at} onSay={host.onSay} />}
@@ -944,7 +952,7 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: 
         <div className={`rc-acts ai${fork?.busy ? " shown" : ""}`}>
           {aloud && <ReadAloudButton readKey={readKey} markdown={m.live ? "" : answerText(m)} />}
           {fork && <button type="button" className="icon-btn" disabled={fork.busy} onClick={fork.go}
-            title="Continue in a new chat from here: a new chat with the conversation up to this answer, to go another way without changing this one">{fork.busy ? <LoaderCircle className="spin" /> : <Split />}</button>}
+            title={t("fork.tip")}>{fork.busy ? <LoaderCircle className="spin" /> : <Split />}</button>}
         </div>
       )}
     </>
@@ -966,24 +974,25 @@ function cite(text: string, sources: WebSource[]) {
 /** Under a researched answer: every page it was written from, by its number in the text, and the pages that were
  *  opened but gave nothing. */
 function Sources({ r }: { r: Research }) {
+  const { t } = useTranslation("chat");
   if (!r.sources.length && !r.skipped.length) return null;
   const done = r.status === "done", uncited = done ? r.sources.filter((s) => !s.cited).length : 0;
   return (
     <div className="sources">
       {r.sources.length > 0 && <>
-        <h4>Sources <span>{r.sources.length} page{r.sources.length === 1 ? "" : "s"} read{uncited ? ` · ${uncited} not cited in the text` : ""}</span></h4>
+        <h4>{t("sources.title")} <span>{t("sources.read", { count: r.sources.length })}{uncited ? ` · ${t("sources.uncited", { count: uncited })}` : ""}</span></h4>
         <ol>
           {r.sources.map((s) => (
             <li key={s.n} value={s.n} className={done && !s.cited ? "uncited" : ""}>
               <a href={s.url} target="_blank" rel="noreferrer">{s.title || s.url}</a>
-              <small>{[s.site, s.date].filter(Boolean).join(" · ")}{done && !s.cited ? " · read, not cited" : ""}</small>
+              <small>{[s.site, s.date].filter(Boolean).join(" · ")}{done && !s.cited ? ` · ${t("sources.notCited")}` : ""}</small>
             </li>
           ))}
         </ol>
       </>}
       {r.skipped.length > 0 && (
         <details>
-          <summary>{r.skipped.length} more page{r.skipped.length === 1 ? "" : "s"} opened, not used</summary>
+          <summary>{t("sources.skipped", { count: r.skipped.length })}</summary>
           <ul>{r.skipped.map((s, i) => <li key={i}><a href={s.url} target="_blank" rel="noreferrer">{s.title || s.url}</a><small>{s.why}</small></li>)}</ul>
         </details>
       )}
@@ -1001,10 +1010,11 @@ function TextPart({ text, at, live, arts }: { text: string; at: string; live: bo
 /** A part of an answer that isn't a step (Trail.tsx has those): its text, or the note that older messages were
  *  summarized. */
 function PartView({ p, at, open, arts, sources }: { p: Part; at: string; open: boolean; arts: Arts; sources?: WebSource[] }) {
+  const { t } = useTranslation("chat");
   if (p.type === "text") return <TextPart text={sources?.length ? cite(p.text, sources) : p.text} at={at} live={open} arts={arts} />;
   if (p.type === "summary") return (
     <details className="thinking summary">
-      <summary><Shrink /> Earlier messages summarized to make room</summary>
+      <summary><Shrink /> {t("answer.summary")}</summary>
       <pre>{p.text.trim()}</pre>
     </details>
   );

@@ -6,13 +6,18 @@
 // Also what of an answer's Markdown is worth saying (speakable), the person's choices (the voice, how fast, whether
 // answers are read by themselves: useSpeech), and which answer is being read (readAnswer, useReading).
 import { useEffect, useState } from "react";
+import i18n from "i18next";
+import { languageOf, SENTENCE_END, SENTENCE_ENDS, type Lang } from "../../shared/sayable";
 
 // ---- What's set up and picked ------------------------------------------------------------------------------------------
 
+/** installed and size: Supertonic's; kokoro: the other engine's; voice and voiceDe: the voices that read English and
+ *  German now (server/speech.ts). */
 export interface SpeechState {
-  installed: boolean; ready: boolean; size: number; voice: string; rate: number; auto: boolean;
+  installed: boolean; ready: boolean; size: number; voice: string; voiceDe: string; rate: number; auto: boolean;
+  kokoro: { installed: boolean; size: number };
   voiceEngine: { installed: boolean; size: number };
-  download?: { stage: "engine" | "model"; received: number; total: number; error?: string };
+  download?: { model: "supertonic" | "kokoro"; stage: "engine" | "model"; received: number; total: number; error?: string };
 }
 let known: SpeechState | null = null, asking: Promise<SpeechState | null> | null = null;
 const watchers = new Set<(s: SpeechState | null) => void>();
@@ -43,7 +48,9 @@ export async function speakReady(): Promise<boolean> {
 export interface LineTiming { start: number; dur: number; clock: () => number }
 /** A line to say, and who wants to know when its sound starts and when it's over (said, or skipped). */
 export interface LineToSay { text: string; begin?: (t: LineTiming) => void; end?: () => void }
-interface Line extends LineToSay { voice?: string; rate?: number; audio?: Promise<AudioBuffer | null>; stop?: AbortController; last?: () => void }
+interface Line extends LineToSay { voice?: string; rate?: number; lang?: Lang; audio?: Promise<AudioBuffer | null>; stop?: AbortController; last?: () => void }
+/** The language of what was said last: a line with too few words to tell ("1.964,55 € netto.") is said in it. */
+let lastLang: Lang | undefined;
 let lines: Line[] = [];
 /** Raised by stopSpeaking: what was under way before it is dropped. */
 let gen = 0;
@@ -58,9 +65,8 @@ function setSpeaking(on: boolean) { if (on === speaking) return; speaking = on; 
 export const isSpeaking = () => speaking;
 export function onSpeaking(fn: (speaking: boolean) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
-/** Where a sentence ends: after . ! ? or … (and a closing quote or bracket), before what doesn't go on in small
- *  letters, and not after "Mr." or "e.g."; and at every line's end. */
-export const SENTENCE_END = /(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|z\.B|bzw|ca|Nr|Abs|usw)\.)(?<=[.!?…]["')\]]*)\s+(?=[^a-zäöü])|\n+/;
+/** Where a sentence ends (shared/sayable.ts, the same as the server's): not in "1.964,55 €", "am 3. Oktober", "z. B.". */
+export { SENTENCE_END };
 /** The text in sentences, as the server takes them best: short ones joined to the next, long ones cut at a comma. */
 export function sentences(text: string): string[] {
   const out: string[] = [];
@@ -84,7 +90,7 @@ export function sentences(text: string): string[] {
 
 async function synth(l: Line): Promise<AudioBuffer | null> {
   l.stop = new AbortController();
-  const r = await fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: l.text, voice: l.voice, rate: l.rate }), signal: l.stop.signal });
+  const r = await fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: l.text, voice: l.voice, rate: l.rate, lang: l.lang }), signal: l.stop.signal });
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
     throw new Error(j.error || `HTTP ${r.status}`);
@@ -118,7 +124,7 @@ async function pump() {
         if (mine !== gen) return;
         if (ctx.state === "suspended") await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
         // (The browser plays nothing until the person has done something on the page: said, and stopped.)
-        if (ctx.state !== "running") { failed("The browser doesn't let the page play sound yet: click anywhere on the page, then try again."); stopSpeaking(); return; }
+        if (ctx.state !== "running") { failed(i18n.t("voice:readAloud.soundBlocked")); stopSpeaking(); return; }
         await new Promise<void>((done) => {
           const src = ctx!.createBufferSource();
           src.buffer = buf; src.connect(ctx!.destination);
@@ -148,23 +154,37 @@ export const speechError = () => lastError;
 
 /** Queues plain text (no Markdown) to be spoken sentence by sentence; resolves when it has been said, or was stopped.
  *  `interrupt` drops what's queued and being said first. */
-export function speak(text: string, opts: { voice?: string; rate?: number; interrupt?: boolean } = {}): Promise<void> {
-  return speakLines(sentences(text).map((s) => ({ text: s })), opts);
+export function speak(text: string, opts: { voice?: string; rate?: number; interrupt?: boolean; lang?: Lang } = {}): Promise<void> {
+  const said = sentences(text);
+  // (Nothing is playing: the first sound waits for the whole first sentence to be made, about a tenth of its length
+  // with Kokoro. A long one is said in two, cut where it pauses anyway, so the voice starts sooner.)
+  if (said.length && (opts.interrupt || (!speaking && !lines.length))) said.splice(0, 1, ...firstCut(said[0]));
+  return speakLines(said.map((s) => ({ text: s })), opts);
+}
+/** A long sentence in two at a clause (", ", "; ", ": ", " – ") between its 40th and 110th letter, the last one there. */
+export function firstCut(s: string): string[] {
+  if (s.length < 130) return [s];
+  let at = -1;
+  for (const m of s.slice(0, 112).matchAll(/[,;:](?=\s)|\s[–—](?=\s)/g)) if (m.index! >= 40) at = m.index! + m[0].length;
+  return at < 0 || s.length - at < 30 ? [s] : [s.slice(0, at).trim(), s.slice(at).trim()];
 }
 
 /** Queues lines as they are (no cutting into sentences), each said as one sound; `begin` and `end` are told when its
- *  sound starts and when it's over. Resolves when the last has been said, or was stopped. */
-export function speakLines(items: LineToSay[], opts: { voice?: string; rate?: number; interrupt?: boolean } = {}): Promise<void> {
+ *  sound starts and when it's over. Resolves when the last has been said, or was stopped. `lang`: the language of the
+ *  text they come from (else guessed from all of them together, and what was said before): the server says a line
+ *  in it when the line alone has too few words to tell. */
+export function speakLines(items: LineToSay[], opts: { voice?: string; rate?: number; interrupt?: boolean; lang?: Lang } = {}): Promise<void> {
   if (opts.interrupt) stopSpeaking();
   // (A sound can only start after the person did something on the page; the context is made now when it can be.)
   try { ctx ||= new AudioContext(); if (ctx.state === "suspended" && !paused) void ctx.resume().catch(() => {}); } catch { /* none */ }
   const said = items.filter((x) => x.text.trim());
   if (!said.length) return Promise.resolve();
   lastError = "";
+  const lang = (lastLang = opts.lang || languageOf(said.map((s) => s.text).join(" "), lastLang));
   return new Promise<void>((resolve) => {
     const done = () => { waiting.delete(done); resolve(); };
     waiting.add(done);
-    said.forEach((s, i) => lines.push({ ...s, voice: opts.voice, rate: opts.rate, last: i === said.length - 1 ? done : undefined }));
+    said.forEach((s, i) => lines.push({ ...s, voice: opts.voice, rate: opts.rate, lang, last: i === said.length - 1 ? done : undefined }));
     // (While a sentence plays, the ones just queued are made already.)
     if (pumping) ahead();
     void pump();
@@ -276,7 +296,8 @@ export function followAnswer(key: string, markdown: string, done: boolean) {
   const text = speakable(markdown);
   // What's whole: up to the last end of a sentence that more text follows (all of it once the answer is done).
   let upTo = text.length;
-  if (!done) { const m = [...text.matchAll(/[.!?…:](?=["')\]]*\s)/g)].pop(); upTo = m ? m.index! + 1 : 0; }
+  // (Where sentences end as `sentences` cuts them, so "am 3." isn't said apart from "Oktober" that comes next.)
+  if (!done) { const m = [...text.matchAll(SENTENCE_ENDS)].pop(), nl = text.lastIndexOf("\n", text.length - 1); upTo = Math.max(m ? m.index! : 0, nl > 0 && nl < text.length - 1 ? nl : 0); }
   // Where what was said ends in the text as it is now (a mark of Markdown that closed since can shift it a little).
   let from = r.said.length;
   if (!text.startsWith(r.said)) { const tail = r.said.slice(-40), i = tail ? text.lastIndexOf(tail) : -1; if (i >= 0) from = i + tail.length; }

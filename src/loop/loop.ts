@@ -1,7 +1,9 @@
 // Keep going as the page knows it (shared/loop.ts): every chat's loop, kept up to date by the server (GET
 // /api/loop/watch), the words for how one is going, what the person can do to it, and telling them when one is done or
 // needs them while they're elsewhere.
+import { type Events, sharedEvents } from "../sharedEvents";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import i18n from "i18next";
 import { LOOP_DEFAULTS, type LoopItem, type LoopStart, type LoopState, type LoopStatus } from "../../shared/loop";
 import type { ChatRun } from "../../shared/projects";
 import type { ModelList } from "../../shared/types";
@@ -30,12 +32,12 @@ export function askLoop(chatId: string, again?: boolean) {
   api<LoopState>(`/api/loop/${encodeURIComponent(chatId)}`).then((l) => setLoop(chatId, l), () => {});
 }
 
-let es: EventSource | null = null, retry = 0;
+let es: Events | null = null, retry = 0;
 /** The server says whenever a loop changes; when the line to it breaks (it restarts), it's taken up again, and the
  *  loops known so far are asked for anew. */
 function listen() {
   if (es || typeof EventSource === "undefined") return;
-  es = new EventSource("/api/loop/watch");
+  es = sharedEvents("/api/loop/watch");
   es.onmessage = (m) => { try { const d = JSON.parse(m.data) as { chatId?: string; loop?: LoopState }; if (d?.chatId) setLoop(d.chatId, d.loop); } catch { /* not one of ours */ } };
   es.onerror = () => { es?.close(); es = null; clearTimeout(retry); retry = window.setTimeout(() => { listen(); for (const id of Object.keys(all)) askLoop(id, true); }, 8000); };
 }
@@ -62,7 +64,7 @@ export async function loopStart(b: LoopStart): Promise<{ chatId: string } | { ca
   const res = await fetch("/api/loop/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
   const d = await res.json().catch(() => null);
   if (res.status === 400) return { cant: String(d?.error || "") };
-  if (res.status === 404 && !d?.error) throw new Error("Keep going isn't there on this server yet. Restart Archmarshal and try again.");
+  if (res.status === 404 && !d?.error) throw new Error(i18n.t("projects:loop.noServer"));
   if (!res.ok || !d?.chatId) throw new Error(d?.error || `${res.status} ${res.statusText}`);
   askLoop(d.chatId, true);
   return { chatId: d.chatId };
@@ -81,22 +83,23 @@ export const roundOf = (l: LoopState) => l.rounds.reduce((n, r) => Math.max(n, r
 /** How much of the list is met (what was dropped doesn't count). */
 export const metOf = (l: LoopState) => { const items = l.items.filter((i) => i.state !== "dropped"); return { done: items.filter((i) => i.state === "done").length, of: items.length }; };
 const lower = (s: string) => (s ? s[0].toLowerCase() + s.slice(1) : s);
-/** How it's going, in a few words; `why` (the rest of the sentence, when there is one) apart, so it can be cut. */
+/** How it's going, in a few words; `why` (the rest of the sentence, when there is one: the server's, in English) apart,
+ *  so it can be cut. Made where it's shown, in the language shown. */
 export function loopWords(l: LoopState): { words: string; why: string } {
   const why = (l.why || "").trim().replace(/\.$/, "");
   switch (l.status) {
-    case "planning": return { words: "Working out what done means", why: "" };
-    case "building": return { words: "Building", why: "" };
-    case "checking": return { words: "Checking its work", why: "" };
-    case "judging": return { words: "Being judged", why: "" };
+    case "planning": return { words: i18n.t("projects:loop.status.planning"), why: "" };
+    case "building": return { words: i18n.t("projects:loop.status.building"), why: "" };
+    case "checking": return { words: i18n.t("projects:loop.status.checking"), why: "" };
+    case "judging": return { words: i18n.t("projects:loop.status.judging"), why: "" };
     // (The server's own words may start the same way: said once.)
-    case "waiting": return { words: "Waiting for your OK", why: why.replace(/^waiting for (your|the person's) ok\s*[:,.]?\s*/i, "") };
-    case "holding": return { words: "Holding", why: lower(why) || "the model isn't answering right now; it tries again by itself" };
-    case "paused": return { words: "Paused", why: "" };
-    case "done": return { words: "Done", why: "" };
+    case "waiting": return { words: i18n.t("projects:loop.status.waiting"), why: why.replace(/^waiting for (your|the person's) ok\s*[:,.]?\s*/i, "") };
+    case "holding": return { words: i18n.t("projects:loop.status.holding"), why: lower(why) || i18n.t("projects:loop.holdingWhy") };
+    case "paused": return { words: i18n.t("projects:loop.status.paused"), why: "" };
+    case "done": return { words: i18n.t("projects:loop.status.done"), why: "" };
     // (Stopped by itself because nothing was left to do: a good end, to be looked at.)
-    case "stopped": return l.likelyDone ? { words: "Looks finished", why: "review it" } : { words: "Stopped", why: lower(why) };
-    case "failed": return { words: "Failed", why: lower(why) };
+    case "stopped": return l.likelyDone ? { words: i18n.t("projects:loop.status.likelyDone"), why: i18n.t("projects:loop.likelyWhy") } : { words: i18n.t("projects:loop.status.stopped"), why: lower(why) };
+    case "failed": return { words: i18n.t("projects:loop.status.failed"), why: lower(why) };
   }
 }
 /** It stopped by itself looking finished (the last rounds changed almost nothing): told as a good end. */
@@ -105,18 +108,21 @@ export const loopLikely = (l?: LoopState) => !!l && l.status === "stopped" && !!
  *  chat's view then looks at its turn anew (ChatView.tsx). */
 export const CATCH_UP = "portal-loop-catch-up";
 /** "42 min", "1 h 20 min". */
-export const worked = (min: number) => { const m = Math.max(0, Math.round(min)); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; };
-/** A chat's line in the project's overview: "Keep going · round 3 of 12 · 5 of 9 done". */
+export const worked = (min: number) => {
+  const m = Math.max(0, Math.round(min));
+  return m < 60 ? i18n.t("projects:loop.minutes", { count: m }) : m % 60 ? i18n.t("projects:loop.hoursMinutes", { h: Math.floor(m / 60), m: m % 60 }) : i18n.t("projects:loop.hours", { count: m / 60 });
+};
+/** A chat's line in the project's overview: "Keep going · Round 3 of 12 · 5 of 9 done". */
 export function loopLine(l: LoopState) {
   const { words, why } = loopWords(l), n = roundOf(l), met = metOf(l);
-  const how = l.status === "building" ? "" : `${lower(words)}${why && l.status !== "waiting" ? `: ${why}` : ""}`;
-  return ["Keep going", how, n ? `round ${n} of ${l.maxRounds}` : "", met.of ? `${met.done} of ${met.of} done` : ""].filter(Boolean).join(" · ");
+  const how = l.status === "building" ? "" : why && l.status !== "waiting" ? i18n.t("projects:loop.statusWhy", { status: words, why }) : words;
+  return [i18n.t("projects:loop.name"), how, n ? i18n.t("projects:loop.round", { n, max: l.maxRounds }) : "", met.of ? i18n.t("projects:loop.met", { done: met.done, of: met.of }) : ""].filter(Boolean).join(" · ");
 }
 /** What a chat is doing, its loop counted in: a loop between two turns is still at work, and one that waits for an OK
  *  waits for the person. (The marks in the left bar, the tabs and the overview are drawn from this.) */
 export function loopRun(chatId: string, run?: ChatRun, l?: LoopState): ChatRun | undefined {
   if (!l) return run;
-  if (l.status === "waiting") return { ...(run || { chatId, since: l.startedAt }), state: "waiting", doing: run?.state === "waiting" && run.doing ? run.doing : `Keep going waits for your OK${l.why ? `: ${l.why}` : ""}` };
+  if (l.status === "waiting") return { ...(run || { chatId, since: l.startedAt }), state: "waiting", doing: run?.state === "waiting" && run.doing ? run.doing : l.why ? i18n.t("projects:loop.waitingDoingWhy", { why: l.why }) : i18n.t("projects:loop.waitingDoing") };
   if (loopBusy(l) && run?.state !== "working" && run?.state !== "waiting") return { ...(run || { chatId, since: l.startedAt }), state: "working", doing: loopLine(l) };
   return run;
 }
@@ -190,11 +196,12 @@ export function useLoopAlerts(names: (chatId: string) => { project: string; titl
       if (document.hasFocus() && panel && panel.offsetParent !== null) return;
       if (alertsState() !== "on" || chatAlerts() === "off") return;
       const who = now.current.names(chatId), { words, why } = loopWords(l);
-      const body = l.status === "done" ? "Done: everything on its list is met. Review what it built and bring it into the project."
-        : loopLikely(l) ? "It looks finished: the last rounds changed almost nothing. Review what it built."
-        : l.status === "waiting" ? `It waits for your OK${why ? `: ${why}` : " before it goes on."}` : `${words}${why ? `: ${why}` : ""}.`;
+      const body = l.status === "done" ? i18n.t("projects:loop.alert.done")
+        : loopLikely(l) ? i18n.t("projects:loop.alert.likely")
+        : l.status === "waiting" ? (why ? i18n.t("projects:loop.alert.waitingWhy", { why }) : i18n.t("projects:loop.alert.waiting"))
+        : why ? i18n.t("projects:loop.alert.otherWhy", { status: words, why }) : i18n.t("projects:loop.alert.other", { status: words });
       try {
-        const shown = new Notification(`${who?.project ? `${who.project} · ` : ""}${who?.title || "Keep going"}`, { body, tag: `portal-loop-${chatId}` });
+        const shown = new Notification(`${who?.project ? `${who.project} · ` : ""}${who?.title || i18n.t("projects:loop.name")}`, { body, tag: `portal-loop-${chatId}` });
         shown.onclick = () => { window.focus(); now.current.open(chatId); shown.close(); };
       } catch { /* the browser wouldn't */ }
     };

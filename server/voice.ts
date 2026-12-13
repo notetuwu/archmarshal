@@ -9,18 +9,23 @@
 // So that a long dictation stays quick and what's shown doesn't change under the reader, the text *settles* as it
 // goes: the recording is cut at the speaker's pauses (found by loudness), a stretch that ended with a pause is
 // transcribed once as a whole and then left alone, and only the stretch still being spoken (the "tail", a few seconds)
-// is worked out again on every pass. When the person stops, only that tail is gone over once more.
+// is worked out again on every pass. That is what shows while they speak. When they stop, the whole recording is heard
+// once more at once (ten seconds of it in a third of a second, a minute in two), and that is the text: pieces heard
+// one by one each come out as a sentence of their own ("how much would That cost", a word lost or doubled where two
+// met), which the model hearing it all doesn't do (measured on a bench of spoken sentences; the joins that are left
+// are in shared/voicetext.ts). Names it should know are put right in it last.
 //
 //   GET    /api/voice                 → {model, ready, loading?: 0..1, available, …what's downloaded}
 //   PUT    /api/voice/engine          {engine}                 which model is used (one that's downloaded)
-//   POST   /api/voice/whisper|parakeet                         downloads it (and the engine, when it isn't here)
-//   DELETE /api/voice/whisper|parakeet                         stops its download, or removes it (the last one: the engine too)
+//   POST   /api/voice/whisper|parakeet|ultra                   downloads it (and the engine, when it isn't here)
+//   DELETE /api/voice/whisper|parakeet|ultra                   stops its download, or removes it (the last one: the engine too)
 //   GET    /api/voice/warm            → {ready}                the model is loaded now (the pointer is on the microphone)
 //   POST   /api/voice/start           → {id, ready}            a recording begins (and the model is loaded)
 //   POST   /api/voice/:id/audio       raw 16-bit samples, 16 kHz, one channel, little-endian; every quarter second or so
 //   GET    /api/voice/:id/text        server-sent events: {text, settled} whenever it changes (text: all of it; settled:
 //                                     the part that won't change), {loading: 0..1} while the model is fetched, {error}
-//   POST   /api/voice/:id/stop        → {text, language}       the last words are gone over, and that's the text
+//   POST   /api/voice/:id/stop        → {text, language}       all of it is heard once more, and that's the text
+//   GET|PUT /api/voice/words          {words} → {words, known} the person's names to know, and the ones it knows anyway
 //   DELETE /api/voice/:id             → {ok}                   thrown away
 import { execFile } from "node:child_process";
 import crypto from "node:crypto";
@@ -32,6 +37,7 @@ import { Worker } from "node:worker_threads";
 import { PACKAGED, VERSION } from "./desktop";
 import { DATA } from "./store";
 import { REPO } from "./update";
+import { correctNames, joinText, type KnownName } from "../shared/voicetext";
 
 /** Whisper "base": the best of its sizes that keeps up with someone speaking on a processor alone (measured here: ten
  *  seconds of sound in 0.4 s; "small" writes better German but takes 1 s). */
@@ -113,7 +119,9 @@ parentPort.on("message", (m) => {
  *  transformers.js anyway. Its files are an optional download (Settings → Voice input, see PARAKEET below). The sound
  *  goes through three models: nemo128 turns it into 128 mel bands, the encoder into one vector per 80 ms, and the
  *  decoder-joint, step by step, into the next token and how many of those steps it covers (that's TDT: it skips ahead
- *  instead of looking at every step). Same messages as Whisper's thread; it says no language (it needs none). */
+ *  instead of looking at every step). Same messages as Whisper's thread; it says no language (it needs none).
+ *  Parakeet Ultra (moondream/parakeet-ultra, the same model trained further, in Olicorne's ONNX export of the same
+ *  layout) runs in the same thread, with its own two files. */
 const PARAKEET_THREAD = `
 const { parentPort, workerData } = require("node:worker_threads");
 const fs = require("node:fs"), path = require("node:path");
@@ -126,8 +134,8 @@ function load() {
     const opt = { executionProviders: ["cpu"], intraOpNumThreads: workerData.threads, extra: { session: { intra_op: { allow_spinning: "0" } } } };
     const at = (f) => path.join(workerData.dir, f);
     pre = await ort.InferenceSession.create(at("nemo128.onnx"), opt);
-    enc = await ort.InferenceSession.create(at("encoder-model.int8.onnx"), opt);
-    dec = await ort.InferenceSession.create(at("decoder_joint-model.int8.onnx"), opt);
+    enc = await ort.InferenceSession.create(at(workerData.encoder), opt);
+    dec = await ort.InferenceSession.create(at(workerData.decoder), opt);
     for (const line of fs.readFileSync(at("vocab.txt"), "utf8").split(/\\r?\\n/)) {
       const i = line.lastIndexOf(" ");
       if (i <= 0) continue;
@@ -193,7 +201,12 @@ parentPort.on("message", (m) => {
 // folder has the engine in its node_modules.
 
 declare const __VOICE_ENGINE__: string | undefined, __VOICE_ENGINE_SIZE__: number | undefined;
-export type VoiceEngine = "whisper" | "parakeet";
+export type VoiceEngine = "whisper" | "parakeet" | "ultra";
+const ENGINES: VoiceEngine[] = ["ultra", "parakeet", "whisper"];
+const isEngine = (v: unknown): v is VoiceEngine => ENGINES.includes(v as VoiceEngine);
+/** Parakeet, either of them (the same thread, and as quick). */
+const isParakeet = (m: VoiceEngine) => m !== "whisper";
+const NAMES: Record<VoiceEngine, string> = { whisper: "Whisper", parakeet: "Parakeet", ultra: "Parakeet Ultra" };
 const VOICE = path.join(DATA, "voice");
 const ENGINE_DIR = path.join(VOICE, "engine");
 /** Which engine this version was built with ("transformers-…-ort-…"), and how big its download is. */
@@ -224,19 +237,24 @@ const MODELS: Record<VoiceEngine, Model> = {
     dir: path.join(VOICE, "parakeet"), url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/",
     files: [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["decoder_joint-model.int8.onnx", 18202004], ["encoder-model.int8.onnx", 652183999]],
   },
+  // (At the revision that was measured here: its files' sizes say a download is whole.)
+  ultra: {
+    dir: path.join(VOICE, "parakeet-ultra"), url: "https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx/resolve/a5d45d5a3e5808d88530630d9a8f0582fa1654b9/",
+    files: [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["int8/decoder_joint-model.int8.onnx", 18203490], ["int8/encoder-model.int8.onnx", 649431593]],
+  },
 };
 const sizeOf = (m: VoiceEngine) => MODELS[m].files.reduce((a, [, n]) => a + n, 0);
 const here = (m: VoiceEngine) => MODELS[m].files.every(([f, n]) => { try { return fs.statSync(path.join(MODELS[m].dir, f)).size === n; } catch { return false; } });
 const ENGINE_FILE = path.join(VOICE, "engine.json");
-const chosen = (): VoiceEngine => (readJson(ENGINE_FILE)?.engine === "parakeet" ? "parakeet" : "whisper");
+const chosen = (): VoiceEngine => { const e = readJson(ENGINE_FILE)?.engine; return isEngine(e) ? e : "whisper"; };
 const choose = (m: VoiceEngine) => { fs.mkdirSync(VOICE, { recursive: true }); fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: m })); };
-/** The model used: the one chosen when it's here, else the other one that is; null: voice input isn't set up. */
+/** The model used: the one chosen when it's here, else the best other one that is; null: voice input isn't set up. */
 const engine = (): VoiceEngine | null => {
   if (!engineHere()) return null;
-  const c = chosen(), other: VoiceEngine = c === "parakeet" ? "whisper" : "parakeet";
-  return here(c) ? c : here(other) ? other : null;
+  const c = chosen();
+  return here(c) ? c : ENGINES.find(here) || null;
 };
-const NOT_SET_UP = "Voice input needs a download first: pick Whisper or Parakeet under Settings → Voice.";
+const NOT_SET_UP = "Voice input needs a download first: pick a model under Settings → Voice.";
 
 /** The download under way (one at a time): for which model, and whether it's at the engine or the model's files. */
 let download: { model: VoiceEngine; stage: "engine" | "model"; received: number; total: number; error?: string; stop?: AbortController } | null = null;
@@ -326,7 +344,7 @@ function remove(m: VoiceEngine) {
 }
 /** With nothing that runs on it downloaded any more (no model of voice input's, nor reading aloud's), the engine goes too. */
 export function engineUnused() {
-  if (PACKAGED && !here("whisper") && !here("parakeet") && !sessions.size && !engineUsers.some((u) => u.here())) { letGo(); fs.rmSync(ENGINE_DIR, { recursive: true, force: true }); }
+  if (PACKAGED && !ENGINES.some(here) && !sessions.size && !engineUsers.some((u) => u.here())) { letGo(); fs.rmSync(ENGINE_DIR, { recursive: true, force: true }); }
 }
 
 /** What Settings → Voice input shows. */
@@ -335,6 +353,7 @@ const engines = () => ({
   voiceEngine: { installed: engineHere(), size: ENGINE_SIZE, bundled: !PACKAGED },
   whisper: { installed: here("whisper"), size: sizeOf("whisper") },
   parakeet: { installed: here("parakeet"), size: sizeOf("parakeet") },
+  ultra: { installed: here("ultra"), size: sizeOf("ultra") },
   ...(download ? { download: { model: download.model, stage: download.stage, received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}),
 });
 
@@ -358,8 +377,8 @@ function model(): Worker {
   // (Another engine was chosen since: the old thread makes way.)
   if (thread) { const old = thread; thread = null; ready = false; void old.terminate(); }
   threadEngine = use;
-  const w = use === "parakeet"
-    ? new Worker(PARAKEET_THREAD, { eval: true, workerData: { ort: lib("ort"), dir: MODELS.parakeet.dir, threads: THREADS } })
+  const w = isParakeet(use)
+    ? new Worker(PARAKEET_THREAD, { eval: true, workerData: { ort: lib("ort"), dir: MODELS[use].dir, threads: THREADS, encoder: MODELS[use].files[3][0], decoder: MODELS[use].files[2][0] } })
     : new Worker(THREAD, { eval: true, workerData: { lib: lib("transformers"), models: `${MODELS_DIR}${path.sep}`, model: VOICE_MODEL, threads: THREADS } });
   const lost = (why: string) => {
     if (thread !== w) return;
@@ -411,7 +430,7 @@ const FRAME = RATE / 50;
  *  a pause and not the gap in "eight…y"), and never shorter than MIN_STRETCH. */
 const PAUSE_FRAMES = 18, MIN_STRETCH = RATE * 1.2;
 /** How often the tail is heard again: Parakeet is quick enough for four times a second, Whisper for two. */
-const everyMs = () => (threadEngine === "parakeet" ? 250 : 450);
+const everyMs = () => (isParakeet(threadEngine) ? 250 : 450);
 /** Someone who doesn't pause: past this long the tail is cut anyway, at its quietest place in the later part. */
 const LONG_TAIL = RATE * 14;
 
@@ -419,6 +438,8 @@ interface Session {
   id: string; audio: Float32Array; length: number; loud: number[];
   /** The text that stays, where the tail begins (in samples), and the tail's text as last heard. */
   settled: string; from: number; tail: string; language?: string; languageAt: number;
+  /** Where it was cut so far (pauses, in samples), and whether the last cut fell where there was no pause. */
+  cuts: number[]; forced: boolean;
   busy: boolean; began: number; again?: NodeJS.Timeout; stopping: boolean; ended: boolean; upTo: number; pages: Set<http.ServerResponse>; last: string; at: number; timer?: NodeJS.Timeout;
   /** Who waits for the pass that's under way to be through. */
   after: (() => void)[];
@@ -426,12 +447,13 @@ interface Session {
 const sessions = new Map<string, Session>();
 
 function tell(s: Session, m: object) { const line = `data: ${JSON.stringify(m)}\n\n`; for (const res of s.pages) { try { res.write(line); } catch { s.pages.delete(res); } } }
-const join = (a: string, b: string) => (a && b ? `${a} ${b}` : a || b);
+/** What's been heard so far: the settled text and the tail, joined where they meet. */
+const sofar = (s: Session) => joinText(s.settled, s.tail, s.forced);
 function say(s: Session) {
   const now = JSON.stringify([s.settled, s.tail]);
   if (now === s.last) return;
   s.last = now;
-  tell(s, { text: join(s.settled, s.tail), settled: s.settled });
+  tell(s, { text: sofar(s), settled: s.settled });
 }
 
 /** What counts as speech in this recording: well above its quietest moments (a microphone's own hiss), and above a
@@ -444,8 +466,26 @@ function speechLevel(s: Session): number {
   // tenth is speech too, and three and a half times that would be louder than the speech itself.)
   return Math.max(0.0015, Math.min(floor * 3.5, loud * 0.25));
 }
-/** Where the tail can be cut: the middle of the last pause in it that has had time to be one, as a sample index (0: nowhere yet). */
-function cutAt(s: Session): number {
+/** The first and last of frames a..b that are at `level` or above (null: none); with `low`, softer frames next to them
+ *  (each within 0.3 s of what's kept) are taken in too. */
+export function speechFrames(loud: number[], a: number, b: number, level: number, low?: number): [number, number] | null {
+  let first = -1, last = -1;
+  for (let f = a; f < b; f++) if (loud[f] >= level) { if (first < 0) first = f; last = f; }
+  if (first < 0) return null;
+  if (low !== undefined) {
+    for (let f = first - 1; f >= a && f >= first - 15; f--) if (loud[f] >= low) first = f;
+    for (let f = last + 1; f < b && f <= last + 15; f++) if (loud[f] >= low) last = f;
+  }
+  return [first, last];
+}
+/** Softer than speech, but more than the room: a quiet first word ("yo", said under the breath), a soft ending. */
+function softLevel(s: Session): number {
+  const sorted = [...s.loud].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.1)] || 0, loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  return Math.max(0.0008, Math.min(floor * 2, loud * 0.06));
+}
+/** Where the tail can be cut: the middle of the last pause in it that has had time to be one, as a sample index (0:
+ *  nowhere yet); and whether it had to be cut where there was no pause. */
+function cutAt(s: Session): [number, boolean] {
   const level = speechLevel(s), first = Math.ceil(s.from / FRAME), last = Math.floor(s.length / FRAME);
   let quiet = 0, best = 0;
   for (let f = first; f < last; f++) {
@@ -456,12 +496,12 @@ function cutAt(s: Session): number {
   }
   // (A pause that is still going on, long enough by now.)
   if (quiet >= PAUSE_FRAMES * 2) { const mid = (last - Math.floor(quiet / 2)) * FRAME; if (mid - s.from >= MIN_STRETCH) best = Math.max(best, mid); }
-  if (best) return best;
-  if (s.length - s.from < LONG_TAIL) return 0;
+  if (best) return [best, false];
+  if (s.length - s.from < LONG_TAIL) return [0, false];
   // No pause in a long while: the quietest quarter second between 8 and 12 seconds in.
   let at = 0, least = Infinity;
   for (let f = first + 400; f < first + 600 && f + 12 < last; f++) { let sum = 0; for (let k = 0; k < 12; k++) sum += s.loud[f + k]; if (sum < least) { least = sum; at = (f + 6) * FRAME; } }
-  return at;
+  return [at, true];
 }
 /** Whether anything is said in a stretch (silence given to Whisper comes back as words it made up). */
 function spoken(s: Session, from: number, to: number): boolean {
@@ -473,12 +513,11 @@ function spoken(s: Session, from: number, to: number): boolean {
 /** The part of a stretch that has speech in it, with a little room on each side. Parakeet gives nothing at all for a
  *  short phrase in a stretch that is mostly quiet ("I was thinking about, and" with a second of silence around it,
  *  measured: ""), which is what a pause in the middle of something said leaves on either side of a cut. */
-function voiced(s: Session, from: number, to: number): [number, number] {
-  const level = speechLevel(s), a = Math.floor(from / FRAME), b = Math.floor(to / FRAME);
-  let first = -1, last = -1;
-  for (let f = a; f < b; f++) if (s.loud[f] >= level) { if (first < 0) first = f; last = f; }
-  if (first < 0) return [from, to];
-  return [Math.max(from, (first - 15) * FRAME), Math.min(to, (last + 18) * FRAME)];
+function voiced(s: Session, from: number, to: number, before = 15, after = 18, soft = false): [number, number] {
+  const a = Math.floor(from / FRAME), b = Math.floor(to / FRAME), got = speechFrames(s.loud, a, b, speechLevel(s), soft ? softLevel(s) : undefined);
+  if (!got) return [from, to];
+  const [first, last] = got;
+  return [Math.max(from, (first - before) * FRAME), Math.min(to, (last + after) * FRAME)];
 }
 /** A pass that lost its way: the same few letters over and over. */
 const lost = (text: string) => /(.{1,6}?)\1{5,}/.test(text);
@@ -488,7 +527,7 @@ const lost = (text: string) => /(.{1,6}?)\1{5,}/.test(text);
 async function pass(s: Session): Promise<void> {
   if (s.busy || s.ended || !ready) return;
   // (Stopped: what's left is heard as one piece, pauses or not.)
-  const cut = s.stopping ? 0 : cutAt(s), end = s.length;
+  const [cut, forced] = s.stopping ? [0, false] : cutAt(s), end = s.length;
   // (Nothing new since the last pass, and nothing to settle.)
   if (!cut && end - s.upTo < RATE * 0.3 && !s.stopping) return;
   if (!cut && end - s.from < RATE * 0.6 && !s.stopping) return;
@@ -508,9 +547,12 @@ async function pass(s: Session): Promise<void> {
       // (PORTAL_VOICE_LOG=1: how long each pass took, to compare the engines.)
       if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard ${((to - s.from) / RATE).toFixed(1)} s in ${r.ms} ms${cut ? " (settled)" : ""}: ${JSON.stringify(r.text)}`);
       text = lost(r.text) ? (cut ? "" : s.tail) : r.text;
+      // (Words don't go away: Parakeet now and then hears nothing at all in a stretch it heard words in a moment ago,
+      // a little shorter (measured: "In which app I am right now." for 1.7 s of it, "" for 2.2 s). The words stay.)
+      if (!text.trim() && s.tail.trim()) text = s.tail;
     }
     if (s.ended) return;
-    if (cut) { s.settled = join(s.settled, text); s.from = cut; s.tail = ""; s.upTo = Math.max(s.upTo, cut); }
+    if (cut) { s.settled = joinText(s.settled, text, s.forced); s.from = cut; s.cuts.push(cut); s.forced = forced; s.tail = ""; s.upTo = Math.max(s.upTo, cut); }
     else { s.tail = text; s.upTo = end; }
     say(s);
   } catch (e) { tell(s, { error: (e as Error).message }); }
@@ -519,6 +561,91 @@ async function pass(s: Session): Promise<void> {
     for (const f of s.after.splice(0)) f();
   }
   if (!s.ended && !s.stopping) void pass(s);
+}
+
+// ---- Names it should know ---------------------------------------------------------------------------------------------
+//
+// Parakeet can't be told which words to expect, so the names it'll meet here are put right afterwards where that's safe
+// (shared/voicetext.ts, correctNames): Archmarshal's own, the apps', the projects', the models' (the words of their names),
+// and the person's own list (Settings → Voice input, kept in data/voice/words.json).
+
+const WORDS_FILE = path.join(VOICE, "words.json");
+const ownWords = (): string[] => { const w = readJson(WORDS_FILE)?.words; return Array.isArray(w) ? w.filter((x: unknown) => typeof x === "string" && x.trim()).map((x: string) => x.trim()) : []; };
+const BUILT_IN: KnownName[] = [{ word: "Archmarshal" }, { word: "Strata" }, { word: "Ollama" }, { word: "Parakeet" }, { word: "Supertonic" }, { word: "Quartermaster" }, { word: "GitHub" }, { word: "Qwen", model: true }];
+/** Words in models' names that are plain words, not names. */
+const PLAIN = /^(Default|Latest|Preview|Instruct|Chat|Mini|Nano|Flash|Lite|Pro|Plus|Max|Turbo|Model|Thinking|Reasoning|Coder|Code|Vision|Base|Large|Small|Medium|Recommended|Fast|Experimental|Free|Online|Local)$/;
+/** The names gathered from the apps, the projects and the models (a minute old at most; gathered while it listens). */
+let gathered: { at: number; names: KnownName[] } = { at: 0, names: [] }, gathering = false;
+async function gather() {
+  if (gathering || Date.now() - gathered.at < 60_000) return;
+  gathering = true;
+  try {
+    const names: KnownName[] = [];
+    const [{ liveApps }, { projectList }, { listModels }] = await Promise.all([import("./apps/registry"), import("./projects"), import("./ai")]);
+    for (const a of await liveApps().catch(() => [])) names.push({ word: a.name });
+    for (const p of (() => { try { return projectList(); } catch { return []; } })()) names.push({ word: p.name });
+    // A model's name, by the words in it that are names ("Qwen3.6 27B" → Qwen; "Claude Opus 4.5" → Claude, Opus).
+    const models = await Promise.race([listModels().then((l) => l.models).catch(() => []), new Promise<[]>((r) => setTimeout(() => r([]), 5000))]);
+    for (const m of models) for (const w of m.name.match(/\p{Lu}[\p{L}]{2,}/gu) || []) if (!PLAIN.test(w)) names.push({ word: w, model: true });
+    gathered = { at: Date.now(), names };
+  } catch { /* the built-in ones and the person's own then */ } finally { gathering = false; }
+}
+/** Every name it knows, each once (a name that is also a word of a model's is a model's). */
+export function knownNames(): KnownName[] {
+  const by = new Map<string, KnownName>();
+  for (const n of [...BUILT_IN, ...ownWords().map((word): KnownName => ({ word })), ...gathered.names]) {
+    const k = n.word.toLowerCase(), had = by.get(k);
+    // (One word each: a name of several words, "Finance module", is heard right as its words are.)
+    if (n.word.length >= 3 && n.word.length <= 40 && !/\s/.test(n.word)) by.set(k, { word: had?.word || n.word, model: had?.model || n.model });
+  }
+  return [...by.values()];
+}
+
+/** The most that's heard in one go in the end: Parakeet hears a minute at once well (and quickly: 0.04 s for every
+ *  second on four cores); Whisper hears 30 s at a time. */
+const wholeMost = () => (isParakeet(threadEngine) ? RATE * 60 : RATE * 28);
+
+/** The text of the whole recording, heard at once (from a little before the first word to a little after the last);
+ *  one longer than wholeMost is heard in as few windows as fit, cut at its pauses, and joined. "" when nothing was
+ *  said. Throws when the model fails, and null when it lost its way (the pieces heard so far are the text then). */
+async function whole(s: Session): Promise<string | null> {
+  if (!spoken(s, 0, s.length)) return "";
+  s.busy = true;
+  try {
+    // From a little before the first word to a little after the last: 0.12 s and 0.2 s of the room, past any softer
+    // sound next to them. More quiet around it makes Parakeet worse, the more so the shorter it is (measured on 168
+    // short phrases, "Wait.", "Yo, are you here?", "Bist du da?", German-accented: with half a second on either side,
+    // as it was, 30% of the words wrong and 26 phrases heard as nothing at all; like this 20% and one; Parakeet Ultra
+    // 18% → 14%; and on the long sentences of the bench 6.3% → 4.6%, Ultra 4.2% → 3.9%).
+    const [a, b] = voiced(s, 0, s.length, 6, 10, true), most = wholeMost(), windows: [number, number, boolean][] = [];
+    for (let from = a; from < b;) {
+      if (b - from <= most) { windows.push([from, b, false]); break; }
+      // The last pause that still fits, or else (nobody paused for a minute) as far as fits.
+      const fits = s.cuts.filter((c) => c > from + RATE * 5 && c <= from + most);
+      const to = fits.length ? fits[fits.length - 1] : from + most;
+      windows.push([from, to, !fits.length]);
+      from = to;
+    }
+    let text = "", forced = false;
+    for (const [from, to, cutHard] of windows) {
+      if (s.ended) return null;
+      if (!spoken(s, from, to)) { forced = cutHard; continue; }
+      const r = await transcribe(s.audio.subarray(from, to), s.language);
+      if (!s.language) s.language = r.language;
+      if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard all ${((to - from) / RATE).toFixed(1)} s in ${r.ms} ms: ${JSON.stringify(r.text)}`);
+      if (lost(r.text)) return null;
+      text = joinText(text, r.text, forced);
+      forced = cutHard;
+    }
+    // (Nothing at all, or less than half the words, where words were heard while it was spoken: the pieces are the
+    // text then.)
+    const count = (t: string) => t.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length, before = count(sofar(s));
+    if (before && count(text) < (before >= 4 ? before / 2 : 1)) return null;
+    return text;
+  } finally {
+    s.busy = false;
+    for (const f of s.after.splice(0)) f();
+  }
 }
 
 function drop(s: Session) {
@@ -549,14 +676,14 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
   // Settings → Voice input: which model, and each one's download (started, stopped, removed).
   if (rest[0] === "engine" && rest.length === 1 && method === "PUT") {
     const b = JSON.parse((await readRaw(req, 1000)).toString("utf8") || "{}");
-    const m: VoiceEngine = b.engine === "parakeet" ? "parakeet" : "whisper";
-    if (!here(m)) { json(400, { error: `Download ${m === "parakeet" ? "Parakeet" : "Whisper"} first.` }); return true; }
+    const m: VoiceEngine = isEngine(b.engine) ? b.engine : "whisper";
+    if (!here(m)) { json(400, { error: `Download ${NAMES[m]} first.` }); return true; }
     choose(m);
     letGo();
     json(200, engines());
     return true;
   }
-  if ((rest[0] === "whisper" || rest[0] === "parakeet") && rest.length === 1) {
+  if (isEngine(rest[0]) && rest.length === 1) {
     req.resume();
     const m: VoiceEngine = rest[0];
     if (method === "POST") {
@@ -573,6 +700,19 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
       return true;
     }
   }
+  // Settings → Voice input: the person's own names and words, and the ones it knows anyway.
+  if (rest[0] === "words" && rest.length === 1 && (method === "GET" || method === "PUT")) {
+    if (method === "PUT") {
+      const b = JSON.parse((await readRaw(req, 20_000)).toString("utf8") || "{}");
+      const words = (Array.isArray(b.words) ? b.words : []).filter((w: unknown) => typeof w === "string").map((w: string) => w.trim()).filter(Boolean).slice(0, 300);
+      fs.mkdirSync(VOICE, { recursive: true });
+      fs.writeFileSync(WORDS_FILE, JSON.stringify({ words }));
+    } else req.resume();
+    await gather();
+    const own = new Set(ownWords().map((w) => w.toLowerCase()));
+    json(200, { words: ownWords(), known: knownNames().filter((n) => !own.has(n.word.toLowerCase())).map((n) => n.word) });
+    return true;
+  }
   // (The pointer is on the microphone: the model is got ready, so the first words don't wait for it.)
   if (method === "GET" && rest.length === 1 && rest[0] === "warm") {
     if (!engine()) { json(200, { ready: false, available: false }); return true; }
@@ -583,9 +723,10 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     if (!engine()) { json(409, { error: NOT_SET_UP, setUp: true }); return true; }
     // (One person, one microphone: a recording that was left behind makes way.)
     for (const old of [...sessions.values()]) if (Date.now() - old.at > 5000) drop(old);
-    const s: Session = { id: crypto.randomBytes(12).toString("hex"), audio: new Float32Array(RATE * 60), length: 0, loud: [], settled: "", from: 0, tail: "", languageAt: 0, busy: false, began: 0, stopping: false, ended: false, upTo: 0, pages: new Set(), last: "", at: Date.now(), after: [] };
+    const s: Session = { id: crypto.randomBytes(12).toString("hex"), audio: new Float32Array(RATE * 60), length: 0, loud: [], settled: "", from: 0, tail: "", languageAt: 0, cuts: [], forced: false, busy: false, began: 0, stopping: false, ended: false, upTo: 0, pages: new Set(), last: "", at: Date.now(), after: [] };
     sessions.set(s.id, s);
     clearTimeout(idleTimer);
+    void gather();
     s.timer = setInterval(() => { if (Date.now() - s.at > QUIET_MS) drop(s); }, 5000);
     model();
     json(200, { id: s.id, ready });
@@ -596,6 +737,8 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
   if (method === "POST" && rest[1] === "audio") {
     const raw = await readRaw(req, RATE * 2 * 30);
     const n = Math.floor(raw.length / 2);
+    // (After stop: the recording is being heard as a whole, and what comes now isn't part of it.)
+    if (s.stopping) { json(200, { ok: true }); return true; }
     if (s.length + n > RATE * MOST_SECONDS) { json(413, { error: "That's as long as a recording can be." }); return true; }
     if (s.length + n > s.audio.length) { const more = new Float32Array(Math.max(s.audio.length * 2, s.length + n)); more.set(s.audio.subarray(0, s.length)); s.audio = more; }
     for (let i = 0; i < n; i++) s.audio[s.length + i] = raw.readInt16LE(i * 2) / 32768;
@@ -609,7 +752,7 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
   if (method === "GET" && rest[1] === "text") {
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     res.write(loading !== null ? `data: ${JSON.stringify({ loading })}\n\n` : ": listening\n\n");
-    if (s.last) res.write(`data: ${JSON.stringify({ text: join(s.settled, s.tail), settled: s.settled })}\n\n`);
+    if (s.last) res.write(`data: ${JSON.stringify({ text: sofar(s), settled: s.settled })}\n\n`);
     s.pages.add(res);
     req.on("close", () => s.pages.delete(res));
     return true;
@@ -619,16 +762,23 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     s.stopping = true;
     // The pass under way is let finish; then what's left of the tail is heard once more, as a whole.
     if (s.busy) await new Promise<void>((done) => s.after.push(done));
-    if (!s.ended && ready && s.length - s.from > RATE * 0.2 && s.upTo < s.length) await pass(s);
-    else if (!s.ended && ready && s.length - s.from <= RATE * 0.2) s.tail = "";
-    else if (!s.ended && !ready && s.length > RATE * 0.3) {
+    if (!s.ended && !ready && s.length > RATE * 0.3) {
       // (Stopped before the model was there, the first time: waited for, since there's no text at all yet.)
       await new Promise<void>((done) => { const t = setInterval(() => { if (ready || s.ended || !thread) { clearInterval(t); done(); } }, 100); });
-      // (Being ready set a pass going for every recording: that one is waited for, then what's left is heard.)
+      // (Being ready set a pass going for every recording: that one is waited for.)
       if (s.busy) await new Promise<void>((done) => s.after.push(done));
-      if (!s.ended && ready && s.upTo < s.length) await pass(s);
     }
-    const text = join(s.settled, s.tail);
+    // The text is the whole of it heard at once: the model writes each sentence's capitals and punctuation knowing
+    // what came before and after, which the pieces heard while it was spoken couldn't.
+    let text: string | null = null;
+    if (!s.ended && ready) text = await whole(s).catch(() => null);
+    // (That failed: the pieces as heard, with what's left of the tail heard once more.)
+    if (text === null && !s.ended && ready) {
+      if (s.length - s.from > RATE * 0.2 && s.upTo < s.length) await pass(s);
+      else if (s.length - s.from <= RATE * 0.2) s.tail = "";
+    }
+    if (text === null) text = sofar(s);
+    text = correctNames(text, knownNames());
     drop(s);
     json(200, { text, language: s.language === "german" ? "de" : "en" });
     return true;

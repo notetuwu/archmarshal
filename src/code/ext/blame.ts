@@ -12,6 +12,8 @@
 import { ChangeSet, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { forEachDiagnostic } from "@codemirror/lint";
+import i18n from "i18next";
+import { formatDateTime, formatRelative } from "../../i18n/format";
 import { fileOf, hostOf } from "./shared";
 import { gitBlame, type BlameCommit, type GitBlame } from "../git-types";
 import { gitPrefs, gitVersion, onGitPrefs, showCommit } from "../git-prefs";
@@ -50,17 +52,6 @@ function lineBlame(state: EditorState, n: number): BlameCommit | "new" | null {
   return i == null ? null : i < 0 ? "new" : g.data.commits[i] || null;
 }
 
-const long = (at: number) => {
-  const s = Math.max(0, (Date.now() - at) / 1000), say = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"} ago`;
-  if (s < 60) return "just now";
-  if (s < 3600) return say(Math.floor(s / 60), "minute");
-  if (s < 86400) return say(Math.floor(s / 3600), "hour");
-  if (s < 86400 * 7) return say(Math.floor(s / 86400), "day");
-  if (s < 86400 * 30) return say(Math.floor(s / (86400 * 7)), "week");
-  if (s < 86400 * 365) return say(Math.max(1, Math.floor(s / (86400 * 30.4))), "month");
-  return say(Math.floor(s / (86400 * 365)), "year");
-};
-
 class Note extends WidgetType {
   constructor(readonly c: BlameCommit | "new", readonly root: string) { super(); }
   eq(o: Note) { return o.c === this.c && o.root === this.root; }
@@ -68,12 +59,12 @@ class Note extends WidgetType {
     const el = document.createElement("span"), c = this.c;
     el.className = "cs-blame";
     if (c === "new") {
-      el.textContent = "You · Not committed yet";
-      el.title = "This line has changes that aren't committed yet.";
+      el.textContent = i18n.t("codeTools:blame.uncommitted");
       return el;
     }
-    el.textContent = `${c.mine ? "You" : c.author || "Someone"}, ${long(c.at)} · ${c.subject || "(no message)"}`;
-    el.title = `${c.message || c.subject}\n\n${c.author}${c.email ? ` <${c.email}>` : ""}\n${new Date(c.at).toLocaleString()}\n${c.id}\n\nClick to show this commit in Source control's history.`;
+    const when = formatRelative(Math.min(c.at, Date.now())), subject = c.subject || i18n.t("codeTools:history.noMessage");
+    el.textContent = c.mine ? i18n.t("codeTools:blame.mine", { when, subject }) : i18n.t("codeTools:blame.other", { author: c.author || i18n.t("codeTools:blame.someone"), when, subject });
+    el.title = `${c.message || c.subject}\n\n${c.author}${c.email ? ` <${c.email}>` : ""}\n${formatDateTime(c.at)}\n${c.id}\n\n${i18n.t("codeTools:blame.showTip")}`;
     el.classList.add("link");
     el.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); };
     el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showCommit(this.root, c.id); };

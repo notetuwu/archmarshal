@@ -1,5 +1,6 @@
 // Projects and runs as the page knows them (shared/projects.ts): the list of projects with their chats, what every
 // chat is doing right now (told by the server as it changes), and following a turn that runs on the server.
+import { type Events, sharedEvents } from "../sharedEvents";
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatRun, ProjectSummary } from "../../shared/projects";
 import type { ChatEvent } from "../../shared/types";
@@ -77,12 +78,12 @@ export function useProjects(openChat: (chatId: string, project?: string) => void
   const [runs, setRuns] = useState<Record<string, ChatRun>>({});
   const refresh = useCallback(() => { api<ProjectSummary[]>("/api/projects").then((p) => { if (Array.isArray(p)) setProjects(p); }).catch(() => {}); }, []);
   useEffect(() => {
-    let over = false, es: EventSource | null = null, again = 0, soon = 0;
+    let over = false, es: Events | null = null, again = 0, soon = 0;
     refresh();
     const listen = () => {
       if (over) return;
       api<ChatRun[]>("/api/runs").then((list) => { if (!over && Array.isArray(list)) setRuns(Object.fromEntries(list.map((r) => [r.chatId, r]))); }).catch(() => {});
-      es = new EventSource("/api/runs/watch");
+      es = sharedEvents("/api/runs/watch");
       es.onmessage = (m) => {
         try {
           const r = JSON.parse(m.data) as ChatRun;

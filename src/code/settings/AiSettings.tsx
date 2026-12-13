@@ -4,24 +4,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, TriangleAlert } from "lucide-react";
 import type { ModelInfo, ModelList } from "../../../shared/types";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api";
+import { formatNumber } from "../../i18n/format";
 import { keysOf, label, useKeysVersion } from "../../commands";
 import { loadSuggest, setSuggest, useSuggest, type SuggestSize } from "../ext/inlineAi-store";
 import "../css/inlineai.css";
 
-const DELAYS: [ms: number, name: string, about: string][] = [
-  [200, "At once", "A fifth of a second after the last key: suggestions keep up with you, and the model is asked most often"],
-  [400, "Short", "Two fifths of a second after the last key"],
-  [800, "A pause", "Most of a second after the last key: asked only when you stop for a moment"],
-  [1500, "Long", "A second and a half after the last key: asked rarely, which suits a slow model or one that's paid by use"],
-];
+/** The waits to choose from, and their names (keys of the codeTools texts). */
+const DELAYS: [ms: number, name: string][] = [[200, "ai.delay.instant"], [400, "ai.delay.short"], [800, "ai.delay.medium"], [1500, "ai.delay.long"]];
+/** How much a suggestion may be: its name and its tooltip (keys of the codeTools texts). */
 const SIZES: [id: SuggestSize, name: string, about: string][] = [
-  ["line", "A line", "The rest of the line you're writing: the quickest"],
-  ["lines", "A few lines", "The statement or small block you're writing, six lines at most"],
-  ["block", "A block", "A whole function or block, about twenty lines at most: takes the longest"],
+  ["line", "ai.size.line", "ai.size.lineTip"],
+  ["lines", "ai.size.lines", "ai.size.linesTip"],
+  ["block", "ai.size.block", "ai.size.blockTip"],
 ];
 
 export function AiSettings() {
+  const { t } = useTranslation("codeTools");
   const { settings: s, loaded, unread } = useSuggest();
   const [models, setModels] = useState<ModelList | null>(null);
   const [failed, setFailed] = useState("");
@@ -31,7 +31,7 @@ export function AiSettings() {
     void loadSuggest();
     api<ModelList>("/api/models").then(setModels, (e) => setFailed((e as Error).message));
   }, []);
-  const change = (patch: Parameters<typeof setSuggest>[0]) => { setNote(""); void setSuggest(patch).then((err) => setNote(err ? `That wasn't saved: ${err}` : "")); };
+  const change = (patch: Parameters<typeof setSuggest>[0]) => { setNote(""); void setSuggest(patch).then((err) => setNote(err ? t("ai.saveError", { error: err }) : "")); };
   const picked = models?.models.find((m) => m.id === s.model);
   const name = s.model.slice(s.model.indexOf("::") + 2);
   const askKey = keysOf("editor.aiSuggest")[0];
@@ -40,47 +40,48 @@ export function AiSettings() {
     const first = on && !s.model ? models?.models.find((m) => m.local && !m.starts) : undefined;
     change(first ? { on, model: first.id } : { on });
   };
-  if (!loaded && unread) return <div className="box ai-set"><span className="ai-set-warn"><TriangleAlert />What you chose for suggestions couldn't be read: {unread}</span><div><button type="button" className="btn" onClick={() => void loadSuggest()} title="Ask the server again for what you chose">Try again</button></div></div>;
-  if (!loaded) return <div className="box"><span className="muted">Looking up what you chose…</span></div>;
+  if (!loaded && unread) return <div className="box ai-set"><span className="ai-set-warn"><TriangleAlert />{t("ai.loadError", { error: unread })}</span><div><button type="button" className="btn" onClick={() => void loadSuggest()}>{t("common:actions.tryAgain")}</button></div></div>;
+  if (!loaded) return <div className="box"><span className="muted">{t("history.loadingShort")}</span></div>;
   return (
     <div className="box ai-set">
-      <label className="check"><input type="checkbox" checked={s.on} onChange={(e) => flip(e.target.checked)} /> Suggest what comes next as I type</label>
-      <span className="muted small">A moment after you stop typing, the model's idea of what comes next shows after the cursor in quiet letters. Tab takes it, Escape drops it, Ctrl+Right takes its next word.{askKey ? ` ${label(askKey)} asks for one right now, switched on or not.` : ""}</span>
-      <label className="check" title="Off: a suggestion only comes when the model is already running (one a chat is using, say), and nothing is started for it. On: the model is loaded or started when a suggestion is asked for, which takes a while and its share of the graphics card's memory; with Strata, which runs one model at a time, that replaces the model it was running."><input type="checkbox" checked={s.wake} onChange={(e) => change({ wake: e.target.checked })} /> Start the model when it isn't running</label>
-      <span className="muted small">{s.wake ? "Typing may load or start the model picked below." : "Suggestions never start a model: they come only while the one picked below is already running."}</span>
+      <label className="check"><input type="checkbox" checked={s.on} onChange={(e) => flip(e.target.checked)} /> {t("ai.on")}</label>
+      <span className="muted small">{askKey ? t("ai.onKeyHint", { key: label(askKey) }) : t("ai.onHint")}</span>
+      <label className="check"><input type="checkbox" checked={s.wake} onChange={(e) => change({ wake: e.target.checked })} /> {t("ai.wake")}</label>
+      <span className="muted small">{t("ai.wakeHint")}</span>
       <div className="ai-set-rows">
         <div className="ai-set-row">
-          <span>Model</span>
+          <span>{t("ai.model")}</span>
           <ModelPick models={models} failed={failed} value={s.model} onChange={(model) => change({ model })} />
         </div>
         <div className="ai-set-row">
-          <span>Waits after the last key</span>
-          <div className="seg" role="group" aria-label="How long it waits after the last key">
-            {DELAYS.map(([ms, n, about]) => <button type="button" key={ms} className={s.delay === ms ? "on" : ""} aria-pressed={s.delay === ms} title={about} onClick={() => change({ delay: ms })}>{n}</button>)}
+          <span>{t("ai.delay.label")}</span>
+          <div className="seg" role="group" aria-label={t("ai.delay.label")}>
+            {DELAYS.map(([ms, n]) => <button type="button" key={ms} className={s.delay === ms ? "on" : ""} aria-pressed={s.delay === ms} title={t("ai.delay.tip", { seconds: formatNumber(ms / 1000) })} onClick={() => change({ delay: ms })}>{t(n)}</button>)}
           </div>
         </div>
         <div className="ai-set-row">
-          <span>Suggests at most</span>
-          <div className="seg" role="group" aria-label="How much it suggests at most">
-            {SIZES.map(([id, n, about]) => <button type="button" key={id} className={s.size === id ? "on" : ""} aria-pressed={s.size === id} title={about} onClick={() => change({ size: id })}>{n}</button>)}
+          <span>{t("ai.size.label")}</span>
+          <div className="seg" role="group" aria-label={t("ai.size.label")}>
+            {SIZES.map(([id, n, about]) => <button type="button" key={id} className={s.size === id ? "on" : ""} aria-pressed={s.size === id} title={t(about)} onClick={() => change({ size: id })}>{t(n)}</button>)}
           </div>
         </div>
       </div>
       {note && <span className="ai-set-warn"><TriangleAlert />{note}</span>}
-      {s.on && !s.model && <span className="ai-set-warn"><TriangleAlert />Pick a model: without one there's nothing to ask.</span>}
-      {s.model && models && !picked && <span className="ai-set-warn"><TriangleAlert />{name} isn't among the models that answer right now. Suggestions come once it's back, or pick another.</span>}
-      {picked && !picked.local && picked.providerId !== "claude-code" && <span className="ai-set-warn"><TriangleAlert />{picked.name} runs over the internet: the code around your cursor goes to {picked.provider} each time a suggestion is asked for.</span>}
-      {picked?.providerId === "claude-code" && <span className="ai-set-warn"><TriangleAlert />{picked.name} runs over the internet through Claude Code, which starts afresh for every suggestion: each one sends the code around your cursor, takes several seconds and counts against your Claude plan. It suits asking by hand{askKey ? ` (${label(askKey)})` : ""} better than suggestions as you type.</span>}
-      {picked?.starts && <span className="ai-set-warn"><TriangleAlert />Strata isn't running {picked.name} right now. A suggestion never starts a model: they come while a chat has it running.</span>}
-      <span className="muted small">The model gets the text around the cursor and the file's name. A file kept from the model (a project's settings) is never sent. A small model made for code on this computer answers fastest.{picked?.providerId === "ollama" ? " Ollama loads it for the first suggestion if it isn't loaded yet, which takes a moment." : ""}</span>
+      {s.on && !s.model && <span className="ai-set-warn"><TriangleAlert />{t("ai.pickModel")}</span>}
+      {s.model && models && !picked && <span className="ai-set-warn"><TriangleAlert />{t("ai.unavailable", { model: name })}</span>}
+      {picked && !picked.local && picked.providerId !== "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("ai.online", { model: picked.name, provider: picked.provider })}</span>}
+      {picked?.providerId === "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("ai.claudeCode", { model: picked.name })}</span>}
+      {picked?.starts && <span className="ai-set-warn"><TriangleAlert />{t("ai.notRunning", { model: picked.name })}</span>}
+      <span className="muted small">{t("ai.privacy")}{picked?.providerId === "ollama" ? ` ${t("ai.ollama")}` : ""}</span>
     </div>
   );
 }
 
 /** The model that suggests: a menu of every model by where it comes from, as the message box has (ModelMenu.tsx).
- *  Picking one here never starts it. Also the model of other features (`what` names the feature, `none` is the first
+ *  Picking one here never starts it. Also the model of other features (`aria` is the menu's accessible name, a whole sentence of the caller's, `none` the first
  *  entry, for "" when the feature has a default of its own: GitSettings.tsx). */
-export function ModelPick({ models, failed, value, onChange, what = "suggestions", about = "The model that's asked for suggestions. A small one made for code on this computer answers fastest.", none }: { models: ModelList | null; failed: string; value: string; onChange: (id: string) => void; what?: string; about?: string; none?: string }) {
+export function ModelPick({ models, failed, value, onChange, aria, about, none }: { models: ModelList | null; failed: string; value: string; onChange: (id: string) => void; /** The menu's name, with the model shown (none: nothing picked). */ aria?: (model?: string) => string; about?: string; none?: string }) {
+  const { t } = useTranslation("codeTools");
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
   const [find, setFind] = useState("");
@@ -129,16 +130,17 @@ export function ModelPick({ models, failed, value, onChange, what = "suggestions
     const at = items.indexOf(document.activeElement as HTMLElement);
     items[(at + (e.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + items.length) % items.length].focus();
   };
-  const hint = (m: ModelInfo) => (m.starts ? "not running now" : "");
+  const hint = (m: ModelInfo) => (m.starts ? t("ai.pick.notRunning") : "");
+  const shownName = picked?.name || (value ? value.slice(value.indexOf("::") + 2) : none || "");
   return (
     <div className="menu-wrap ai-model-wrap" ref={wrap} onKeyDown={arrows}>
-      <button type="button" className={`btn ai-model${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={about} aria-label={`Model for ${what}: ${picked?.name || (value ? value.slice(value.indexOf("::") + 2) : none || "none picked")}`} aria-haspopup="listbox" aria-expanded={open}>
-        <span>{picked?.name || (value ? value.slice(value.indexOf("::") + 2) : none || "Pick a model")}</span><ChevronDown />
+      <button type="button" className={`btn ai-model${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={about ?? t("ai.pick.tip")} aria-label={aria ? aria(shownName || undefined) : shownName ? t("ai.pick.aria", { model: shownName }) : t("ai.pick.ariaNone")} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{shownName || t("ai.pick.placeholder")}</span><ChevronDown />
       </button>
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">
           {all.length > 8 && (
-            <input className="menu-find" autoFocus placeholder="Find a model…" value={find} onChange={(e) => setFind(e.target.value)}
+            <input className="menu-find" autoFocus placeholder={t("ai.pick.find")} aria-label={t("ai.pick.find")} value={find} onChange={(e) => setFind(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); choose(shown[0].id); } }} />
           )}
           <div className="menu-list">
@@ -151,18 +153,18 @@ export function ModelPick({ models, failed, value, onChange, what = "suggestions
               const list = shown.filter((m) => m.providerId === g);
               return (
                 <div key={g}>
-                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? "on this computer" : "over the internet"}</small></div>
+                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("ai.pick.local") : t("ai.pick.online")}</small></div>
                   {list.map((m) => (
                     <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => choose(m.id)}>
                       <span className="grow">{m.name}{hint(m) && <small className="menu-hint"> {hint(m)}</small>}</span>
-                      {m.running && <span className="state up menu-state">running</span>}
+                      {m.running && <span className="state up menu-state">{t("ai.pick.running")}</span>}
                       {m.id === value ? <Check className="tick" /> : <span className="tick" />}
                     </button>
                   ))}
                 </div>
               );
             })}
-            {!shown.length && <div className="menu-empty">{!models ? (failed ? `The models couldn't be listed: ${failed}` : "Looking for models…") : all.length ? "No model matches." : "No models found yet. Set one up under Local models or Online models."}</div>}
+            {!shown.length && <div className="menu-empty">{!models ? (failed ? t("ask.modelsError", { error: failed }) : t("ai.pick.loading")) : all.length ? t("ai.pick.noMatch") : t("ai.pick.empty")}</div>}
           </div>
         </div>
       )}

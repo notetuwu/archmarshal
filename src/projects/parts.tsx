@@ -1,14 +1,19 @@
 // Small parts the left bar and a project's view share: the mark that says what a chat is doing, who helps whom, and
 // a short word for how long ago.
 import { LoaderCircle } from "lucide-react";
+import i18n from "i18next";
+import { useTranslation } from "react-i18next";
+import { formatShortAgo } from "../i18n/format";
 import type { ChatRun, ProjectSummary } from "../../shared/projects";
 
 /** What a chat is doing, at a glance: a spinner while it works, an amber dot when it waits for the person, a red one
  *  when its turn failed, a small dot when it finished since it was last looked at (`unread`), nothing when it's idle.
  *  It always takes the same room, so names line up. */
 export function RunMark({ run, unread }: { run?: ChatRun; unread?: boolean }) {
-  const s = run?.state || "idle";
-  const why = s === "working" ? `Working${run?.doing ? `: ${run.doing}` : "…"}` : s === "waiting" ? run?.doing || "Waiting for you" : s === "error" ? `It ended with an error${run?.doing ? `: ${run.doing}` : ""}` : unread ? "It finished since you last looked" : "";
+  const { t } = useTranslation("common");
+  const s = run?.state || "idle", doing = run?.doing;
+  const why = s === "working" ? (doing ? t("runMark.workingOn", { doing }) : t("runMark.working")) : s === "waiting" ? doing || t("runMark.waiting")
+    : s === "error" ? (doing ? t("runMark.errorWith", { doing }) : t("runMark.error")) : unread ? t("runMark.unread") : "";
   return (
     <span className={`row-mark ${s}${s === "idle" && unread ? " unread" : ""}`} title={why || undefined} role={why ? "img" : undefined} aria-label={why || undefined}>
       {s === "working" ? <LoaderCircle className="spin" /> : (s !== "idle" || unread) && <i />}
@@ -30,12 +35,5 @@ export function helpersOf(p: ProjectSummary) {
   return { own, of, top: (id: string) => (by.has(id) ? top(by.get(id)!).id : id) };
 }
 
-/** "now", "5m", "2h", "Tue", "3 Dec". */
-export function shortAgo(at: number) {
-  const mins = Math.floor((Date.now() - at) / 60000);
-  if (mins < 1) return "now";
-  if (mins < 60) return `${mins}m`;
-  if (mins < 60 * 24) return `${Math.floor(mins / 60)}h`;
-  const d = new Date(at);
-  return mins < 60 * 24 * 6 ? d.toLocaleDateString(undefined, { weekday: "short" }) : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
+/** "now", "5m", "2h", "Tue", "3 Dec", in the language shown (src/i18n/format.ts). */
+export const shortAgo = (at: number) => formatShortAgo(at, i18n.t("common:time.now"));

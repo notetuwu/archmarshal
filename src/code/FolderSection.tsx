@@ -3,7 +3,9 @@
 // own "Source control" and "Timeline". It listens to its folder's changes itself. Its files are named, everywhere
 // outside of it, with the folder in front: "[name]/src/app.ts" (`prefix`), so they can't be mistaken for the main
 // folder's.
+import { type Events, sharedEvents } from "../sharedEvents";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import type { GitCommit, GitState, WatchEvent } from "../../shared/code";
 import { FileTree, useFileIndex, useTree, type GitMark } from "./FileTree";
@@ -30,6 +32,7 @@ interface Props {
 }
 
 export function ExtraFolder({ at, active, live, locked, indexed, onFiles, onOpen, onDisk, onAll, onGit, onRenamed, onDeleted, onError, onChange, onCommitFile }: Props) {
+  const { t } = useTranslation("code");
   const { path: root, prefix } = at;
   const [open, setOpen] = useState(() => kept.get(`code-root-open:${root}`, true));
   const tree = useTree(root);
@@ -44,9 +47,9 @@ export function ExtraFolder({ at, active, live, locked, indexed, onFiles, onOpen
   // What changes in the folder reaches the tree, the marks and the open files, as it happens.
   useEffect(() => {
     refreshGit();
-    let es: EventSource, was = false, again = 0, bump = 0, over = false, tries = 0;
+    let es: Events, was = false, again = 0, bump = 0, over = false, tries = 0;
     const listen = () => {
-      es = new EventSource(watchUrl(root));
+      es = sharedEvents(watchUrl(root));
       es.onmessage = (m) => {
         let ev: WatchEvent;
         try { ev = JSON.parse(m.data); } catch { return; }
@@ -70,9 +73,9 @@ export function ExtraFolder({ at, active, live, locked, indexed, onFiles, onOpen
   const mine = own(active), liveHere = live && own(live.path) != null ? { path: own(live.path)!, label: live.label } : null;
   const changes = git?.repo ? git.changes.length : 0;
   return (
-    <section className={`cs-root${open ? " open" : ""}`} aria-label={`The folder ${at.name}`}>
-      <button type="button" className="cs-root-head" aria-expanded={open} title={`${root}\nAnother folder of this project`} onClick={() => { setOpen(!open); kept.set(`code-root-open:${root}`, !open); }}>
-        <ChevronRight className={`cs-chev${open ? " open" : ""}`} /><span>{at.name}</span>{changes > 0 && <b title={`${changes} ${changes === 1 ? "file" : "files"} changed since the last commit`}>{changes}</b>}
+    <section className={`cs-root${open ? " open" : ""}`} aria-label={t("codeSpace.root.aria", { name: at.name })}>
+      <button type="button" className="cs-root-head" aria-expanded={open} title={root} onClick={() => { setOpen(!open); kept.set(`code-root-open:${root}`, !open); }}>
+        <ChevronRight className={`cs-chev${open ? " open" : ""}`} /><span>{at.name}</span>{changes > 0 && <b title={t("codeSpace.changedFiles", { count: changes })}>{changes}</b>}
       </button>
       {open && <>
         <FileTree root={root} tree={tree} active={mine} live={liveHere} git={gitMap} gitDirs={gitDirs} locked={locked} onError={onError}

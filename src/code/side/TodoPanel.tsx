@@ -10,7 +10,9 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Bandage, Bug, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleDashed, CircleX, Copy, CornerDownRight, EyeOff, Flag, Folder, FolderOpen, Hammer, Info, ListTree, LoaderCircle, Lock, RefreshCw, Search, SquareCheckBig, Tags, SquareDashed, StickyNote, TriangleAlert, Undo2, X, type LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { post } from "../../api";
+import { collator, formatNumber } from "../../i18n/format";
 import { baseName, dirName, fileKind, kept } from "../files";
 import { scanLine, scanText, type Kind as TodoKind } from "./todo-scan";
 import type { SideProps } from "./types";
@@ -28,27 +30,28 @@ interface Item {
 interface Found { files: { path: string; lines: [number, string][] }[]; known: string[]; scanned: number; more: boolean }
 interface Disk { byPath: Map<string, Item[]>; known: Set<string>; scanned: number; more: boolean }
 
-/** The kinds, in the order they're listed: the problems first. `open`: it counts as something still to do. */
-const KINDS: { id: Kind; name: string; many: string; Icon: LucideIcon; problem?: boolean; open?: boolean }[] = [
-  { id: "error", name: "Error", many: "errors", Icon: CircleX, problem: true },
-  { id: "warning", name: "Warning", many: "warnings", Icon: TriangleAlert, problem: true },
-  { id: "info", name: "Hint", many: "hints", Icon: Info, problem: true },
-  { id: "fixme", name: "FIXME", many: "FIXMEs", Icon: Hammer, open: true },
-  { id: "bug", name: "BUG", many: "BUGs", Icon: Bug, open: true },
-  { id: "todo", name: "TODO", many: "TODOs", Icon: CircleDashed, open: true },
-  { id: "hack", name: "HACK", many: "HACKs", Icon: Bandage, open: true },
-  { id: "xxx", name: "XXX", many: "XXXs", Icon: Flag, open: true },
-  { id: "open", name: "Open box", many: "open boxes", Icon: SquareDashed, open: true },
-  { id: "note", name: "NOTE", many: "NOTEs", Icon: StickyNote },
-  { id: "done", name: "Ticked box", many: "ticked boxes", Icon: SquareCheckBig },
+/** The kinds, in the order they're listed: the problems first. `open`: it counts as something still to do. `name`,
+ *  `group` (its heading when grouped by kind) and `count` (a plural) are keys of the codeTools texts. */
+const KINDS: { id: Kind; name: string; group: string; count: string; Icon: LucideIcon; problem?: boolean; open?: boolean }[] = [
+  { id: "error", name: "todo.kind.error", group: "todo.group.error", count: "todo.count.error", Icon: CircleX, problem: true },
+  { id: "warning", name: "todo.kind.warning", group: "todo.group.warning", count: "todo.count.warning", Icon: TriangleAlert, problem: true },
+  { id: "info", name: "todo.kind.info", group: "todo.group.info", count: "todo.count.info", Icon: Info, problem: true },
+  { id: "fixme", name: "todo.kind.fixme", group: "todo.group.fixme", count: "todo.count.fixme", Icon: Hammer, open: true },
+  { id: "bug", name: "todo.kind.bug", group: "todo.group.bug", count: "todo.count.bug", Icon: Bug, open: true },
+  { id: "todo", name: "todo.kind.todo", group: "todo.group.todo", count: "todo.count.todo", Icon: CircleDashed, open: true },
+  { id: "hack", name: "todo.kind.hack", group: "todo.group.hack", count: "todo.count.hack", Icon: Bandage, open: true },
+  { id: "xxx", name: "todo.kind.xxx", group: "todo.group.xxx", count: "todo.count.xxx", Icon: Flag, open: true },
+  { id: "open", name: "todo.kind.open", group: "todo.group.open", count: "todo.count.open", Icon: SquareDashed, open: true },
+  { id: "note", name: "todo.kind.note", group: "todo.group.note", count: "todo.count.note", Icon: StickyNote },
+  { id: "done", name: "todo.kind.done", group: "todo.group.done", count: "todo.count.done", Icon: SquareCheckBig },
 ];
 const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k])) as Record<Kind, (typeof KINDS)[number]>;
-const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 /** More rows than this aren't drawn (the field narrows them down). */
 const MAX_ROWS = 1500;
+/** The plural key for "3 items" (a key of the codeTools texts). */
+const ITEMS = "todo.items";
 /** The main folder's place in the tree when the view has several folders (no file's name starts like this). */
 const MAIN = "\u0001";
-const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** A row of the list, as drawn and as the arrow keys go through them. */
 type Row =
@@ -69,6 +72,9 @@ interface Dir { name: string; id: string; dirs: Map<string, Dir>; files: { path:
 export function TodoPanel(props: SideProps) { return <Todos {...props} />; }
 
 function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden, badge }: SideProps) {
+  const { t } = useTranslation("codeTools");
+  /** "3 items", "1 FIXME": a count with its word (`key`: a plural key). */
+  const count = (n: number, key: string) => t(key, { count: n, n: formatNumber(n) });
   const [disk, setDisk] = useState<Disk | null>(null);
   const [state, setState] = useState<{ busy: boolean; error: string }>({ busy: true, error: "" });
   /** The open files' to-dos, from the editor's text (which is kept to see when it changed). */
@@ -126,15 +132,15 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
       setDisk(next);
       setState({ busy: false, error: "" });
     } catch (e) {
-      if (n === scanN.current) { const m = (e as Error).message || ""; setState({ busy: false, error: !m || /failed to fetch|networkerror|load failed/i.test(m) ? "Archmarshal's server isn't answering." : m }); }
+      if (n === scanN.current) { const m = (e as Error).message || ""; setState({ busy: false, error: !m || /failed to fetch|networkerror|load failed/i.test(m) ? t("ask.noServer") : m }); }
     }
   }, []);
   useEffect(() => {
     const key = `${rootsKey}\n\n${changeN}\n\n${openKey}`;
     if (key !== last.current) { last.current = key; stale.current = true; }
     if (!stale.current || !rootsKey) return;
-    const t = window.setTimeout(scan, !disk ? 0 : shown ? 250 : 1500);
-    return () => clearTimeout(t);
+    const timer = window.setTimeout(scan, !disk ? 0 : shown ? 250 : 1500);
+    return () => clearTimeout(timer);
     // (`disk` only says whether this is the first look, which doesn't wait.)
   }, [shown, rootsKey, changeN, openKey, scan]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -165,8 +171,8 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
   }, []);
   useEffect(() => {
     look();
-    const t = window.setInterval(look, shown ? 500 : 3000);
-    return () => clearInterval(t);
+    const timer = window.setInterval(look, shown ? 500 : 3000);
+    return () => clearInterval(timer);
   }, [shown, look, disk, editors]);
 
   // ---- What's listed: every file's to-dos (the editor's for an open one), then what the field and the switches leave ----
@@ -187,12 +193,12 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
   useEffect(() => { if (disk) now.current.badge(left); }, [left, disk]);
 
   const q = query.trim().toLowerCase();
-  const passes = useCallback((i: Item) => !off.includes(i.kind) && (!q || i.text.toLowerCase().includes(q) || i.path.toLowerCase().includes(q) || KIND[i.kind].name.toLowerCase().includes(q)), [off, q]);
+  const passes = useCallback((i: Item) => !off.includes(i.kind) && (!q || i.text.toLowerCase().includes(q) || i.path.toLowerCase().includes(q) || t(KIND[i.kind].name).toLowerCase().includes(q)), [off, q, t]);
   const rows = useMemo(() => {
     const rows: Row[] = [], isOpen = (id: string) => !(q ? foldedQ : folded).has(id);
     const several = roots.length > 1;
     const sorted = (list: Item[]) => list.sort((a, b) => a.line - b.line || a.col - b.col);
-    const perFile = (list: Item[]) => { const m = new Map<string, Item[]>(); for (const i of list) { const l = m.get(i.path); if (l) l.push(i); else m.set(i.path, [i]); } return [...m].sort((a, b) => byName.compare(a[0], b[0])); };
+    const perFile = (list: Item[]) => { const m = new Map<string, Item[]>(); for (const i of list) { const l = m.get(i.path); if (l) l.push(i); else m.set(i.path, [i]); } return [...m].sort((a, b) => collator().compare(a[0], b[0])); };
     // (Two problems can be at the same place: the second and later get a number, so each row has a name of its own.)
     const ids = new Set<string>();
     const items = (list: Item[], depth: number, where: boolean, pre: string) => {
@@ -207,7 +213,7 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
     // The problems, by file.
     const probs = problems.filter(passes);
     if (probs.length) {
-      rows.push({ t: "sec", id: "s:problems", name: "Problems", n: probs.length, open: isOpen("s:problems") });
+      rows.push({ t: "sec", id: "s:problems", name: t("todo.problems"), n: probs.length, open: isOpen("s:problems") });
       if (isOpen("s:problems")) for (const [path, list] of perFile(probs)) {
         const id = `pf:${path}`;
         rows.push({ t: "file", id, depth: 0, path, n: list.length, open: isOpen(id) });
@@ -216,7 +222,7 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
     }
     const list = todos.filter(passes);
     if (!list.length) return rows;
-    if (probs.length) rows.push({ t: "sec", id: "s:todos", name: "To-dos", n: list.length, open: isOpen("s:todos") });
+    if (probs.length) rows.push({ t: "sec", id: "s:todos", name: t("todo.todos"), n: list.length, open: isOpen("s:todos") });
     if (probs.length && !isOpen("s:todos")) return rows;
 
     if (byKind) {
@@ -244,9 +250,9 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
       }
       dir.files.push({ path, items: l });
     }
-    const label = (d: Dir) => (several && d.id.split("/").length === 2 ? (d.name === MAIN ? roots.find((x) => !x.prefix)?.name || "This folder" : roots.find((x) => x.prefix === `${d.name}/`)?.name || d.name) : d.name);
+    const label = (d: Dir) => (several && d.id.split("/").length === 2 ? (d.name === MAIN ? roots.find((x) => !x.prefix)?.name || t("todo.thisFolder") : roots.find((x) => x.prefix === `${d.name}/`)?.name || d.name) : d.name);
     const walk = (dir: Dir, depth: number) => {
-      for (let d of [...dir.dirs.values()].sort((a, b) => byName.compare(label(a), label(b)))) {
+      for (let d of [...dir.dirs.values()].sort((a, b) => collator().compare(label(a), label(b)))) {
         let name = label(d);
         const rootRow = several && depth === 0;
         while (!rootRow && !d.files.length && d.dirs.size === 1) { d = [...d.dirs.values()][0]; name += `/${d.name}`; }
@@ -263,7 +269,7 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
     };
     walk(top, 0);
     return rows;
-  }, [todos, problems, passes, byKind, folded, foldedQ, q, roots]);
+  }, [todos, problems, passes, byKind, folded, foldedQ, q, roots, t]);
   const drawn = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS) : rows;
 
   // ---- What a click does ----
@@ -278,7 +284,7 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
       let start = 0;
       for (let n = 1; n < i.line && start >= 0; n++) start = text.indexOf("\n", start) + 1 || -1;
       if (start < 0 || text[start + i.col - 1] !== "[" || text[start + i.col + 1] !== "]") { look(); return; }
-      if (!editors.edit(i.path, [{ from: start + i.col, to: start + i.col + 1, insert: mark }])) say(`${baseName(i.path)} can't be changed here: it's open to read only.`);
+      if (!editors.edit(i.path, [{ from: start + i.col, to: start + i.col + 1, insert: mark }])) say(t("todo.readOnly", { file: baseName(i.path) }));
       look();
       return;
     }
@@ -288,8 +294,8 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
     const flip = (kind: "open" | "done") => setDisk((d) => { if (!d) return d; const l = d.byPath.get(i.path); if (!l) return d; const byPath = new Map(d.byPath); byPath.set(i.path, l.map((x) => (x.line === i.line && x.col === i.col ? { ...x, kind, src: x.src ? x.src.slice(0, x.col) + (kind === "done" ? "x" : " ") + x.src.slice(x.col + 1) : x.src } : x))); return { ...d, byPath }; });
     flip(done ? "done" : "open");
     try { await post("/api/code/x/todos/tick", { root: at.root, path: at.rel, line: i.line, col: i.col, done, expect: i.src }); }
-    catch (e) { flip(done ? "open" : "done"); say(`The box in ${baseName(i.path)} wasn't ${done ? "ticked" : "unticked"}: ${(e as Error).message}`); void scan(); }
-  }, [look, scan, where]);
+    catch (e) { flip(done ? "open" : "done"); say(done ? t("todo.tickError", { file: baseName(i.path), error: (e as Error).message }) : t("todo.untickError", { file: baseName(i.path), error: (e as Error).message })); void scan(); }
+  }, [look, scan, where, t]);
   const isBox = (i: Item) => i.kind === "open" || i.kind === "done";
 
   const toggleKind = (k: Kind) => setOff((o) => { const n = o.includes(k) ? o.filter((x) => x !== k) : [...o, k]; kept.set("code-todo-off", n); return n; });
@@ -346,11 +352,11 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
   };
   /** Which folder a file or folder is in, and its path there ("" for a folder of the view itself). */
   const placeOf = (path: string) => { const at = where(`${path}/`); return at && { root: at.root, rel: at.rel.slice(0, -1) }; };
-  const copy = (text: string) => { navigator.clipboard?.writeText(text).catch(() => say("The path couldn't be copied: the browser didn't allow it.")); };
+  const copy = (text: string) => { navigator.clipboard?.writeText(text).catch(() => say(t("stats.copyError"))); };
   const inFolder = (path: string) => placeOf(path)?.rel || path;
   const ignore = (path: string, dir: boolean) => {
     // (What's in a folder that's ignored now goes with it: the folder's entry is enough.)
-    keepIgnored([...ignored.filter((x) => x.path !== path && !x.path.startsWith(`${path}/`) ), { path, dir }].sort((a, b) => byName.compare(a.path, b.path)));
+    keepIgnored([...ignored.filter((x) => x.path !== path && !x.path.startsWith(`${path}/`) ), { path, dir }].sort((a, b) => collator().compare(a.path, b.path)));
   };
   const menuItem = (Icon: LucideIcon, label: string, run: () => void, hint = "") => (
     <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(menu?.keys ?? false); run(); }}><Icon /><span className="grow">{label}</span>{hint && <span className="cap">{hint}</span>}</button>
@@ -389,41 +395,41 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
     const on = r.id === sel ? " sel" : "";
     switch (r.t) {
       case "sec": return (
-        <div key={r.id} role="treeitem" aria-expanded={r.open} className={`td-sec${on}`} title={r.open ? `Fold ${r.name.toLowerCase()} away` : `Show ${r.name.toLowerCase()}`} onClick={() => { setSel(r.id); fold(r.id); }}>
-          <ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><span>{r.name}</span><b>{r.n.toLocaleString()}</b>
+        <div key={r.id} role="treeitem" aria-expanded={r.open} className={`td-sec${on}`} title={r.open ? t("git.group.collapseTip") : t("git.group.expandTip")} onClick={() => { setSel(r.id); fold(r.id); }}>
+          <ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><span>{r.name}</span><b>{formatNumber(r.n)}</b>
         </div>
       );
       case "dir": return (
-        <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row${on}`} title={`${r.title}\n${count(r.n, "item", "items")}${r.path ? "\nRight-click to ignore it" : ""}`} onClick={() => { setSel(r.id); fold(r.id); }} onContextMenu={(e) => openMenu(e, r)}>
-          {guides(r.depth)}<ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><Folder className="cs-ico dir" /><span className="cs-label">{r.name}</span><b className="td-n">{r.n.toLocaleString()}</b>
+        <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row${on}`} title={`${r.title}\n${count(r.n, ITEMS)}${r.path ? `\n${t("todo.ignoreHint")}` : ""}`} onClick={() => { setSel(r.id); fold(r.id); }} onContextMenu={(e) => openMenu(e, r)}>
+          {guides(r.depth)}<ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><Folder className="cs-ico dir" /><span className="cs-label">{r.name}</span><b className="td-n">{formatNumber(r.n)}</b>
         </div>
       );
       case "file": {
         const { Icon, tint } = fileKind(r.path), dir = dirName(r.path), flat = r.id.startsWith("pf:");
         return (
-          <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row${r.path === active ? " on" : ""}${on}`} title={`${r.path}\n${count(r.n, "item", "items")}\nRight-click to ignore it`} onClick={() => { setSel(r.id); fold(r.id); }} onContextMenu={(e) => openMenu(e, r)}>
+          <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row${r.path === active ? " on" : ""}${on}`} title={`${r.path}\n${count(r.n, ITEMS)}\n${t("todo.ignoreHint")}`} onClick={() => { setSel(r.id); fold(r.id); }} onContextMenu={(e) => openMenu(e, r)}>
             {guides(r.depth)}<ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{baseName(r.path)}{flat && dir && <small> {dir}</small>}</span>
-            {hidden?.(r.path) && <span className="cs-lock" title="Kept from the model"><Lock /></span>}<b className="td-n">{r.n.toLocaleString()}</b>
+            {hidden?.(r.path) && <span className="cs-lock" title={t("problems.hiddenTip")}><Lock /></span>}<b className="td-n">{formatNumber(r.n)}</b>
           </div>
         );
       }
       case "kind": {
         const k = KIND[r.kind];
         return (
-          <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row${on}`} title={count(r.n, k.name, k.many)} onClick={() => { setSel(r.id); fold(r.id); }}>
-            <ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><k.Icon className={`cs-ico td-k-${k.id}`} /><span className="cs-label">{k.id === "open" ? "Open boxes" : k.id === "done" ? "Ticked boxes" : k.name}</span><b className="td-n">{r.n.toLocaleString()}</b>
+          <div key={r.id} role="treeitem" aria-expanded={r.open} className={`cs-row${on}`} title={count(r.n, k.count)} onClick={() => { setSel(r.id); fold(r.id); }}>
+            <ChevronRight className={`cs-chev${r.open ? " open" : ""}`} /><k.Icon className={`cs-ico td-k-${k.id}`} /><span className="cs-label">{t(k.group)}</span><b className="td-n">{formatNumber(r.n)}</b>
           </div>
         );
       }
       case "item": {
         const i = r.item, k = KIND[i.kind], box = isBox(i);
         return (
-          <div key={r.id} role="treeitem" className={`cs-row td-item${i.kind === "done" ? " done" : ""}${on}`} title={`${i.path}:${i.line}\n${k.name}${i.text ? `: ${i.text}` : ""}\nClick to go to the line`} onClick={() => { setSel(r.id); go(i); }} onContextMenu={(e) => openMenu(e, r)}>
+          <div key={r.id} role="treeitem" className={`cs-row td-item${i.kind === "done" ? " done" : ""}${on}`} title={`${i.path}:${i.line}\n${t(k.name)}${i.text ? `: ${i.text}` : ""}`} onClick={() => { setSel(r.id); go(i); }} onContextMenu={(e) => openMenu(e, r)}>
             {guides(r.depth)}
             {box
-              ? <input type="checkbox" className="td-box" tabIndex={-1} checked={i.kind === "done"} aria-label={i.kind === "done" ? "Untick it" : "Tick it off"} title={i.kind === "done" ? "Untick this box in the file" : "Tick this box off in the file"} onClick={(e) => e.stopPropagation()} onChange={() => { setSel(r.id); void tick(i); }} />
+              ? <input type="checkbox" className="td-box" tabIndex={-1} checked={i.kind === "done"} aria-label={i.kind === "done" ? t("todo.untick") : t("todo.tick")} title={i.kind === "done" ? t("todo.untick") : t("todo.tick")} onClick={(e) => e.stopPropagation()} onChange={() => { setSel(r.id); void tick(i); }} />
               : <k.Icon className={`cs-ico td-k-${k.id}`} />}
-            <span className="cs-label">{i.text || <em>{k.name}</em>}</span>
+            <span className="cs-label">{i.text || <em>{t(k.name)}</em>}</span>
             <small>{r.where ? `${baseName(i.path)}:${i.line}` : i.line}</small>
           </div>
         );
@@ -440,22 +446,22 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
       <div className="td-top">
         <div className="cs-find">
           <Search />
-          <input ref={findEl} value={query} spellCheck={false} placeholder="Filter the to-dos" aria-label="Filter the to-dos by their words, their file or their kind" title="Show only the to-dos with these words, in a file of this name, or of this kind"
+          <input ref={findEl} value={query} spellCheck={false} placeholder={t("todo.filterPlaceholder")} aria-label={t("todo.filterPlaceholder")} title={t("todo.filterTip")}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } else if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); const r = drawn[0]; if (r) { setSel(r.id); listEl.current?.focus(); } } }} />
-          {query && <button type="button" className="icon-btn" title="Show all of them again (Esc)" onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button>}
+          {query && <button type="button" className="icon-btn" title={t("problems.clearTip")} onClick={() => { setQuery(""); findEl.current?.focus(); }}><X /></button>}
         </div>
-        <button type="button" className={`icon-btn${byKind ? " on" : ""}`} aria-pressed={byKind} title={byKind ? "Grouped by kind. Click to list them by file again" : "Listed by file. Click to group them by kind instead (all the FIXMEs together)"} onClick={() => { setByKind(!byKind); kept.set("code-todo-group", byKind ? "file" : "kind"); }}>{byKind ? <Tags /> : <ListTree />}</button>
-        <button type="button" className="icon-btn" disabled={!folds.length} title={allFolded ? "Unfold every file, to see the to-dos in them" : "Fold every file, to see only where the to-dos are"} onClick={foldAll}>{allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}</button>
-        <button type="button" className="icon-btn" disabled={state.busy} title={state.busy ? "Looking through the folder…" : "Look through the folder again (it's also done by itself when files change)"} onClick={() => void scan()}>{state.busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
+        <button type="button" className={`icon-btn${byKind ? " on" : ""}`} aria-pressed={byKind} title={byKind ? t("todo.byFileTip") : t("todo.byKindTip")} onClick={() => { setByKind(!byKind); kept.set("code-todo-group", byKind ? "file" : "kind"); }}>{byKind ? <Tags /> : <ListTree />}</button>
+        <button type="button" className="icon-btn" disabled={!folds.length} title={allFolded ? t("problems.expandAllTip") : t("problems.collapseAllTip")} onClick={foldAll}>{allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}</button>
+        <button type="button" className="icon-btn" disabled={state.busy} title={state.busy ? t("todo.scanning") : t("todo.rescanTip")} onClick={() => void scan()}>{state.busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
       </div>
       {kinds.length > 0 && (
-        <div className="td-kinds" role="group" aria-label="Which kinds are listed">
+        <div className="td-kinds" role="group" aria-label={t("todo.kindsAria")}>
           {kinds.map((k) => {
             const isOff = off.includes(k.id), n = counts[k.id];
             return (
               <button type="button" key={k.id} className={`td-kind${isOff ? "" : " on"}`} aria-pressed={!isOff}
-                title={`${count(n, k.name, k.many)}${k.id === "done" ? " (done)" : ""}. ${isOff ? "Hidden: click to list them" : k.id === "done" ? "Click to hide what's done" : "Click to hide them"}`} onClick={() => toggleKind(k.id)}>
+                title={`${count(n, k.count)}${isOff ? ` · ${t("todo.hidden")}` : ""}`} onClick={() => toggleKind(k.id)}>
                 <k.Icon className={`td-k-${k.id}`} /><span>{n > 999 ? "999+" : n}</span>
               </button>
             );
@@ -463,41 +469,41 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
         </div>
       )}
       {state.error && (
-        <div className="cs-note warn"><TriangleAlert /><span>The folder couldn't be looked through: {state.error}</span><button type="button" className="link-btn" onClick={() => void scan()}>Try again</button></div>
+        <div className="cs-note warn"><TriangleAlert /><span>{t("todo.scanError", { error: state.error })}</span><button type="button" className="link-btn" onClick={() => void scan()}>{t("common:actions.tryAgain")}</button></div>
       )}
       {!disk && !state.error
-        ? <div className="cs-note"><LoaderCircle className="spin" /><span>Looking through the folder…</span></div>
+        ? <div className="cs-note"><LoaderCircle className="spin" /><span>{t("todo.scanning")}</span></div>
         : nothing && !state.error
-          ? <div className="cs-note"><span>{allIgnored ? "Nothing to do here, but for what's ignored (at the bottom)." : "Nothing to do here. A TODO or FIXME in a comment, or a “- [ ]” box in a Markdown file, is listed here once it's written."}</span></div>
+          ? <div className="cs-note"><span>{allIgnored ? t("todo.onlyIgnored") : t("todo.empty")}</span></div>
           : !drawn.length && !nothing
-            ? <div className="cs-note"><span>{q ? `Nothing here matches “${query.trim()}”.` : "Everything that was found is of a kind that's switched off above."}</span></div>
+            ? <div className="cs-note"><span>{q ? t("todo.noMatch", { query: query.trim() }) : t("todo.allHidden")}</span></div>
             : (
-              <div ref={listEl} className="cs-tree td-tree" role="tree" tabIndex={0} aria-label="To-dos" onKeyDown={keys} onClick={() => listEl.current?.focus({ preventScroll: true })} onFocus={(e) => { if (!sel && drawn[0] && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) setSel(drawn[0].id); }}>
+              <div ref={listEl} className="cs-tree td-tree" role="tree" tabIndex={0} aria-label={t("todo.todos")} onKeyDown={keys} onClick={() => listEl.current?.focus({ preventScroll: true })} onFocus={(e) => { if (!sel && drawn[0] && e.target === e.currentTarget && e.currentTarget.matches(":focus-visible")) setSel(drawn[0].id); }}>
                 {drawn.map(draw)}
-                {rows.length > MAX_ROWS && <div className="cs-row note"><span className="cs-label">…and {(rows.length - MAX_ROWS).toLocaleString()} more rows. Filter, or fold some files, to get to them.</span></div>}
-                {disk?.more && <div className="cs-row note" title="The folder has more files or more to-dos than are read in one go"><span className="cs-label">The folder has more than is listed here.</span></div>}
+                {rows.length > MAX_ROWS && <div className="cs-row note"><span className="cs-label">{t("problems.moreRows", { count: rows.length - MAX_ROWS, n: formatNumber(rows.length - MAX_ROWS) })}</span></div>}
+                {disk?.more && <div className="cs-row note" ><span className="cs-label">{t("todo.more")}</span></div>}
               </div>
             )}
       {!disk && !state.error || nothing || !drawn.length ? <div className="td-fill" /> : null}
       {ignored.length > 0 && (
         <div className={`cs-sec td-ignored${ignoredOpen ? " open" : ""}`}>
           <div className="td-ignored-head">
-            <button type="button" className="cs-sec-head" aria-expanded={ignoredOpen} title={ignoredOpen ? "Fold the ignored folders and files away" : "Show the folders and files that are left out, to bring them back"} onClick={() => { setIgnoredOpen(!ignoredOpen); kept.set("code-todo-ignored-open", !ignoredOpen); }}>
-              <ChevronRight className={`cs-chev${ignoredOpen ? " open" : ""}`} /><span>Ignored</span><small>{leftOutN ? count(leftOutN, "item", "items") + " left out" : ""}</small><b>{ignored.length}</b>
+            <button type="button" className="cs-sec-head" aria-expanded={ignoredOpen} title={ignoredOpen ? t("git.group.collapseTip") : t("git.group.expandTip")} onClick={() => { setIgnoredOpen(!ignoredOpen); kept.set("code-todo-ignored-open", !ignoredOpen); }}>
+              <ChevronRight className={`cs-chev${ignoredOpen ? " open" : ""}`} /><span>{t("todo.ignored")}</span><small>{leftOutN ? count(leftOutN, "todo.leftOut") : ""}</small><b>{ignored.length}</b>
             </button>
-            {ignoredOpen && <button type="button" className="icon-btn" title="Bring them all back into the list" onClick={() => keepIgnored([])}><Undo2 /></button>}
+            {ignoredOpen && <button type="button" className="icon-btn" title={t("todo.restoreAllTip")} onClick={() => keepIgnored([])}><Undo2 /></button>}
           </div>
           {ignoredOpen && (
-            <div className="cs-sec-body" role="list" aria-label="Ignored folders and files">
+            <div className="cs-sec-body" role="list" aria-label={t("todo.ignored")}>
               {ignored.map((x) => {
                 const { Icon, tint } = x.dir ? { Icon: Folder, tint: "" } : fileKind(x.path), n = leftOut.get(x.path) || 0;
                 // (A folder of the view itself goes by its name.)
                 const name = roots.find((r) => r.prefix && r.prefix === `${x.path}/`)?.name || baseName(x.path);
                 return (
-                  <div key={x.path} role="listitem" className="cs-row td-ign" title={`${x.path}${x.dir ? "/" : ""}\n${n ? `${count(n, "item", "items")} left out` : "Nothing in it is a to-do now"}`}>
+                  <div key={x.path} role="listitem" className="cs-row td-ign" title={`${x.path}${x.dir ? "/" : ""}\n${n ? count(n, "todo.leftOut") : t("todo.nothingIgnored")}`}>
                     <Icon className={`cs-ico${x.dir ? " dir" : tint ? ` t-${tint}` : ""}`} /><span className="cs-label">{name}{dirName(x.path) && <small> {dirName(x.path)}</small>}</span>
-                    {n > 0 && <b className="td-n">{n.toLocaleString()}</b>}
-                    <button type="button" className="icon-btn" title={`Bring ${x.dir ? "this folder" : "this file"} back into the list`} aria-label={`Bring ${x.path} back`} onClick={() => keepIgnored(ignored.filter((y) => y !== x))}><Undo2 /></button>
+                    {n > 0 && <b className="td-n">{formatNumber(n)}</b>}
+                    <button type="button" className="icon-btn" title={t("todo.restoreTip")} aria-label={t("todo.restoreAria", { path: x.path })} onClick={() => keepIgnored(ignored.filter((y) => y !== x))}><Undo2 /></button>
                   </div>
                 );
               })}
@@ -506,14 +512,14 @@ function Todos({ root, roots, active, open, editors, say, changeN, shown, hidden
         </div>
       )}
       {menu && createPortal(
-        <div ref={menuEl} className="menu cs-ctx td-ctx" style={{ left: menu.x, top: menu.y }} role="menu" aria-label={baseName(menu.path) || "The folder"} onKeyDown={menuKeys} onContextMenu={(e) => e.preventDefault()}>
-          {menu.item && menuItem(CornerDownRight, "Go to the line", () => go(menu.item!), "Enter")}
-          {menu.item && isBox(menu.item) && menuItem(menu.item.kind === "done" ? SquareDashed : SquareCheckBig, menu.item.kind === "done" ? "Untick the box" : "Tick the box", () => void tick(menu.item!), "Space")}
-          {!menu.dir && !menu.item && menuItem(FolderOpen, "Open it", () => open(menu.path))}
-          {menu.path && menuItem(EyeOff, menu.dir ? "Ignore this folder" : "Ignore this file", () => ignore(menu.path, menu.dir))}
+        <div ref={menuEl} className="menu cs-ctx td-ctx" style={{ left: menu.x, top: menu.y }} role="menu" aria-label={baseName(menu.path) || t("todo.thisFolder")} onKeyDown={menuKeys} onContextMenu={(e) => e.preventDefault()}>
+          {menu.item && menuItem(CornerDownRight, t("todo.goToLine"), () => go(menu.item!), "Enter")}
+          {menu.item && isBox(menu.item) && menuItem(menu.item.kind === "done" ? SquareDashed : SquareCheckBig, menu.item.kind === "done" ? t("todo.untick") : t("todo.tick"), () => void tick(menu.item!), "Space")}
+          {!menu.dir && !menu.item && menuItem(FolderOpen, t("git.group.openTip"), () => open(menu.path))}
+          {menu.path && menuItem(EyeOff, menu.dir ? t("todo.ignoreFolder") : t("todo.ignoreFile"), () => ignore(menu.path, menu.dir))}
           <hr />
-          {menuItem(Copy, "Copy its path", () => copy(fullPath(menu.path)))}
-          {placeOf(menu.path)?.rel && menuItem(Copy, "Copy its path in the folder", () => copy(inFolder(menu.path)))}
+          {menuItem(Copy, t("todo.copyPath"), () => copy(fullPath(menu.path)))}
+          {placeOf(menu.path)?.rel && menuItem(Copy, t("todo.copyRelativePath"), () => copy(inFolder(menu.path)))}
         </div>,
         document.body,
       )}

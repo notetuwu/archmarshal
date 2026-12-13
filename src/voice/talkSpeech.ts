@@ -14,8 +14,8 @@ export interface LineToSay { text: string; begin?: (t: { start: number; dur: num
 /** What ./speak.ts gives. */
 export interface SpeakModule {
   speakReady(): Promise<boolean>;
-  speak(text: string, opts?: { voice?: string; rate?: number; interrupt?: boolean }): Promise<void>;
-  speakLines(items: LineToSay[], opts?: { voice?: string; rate?: number; interrupt?: boolean }): Promise<void>;
+  speak(text: string, opts?: { voice?: string; rate?: number; interrupt?: boolean; lang?: "en" | "de" }): Promise<void>;
+  speakLines(items: LineToSay[], opts?: { voice?: string; rate?: number; interrupt?: boolean; lang?: "en" | "de" }): Promise<void>;
   stopSpeaking(): void;
   pauseSpeaking(): void;
   resumeSpeaking(): void;

@@ -4,6 +4,7 @@
 // message box, one in a message sent — clicks to open it here, with the pictures around it to click through.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, TriangleAlert, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { shotUrl } from "./loop/loop";
 
 /** One picture of a set: what to show, and the words over it (a round, a file's name) and beside it. */
@@ -40,6 +41,7 @@ export function openShotGallery(chatId: string, shots: { name: string; of?: stri
 
 /** The viewer itself, mounted once (App.tsx): shows whatever `openPictures` last told it. */
 export function PictureViewer() {
+  const { t } = useTranslation("common");
   const st = useSyncExternalStore(subscribe, () => showing, () => showing);
   const dlg = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -164,7 +166,7 @@ export function PictureViewer() {
   if (!st) return null;
   const { items, at } = st, cur = items[at], many = items.length > 1;
   return (
-    <dialog ref={dlg} className={`pv${many ? " gallery" : ""}`} aria-label="A picture, large" onClose={closePictures}
+    <dialog ref={dlg} className={`pv${many ? " gallery" : ""}`} aria-label={t("pictures.aria")} onClose={closePictures}
       onClick={(e) => {
         const t = e.target as HTMLElement;
         if (t.closest(".pv-x, .pv-nav, .pv-bar, .pv-strip")) return; // those have their own business
@@ -182,18 +184,18 @@ export function PictureViewer() {
       onKeyDown={(e) => { if (many && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } }}>
       <div className="pv-stage" ref={stage}>
         {bad
-          ? <div className="pv-bad"><TriangleAlert /> <span>That picture isn't there any more.</span></div>
-          : <img ref={img} src={cur.src} alt={cur.title || cur.caption || "A picture"} draggable={false} onError={() => setBad(true)} />}
+          ? <div className="pv-bad"><TriangleAlert /> <span>{t("pictures.missing")}</span></div>
+          : <img ref={img} src={cur.src} alt={cur.title || cur.caption || t("pictures.alt")} draggable={false} onError={() => setBad(true)} />}
       </div>
-      <button type="button" className="pv-x" title="Close (Esc)" onClick={closePictures}><X /></button>
+      <button type="button" className="pv-x" title={t("actions.closeEscTip")} onClick={closePictures}><X /></button>
       {many && <>
-        <button type="button" className="pv-nav prev" title="The picture before (left arrow)" onClick={() => step(-1)}><ChevronLeft /></button>
-        <button type="button" className="pv-nav next" title="The next picture (right arrow)" onClick={() => step(1)}><ChevronRight /></button>
+        <button type="button" className="pv-nav prev" title={t("pictures.prevTip")} onClick={() => step(-1)}><ChevronLeft /></button>
+        <button type="button" className="pv-nav next" title={t("pictures.nextTip")} onClick={() => step(1)}><ChevronRight /></button>
       </>}
       <div className="pv-bar">
         {many && <span className="pv-count">{at + 1} / {items.length}</span>}
         {(cur.title || cur.caption) && <span className="pv-caption">{cur.title && <b>{cur.title}</b>}{cur.title && cur.caption ? " · " : ""}{cur.caption}</span>}
-        <span className="pv-hint">Scroll to zoom · drag to move</span>
+        <span className="pv-hint">{t("pictures.hint")}</span>
       </div>
       {many && (
         <div className="pv-strip" ref={strip}>

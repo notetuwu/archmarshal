@@ -9,6 +9,7 @@
 // by chat with noteBrowser), and a change is a "setting" event of the chat's running turn, which the page that follows
 // it carries out (src/ownSettings.ts). No new connection: the turn's own stream is the one the page already reads.
 import { PRESETS, type Theme } from "../../shared/theme";
+import { MANNERS } from "../../shared/manner";
 import { BROWSER_IDS, NEVER, neverAnswer, SETTINGS, sayValue, tableProblems, type NeverDef, type SettingDef } from "../../shared/own-settings";
 import { projectList } from "../projects";
 import { readSettings, writeSettings } from "../store";
@@ -30,7 +31,7 @@ export function noteBrowser(chatId: string, values: unknown) {
   const clean: Record<string, unknown> = {};
   for (const id of BROWSER_IDS) {
     const v = (values as Record<string, unknown>)[id];
-    if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 300)) clean[id] = v;
+    if (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 600)) clean[id] = v;
   }
   if (!Object.keys(clean).length) return;
   browser.set(chatId, clean);
@@ -55,9 +56,10 @@ async function readOne(s: SettingDef, ctx: OwnContext, item = ""): Promise<unkno
   }
   switch (s.id) {
     case "voice.input": { const b = ok(await reach.route("GET", "/api/voice"), "Voice input couldn't be read"); return b.engine || null; }
-    case "voice.whisper": case "voice.parakeet": return !!ok(await reach.route("GET", "/api/voice"), "Voice input couldn't be read")[s.id.slice(6)]?.installed;
+    case "voice.whisper": case "voice.parakeet": case "voice.ultra": return !!ok(await reach.route("GET", "/api/voice"), "Voice input couldn't be read")[s.id.slice(6)]?.installed;
     case "speech.voices": return !!ok(await reach.route("GET", "/api/voice/speech"), "Reading aloud couldn't be read").installed;
-    case "speech.voice": case "speech.rate": case "speech.auto": return ok(await reach.route("GET", "/api/voice/speech"), "Reading aloud couldn't be read")[s.id.slice(7)];
+    case "speech.kokoro": return !!ok(await reach.route("GET", "/api/voice/speech"), "Reading aloud couldn't be read").kokoro?.installed;
+    case "speech.voice": case "speech.voiceDe": case "speech.rate": case "speech.auto": return ok(await reach.route("GET", "/api/voice/speech"), "Reading aloud couldn't be read")[s.id.slice(7)];
     case "editor.suggest": case "editor.suggestModel": case "editor.suggestDelay": case "editor.suggestSize": case "editor.suggestWake": {
       const b = ok(await reach.route("GET", "/api/code/x/complete"), "The editor's suggestions couldn't be read");
       return b.settings?.[SUGGEST[s.id]];
@@ -106,9 +108,9 @@ async function writeOne(s: SettingDef, v: unknown, ctx: OwnContext, item = ""): 
   } else {
     switch (s.id) {
       case "voice.input": ok(await reach.route("PUT", "/api/voice/engine", { engine: v }), "Voice input's model wasn't changed"); break;
-      case "voice.whisper": case "voice.parakeet": ok(await reach.route(v ? "POST" : "DELETE", `/api/voice/${s.id.slice(6)}`), v ? "The download didn't start" : "It wasn't removed"); break;
-      case "speech.voices": ok(await reach.route(v ? "POST" : "DELETE", "/api/voice/supertonic"), v ? "The download didn't start" : "They weren't removed"); break;
-      case "speech.voice": case "speech.rate": case "speech.auto": ok(await reach.route("PUT", "/api/voice/speech", { [s.id.slice(7)]: v }), "Reading aloud wasn't changed"); break;
+      case "voice.whisper": case "voice.parakeet": case "voice.ultra": ok(await reach.route(v ? "POST" : "DELETE", `/api/voice/${s.id.slice(6)}`), v ? "The download didn't start" : "It wasn't removed"); break;
+      case "speech.voices": case "speech.kokoro": ok(await reach.route(v ? "POST" : "DELETE", `/api/voice/${s.id === "speech.kokoro" ? "kokoro" : "supertonic"}`), v ? "The download didn't start" : "It wasn't removed"); break;
+      case "speech.voice": case "speech.voiceDe": case "speech.rate": case "speech.auto": ok(await reach.route("PUT", "/api/voice/speech", { [s.id.slice(7)]: v }), "Reading aloud wasn't changed"); break;
       case "editor.suggest": case "editor.suggestModel": case "editor.suggestDelay": case "editor.suggestSize": case "editor.suggestWake":
         ok(await reach.route("PUT", "/api/code/x/complete", { [SUGGEST[s.id]]: v }), "The editor's suggestions weren't changed"); break;
       case "lsp": ok(await reach.route(v ? "POST" : "DELETE", v ? `/api/code/lsp/${item}/install` : `/api/code/lsp/${item}`, v ? {} : undefined), v ? "It wasn't installed" : "It wasn't removed"); break;
@@ -161,6 +163,12 @@ async function valueOf(s: SettingDef, raw: unknown, ctx: OwnContext): Promise<un
         }
         return what ? { show, project: "", app: what } : bad("say which app (its id).");
       }
+      // (A manner: a preset by its id or name, or one of the person's own as the page listed them.)
+      if (s.id === "talk.manner") {
+        const own = String(browserOf(ctx.chatId)?.["talk.ownManners"] || "").split(";").map((n) => n.trim()).filter(Boolean);
+        const hit = MANNERS.find((m) => m.id === low || m.name.toLowerCase() === low)?.name || own.find((n) => n.toLowerCase() === low);
+        return hit || bad(`it's one of ${MANNERS.map((m) => m.name).join(", ")}${own.length ? `, or one of the user's own: ${own.join(", ")}` : ""}.`);
+      }
       if (said.length > (s.most || 300)) return bad(`it's at most ${s.most} characters.`);
       if (s.id === "theme.brand" && !said) return bad("it needs a name.");
       return said;
@@ -170,7 +178,7 @@ async function valueOf(s: SettingDef, raw: unknown, ctx: OwnContext): Promise<un
 }
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const sayStart = (v: any) => (typeof v === "string" ? v : v?.show === "project" ? `project ${projectList().find((p) => p.id === v.project)?.name || v.project}` : v?.show === "app" ? `app ${v.app}` : v?.show);
-const say = (s: SettingDef, v: unknown) => (s.id === "start" ? sayStart(v) : s.id === "theme.preset" && v === "" ? "none (changed by hand)" : s.id === "chat.instructions" && typeof v === "string" && v.length > 160 ? `"${v.slice(0, 160)}…"` : sayValue(s, v));
+const say = (s: SettingDef, v: unknown) => (s.id === "start" ? sayStart(v) : s.id === "theme.preset" && v === "" ? "none (changed by hand)" : (s.id === "chat.instructions" || s.id === "talk.mannerWords") && typeof v === "string" && v.length > 160 ? `"${v.slice(0, 160)}…"` : sayValue(s, v));
 
 // ---- Which setting a model means, and the guard -------------------------------------------------------------------
 
@@ -261,7 +269,7 @@ const change: OwnTool = {
     const v = await valueOf(s, a.value, ctx), was = await readOne(s, ctx).catch(() => undefined);
     if (s.id === "voice.input" && !ok(await reach.route("GET", "/api/voice"), "Voice input couldn't be read")[String(v)]?.installed) throw new Refused(`${sayValue(s, v)} isn't downloaded: download it first (download_part voice.${v}), after the user said yes to that.`);
     if (was !== undefined && sameValue(was, s.id === "start" ? sayStart(v) : v)) return { text: `"${s.title}" is ${say(s, v)} already: nothing to change.` };
-    const desktop = s.id === "chat.alerts" && v === "desktop" ? " (The browser has to allow notifications too: if it hasn't, the user allows them in Settings → How it answers.)" : "";
+    const desktop = s.id === "chat.alerts" && v === "desktop" ? " (The browser has to allow notifications too: if it hasn't, the user allows them in Settings → Chat.)" : "";
     return {
       ask: `Change "${s.title}" (Settings → ${s.place}) from ${was === undefined ? "what it is now" : say(s, was)} to ${say(s, v)}?`,
       go: async () => {
@@ -275,7 +283,7 @@ const change: OwnTool = {
 const download: OwnTool = {
   name: "download_part", label: ["Download or remove a part", "Downloading or removing a part", "Downloaded or removed a part"], kinds: ["chat", "code", "talk"], risk: "changes the computer",
   about: (a) => `${text(a.action)} ${text(a.item) || text(a.part)}`.trim(),
-  description: "Downloads (installs) or removes a part of Archmarshal that isn't there until it's wanted: a language server for the code editor (part \"lsp\" with item its id, from settings_read find \"lsp\"), a voice-input model (\"voice.whisper\", \"voice.parakeet\"), or the voices that read answers aloud (\"speech.voices\"). The user is asked first, with what it is and how big.",
+  description: "Downloads (installs) or removes a part of Archmarshal that isn't there until it's wanted: a language server for the code editor (part \"lsp\" with item its id, from settings_read find \"lsp\"), a voice-input model (\"voice.whisper\", \"voice.parakeet\", \"voice.ultra\"), or the voices that read answers aloud (\"speech.voices\"). The user is asked first, with what it is and how big.",
   parameters: { type: "object", properties: {
     part: { type: "string", enum: SETTINGS.filter((s) => s.kind === "installed").map((s) => s.id), description: "Which part." },
     item: str("For lsp: the language server's id."),
@@ -286,7 +294,7 @@ const download: OwnTool = {
     if (s.kind !== "installed") throw new Refused(`"${s.title}" isn't a download: use setting_change.`);
     const want = a.action === "install" ? true : a.action === "remove" ? false : (() => { throw new Refused("Say install or remove (action)."); })();
     const item = text(a.item, 60);
-    let what = s.title, size = "", from = "from huggingface.co into Archmarshal's data folder";
+    let what = s.title, size = "", from = `from huggingface.co${s.id === "speech.kokoro" ? " and github.com" : ""} into Archmarshal's data folder`;
     if (s.id === "lsp") {
       if (!/^[\w-]{1,40}$/.test(item)) throw new Refused("Say which language server (item): its id, from settings_read with find \"lsp\".");
       const b: any = await readOne(s, ctx), one = (b.servers || []).find((x: any) => x.id === item);
@@ -299,8 +307,8 @@ const download: OwnTool = {
     } else {
       const was = await readOne(s, ctx);
       if (was === want) return { text: `${s.title} is ${want ? "downloaded" : "not there"} already.` };
-      const b: any = ok(await reach.route("GET", s.id === "speech.voices" ? "/api/voice/speech" : "/api/voice"), "Its size couldn't be read");
-      const bytes = (s.id === "speech.voices" ? b.size : b[s.id.slice(6)]?.size || 0) + (!b.voiceEngine?.installed ? b.voiceEngine?.size || 0 : 0);
+      const speech = s.id.startsWith("speech."), b: any = ok(await reach.route("GET", speech ? "/api/voice/speech" : "/api/voice"), "Its size couldn't be read");
+      const bytes = (s.id === "speech.voices" ? b.size : s.id === "speech.kokoro" ? b.kokoro?.size || 0 : b[s.id.slice(6)]?.size || 0) + (!b.voiceEngine?.installed ? b.voiceEngine?.size || 0 : 0);
       if (bytes) size = ` (about ${Math.round(bytes / 1e6)} MB${!b.voiceEngine?.installed && b.voiceEngine?.size ? ", the voice engine included" : ""})`;
     }
     return {
@@ -316,7 +324,7 @@ const download: OwnTool = {
 const defaultModel: OwnTool = {
   name: "model_default", label: ["Set the model a new chat starts with", "Setting the model a new chat starts with", "Set the model a new chat starts with"], kinds: ["chat", "code", "talk"], risk: "changes Archmarshal",
   about: (a) => text(a.model),
-  description: "Sets the model a new chat starts with (Settings → How it answers). The user is asked first. For the model of this chat, use model_switch.",
+  description: "Sets the model a new chat starts with (Settings → Chat). The user is asked first. For the model of this chat, use model_switch.",
   parameters: { type: "object", properties: { model: str("The model's name or id (models_list), or \"none\" for the first that can use tools.") }, required: ["model"] },
   run: (a, ctx) => change.run({ setting: "chat.defaultModel", value: a.model }, ctx),
 };

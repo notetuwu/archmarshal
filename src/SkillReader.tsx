@@ -7,6 +7,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, ExternalLink, LoaderCircle, X } from "lucide-react";
 import { useCopy } from "./CodeBlock";
+import { useTranslation } from "react-i18next";
 import { api } from "./api";
 
 /** Which skill: one that is here (`id`), or one a place lists (`source` with its folder `path`, or its name in the directory `skillId`). */
@@ -17,6 +18,7 @@ interface Read { text: string; file: string; files: string[]; link?: string }
 const body = (text: string) => { const end = text.startsWith("---") ? text.indexOf("\n---", 3) : -1; return end < 0 ? text : text.slice(text.indexOf("\n", end + 1) + 1); };
 
 export function SkillReader({ skill, onClose }: { skill: SkillRef; onClose: () => void }) {
+  const { t } = useTranslation("settings");
   const dialog = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState("SKILL.md");
   const [read, setRead] = useState<Read | null>(null);
@@ -39,22 +41,22 @@ export function SkillReader({ skill, onClose }: { skill: SkillRef; onClose: () =
       <div className="dialog-in">
         <div className="dialog-head">
           <h3 title={skill.name}>{skill.name}</h3>
-          <button type="button" className="icon-btn" title="Close (Esc)" onClick={() => dialog.current?.close()}><X /></button>
+          <button type="button" className="icon-btn" title={t("common:actions.closeEscTip")} onClick={() => dialog.current?.close()}><X /></button>
         </div>
         {files.length > 1 && (
-          <label className="field skill-files">One of its {files.length} files
+          <label className="field skill-files">{t("skillReader.file")}
             <select value={file} onChange={(e) => setFile(e.target.value)}>{files.map((f) => <option key={f} value={f}>{f}</option>)}</select>
           </label>
         )}
-        {!read && !note && <p className="muted"><LoaderCircle className="spin" /> Reading it…</p>}
+        {!read && !note && <p className="muted"><LoaderCircle className="spin" /> {t("skillReader.loading")}</p>}
         {note && <p className="warn">{note}</p>}
         {read && (isText
           ? <div className="reader-text skill-text md" tabIndex={0}><Markdown remarkPlugins={[remarkGfm]}>{shown}</Markdown></div>
           : <pre className="reader-text" tabIndex={0}>{shown}</pre>)}
         <div className="dialog-foot">
-          {read?.link && <a className="link-btn" href={read.link} target="_blank" rel="noreferrer" title="Its folder on GitHub, with its other files">All its files on GitHub <ExternalLink /></a>}
+          {read?.link && <a className="link-btn" href={read.link} target="_blank" rel="noreferrer" >{t("skillReader.github")} <ExternalLink /></a>}
           <span className="fill" />
-          <button type="button" className="btn small" disabled={!read} onClick={copy}>{copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}</button>
+          <button type="button" className="btn small" disabled={!read} onClick={copy}>{copied ? <Check /> : <Copy />} {copied ? t("common:actions.copied") : t("common:actions.copy")}</button>
         </div>
       </div>
     </dialog>,

@@ -3,6 +3,7 @@
 // the apps, and settings and theme at the bottom. A chat is one line: what it's doing at the left (nothing when
 // it's idle), its name, and when it was last used at the right, which gives way to its actions under the pointer.
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Ellipsis, Folder, FolderKanban, FolderOpen, Gamepad2, LayoutGrid, Menu, MessageSquare, Palette, Pencil, Plus, Search, Settings, Terminal, Trash2 } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import type { AppInfo, ChatSummary } from "../shared/types";
@@ -52,6 +53,7 @@ const stored = <T,>(key: string, or: T): T => { try { return JSON.parse(localSto
 export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, onNewChat, onOpenApp, onDeleteChat, onRenameChat, games, onGames, badges, activity, settingsOpen, onSettings,
   onProjectChat, onNewProject, onRenameProject, onDeleteProject, canBeProject, onMakeProject,
   termOpen, onTerm, savedTerms, liveTerms, onOpenSavedTerm, onNewSavedTerm, onEditSavedTerm, onDeleteSavedTerm }: Props) {
+  const { t } = useTranslation("common");
   const { projects, runs, byChat } = useContext(Projects);
   // (A chat that keeps going counts as at work between its turns, and as waiting when it wants an OK.)
   const loops = useLoops(), stateOf = (id: string) => loopRun(id, runs[id], loops[id])?.state;
@@ -90,16 +92,16 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
         onBlur={(e) => { const now = e.currentTarget.value.trim(); setNaming(""); if (now && now !== c.title) onRenameChat(c.id, now); }}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setNaming(""); }} />
     : (
-      <div key={c.id} role="button" tabIndex={0} className={`nav row${o.on ? " on" : ""}${o.inset ? " inset" : ""}`} title={`${c.title || "New chat"}${runs[c.id]?.doing && runs[c.id].state !== "idle" ? `\n${runs[c.id].doing}` : ""}`}
+      <div key={c.id} role="button" tabIndex={0} className={`nav row${o.on ? " on" : ""}${o.inset ? " inset" : ""}`} title={`${c.title || t("sidebar.newChat")}${runs[c.id]?.doing && runs[c.id].state !== "idle" ? `\n${runs[c.id].doing}` : ""}`}
         onClick={o.open} onDoubleClick={() => setNaming(c.id)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter") o.open(); if (e.key === "F2") setNaming(c.id); }}>
         <RunMark run={runs[c.id]} unread={unread(c.id, runs[c.id])} />
-        <span className="grow">{c.title || "New chat"}</span>
+        <span className="grow">{c.title || t("sidebar.newChat")}</span>
         {o.more}
         <span className="row-time">{shortAgo(c.updatedAt)}</span>
         <span className="row-acts">
           {o.acts}
-          <button className="icon-btn" title="Rename (or double-click the name)" onClick={(e) => { e.stopPropagation(); setNaming(c.id); }}><Pencil /></button>
-          <button className="icon-btn" title="Delete this chat" onClick={(e) => { e.stopPropagation(); if (confirm(`Delete "${c.title}"?`)) onDeleteChat(c.id); }}><Trash2 /></button>
+          <button className="icon-btn" title={t("actions.rename")} onClick={(e) => { e.stopPropagation(); setNaming(c.id); }}><Pencil /></button>
+          <button className="icon-btn" title={t("sidebar.deleteChatTip")} onClick={(e) => { e.stopPropagation(); if (confirm(t("sidebar.deleteChatConfirm", { title: c.title }))) onDeleteChat(c.id); }}><Trash2 /></button>
         </span>
       </div>
     ));
@@ -109,30 +111,30 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
   return (
     <nav className="side">
       <div className="side-top">
-        <button className="icon-btn" onClick={onNarrow} title={narrow ? "Show the sidebar" : "Fold the sidebar"}><Menu /></button>
+        <button className="icon-btn" onClick={onNarrow} title={narrow ? t("sidebar.expandTip") : t("sidebar.collapseTip")}><Menu /></button>
         <span className="brand"><Mark /> {theme.brand}</span>
       </div>
-      <button className={`nav${view.kind === "chat" && !view.id ? " on" : ""}`} onClick={onNewChat} title="New chat"><Plus /><span className="grow">New chat</span></button>
-      <button className={`nav${view.kind === "search" ? " on" : ""}`} onClick={() => onView({ kind: "search" })} title="Search"><Search /><span className="grow">Search</span></button>
-      {narrow && <button className={`nav${view.kind === "project" ? " on" : ""}`} onClick={onNarrow} title="Projects (shows the sidebar)"><FolderKanban /></button>}
+      <button className={`nav${view.kind === "chat" && !view.id ? " on" : ""}`} onClick={onNewChat} title={t("sidebar.newChat")}><Plus /><span className="grow">{t("sidebar.newChat")}</span></button>
+      <button className={`nav${view.kind === "search" ? " on" : ""}`} onClick={() => onView({ kind: "search" })} title={t("sidebar.search")}><Search /><span className="grow">{t("sidebar.search")}</span></button>
+      {narrow && <button className={`nav${view.kind === "project" ? " on" : ""}`} onClick={onNarrow} title={t("sidebar.projects")}><FolderKanban /></button>}
       <div className="side-scroll">
       <div role="button" tabIndex={0} className="nav group" onClick={() => setProjectsOpen((o) => !o)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setProjectsOpen((o) => !o); }}
-        title="Projects: a folder with several chats that can work in it at the same time">
-        <FolderKanban /><span className="grow">Projects</span>
-        <button className="icon-btn" title="New project: pick its folder. A project is a folder with several chats that can work at the same time." onClick={(e) => { e.stopPropagation(); onNewProject(); }}><Plus /></button>
+>
+        <FolderKanban /><span className="grow">{t("sidebar.projects")}</span>
+        <button className="icon-btn" title={t("sidebar.newProjectTip")} onClick={(e) => { e.stopPropagation(); onNewProject(); }}><Plus /></button>
         <Chev open={projectsOpen} />
       </div>
       {projectsOpen && (
         <div className="side-list projects">
           {projects.length === 0 && (
-            <button className="nav row quiet pj-first" onClick={onNewProject} title="Pick the folder the project works in">
-              <span className="grow"><b>New project…</b><small>A folder with several chats that can work at the same time.</small></span>
+            <button className="nav row quiet pj-first" onClick={onNewProject}>
+              <span className="grow"><b>{t("sidebar.firstProject")}</b><small>{t("sidebar.firstProjectAbout")}</small></span>
             </button>
           )}
           {projects.map((p) => {
             const here = view.kind === "project" && view.id === p.id;
             const state = p.chats.some((c) => stateOf(c.id) === "waiting") ? "waiting" : p.chats.some((c) => stateOf(c.id) === "working") ? "working" : p.chats.some((c) => stateOf(c.id) === "error") ? "error" : "idle";
-            const says = state === "waiting" ? "A chat of this project waits for you" : state === "working" ? "A chat of this project is working" : state === "error" ? "A chat of this project ended with an error" : "";
+            const says = state === "waiting" ? t("sidebar.projectWaiting") : state === "working" ? t("sidebar.projectWorking") : state === "error" ? t("sidebar.projectError") : "";
             return naming === p.id
               ? <input key={p.id} className="rename" autoFocus defaultValue={p.name} maxLength={80} onFocus={(e) => e.currentTarget.select()}
                   onBlur={(e) => { const now = e.currentTarget.value.trim(); setNaming(""); if (now && now !== p.name) onRenameProject(p.id, now); }}
@@ -142,53 +144,53 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
                   onClick={() => onProjectChat(p.id)} onDoubleClick={() => setNaming(p.id)} onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter") onProjectChat(p.id); if (e.key === "F2") setNaming(p.id); }}>
                   {here ? <FolderOpen className="pj-folder" /> : <Folder className="pj-folder" />}
                   <span className="grow">{p.name}</span>
-                  <span className="row-time">{state === "idle" ? <span title={`${p.chats.length} chat${p.chats.length === 1 ? "" : "s"}`}>{p.chats.length || ""}</span> : <RunMark run={{ chatId: "", state, since: 0, doing: says }} />}</span>
+                  <span className="row-time">{state === "idle" ? <span title={t("sidebar.chatCount", { count: p.chats.length })}>{p.chats.length || ""}</span> : <RunMark run={{ chatId: "", state, since: 0, doing: says }} />}</span>
                   <span className="row-acts">
-                    <button className="icon-btn" title="Rename or remove this project" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ p, x: r.left, y: r.bottom + 4 }); }}><Ellipsis /></button>
+                    <button className="icon-btn" title={t("sidebar.projectMenuTip")} aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ p, x: r.left, y: r.bottom + 4 }); }}><Ellipsis /></button>
                   </span>
                 </div>
               );
           })}
         </div>
       )}
-      <button className="nav group" onClick={() => setChatsOpen((o) => !o)} title="Chats that belong to no project"><MessageSquare /><span className="grow">Chats</span><Chev open={chatsOpen} /></button>
+      <button className="nav group" onClick={() => setChatsOpen((o) => !o)}><MessageSquare /><span className="grow">{t("sidebar.chats")}</span><Chev open={chatsOpen} /></button>
       {chatsOpen && (
         <div className="side-list chats">
-          {plain.length === 0 && <span className="nav row quiet"><span className="row-mark" /><span className="grow">None yet</span></span>}
+          {plain.length === 0 && <span className="nav row quiet"><span className="row-mark" /><span className="grow">{t("sidebar.noChats")}</span></span>}
           {plain.map((c) => row(c, { on: view.kind === "chat" && view.id === c.id, open: () => onView({ kind: "chat", id: c.id }),
-            acts: canBeProject === c.id && onMakeProject && <button className="icon-btn" title="Make this chat a project: its folder, with several chats that can work at the same time" onClick={(e) => { e.stopPropagation(); onMakeProject(c.id); }}><FolderKanban /></button> }))}
+            acts: canBeProject === c.id && onMakeProject && <button className="icon-btn" title={t("sidebar.makeProjectTip")} onClick={(e) => { e.stopPropagation(); onMakeProject(c.id); }}><FolderKanban /></button> }))}
         </div>
       )}
-      <button className="nav group" onClick={() => setTermsOpen((o) => !o)} title="Terminals kept here — a shell, or SSH to a computer — opened with a click from any page">
-        <Terminal /><span className="grow">Terminals</span>
-        <button className="icon-btn" title="Keep a terminal here: a shell in a folder, or SSH to a computer" onClick={(e) => { e.stopPropagation(); onNewSavedTerm(); }}><Plus /></button>
+      <button className="nav group" onClick={() => setTermsOpen((o) => !o)}>
+        <Terminal /><span className="grow">{t("sidebar.terminals")}</span>
+        <button className="icon-btn" title={t("sidebar.addTerminalTip")} onClick={(e) => { e.stopPropagation(); onNewSavedTerm(); }}><Plus /></button>
         <Chev open={termsOpen} />
       </button>
       {termsOpen && <SavedList saved={savedTerms} live={liveTerms} onOpen={onOpenSavedTerm} onEdit={onEditSavedTerm} onDelete={onDeleteSavedTerm} />}
       </div>
-      <button className="nav group" onClick={() => setAppsOpen((o) => !o)} title="Apps"><LayoutGrid /><span className="grow">Apps</span><Chev open={appsOpen} /></button>
+      <button className="nav group" onClick={() => setAppsOpen((o) => !o)} title={t("sidebar.apps")}><LayoutGrid /><span className="grow">{t("sidebar.apps")}</span><Chev open={appsOpen} /></button>
       {(appsOpen || narrow) && (
         <div className="side-list apps">
           {apps.filter(hasPage).map((a) => {
             return (
-              <button key={a.id} className={`nav${(view.kind === "app" && view.id === a.id) || (view.kind === "mail" && a.id === "mail") ? " on" : ""}`} onClick={() => onOpenApp(a.id)} title={a.running ? `${a.name} is running` : `${a.name} isn't running`}>
-                <AppIcon name={a.icon} /><span className="grow">{a.name}</span>{activity?.[a.id] ? <ActivityRing a={activity[a.id]} /> : (badges?.[a.id] || 0) > 0 ? <b className="count" title={`${badges![a.id]} unread`}>{badges![a.id]}</b> : <span className={`dot${a.running ? " up" : ""}`} />}
+              <button key={a.id} className={`nav${(view.kind === "app" && view.id === a.id) || (view.kind === "mail" && a.id === "mail") ? " on" : ""}`} onClick={() => onOpenApp(a.id)} title={t(a.running ? "sidebar.appRunning" : "sidebar.appNotRunning", { name: a.name })}>
+                <AppIcon name={a.icon} /><span className="grow">{a.name}</span>{activity?.[a.id] ? <ActivityRing a={activity[a.id]} /> : (badges?.[a.id] || 0) > 0 ? <b className="count" title={t("sidebar.unread", { count: badges![a.id] })}>{badges![a.id]}</b> : <span className={`dot${a.running ? " up" : ""}`} />}
               </button>
             );
           })}
-          {!apps.some(hasPage) &&<span className="nav"><span className="grow">None switched on</span></span>}
+          {!apps.some(hasPage) && <span className="nav"><span className="grow">{t("sidebar.noApps")}</span></span>}
         </div>
       )}
       <span className="side-fill" />
       <Rebuild />
-      <button className={`nav${termOpen ? " on" : ""}`} onClick={onTerm} title="Terminal (Ctrl+`): a shell beside whatever is open"><Terminal /><span className="grow">Terminal</span></button>
-      <button className={`nav${games ? " on" : ""}`} onClick={onGames} title="Games, to pass the time while an answer is made"><Gamepad2 /><span className="grow">Games</span></button>
-      <button className={`nav${settingsOpen && settingsOpen !== "theme" ? " on" : ""}`} onClick={() => onSettings()} title="Settings"><Settings /><span className="grow">Settings</span></button>
-      <button className={`nav${settingsOpen === "theme" ? " on" : ""}`} onClick={() => onSettings({ place: "theme" })} title="Theme (in the settings)"><Palette /><span className="grow">Theme</span></button>
+      <button className={`nav${termOpen ? " on" : ""}`} onClick={onTerm} title={t("sidebar.terminalTip")}><Terminal /><span className="grow">{t("sidebar.terminal")}</span></button>
+      <button className={`nav${games ? " on" : ""}`} onClick={onGames} title={t("sidebar.games")}><Gamepad2 /><span className="grow">{t("sidebar.games")}</span></button>
+      <button className={`nav${settingsOpen && settingsOpen !== "theme" ? " on" : ""}`} onClick={() => onSettings()} title={t("sidebar.settings")}><Settings /><span className="grow">{t("sidebar.settings")}</span></button>
+      <button className={`nav${settingsOpen === "theme" ? " on" : ""}`} onClick={() => onSettings({ place: "theme" })} title={t("sidebar.theme")}><Palette /><span className="grow">{t("sidebar.theme")}</span></button>
       {menu && (
         <div ref={menuEl} className="menu pj-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
-          <button className="menu-item" role="menuitem" onClick={() => { setNaming(menu.p.id); setMenu(null); }}><Pencil /><span className="grow">Rename</span></button>
-          <button className="menu-item" role="menuitem" title="Its chats stay, as ordinary chats; the folder isn't touched" onClick={() => { const p = menu.p; setMenu(null); onDeleteProject(p); }}><Trash2 /><span className="grow">Remove the project</span></button>
+          <button className="menu-item" role="menuitem" onClick={() => { setNaming(menu.p.id); setMenu(null); }}><Pencil /><span className="grow">{t("actions.rename")}</span></button>
+          <button className="menu-item" role="menuitem" title={t("sidebar.removeProjectTip")} onClick={() => { const p = menu.p; setMenu(null); onDeleteProject(p); }}><Trash2 /><span className="grow">{t("sidebar.removeProject")}</span></button>
         </div>
       )}
     </nav>

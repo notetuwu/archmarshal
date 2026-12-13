@@ -170,6 +170,9 @@ async function main() {
   await tool("mail_organize").run({ action: "archive", which: "1" }, ctx);
   ok("archiving is asked", /^Archive: "What's new in Figma: December" from Figma\?$/.test(asked.at(-1) || ""), asked.at(-1));
   ok("a no archives nothing", fake.labelsOf(figma.id).includes("INBOX"));
+  const askedSoFar = asked.length;
+  const starred = await tool("mail_organize").run({ action: "star", which: "1" }, ctx);
+  ok("a star on one isn't asked", asked.length === askedSoFar && /^Starred: "What's new in Figma/.test(starred.text), starred.text);
   answer = true;
   const archived = await tool("mail_organize").run({ action: "archive", which: "1" }, ctx);
   ok("a yes archives it", !fake.labelsOf(figma.id).includes("INBOX") && /Archived/.test(archived.text), archived.text);

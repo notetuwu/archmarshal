@@ -1,0 +1,273 @@
+{
+  "box": {
+    "placeholder": "Message",
+    "taskPlaceholder": "Describe a task",
+    "loopPlaceholder": "Describe what to build",
+    "notePlaceholder": "Note for the next round",
+    "researchPlaceholder": "Research topic",
+    "noModels": "Add a model"
+  },
+  "send": {
+    "tip": "Send (Enter)",
+    "answerTip": "Send answer (Enter)",
+    "queueTip": "Add to queue (Enter)",
+    "stopTip": "Stop",
+    "stopCodeTip": "Stop (Esc)",
+    "startTip": "Start (Enter)",
+    "starting": "Starting…"
+  },
+  "attach": {
+    "tip": "Attach files",
+    "pictureTip": "View picture",
+    "fileTip": "{{name}} ({{size}})",
+    "insert": "Insert as text",
+    "skipped": "Couldn't attach {{files}}. Only pictures and text files up to 300 KB work.",
+    "pasteTooLong": "Text too long to paste. The limit is {{max}} characters.",
+    "tooMany": "You can attach up to {{count}} files. Remove one first.",
+    "noVision": "{{model}} may not support pictures."
+  },
+  "focus": {
+    "label": "About <b>{{item}}</b>",
+    "tip": "Asking about “{{item}}”"
+  },
+  "voicePreview": {
+    "tip": "Enter to stop, Esc to discard",
+    "finalTip": "Transcribing…",
+    "listening": "Listening…"
+  },
+  "deep": {
+    "label": "Deep research",
+    "tip": "Deep research",
+    "onTip": "Deep research on. Takes a few minutes.",
+    "needsWebTip": "Deep research needs web search. Set it up in Settings."
+  },
+  "mode": {
+    "agent": "Agent",
+    "chat": "Chat",
+    "agentTip": "The model can use your apps",
+    "chatTip": "Let the model use your apps"
+  },
+  "place": {
+    "separate": "In a separate copy",
+    "folder": "In the folder",
+    "separateTip": "Works in a separate copy. You merge its changes when done.",
+    "folderTip": "Changes the project's files directly",
+    "loopTip": "Chats that keep going always work in a separate copy.",
+    "separateBusyTip": "Works in a separate copy because another chat here is working."
+  },
+  "project": {
+    "make": "Make a project",
+    "makeTip": "Make a project from this chat",
+    "makeError": "Couldn't make a project. {{error}}"
+  },
+  "queue": {
+    "error": "Couldn't add to the queue. {{error}}",
+    "pickedUp": "Already picked up. {{error}}"
+  },
+  "loop": {
+    "told": "Sent. It reads this next round.",
+    "tellError": "Couldn't send the note. {{error}}",
+    "startError": "Couldn't start. {{error}}"
+  },
+  "chatStartError": "Couldn't start the chat. {{error}}",
+  "fork": {
+    "tip": "Fork from here",
+    "error": "Couldn't fork the chat. {{error}}"
+  },
+  "compact": {
+    "nothing": "Nothing to summarize yet.",
+    "busy": "Can't summarize while it's answering.",
+    "error": "Couldn't summarize. {{error}}"
+  },
+  "slash": {
+    "group": "Chat",
+    "yours": "Yours",
+    "aria": "Commands",
+    "keys": "Enter to select · Esc to close",
+    "compact": "Summarize the conversation to free up context",
+    "compactHint": "[what to keep]",
+    "context": "Show what fills the context",
+    "contextEmpty": "Context shows after the first answer.",
+    "clear": "Start a new chat",
+    "model": "Change the model",
+    "modelHint": "[name]",
+    "modelPicked": "Switched to {{model}}",
+    "modelNotFound": "No model called “{{name}}”. Type /model to see the list.",
+    "usage": "Show usage and limits",
+    "copy": "Copy the last answer",
+    "copyNone": "No answer to copy yet.",
+    "copyError": "Couldn't copy.",
+    "export": "Save the conversation as Markdown",
+    "exportEmpty": "Nothing to save yet.",
+    "exportTitle": "Chat",
+    "exportYou": "You",
+    "rename": "Rename this chat",
+    "renameHint": "<name>",
+    "renameNoChat": "The chat gets a name with its first message.",
+    "renameNoName": "Type the name after it, like /rename Trip ideas",
+    "renamed": "Renamed",
+    "renameError": "Couldn't rename. {{error}}",
+    "plan": "Switch to plan mode",
+    "auto": "Switch to auto mode",
+    "settings": "Open settings",
+    "keybindings": "Open keyboard shortcuts",
+    "help": "List all commands"
+  },
+  "side": {
+    "title": "Ask about this conversation",
+    "lead": "Ask anything about <i>{{item}}</i>. Saved under Chats."
+  },
+  "welcome": {
+    "projectHome": "Describe a task to start a chat. This project's chats are below.",
+    "projectNew": "New chat in {{project}}",
+    "code": "Works in a folder on this computer.",
+    "sharpenTip": "Use the wand to sharpen your request first.",
+    "noApps": "No apps are running, so no tools are available."
+  },
+  "quiet": {
+    "hideTip": "Hide messages between steps",
+    "showTip": "Show all messages"
+  },
+  "asked": {
+    "from": "From <b>{{chat}}</b>",
+    "fromTip": "Go to {{chat}}",
+    "editTip": "Edit and resend. Later messages are removed.",
+    "editCodeTip": "Edit and resend. Later messages are removed. Files they changed stay changed."
+  },
+  "edit": {
+    "aria": "Edit message",
+    "filesNote": "Changed files stay as they are.",
+    "sendTip": "Send (Enter)"
+  },
+  "answer": {
+    "thinking": "Thinking",
+    "cutOff": "Cut off because the server stopped. Send your message again.",
+    "queuedTip": "Sent while it was working",
+    "summary": "Earlier messages summarized"
+  },
+  "sources": {
+    "title": "Sources",
+    "read_one": "{{count}} page read",
+    "read_other": "{{count}} pages read",
+    "uncited_one": "{{count}} not cited",
+    "uncited_other": "{{count}} not cited",
+    "notCited": "Read, not cited",
+    "skipped_one": "{{count}} more page opened, not used",
+    "skipped_other": "{{count}} more pages opened, not used"
+  },
+  "art": {
+    "code": "Code",
+    "codeOf": "{{kind}} code",
+    "text": "text",
+    "openTip": "Open beside the chat",
+    "olderTip": "Changed later. Opens the latest version.",
+    "older": "changed later",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines",
+    "writingLines_one": "Writing… {{count}} line",
+    "writingLines_other": "Writing… {{count}} lines",
+    "writing": "Writing…",
+    "writingDots": "Writing",
+    "files": "Files in this chat",
+    "filesTip": "Switch file",
+    "backToChat": "Back to chat",
+    "copyTip": "Copy code",
+    "downloadTip": "Download {{name}}",
+    "downloadAllTip": "Download all files as zip",
+    "preview": {
+      "label": "Preview",
+      "lost": "The page navigated somewhere the preview can't follow.",
+      "noFile": "{{name}} isn't a file in this chat.",
+      "reloadTip": "Reload preview",
+      "frame": "Preview of {{name}}"
+    },
+    "edit": {
+      "tip": "Show the change",
+      "noFileTip": "No such file in this chat",
+      "failedTip": "The text to replace wasn't found, so the change wasn't made. Ask again.",
+      "editing": "Editing…",
+      "editingCount_one": "Editing… {{count}} change",
+      "editingCount_other": "Editing… {{count}} changes",
+      "none": "No changes in this edit",
+      "oneFailed": "The change didn't fit the file",
+      "someFailed_one": "{{failed}} of {{count}} change didn't fit the file",
+      "someFailed_other": "{{failed}} of {{count}} changes didn't fit the file",
+      "done_one": "Edited · {{count}} change",
+      "done_other": "Edited · {{count}} changes"
+    }
+  },
+  "card": {
+    "old": "This card is from an older version and can't be shown. Ask again.",
+    "noApp": "The app for this card was removed.",
+    "working": "Working…",
+    "showFewer": "Show fewer",
+    "showAll": "Show all {{count}}"
+  },
+  "trail": {
+    "earlier_one": "{{count}} earlier step",
+    "earlier_other": "{{count}} earlier steps",
+    "more_one": "{{count}} more step",
+    "more_other": "{{count}} more steps",
+    "expandTip": "Show all steps",
+    "collapseTip": "Collapse steps",
+    "thinking": "Thinking",
+    "thought": "Thought",
+    "researching": "Researching",
+    "researchFailed": "Research ended early",
+    "researchFailedWhy": "Research ended early: {{why}}",
+    "searches_one": "{{count}} search",
+    "searches_other": "{{count}} searches",
+    "pages_one": "{{count}} page opened",
+    "pages_other": "{{count}} pages opened",
+    "asking": "{{step}} · waiting for approval"
+  },
+  "models": {
+    "tip": "Change model",
+    "pick": "Pick a model",
+    "findPlaceholder": "Search models",
+    "local": "Local",
+    "online": "Online",
+    "startsWhenPicked": "starts when picked",
+    "running": "Running",
+    "toolsTip": "Can use tools",
+    "visionTip": "Can see pictures",
+    "busyConfirm": "Strata is answering right now. Switch anyway?",
+    "switch": "Switch",
+    "switchTip": "Stops the current answer and starts {{model}}",
+    "noMatch": "No matching models",
+    "none": "No models found",
+    "settings": "Models and API keys…"
+  },
+  "context": {
+    "tip": "Summarize context ({{percent}} full)",
+    "aria": "Context usage",
+    "title": "Context",
+    "tokens": "{{used}} of {{budget}} tokens",
+    "limitTip": "Summarizes automatically here",
+    "since": "Since last count",
+    "notCounted": "Counted after the next answer.",
+    "free": "Free",
+    "byClaudeCode": "Counted by Claude Code.",
+    "estimated": "Estimated.",
+    "auto": "Older messages are summarized automatically when it's full."
+  },
+  "made": {
+    "openTip": "Open {{name}}",
+    "projectGoneTip": "This project was removed",
+    "projectGone": "Project · removed",
+    "project": "Project · {{folder}}",
+    "chat": "Chat",
+    "chatIn": "Chat · in {{project}}"
+  },
+  "reader": {
+    "lines_one": "{{n}} line",
+    "lines_other": "{{n}} lines",
+    "chars_one": "{{n}} character",
+    "chars_other": "{{n}} characters",
+    "size": "{{lines}}, {{chars}}"
+  },
+  "usage": {
+    "resets": "resets {{time}}",
+    "view": "View usage"
+  }
+}

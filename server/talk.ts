@@ -16,6 +16,7 @@
 //   GET /api/talk/:chatId/news/:taskId  → {text, title}: what the conductor is told of a task now
 import type { CodeAllow, CodeStep } from "../shared/code";
 import type { Chat } from "../shared/types";
+import { mannerLines, mannerOf, type MannerTurn } from "../shared/manner";
 import type { LiveApp, LiveTool } from "./apps/app";
 import { findModel } from "./ai";
 import { approve, canCode } from "./code/harness";
@@ -38,15 +39,16 @@ export function talkLogged(b: unknown) {
   } catch { /* a log that can't be written is no reason to fail */ }
 }
 
-/** What a turn in conversation mode carries: the work model the tasks are run by, and for a turn that is news about a
- *  task (not the person speaking), that task. */
-export interface TalkTurn { work: string; news?: string }
+/** What a turn in conversation mode carries: the work model the tasks are run by, for a turn that is news about a
+ *  task (not the person speaking) that task, and the manner it's spoken in (shared/manner.ts; none: Plain). */
+export interface TalkTurn { work: string; news?: string; manner?: MannerTurn }
 
 /** The conversation part of a request's body, checked. */
 export function talkOf(b: any): TalkTurn | undefined {
   const t = b?.talk;
   if (!t || typeof t.work !== "string") return undefined;
-  return { work: t.work.slice(0, 200), ...(typeof t.news === "string" && /^[\w-]{1,80}$/.test(t.news) ? { news: t.news } : {}) };
+  const manner = mannerOf(t.manner);
+  return { work: t.work.slice(0, 200), ...(typeof t.news === "string" && /^[\w-]{1,80}$/.test(t.news) ? { news: t.news } : {}), ...(manner ? { manner } : {}) };
 }
 
 const MAX_STARTS = 4;
@@ -109,13 +111,15 @@ export function newsOf(conductor: string, taskId: string): { text: string; title
   return { title, text: `Finished. Its report:\n${lastAnswer(taskId).slice(0, 3000)}` };
 }
 
-/** What the conversation model is told besides the conversation. */
+/** What the conversation model is told besides the conversation. The manner comes first and the rules after it, which
+ *  say they win over it (shared/manner.ts). */
 export function talkSystem(me: Chat, t: TalkTurn, apps: LiveApp[] = []): string {
   const brand = readSettings().theme.brand, { project, folder } = whereOf(me);
   const now = [...tasksOf(me.id)].map((id) => readChat(id)).filter((c): c is Chat => !!c).slice(-8).map((c) => { const s = stateOf(c.id); return `- ${c.id.slice(0, 8)} "${c.title}": ${s.state}${s.doing ? ` (${s.doing})` : ""}`; });
   return [
     `You are ${brand}, talking with the user by voice. Everything you write is spoken aloud. Today is ${new Date().toISOString().slice(0, 10)}.`,
-    "Answer in one to three short sentences of plain speech. No lists, no code, no markdown, no headings, no links, no emoji. Say what you are doing and what you need. Don't read out file paths or ids.",
+    mannerLines(t.manner),
+    "Answer in one to three short sentences of plain speech, at most about 40 words, unless the user asks for more. No lists, no code, no markdown, no headings, no links, no emoji. Say what you are doing and what you need. Don't read out file paths or ids.",
     `Showing the user something or looking something up you do yourself, at once, with a tool: taking them to a place or an app (go_to), and the apps' own tools, which can show their page at what was asked for and answer questions from the user's data. Anything that takes real work (changing files, a long analysis, research, writing something long) you hand to a background task with tasks_start, then say in a sentence that it's under way; when it's done, say what came of it in a sentence or two. The user keeps talking with you while tasks run. Your tasks are chats you started: chats_list (with mine) and chat_read say how they are doing, chat_send adds to a task's instructions, chat_stop stops one. Tasks are done by ${nameOf(t.work)}${project ? ` in the project ${project.name}` : folder ? ` in the folder ${folder}` : ", without a folder (it can use the user's apps)"}. Small talk and quick questions you know the answer to you answer yourself.`,
     apps.length ? `The user's apps, whose tools you have:\n${apps.map((a) => `- ${a.name}: ${a.guide || a.description}`).join("\n")}\nAn app's tool result is often shown to the user as a card or on the app's page: then don't read it out, say in a sentence what they're looking at or the one thing that matters.` : "",
     "Your words are spoken as you write them. Before a tool call write one short sentence (\"Opening Finance now.\", \"I'll start that now.\"), which is spoken while the tool runs; don't say it again after the tool has answered, say only what's new. A message that starts with \"Message from\" is news from one of your tasks, not the user: tell the user in a sentence or two what came of it, or that it failed and what could be done. When a task waits for the user's OK or answer, ask the user in one short question. Only after the user answered that in their own message, call tasks_decide: yes allows that one step only, no denies it. Never decide in their place, and never in a turn that is news from a task.",

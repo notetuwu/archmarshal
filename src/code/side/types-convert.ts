@@ -3,6 +3,7 @@
 // out, so it can be tried with a script. Three steps: read() makes values with their places, shapeOf() works out
 // what each value is (lists merge their elements, a key missing in some is optional, mixed values become a union),
 // and one writer per language turns the named shapes into code.
+import i18n from "i18next";
 
 export type LangId = "ts-interface" | "ts-type" | "zod" | "jsdoc" | "json-schema" | "py-typeddict" | "py-dataclass" | "pydantic"
   | "go" | "rust" | "cs-class" | "cs-record" | "java" | "kotlin" | "swift" | "php";
@@ -27,22 +28,22 @@ export const DEFAULTS: Options = { lang: "ts-interface", name: "", missing: "opt
 /** The languages, in the menu's order. `hl`: the highlighter's name for the result; `uses`: the options that change
  *  anything in this language (the others aren't offered). */
 export const LANGS: { id: LangId; name: string; group: string; hl: string; uses: OptionKey[] }[] = [
-  { id: "ts-interface", name: "TypeScript interface", group: "TypeScript and JavaScript", hl: "typescript", uses: ["missing", "readonly", "exported"] },
-  { id: "ts-type", name: "TypeScript type", group: "TypeScript and JavaScript", hl: "typescript", uses: ["missing", "readonly", "exported"] },
-  { id: "zod", name: "Zod schema", group: "TypeScript and JavaScript", hl: "typescript", uses: ["missing", "readonly", "exported", "formats"] },
-  { id: "jsdoc", name: "JSDoc typedef", group: "TypeScript and JavaScript", hl: "javascript", uses: ["missing"] },
-  { id: "json-schema", name: "JSON Schema", group: "TypeScript and JavaScript", hl: "json", uses: ["missing", "formats"] },
-  { id: "py-typeddict", name: "Python TypedDict", group: "Python", hl: "python", uses: ["missing", "readonly"] },
-  { id: "py-dataclass", name: "Python dataclass", group: "Python", hl: "python", uses: ["missing", "readonly", "formats"] },
-  { id: "pydantic", name: "Pydantic model", group: "Python", hl: "python", uses: ["missing", "readonly", "formats"] },
-  { id: "go", name: "Go struct", group: "Other languages", hl: "go", uses: ["missing", "exported", "formats"] },
-  { id: "rust", name: "Rust struct (serde)", group: "Other languages", hl: "rust", uses: ["missing", "exported", "formats"] },
-  { id: "cs-class", name: "C# class", group: "Other languages", hl: "csharp", uses: ["missing", "readonly", "exported", "formats"] },
-  { id: "cs-record", name: "C# record", group: "Other languages", hl: "csharp", uses: ["missing", "exported", "formats"] },
-  { id: "java", name: "Java record", group: "Other languages", hl: "java", uses: ["exported", "formats"] },
-  { id: "kotlin", name: "Kotlin data class", group: "Other languages", hl: "kotlin", uses: ["missing", "readonly", "exported", "formats"] },
-  { id: "swift", name: "Swift Codable struct", group: "Other languages", hl: "swift", uses: ["readonly", "exported", "formats"] },
-  { id: "php", name: "PHP class", group: "Other languages", hl: "php", uses: ["missing", "readonly", "formats"] },
+  { id: "ts-interface", name: "TypeScript interface", group: "types.group.ts", hl: "typescript", uses: ["missing", "readonly", "exported"] },
+  { id: "ts-type", name: "TypeScript type", group: "types.group.ts", hl: "typescript", uses: ["missing", "readonly", "exported"] },
+  { id: "zod", name: "Zod schema", group: "types.group.ts", hl: "typescript", uses: ["missing", "readonly", "exported", "formats"] },
+  { id: "jsdoc", name: "JSDoc typedef", group: "types.group.ts", hl: "javascript", uses: ["missing"] },
+  { id: "json-schema", name: "JSON Schema", group: "types.group.ts", hl: "json", uses: ["missing", "formats"] },
+  { id: "py-typeddict", name: "Python TypedDict", group: "types.group.python", hl: "python", uses: ["missing", "readonly"] },
+  { id: "py-dataclass", name: "Python dataclass", group: "types.group.python", hl: "python", uses: ["missing", "readonly", "formats"] },
+  { id: "pydantic", name: "Pydantic model", group: "types.group.python", hl: "python", uses: ["missing", "readonly", "formats"] },
+  { id: "go", name: "Go struct", group: "types.group.other", hl: "go", uses: ["missing", "exported", "formats"] },
+  { id: "rust", name: "Rust struct (serde)", group: "types.group.other", hl: "rust", uses: ["missing", "exported", "formats"] },
+  { id: "cs-class", name: "C# class", group: "types.group.other", hl: "csharp", uses: ["missing", "readonly", "exported", "formats"] },
+  { id: "cs-record", name: "C# record", group: "types.group.other", hl: "csharp", uses: ["missing", "exported", "formats"] },
+  { id: "java", name: "Java record", group: "types.group.other", hl: "java", uses: ["exported", "formats"] },
+  { id: "kotlin", name: "Kotlin data class", group: "types.group.other", hl: "kotlin", uses: ["missing", "readonly", "exported", "formats"] },
+  { id: "swift", name: "Swift Codable struct", group: "types.group.other", hl: "swift", uses: ["readonly", "exported", "formats"] },
+  { id: "php", name: "PHP class", group: "types.group.other", hl: "php", uses: ["missing", "readonly", "formats"] },
 ];
 
 export type Result =
@@ -73,18 +74,18 @@ function read(src: string): { node: Node; held: string } | null {
   const fail = (message: string, at = i): never => { throw new ReadError(message, Math.min(at, src.length)); };
   // (What stands there: a whole word when it's one, so it can be found by eye: there is "tags", not there is "t".)
   const found = () => {
-    if (i >= src.length) return "the text ends";
-    if (src[i] === "\n" || src[i] === "\r") return "a line break comes first";
+    if (i >= src.length) return i18n.t("codeTools:types.found.end");
+    if (src[i] === "\n" || src[i] === "\r") return i18n.t("codeTools:types.found.lineBreak");
     const word = /[\p{L}\p{N}_$]+/uy;
     word.lastIndex = i;
     const w = word.exec(src)?.[0] || src[i];
-    return `there is "${w.length > 24 ? `${w.slice(0, 24)}…` : w}"`;
+    return i18n.t("codeTools:types.found.word", { word: w.length > 24 ? `${w.slice(0, 24)}…` : w });
   };
   const space = () => {
     for (;;) {
       const c = src[i];
       if (c === "/" && src[i + 1] === "/") { const e = src.indexOf("\n", i); i = e < 0 ? src.length : e; }
-      else if (c === "/" && src[i + 1] === "*") { const e = src.indexOf("*/", i + 2); if (e < 0) fail("This comment is never closed: there is no */ after it."); i = e + 2; }
+      else if (c === "/" && src[i + 1] === "*") { const e = src.indexOf("*/", i + 2); if (e < 0) fail(i18n.t("codeTools:types.error.comment")); i = e + 2; }
       else if (c === " " || c === "\n" || c === "\t" || c === "\r" || (c !== undefined && /\s/.test(c))) i++;
       else return;
     }
@@ -98,7 +99,7 @@ function read(src: string): { node: Node; held: string } | null {
     i++;
     for (;;) {
       const c = src[i];
-      if (c === undefined || (c === "\n" && q !== "`")) fail(`This text is never closed: there is no ${q} at its end.`, start);
+      if (c === undefined || (c === "\n" && q !== "`")) fail(i18n.t("codeTools:types.error.text", { quote: q }), start);
       if (c === q) { i++; return out; }
       if (c !== "\\") {
         // (A run of plain characters is taken at once: a big paste is mostly these.)
@@ -115,10 +116,10 @@ function read(src: string): { node: Node; held: string } | null {
       else if (e === "\n") { /* a line carried on */ } else if (e === "\r") { if (src[i] === "\n") i++; }
       else if (e === "x" || e === "u") {
         const m = e === "x" ? /^[0-9a-fA-F]{2}/.exec(src.slice(i, i + 2)) : src[i] === "{" ? /^\{([0-9a-fA-F]{1,6})\}/.exec(src.slice(i, i + 8)) : /^[0-9a-fA-F]{4}/.exec(src.slice(i, i + 4));
-        if (!m) fail(`"\\${e}" isn't followed by the digits it needs.`, i - 2);
-        else { try { out += String.fromCodePoint(parseInt(m[1] ?? m[0], 16)); } catch { fail("That isn't a character that exists.", i - 2); } i += m[0].length; }
+        if (!m) fail(i18n.t("codeTools:types.error.escape", { escape: `\\${e}` }), i - 2);
+        else { try { out += String.fromCodePoint(parseInt(m[1] ?? m[0], 16)); } catch { fail(i18n.t("codeTools:types.error.character"), i - 2); } i += m[0].length; }
       }
-      else if (e === undefined) fail(`This text is never closed: there is no ${q} at its end.`, start);
+      else if (e === undefined) fail(i18n.t("codeTools:types.error.text", { quote: q }), start);
       else out += e;
     }
   };
@@ -126,9 +127,9 @@ function read(src: string): { node: Node; held: string } | null {
   const value = (): Node => {
     space();
     const c = src[i];
-    if (c === undefined) fail("A value is missing here: the text ends.");
+    if (c === undefined) fail(i18n.t("codeTools:types.error.valueMissing"));
     if (c === "{" || c === "[") {
-      if (++depth > 200) fail("This is nested more than 200 deep, which is too much to read.");
+      if (++depth > 200) fail(i18n.t("codeTools:types.error.deep"));
       const node = c === "{" ? object() : list();
       depth--;
       return node;
@@ -136,23 +137,23 @@ function read(src: string): { node: Node; held: string } | null {
     if (c === "(") {
       // A value in brackets is that value; several, or one with a comma after it, are a list (Python's tuple).
       const open = i, items: Node[] = [];
-      if (at(/\([^()]*\)\s*=>/y)) fail("A function can't be read, only plain values.");
+      if (at(/\([^()]*\)\s*=>/y)) fail(i18n.t("codeTools:types.error.function"));
       let commas = 0;
-      if (++depth > 200) fail("This is nested more than 200 deep, which is too much to read.");
+      if (++depth > 200) fail(i18n.t("codeTools:types.error.deep"));
       i++;
       for (;;) {
         space();
         if (src[i] === ")") { i++; break; }
-        if (i >= src.length) fail("This bracket is never closed: there is no ) for its (.", open);
+        if (i >= src.length) fail(i18n.t("codeTools:types.error.paren"), open);
         items.push(value());
         space();
         if (src[i] === ",") { i++; commas++; }
-        else if (src[i] !== ")") { if (i >= src.length) fail("This bracket is never closed: there is no ) for its (.", open); fail(`A comma or ) should follow this value, but ${found()}.`); }
+        else if (src[i] !== ")") { if (i >= src.length) fail(i18n.t("codeTools:types.error.paren"), open); fail(`${i18n.t("codeTools:types.error.afterParen")} ${found()}`); }
       }
       depth--;
-      if (at(/\s*=>/y)) fail("A function can't be read, only plain values.", open);
+      if (at(/\s*=>/y)) fail(i18n.t("codeTools:types.error.function"), open);
       if (items.length === 1 && !commas) return items[0];
-      if (!items.length && !commas && depth === 0) fail("A value should be inside these brackets, but they are empty.", open);
+      if (!items.length && !commas && depth === 0) fail(i18n.t("codeTools:types.error.emptyParens"), open);
       return { k: "arr", items };
     }
     if (c === '"' || c === "'" || c === "`") return { k: "str", v: text() };
@@ -162,7 +163,7 @@ function read(src: string): { node: Node; held: string } | null {
       const plain = num.replace(/_/g, "").replace(/n$/, "");
       // (Number() doesn't take a sign in front of 0x, so the sign is put on afterwards.)
       const v = (plain[0] === "-" ? -1 : 1) * Number(plain.replace(/^[+-]/, ""));
-      if (Number.isNaN(v)) fail(`"${num}" isn't a number.`, i - num.length);
+      if (Number.isNaN(v)) fail(i18n.t("codeTools:types.error.number", { value: num }), i - num.length);
       return { k: "num", v, int: Number.isInteger(v) && !/[.eE]/.test(/^[+-]?0[xX]/.test(plain) ? "" : plain) };
     }
     if ((c === "-" || c === "+") && src.startsWith("Infinity", i + 1)) { i += 9; return { k: "num", v: Infinity, int: false }; }
@@ -174,22 +175,22 @@ function read(src: string): { node: Node; held: string } | null {
         case "true": case "false": case "True": case "False": return { k: "bool" };
         case "null": case "None": case "nil": return { k: "null" };
         case "undefined": return { k: "undef" };
-        case "function": case "async": return fail("A function can't be read, only plain values.", start);
+        case "function": case "async": return fail(i18n.t("codeTools:types.error.function"), start);
         case "NaN": case "Infinity": return { k: "num", v: NaN, int: false };
         case "new": {
           // (`new Date(…)` is a time; nothing else that's made with `new` has a shape that can be read.)
           const m = at(/\s+Date\s*\(/y);
-          if (!m) fail("Only plain values can be read here (text, numbers, true, false, null, lists and objects), not something made with \"new\".", start);
+          if (!m) fail(i18n.t("codeTools:types.error.new"), start);
           else i += m.length;
           let open = 1;
           while (open && i < src.length) { const ch = src[i]; if (ch === '"' || ch === "'" || ch === "`") { text(); continue; } if (ch === "(") open++; else if (ch === ")") open--; i++; }
-          if (open) fail("This \"new Date(\" is never closed.", start);
+          if (open) fail(i18n.t("codeTools:types.error.date"), start);
           return { k: "str", v: "", when: true };
         }
-        default: return fail(`"${word}" is a name, not a value. Only plain values can be read: text in quotes, numbers, true, false, null, lists and objects.`, start);
+        default: return fail(i18n.t("codeTools:types.error.name", { name: word }), start);
       }
     }
-    return fail(`A value should start here, but ${found()}.`);
+    return fail(`${i18n.t("codeTools:types.error.valueStart")} ${found()}`);
   };
 
   const list = (): Node => {
@@ -198,16 +199,16 @@ function read(src: string): { node: Node; held: string } | null {
     for (;;) {
       space();
       if (src[i] === "]") { i++; return { k: "arr", items }; }
-      if (i >= src.length) fail("This list is never closed: there is no ] for its [.", start);
-      if (src[i] === "}" || src[i] === ")") fail(`A ] is missing before this ${src[i]}: the list that starts at line ${lineOf(start)} isn't closed.`);
-      if (src.startsWith("...", i)) fail("A spread (...) can't be read: put the values themselves here.");
+      if (i >= src.length) fail(i18n.t("codeTools:types.error.list"), start);
+      if (src[i] === "}" || src[i] === ")") fail(i18n.t("codeTools:types.error.listOpen", { char: src[i], line: lineOf(start) }));
+      if (src.startsWith("...", i)) fail(i18n.t("codeTools:types.error.spreadList"));
       items.push(value());
       space();
       if (src[i] === ",") i++;
       else if (src[i] !== "]") {
-        if (i >= src.length) fail("This list is never closed: there is no ] for its [.", start);
-        if (src[i] === "}" || src[i] === ")") fail(`A ] is missing before this ${src[i]}: the list that starts at line ${lineOf(start)} isn't closed.`);
-        fail(`A comma or ] should follow this value, but ${found()}.`); }
+        if (i >= src.length) fail(i18n.t("codeTools:types.error.list"), start);
+        if (src[i] === "}" || src[i] === ")") fail(i18n.t("codeTools:types.error.listOpen", { char: src[i], line: lineOf(start) }));
+        fail(`${i18n.t("codeTools:types.error.afterItem")} ${found()}`); }
     }
   };
 
@@ -219,35 +220,35 @@ function read(src: string): { node: Node; held: string } | null {
       space();
       const c = src[i];
       if (bare && c === undefined) return { k: "obj", entries: [...entries] };
-      if (bare && c === "}") fail("There is a } here, but no { before it.");
+      if (bare && c === "}") fail(i18n.t("codeTools:types.error.strayBrace"));
       if (c === "}") { i++; return { k: "obj", entries: [...entries] }; }
-      if (c === undefined) fail("This object is never closed: there is no } for its {.", start);
-      if (!bare && (c === "]" || c === ")")) fail(`A } is missing before this ${c}: the object that starts at line ${lineOf(start)} isn't closed.`);
+      if (c === undefined) fail(i18n.t("codeTools:types.error.object"), start);
+      if (!bare && (c === "]" || c === ")")) fail(i18n.t("codeTools:types.error.objectOpen", { char: c, line: lineOf(start) }));
       let key = "";
       const keyAt = i;
       if (c === '"' || c === "'" || c === "`") key = text();
-      else if (src.startsWith("...", i)) fail("A spread (...) can't be read: put the keys and values themselves here.");
-      else if (c === "[") fail("A key worked out in [ ] can't be read: write the key itself.");
+      else if (src.startsWith("...", i)) fail(i18n.t("codeTools:types.error.spreadObject"));
+      else if (c === "[") fail(i18n.t("codeTools:types.error.computedKey"));
       else {
         const word = at(IDENT) || at(/\d[\w.]*/y);
-        if (!word) fail(`A key should start here, but ${found()}.`);
+        if (!word) fail(`${i18n.t("codeTools:types.error.keyStart")} ${found()}`);
         else { key = word; i += word.length; }
       }
       space();
       if (src[i] !== ":") {
-        if (src[i] === "," || src[i] === "}") fail(`The key "${key}" has no value: write ${key}: and what it holds.`, keyAt);
-        if (src[i] === "(") fail("A function can't be read, only plain values.", keyAt);
-        fail(`A colon should follow the key "${key}", but ${found()}.`);
+        if (src[i] === "," || src[i] === "}") fail(i18n.t("codeTools:types.error.keyNoValue", { key }), keyAt);
+        if (src[i] === "(") fail(i18n.t("codeTools:types.error.function"), keyAt);
+        fail(`${i18n.t("codeTools:types.error.colon", { key })} ${found()}`);
       }
       i++;
       entries.set(key, value());
       space();
       if (src[i] === ",") i++;
-      else if (bare) { if (i < src.length && src[i] !== "}") fail(`A comma should follow this value, but ${found()}.`); }
+      else if (bare) { if (i < src.length && src[i] !== "}") fail(`${i18n.t("codeTools:types.error.comma")} ${found()}`); }
       else if (src[i] !== "}") {
-        if (i >= src.length) fail("This object is never closed: there is no } for its {.", start);
-        if (src[i] === "]" || src[i] === ")") fail(`A } is missing before this ${src[i]}: the object that starts at line ${lineOf(start)} isn't closed.`);
-        fail(`A comma or } should follow this value, but ${found()}.`); }
+        if (i >= src.length) fail(i18n.t("codeTools:types.error.object"), start);
+        if (src[i] === "]" || src[i] === ")") fail(i18n.t("codeTools:types.error.objectOpen", { char: src[i], line: lineOf(start) }));
+        fail(`${i18n.t("codeTools:types.error.afterEntry")} ${found()}`); }
     }
   };
 
@@ -285,7 +286,7 @@ function read(src: string): { node: Node; held: string } | null {
   }
   i += (at(TAIL) || "").length;
   space();
-  if (i < src.length) fail(`The value ends before this, but ${found()}. Paste one object or one list.`);
+  if (i < src.length) fail(`${i18n.t("codeTools:types.error.trailing")} ${found()}`);
   const held = lead ? (/(?:const|let|var)\s+([\w$]+)/.exec(lead) || /([\w$]+)\s*=\s*$/.exec(lead) || [])[1] || "" : "";
   return { node, held: held === "exports" ? "" : held };
 }
@@ -925,7 +926,7 @@ export function convert(text: string, options: Partial<Options> = {}): Result {
     const before = text.slice(0, e.pos);
     return { ok: false, message: e.message, pos: e.pos, line: before.split("\n").length, col: e.pos - before.lastIndexOf("\n") };
   }
-  if (!got) return { ok: false, empty: true, message: "Nothing to read yet.", pos: 0, line: 1, col: 1 };
+  if (!got) return { ok: false, empty: true, message: "", pos: 0, line: 1, col: 1 };
   const suggested = startable(pascal(got.held), "T", "Root");
   // (The shape is kept for the same text, so another language, name or option doesn't read a big paste again. Naming
   // writes into it, but names every object afresh each time.)

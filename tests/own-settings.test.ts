@@ -34,7 +34,7 @@ async function main() {
   ok("Settings' search was read", index.length > 20, String(index.length));
   for (const t of index) ok(`Settings' "${t}" is accounted for`, SETTINGS.some((s) => s.index === t) || NEVER.some((n) => n.index === t) || LEFT_OUT.some((l) => l.index === t));
   for (const s of SETTINGS) ok(`${s.id} belongs under an entry of Settings' search`, index.includes(s.index), s.index);
-  ok("the browser ones are the ones the page reports", BROWSER_IDS.length === 13, BROWSER_IDS.join(","));
+  ok("the browser ones are the ones the page reports", BROWSER_IDS.length === 20, BROWSER_IDS.join(","));
 
   // ---- Stubs in place of the rest ----
   const calls: { method: string; path: string; body?: any }[] = [], told: any[] = [];
@@ -42,7 +42,7 @@ async function main() {
   const answers: Record<string, any> = {
     "GET /api/strata/now": { running: true, serving: ["Balanced"], busy: false, stopsAt: 0, managed: true, job: null },
     "GET /api/voice": { engine: "whisper", chosen: "whisper", available: true, voiceEngine: { installed: false, size: 100e6 }, whisper: { installed: true, size: 150e6 }, parakeet: { installed: false, size: 650e6 } },
-    "GET /api/voice/speech": { installed: true, size: 400e6, voice: "F1", rate: 1, auto: false, voiceEngine: { installed: true, size: 100e6 } },
+    "GET /api/voice/speech": { installed: true, size: 400e6, voice: "F1", voiceDe: "F1", rate: 1, auto: false, kokoro: { installed: false, size: 350e6 }, voiceEngine: { installed: true, size: 100e6 } },
     "GET /api/code/x/complete": { settings: { on: false, model: "", delay: 400, size: "lines", wake: false } },
     "GET /api/code/lsp": { servers: [{ id: "typescript", name: "TypeScript and JavaScript", exts: ["ts", "js"], source: "download", ready: false }, { id: "rust", name: "Rust", exts: ["rs"], source: "path", ready: false }], npm: true },
     "GET /api/update": { version: "0.1.5", packaged: false, mode: "manual", info: { current: "0.1.5", latest: "0.1.6", newer: true }, error: "", auto: true },
@@ -138,6 +138,13 @@ async function main() {
   calls.length = 0;
   await callOwn("setting_change", { setting: "speech.voice", value: "Male voice 2" }, ctx(), yes);
   ok("the reading voice, by its route", calls.some((c) => c.method === "PUT" && c.path === "/api/voice/speech" && c.body?.voice === "M2"), JSON.stringify(calls));
+  await callOwn("setting_change", { setting: "speech.voice", value: "George (Kokoro, British, male)" }, ctx(), yes);
+  ok("English's voice, a Kokoro one by its name", calls.some((c) => c.method === "PUT" && c.path === "/api/voice/speech" && c.body?.voice === "bm_george"), JSON.stringify(calls));
+  await callOwn("setting_change", { setting: "speech.voiceDe", value: "Female voice 2" }, ctx(), yes);
+  ok("German's voice, by its route", calls.some((c) => c.method === "PUT" && c.path === "/api/voice/speech" && c.body?.voiceDe === "F2"), JSON.stringify(calls));
+  asked.length = 0;
+  await callOwn("download_part", { part: "speech.kokoro", action: "install" }, ctx(), yes);
+  ok("Kokoro's download, asked with its size", calls.some((c) => c.method === "POST" && c.path === "/api/voice/kokoro") && /about 350 MB/.test(asked[0] || ""), `${asked[0]} ${JSON.stringify(calls.at(-1))}`);
   await callOwn("setting_change", { setting: "editor.suggest", value: "on" }, ctx(), yes);
   ok("the editor's suggestions, by their route", calls.some((c) => c.method === "PUT" && c.path === "/api/code/x/complete" && c.body?.on === true));
   await refused("a voice-input model that isn't downloaded", "setting_change", { setting: "voice.input", value: "parakeet" }, /Parakeet isn't downloaded/);
@@ -151,7 +158,7 @@ async function main() {
   ok("read as the page said", /In the window \[/.test(alerts.text), alerts.text);
   told.length = 0; asked.length = 0;
   await callOwn("setting_change", { setting: "chat.alerts", value: "off" }, ctx(), yes);
-  ok("asked in plain words", asked[0] === `Change "Tell me when a chat needs me" (Settings → How it answers) from In the window to Not at all?`, asked[0]);
+  ok("asked in plain words", asked[0] === `Change "Tell me when a chat needs me" (Settings → Chat) from In the window to Not at all?`, asked[0]);
   ok("the page is told to set it", told.some((e) => e.type === "setting" && e.id === "chat.alerts" && e.value === "off" && !e.server), JSON.stringify(told));
   ok("and it reads as set", /Not at all/.test((await callOwn("settings_read", { find: "chat.alerts" }, ctx())).text));
   page = false;
@@ -159,6 +166,21 @@ async function main() {
   page = true;
   await callOwn("setting_change", { setting: "editor.saveDelay", value: "2.5 seconds" }, ctx(), yes);
   ok("seconds, as the page takes them", told.some((e) => e.id === "editor.saveDelay" && e.value === 2.5), JSON.stringify(told.at(-1)));
+
+  // ---- The conversation's manner (kept in the browser) ----
+  noteBrowser(chat.id, { "talk.manner": "Plain", "talk.callMe": "", "talk.mannerWords": "", "talk.ownManners": "Night owl; Crisp" });
+  told.length = 0; asked.length = 0;
+  await callOwn("setting_change", { setting: "talk.manner", value: "butler" }, ctx(), yes);
+  ok("a preset by its id, asked and set by its name", asked[0] === `Change "Manner" (Settings → Conversation mode) from "Plain" to "Butler"?` && told.some((e) => e.id === "talk.manner" && e.value === "Butler"), `${asked[0]} ${JSON.stringify(told)}`);
+  await callOwn("setting_change", { setting: "talk.manner", value: "night owl" }, ctx(), yes);
+  ok("one of the person's own, by its name", told.some((e) => e.id === "talk.manner" && e.value === "Night owl"), JSON.stringify(told));
+  await refused("a manner that isn't there", "setting_change", { setting: "talk.manner", value: "Pirate" }, /one of Plain, Butler, Friendly, Terse, Teacher, Wry, or one of the user's own: Night owl, Crisp/);
+  await callOwn("setting_change", { setting: "How it addresses me", value: "Sam" }, ctx(), yes);
+  ok("what it calls the person", told.some((e) => e.id === "talk.callMe" && e.value === "Sam"), JSON.stringify(told));
+  await refused("the list of their own is only read", "setting_change", { setting: "talk.ownManners", value: "x" }, /only be read/);
+  await refused("their own words are a few hundred characters at most", "setting_change", { setting: "talk.mannerWords", value: "x".repeat(520) }, /at most 500 characters/);
+  const talkedManner = await callOwn("setting_change", { setting: "talk.manner", value: "Terse" }, ctx("talk"));
+  ok("by voice, a manner is asked aloud first", /Not done yet/.test(talkedManner.text) && !told.some((e) => e.id === "talk.manner" && e.value === "Terse"), talkedManner.text);
 
   // ---- Downloads ----
   calls.length = 0; asked.length = 0;

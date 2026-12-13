@@ -5,7 +5,9 @@
 // One look at Strata is shared by every chat on the page (the wide one, the small one beside an app, a project's).
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { api, post } from "./api";
+import { formatNumber } from "./i18n/format";
 
 /** GET /api/strata/now. `job`: the model being got or started (or the last one that was). */
 export interface StrataNow {
@@ -46,6 +48,7 @@ function said(line: string): string {
 
 /** `model`: the chat's model ("strata::…" for one of Strata's; nothing shows for any other). */
 export function StrataStart({ model }: { model: string }) {
+  const { t } = useTranslation("settings");
   const mine = model.startsWith("strata::"), strata = useStrataNow(mine), job = strata?.job;
   const [secs, setSecs] = useState(0);
   /** A start that failed is said until it's dismissed, and only when this page saw it start. */
@@ -63,22 +66,23 @@ export function StrataStart({ model }: { model: string }) {
 
   if (starting) {
     // Downloading: how far, as the Settings page says it (the whole download). Else Strata's own words (loading…).
-    const gb = (n: number) => (n / 1e9).toFixed(1), down = job.downloading && job.total ? job : null;
-    const pct = down ? `${Math.min(100, Math.round((down.done! / down.total!) * 100))}%` : job.pct != null ? `${Math.round(job.pct)}%` : "";
-    const words = down ? `${gb(down.done!)} of ${gb(down.total!)} GB${down.rate ? ` · ${Math.round(down.rate / 1e6)} MB/s` : ""}` : said(job.line);
+    const gb = (n: number) => formatNumber(n / 1e9, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), down = job.downloading && job.total ? job : null;
+    const share = (p: number) => formatNumber(p / 100, { style: "percent", maximumFractionDigits: 0 });
+    const pct = down ? share(Math.min(100, (down.done! / down.total!) * 100)) : job.pct != null ? share(job.pct) : "";
+    const words = down ? (down.rate ? t("strataStart.progressRate", { done: gb(down.done!), total: gb(down.total!), rate: formatNumber(Math.round(down.rate / 1e6)) }) : t("strataStart.progress", { done: gb(down.done!), total: gb(down.total!) })) : said(job.line);
     return (
-      <div className="cp-usage cp-starting" role="status" title="Strata serves one model at a time and has to load it first. A message you send now waits, and is answered as soon as the model is there.">
+      <div className="cp-usage cp-starting" role="status" title={t("strataStart.tip")}>
         <LoaderCircle className="spin" />
-        <span><b>{job.downloading ? "Getting" : "Starting"} {nameOf(job)}…</b> {[words, pct && !words.includes(pct) ? pct : "", `${secs} s`].filter(Boolean).join(" · ")}</span>
-        <button type="button" className="link-btn" title="Give the start up. Strata then serves no model until one is started." onClick={() => post("/api/strata/stop", {}).catch(() => {}).finally(strataLook)}>Cancel</button>
+        <span><b>{job.downloading ? t("strataStart.downloading", { model: nameOf(job) }) : t("strataStart.starting", { model: nameOf(job) })}</b> {[words, pct && !words.includes(pct) ? pct : "", t("strataStart.seconds", { count: secs })].filter(Boolean).join(" · ")}</span>
+        <button type="button" className="link-btn" title={t("strataStart.cancelTip")} onClick={() => post("/api/strata/stop", {}).catch(() => {}).finally(strataLook)}>{t("common:actions.cancel")}</button>
       </div>
     );
   }
   if (job.phase === "error" && job.error !== "Cancelled" && job.started === seen && gone !== job.started) return (
     <div className="cp-usage" role="status">
       <TriangleAlert />
-      <span><b>{nameOf(job)} didn't start.</b> {job.error} Settings → Local models → Strata shows more.</span>
-      <button type="button" title="Dismiss" onClick={() => setGone(job.started)}><X /></button>
+      <span><b>{t("strataStart.failed", { model: nameOf(job) })}</b> {job.error} {t("strataStart.failedMore")}</span>
+      <button type="button" title={t("common:actions.dismiss")} onClick={() => setGone(job.started)}><X /></button>
     </div>
   );
   return null;

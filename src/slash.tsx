@@ -3,6 +3,7 @@
 // mode the harness's own (/init, /code-review, a skill or command of the person's or the folder's) are listed after
 // them and sent to it as the message.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "./api";
 
 export interface SlashCommand {
@@ -38,6 +39,7 @@ interface Args {
 }
 
 export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
+  const { t } = useTranslation("chat");
   const typed = NAME.exec(text)?.[1];
   const [theirs, setTheirs] = useState<HarnessCommand[]>([]);
   const [at, setAt] = useState(0);
@@ -55,8 +57,8 @@ export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
 
   const all = useMemo<SlashCommand[]>(() => {
     const names = new Set(own.flatMap((c) => [c.name, ...(c.also || [])]));
-    return [...own, ...theirs.filter((c) => !names.has(c.name)).map((c): SlashCommand => ({ name: c.name, about: c.about, hint: c.hint, group: c.own ? "Yours" : "Claude Code" }))];
-  }, [own, theirs]);
+    return [...own, ...theirs.filter((c) => !names.has(c.name)).map((c): SlashCommand => ({ name: c.name, about: c.about, hint: c.hint, group: c.own ? t("slash.yours") : "Claude Code" }))];
+  }, [own, theirs, t]);
   const found = useMemo(() => {
     if (typed === undefined) return [];
     const q = typed.toLowerCase(), names = (c: SlashCommand) => [c.name, ...(c.also || [])].map((n) => n.toLowerCase());
@@ -76,13 +78,13 @@ export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
   let group = "";
   const menu: ReactNode = open && (
     <div className="menu-wrap slash-wrap">
-      <div className="menu up slash-menu" role="listbox" aria-label="Commands">
+      <div className="menu up slash-menu" role="listbox" aria-label={t("slash.aria")}>
         <div className="menu-list" ref={list}>
           {found.map((c, i) => {
             const head = c.group !== group ? (group = c.group) : "";
             return (
               <div key={c.name} className="slash-entry">
-                {head && <div className="menu-head"><span>{head}</span>{i === 0 && <small>Enter to take · Esc to close</small>}</div>}
+                {head && <div className="menu-head"><span>{head}</span>{i === 0 && <small>{t("slash.keys")}</small>}</div>}
                 <button type="button" role="option" aria-selected={i === at} className={`menu-item${i === at ? " at" : ""}`} onMouseMove={() => setAt(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => take(c)}>
                   <span className="slash-name">/{c.name}{c.hint && <small> {c.hint}</small>}</span>
                   <span className="grow slash-about">{c.about}</span>

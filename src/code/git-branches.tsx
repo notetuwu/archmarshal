@@ -3,6 +3,7 @@
 // on why it was opened: switch to it, merge it into the branch you're on, delete it, or make a new branch from it. A
 // new branch's name, and a new name for the current one, are typed into the same menu.
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { ago } from "../api";
 import { Pop, type Place } from "./git-menu";
@@ -21,6 +22,7 @@ export function BranchPicker({ root, status, at, mode: first, from: firstFrom, o
   from?: { ref: string; label: string };
   onClose: () => void; run: Run;
 }) {
+  const { t } = useTranslation("codeTools");
   const [mode, setMode] = useState(first);
   const [from, setFrom] = useState(firstFrom);
   const [list, setList] = useState<Branch[] | null>(null);
@@ -37,28 +39,28 @@ export function BranchPicker({ root, status, at, mode: first, from: firstFrom, o
   const pick = async (b: Branch) => {
     if (mode === "from") { setFrom({ ref: b.name, label: b.name }); setMode("name"); setName(""); return; }
     onClose();
-    if (mode === "switch") { if (!b.current) await run("checkout", { branch: b.name }, `Switching to ${b.name}`); }
-    else if (mode === "merge") await run("merge", { name: b.name }, `Merging ${b.name}`);
+    if (mode === "switch") { if (!b.current) await run("checkout", { branch: b.name }, t("git.doing.switching", { branch: b.name })); }
+    else if (mode === "merge") await run("merge", { name: b.name }, t("git.doing.merging", { branch: b.name }));
     else if (mode === "delete") {
-      if (!confirm(`Delete the branch ${b.name}? Its commits stay where other branches (or the remote) have them.`)) return;
+      if (!confirm(t("branches.deleteConfirm", { branch: b.name }))) return;
       // Not merged anywhere: asked again, plainly, before it's forced.
-      const r = await run("delete", { name: b.name }, `Deleting ${b.name}`, { unless: /no other branch has/ });
-      if (r !== true && /no other branch has/.test(r) && confirm(`${b.name} has commits that no other branch has. Deleting it anyway loses them (unless the remote has them). Delete it anyway?`))
-        await run("delete", { name: b.name, force: true }, `Deleting ${b.name}`);
+      const r = await run("delete", { name: b.name }, t("git.doing.deleting", { branch: b.name }), { unless: /no other branch has/ });
+      if (r !== true && /no other branch has/.test(r) && confirm(t("branches.forceDeleteConfirm", { branch: b.name })))
+        await run("delete", { name: b.name, force: true }, t("git.doing.deleting", { branch: b.name }));
     }
   };
   const make = async () => {
     const n = name.trim();
     if (!n) return;
     onClose();
-    if (mode === "rename") await run("rename", { name: n }, "Renaming the branch");
-    else await run("branch", { name: n, ...(from ? { from: from.ref } : {}) }, `Making ${n}`);
+    if (mode === "rename") await run("rename", { name: n }, t("git.doing.renaming"));
+    else await run("branch", { name: n, ...(from ? { from: from.ref } : {}) }, t("git.doing.creating", { branch: n }));
   };
 
-  const title = { switch: "Switch to a branch", merge: `Merge into ${status.branch || "HEAD"}`, delete: "Delete a branch", from: "New branch from…", name: "New branch", rename: `Rename ${status.branch}` }[mode];
+  const title = { switch: t("branches.switchTitle"), merge: t("branches.mergeTitle", { branch: status.branch || "HEAD" }), delete: t("branches.deleteTitle"), from: t("branches.fromTitle"), name: t("branches.nameTitle"), rename: t("branches.renameTitle", { branch: status.branch }) }[mode];
   const row = (b: Branch) => (
     <button type="button" key={(b.remote ? "r:" : "l:") + b.name} role="menuitem" className={`menu-item${b.current && mode === "switch" ? " on" : ""}`}
-      title={`${b.name}\n${b.short} ${b.subject}\n${ago(b.at)}${b.upstream ? `\nFollows ${b.upstream}${b.gone ? " (gone from the remote)" : ""}` : ""}`} onClick={() => pick(b)}>
+      title={`${b.name}\n${b.short} ${b.subject}\n${ago(b.at)}${b.upstream ? `\n${b.gone ? t("branches.tracksGone", { upstream: b.upstream }) : t("branches.tracks", { upstream: b.upstream })}` : ""}`} onClick={() => pick(b)}>
       {mode === "merge" ? <GitMerge /> : mode === "delete" ? <Trash2 /> : <GitBranch />}
       <span className="grow">{b.name}<small className="menu-hint"> {b.subject}</small></span>
       {(b.ahead || b.behind) ? <span className="cap gt-ab">{counts(b)}</span> : null}
@@ -67,30 +69,30 @@ export function BranchPicker({ root, status, at, mode: first, from: firstFrom, o
   );
   if (mode === "name" || mode === "rename") return (
     <Pop at={at} onClose={onClose} label={title} className="gt-branches">
-      <div className="menu-head"><span>{title}</span>{mode === "name" && <small>from {from?.label || status.branch || status.head}</small>}</div>
-      <input className="menu-find" autoFocus value={name} spellCheck={false} placeholder={mode === "rename" ? "New name" : "Name of the new branch"} aria-label={mode === "rename" ? "The branch's new name" : "The new branch's name"}
+      <div className="menu-head"><span>{title}</span>{mode === "name" && <small>{t("branches.from", { ref: from?.label || status.branch || status.head })}</small>}</div>
+      <input className="menu-find" autoFocus value={name} spellCheck={false} placeholder={mode === "rename" ? t("branches.newNamePlaceholder") : t("branches.namePlaceholder")} aria-label={mode === "rename" ? t("branches.newNameAria") : t("branches.nameAria")}
         onFocus={(e) => e.currentTarget.select()} onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void make(); } }} />
       <button type="button" className="menu-item foot" disabled={!name.trim() || (mode === "rename" && name.trim() === status.branch)} onClick={make}>
-        {mode === "rename" ? <Pencil /> : <GitBranchPlus />}<span className="grow">{mode === "rename" ? "Rename it" : "Make it and switch to it"}</span><span className="cap">Enter</span>
+        {mode === "rename" ? <Pencil /> : <GitBranchPlus />}<span className="grow">{mode === "rename" ? t("common:actions.rename") : t("branches.createButton")}</span><span className="cap">Enter</span>
       </button>
     </Pop>
   );
   return (
     <Pop at={at} onClose={onClose} label={title} className="gt-branches">
       <div className="menu-head"><span>{title}</span></div>
-      <input className="menu-find" autoFocus placeholder="Find a branch…" value={find} spellCheck={false} aria-label="Find a branch" onChange={(e) => setFind(e.target.value)}
+      <input className="menu-find" autoFocus placeholder={t("branches.findPlaceholder")} value={find} spellCheck={false} aria-label={t("branches.findPlaceholder")} onChange={(e) => setFind(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const b = local[0] || remote[0]; if (b) void pick(b); else if (mode === "switch" && find.trim()) { setName(find.trim()); setMode("name"); } } }} />
       <div className="menu-list">
         {mode === "switch" && <>
-          <button type="button" role="menuitem" className="menu-item" title={`A new branch from where you are (${status.branch || status.head}), switched to at once`} onClick={() => { setName(find.trim()); setFrom(undefined); setMode("name"); }}><GitBranchPlus /><span className="grow">New branch…</span></button>
-          <button type="button" role="menuitem" className="menu-item" title="A new branch from another branch: pick which" onClick={() => { setFind(""); setMode("from"); }}><GitBranchPlus /><span className="grow">New branch from…</span></button>
+          <button type="button" role="menuitem" className="menu-item" title={t("git.branch.createTip", { ref: status.branch || status.head })} onClick={() => { setName(find.trim()); setFrom(undefined); setMode("name"); }}><GitBranchPlus /><span className="grow">{t("git.branch.create")}</span></button>
+          <button type="button" role="menuitem" className="menu-item" title={t("branches.fromTip")} onClick={() => { setFind(""); setMode("from"); }}><GitBranchPlus /><span className="grow">{t("branches.fromTitle")}</span></button>
         </>}
         {error && <div className="menu-ask warn">{error}</div>}
-        {!list && !error && <div className="menu-empty"><LoaderCircle className="spin" /> Reading the branches…</div>}
-        {list && local.length > 0 && <><div className="menu-head"><span>Branches</span></div>{local.map(row)}</>}
-        {list && remote.length > 0 && <><div className="menu-head"><span>Remote branches</span></div>{remote.map(row)}</>}
-        {list && !shown.length && <div className="menu-empty">{find ? "No branch matches." : mode === "delete" ? "There's no other local branch to delete." : mode === "merge" ? "There's no other branch to merge." : "No branches yet."}</div>}
+        {!list && !error && <div className="menu-empty"><LoaderCircle className="spin" /> {t("branches.loading")}</div>}
+        {list && local.length > 0 && <><div className="menu-head"><span>{t("branches.local")}</span></div>{local.map(row)}</>}
+        {list && remote.length > 0 && <><div className="menu-head"><span>{t("branches.remote")}</span></div>{remote.map(row)}</>}
+        {list && !shown.length && <div className="menu-empty">{find ? t("branches.noMatch") : mode === "delete" ? t("branches.noneToDelete") : mode === "merge" ? t("branches.noneToMerge") : t("branches.none")}</div>}
       </div>
     </Pop>
   );

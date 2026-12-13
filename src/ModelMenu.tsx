@@ -4,6 +4,7 @@
 // it (asked first when the running one is answering somebody). How the start goes is said above the text (StrataStart).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Eye, Settings, Wrench } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { ModelInfo, ModelList } from "../shared/types";
 import { api } from "./api";
 import { strataLook, type StrataNow } from "./StrataStart";
@@ -11,6 +12,7 @@ import { strataLook, type StrataNow } from "./StrataStart";
 interface Props { models: ModelList; value: string; onChange: (id: string) => void; onOpenSettings: () => void }
 
 export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
+  const { t } = useTranslation("chat");
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(true);
   const [find, setFind] = useState("");
@@ -79,13 +81,13 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
 
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title="The model that answers" aria-haspopup="listbox" aria-expanded={open}>
-        <span>{picked?.name || "Pick a model"}</span><ChevronDown />
+      <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={t("models.tip")} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{picked?.name || t("models.pick")}</span><ChevronDown />
       </button>
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">
           {models.models.length > 8 && (
-            <input className="menu-find" autoFocus placeholder="Find a model…" value={find} onChange={(e) => setFind(e.target.value)}
+            <input className="menu-find" autoFocus placeholder={t("models.findPlaceholder")} value={find} onChange={(e) => setFind(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); pick(shown[0].id); } }} />
           )}
           <div className="menu-list">
@@ -93,13 +95,13 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
               const list = shown.filter((m) => m.providerId === g);
               return (
                 <div key={g}>
-                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? "on this computer" : "over the internet"}</small></div>
+                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("models.local") : t("models.online")}</small></div>
                   {list.map((m) => (
                     <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => pick(m.id)}>
-                      <span className="grow">{m.name}{asleep(m) && <small className="menu-hint"> starts when picked</small>}</span>
-                      {runs(m) && <span className="state up menu-state">running</span>}
-                      {m.tools && <span className="cap" title="Can use your apps' tools"><Wrench /></span>}
-                      {m.vision && <span className="cap" title="Can look at pictures"><Eye /></span>}
+                      <span className="grow">{m.name}{asleep(m) && <small className="menu-hint"> {t("models.startsWhenPicked")}</small>}</span>
+                      {runs(m) && <span className="state up menu-state">{t("models.running")}</span>}
+                      {m.tools && <span className="cap" title={t("models.toolsTip")}><Wrench /></span>}
+                      {m.vision && <span className="cap" title={t("models.visionTip")}><Eye /></span>}
                       {m.id === value ? <Check className="tick" /> : <span className="tick" />}
                     </button>
                   ))}
@@ -108,15 +110,15 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
             })}
             {ask && (
               <div className="menu-ask" role="alertdialog">
-                <span>Strata is answering something right now. Switch anyway?</span>
-                <span className="row"><button type="button" className="btn small" onClick={() => setAsk(null)}>Keep it</button>
-                  <button type="button" className="btn small primary" title={`Stops what Strata is answering and starts ${ask.name}`} onClick={() => start(ask, true)}>Switch</button></span>
+                <span>{t("models.busyConfirm")}</span>
+                <span className="row"><button type="button" className="btn small" onClick={() => setAsk(null)}>{t("common:actions.cancel")}</button>
+                  <button type="button" className="btn small primary" title={t("models.switchTip", { model: ask.name })} onClick={() => start(ask, true)}>{t("models.switch")}</button></span>
               </div>
             )}
             {note && <div className="menu-ask warn">{note}</div>}
-            {!shown.length && <div className="menu-empty">{models.models.length ? "No model matches." : "No models found yet."}</div>}
+            {!shown.length && <div className="menu-empty">{models.models.length ? t("models.noMatch") : t("models.none")}</div>}
           </div>
-          <button type="button" className="menu-item foot" onClick={() => { setOpen(false); onOpenSettings(); }}><Settings /> <span className="grow">Models and API keys…</span></button>
+          <button type="button" className="menu-item foot" onClick={() => { setOpen(false); onOpenSettings(); }}><Settings /> <span className="grow">{t("models.settings")}</span></button>
         </div>
       )}
     </div>

@@ -8,6 +8,8 @@
 // that carry keys or could send chats elsewhere, and everything that weakens the asking or the safety rules). A
 // request for one is answered with where in Settings the person does it themselves. `tableProblems` says when an entry
 // of SETTINGS reaches into one of those (the test runs it, and the server refuses to offer a table that has any).
+import { ADDRESS_MOST, MANNERS, OWN_MOST } from "./manner";
+import { LANGUAGES } from "./languages";
 
 export type SettingWhere =
   /** settings.json (server/store.ts), by `path` into Settings. */
@@ -22,7 +24,7 @@ export interface SettingDef {
   id: string;
   /** In the person's words, as Settings shows it. */
   title: string;
-  /** Where in Settings it is ("How it answers", "Local models → Strata"). */
+  /** Where in Settings it is ("Chat", "Local models → Strata"). */
   place: string;
   /** The entry of Settings' search (INDEX in src/Settings.tsx) it belongs under. */
   index: string;
@@ -48,6 +50,8 @@ export interface SettingDef {
 
 const onOff = (): [string, string][] => [["on", "On"], ["off", "Off"]];
 
+/** Supertonic's ten voices, for both reading voices. */
+const SUPERTONIC: [string, string][] = [["F1", "Female voice 1"], ["F2", "Female voice 2"], ["F3", "Female voice 3"], ["F4", "Female voice 4"], ["F5", "Female voice 5"], ["M1", "Male voice 1"], ["M2", "Male voice 2"], ["M3", "Male voice 3"], ["M4", "Male voice 4"], ["M5", "Male voice 5"]];
 export const SETTINGS: SettingDef[] = [
   // ---- Local models ----
   { id: "ollama.autostart", title: "Start Ollama by itself when it isn't running", place: "Local models → Ollama", index: "Ollama", where: "server", path: "ai.autoStart.ollama", kind: "bool", risk: "changes Archmarshal",
@@ -65,35 +69,42 @@ export const SETTINGS: SettingDef[] = [
     about: "Strata's model is stopped once nobody asked it anything for this long (Always: until it's stopped by hand)." },
   { id: "local.find", title: "Look for other local servers on their usual ports", place: "Local models → Other local servers", index: "Other local servers", where: "server", path: "ai.findLocal", kind: "bool", risk: "changes Archmarshal",
     about: "Also find LM Studio, llama.cpp, Jan and others on their usual ports, for the model menu." },
-  // ---- How it answers ----
-  { id: "chat.defaultModel", title: "Model a new chat starts with", place: "How it answers", index: "Model a new chat starts with", where: "server", path: "ai.defaultModel", kind: "model", risk: "changes Archmarshal",
+  // ---- Chat ----
+  { id: "chat.defaultModel", title: "Model a new chat starts with", place: "Chat", index: "Model a new chat starts with", where: "server", path: "ai.defaultModel", kind: "model", risk: "changes Archmarshal",
     about: "The model a new chat starts with (none: the first that can use tools)." },
-  { id: "chat.helpers", title: "Helpers at once for a model on this computer", place: "How it answers", index: "Model a new chat starts with", where: "server", path: "ai.localHelpers", kind: "choice",
+  { id: "chat.helpers", title: "Helpers at once for a model on this computer", place: "Chat", index: "Model a new chat starts with", where: "server", path: "ai.localHelpers", kind: "choice",
     choices: [[1, "1: one after another"], [2, "2 at the same time"], [3, "3 at the same time"], [4, "4 at the same time"], [6, "6 at the same time"], [8, "8 at the same time"]], risk: "changes Archmarshal",
     about: "How many helpers a local model may have at work at once in code mode (more needs the memory, and a server set to answer several)." },
-  { id: "chat.ollamaContext", title: "Context for Ollama models", place: "How it answers", index: "Context for Ollama models", where: "server", path: "ai.numCtx", kind: "choice",
+  { id: "chat.ollamaContext", title: "Context for Ollama models", place: "Chat", index: "Context for Ollama models", where: "server", path: "ai.numCtx", kind: "choice",
     choices: [[4096, "4,096"], [8192, "8,192"], [16384, "16,384"], [32768, "32,768"], [65536, "65,536"], [131072, "131,072"]], unit: "tokens", risk: "changes Archmarshal",
     about: "The context asked of Ollama for every chat with one of its models, in tokens." },
-  { id: "chat.suggestNext", title: "Suggest what I might write next", place: "How it answers", index: "Suggest what I might write next", where: "browser", kind: "bool", risk: "changes Archmarshal",
+  { id: "chat.suggestNext", title: "Suggest what I might write next", place: "Chat", index: "Suggest what I might write next", where: "browser", kind: "bool", risk: "changes Archmarshal",
     about: "After an answer, the empty message box shows what the person would likely write next (Tab takes it): one short extra request per answer." },
-  { id: "chat.instructions", title: "Anything it should always know or do", place: "How it answers", index: "Anything it should always know or do", where: "server", path: "ai.instructions", kind: "text", most: 4000, risk: "changes Archmarshal",
+  { id: "chat.instructions", title: "Anything it should always know or do", place: "Chat", index: "Anything it should always know or do", where: "server", path: "ai.instructions", kind: "text", most: 4000, risk: "changes Archmarshal",
     about: "What every chat is told about the person and how to answer (the person's standing instructions). Changing it replaces the whole text." },
-  { id: "chat.alerts", title: "Tell me when a chat needs me", place: "How it answers", index: "Tell me when a chat needs me", where: "browser", kind: "choice",
+  { id: "chat.alerts", title: "Tell me when a chat needs me", place: "Chat", index: "Tell me when a chat needs me", where: "browser", kind: "choice",
     choices: [["off", "Not at all"], ["app", "In the window"], ["desktop", "In the window and on the desktop"]], risk: "changes Archmarshal",
     about: "How the person is told that a chat finished, asks something or wants an OK. Turning it off is theirs to choose; the asking in the chat itself stays." },
   // ---- Voice ----
   { id: "voice.input", title: "Voice input model in use", place: "Voice → Voice input", index: "Voice input", where: "route", kind: "choice",
-    choices: [["whisper", "Whisper (base)"], ["parakeet", "Parakeet"]], risk: "changes Archmarshal",
+    choices: [["whisper", "Whisper (base)"], ["parakeet", "Parakeet"], ["ultra", "Parakeet Ultra"]], risk: "changes Archmarshal",
     about: "Which downloaded model turns speech into text." },
   { id: "voice.whisper", title: "Whisper (base), for voice input", place: "Voice → Voice input", index: "Voice input", where: "route", kind: "installed", risk: "changes the computer",
     about: "OpenAI's Whisper, the small one: a download from huggingface.co into Archmarshal's data folder (the voice engine comes along with the first model)." },
   { id: "voice.parakeet", title: "Parakeet, for voice input", place: "Voice → Voice input", index: "Voice input", where: "route", kind: "installed", risk: "changes the computer",
     about: "NVIDIA's Parakeet TDT 0.6B: fewer mistakes than Whisper, with punctuation. A download from huggingface.co into Archmarshal's data folder." },
-  { id: "speech.voices", title: "The voices for reading aloud (Supertonic)", place: "Voice → Reading aloud", index: "Reading aloud", where: "route", kind: "installed", risk: "changes the computer",
-    about: "Supertone's Supertonic 3, ten voices that read answers aloud: a download from huggingface.co into Archmarshal's data folder." },
-  { id: "speech.voice", title: "Reading voice", place: "Voice → Reading aloud", index: "Reading voice and speed", where: "route", kind: "choice",
-    choices: [["F1", "Female voice 1"], ["F2", "Female voice 2"], ["F3", "Female voice 3"], ["F4", "Female voice 4"], ["F5", "Female voice 5"], ["M1", "Male voice 1"], ["M2", "Male voice 2"], ["M3", "Male voice 3"], ["M4", "Male voice 4"], ["M5", "Male voice 5"]], risk: "changes Archmarshal",
-    about: "The voice answers are read in." },
+  { id: "voice.ultra", title: "Parakeet Ultra, for voice input", place: "Voice → Voice input", index: "Voice input", where: "route", kind: "installed", risk: "changes the computer",
+    about: "Parakeet trained further by Moondream: the same size and speed, fewer mistakes, most of all in German and accented English (the recommended one). A download from huggingface.co into Archmarshal's data folder." },
+  { id: "speech.voices", title: "Supertonic, for reading aloud", place: "Voice → Reading aloud", index: "Reading aloud", where: "route", kind: "installed", risk: "changes the computer",
+    about: "Supertone's Supertonic 3, ten voices that read answers aloud in 31 languages, German among them: a download from huggingface.co into Archmarshal's data folder." },
+  { id: "speech.kokoro", title: "Kokoro, for reading aloud", place: "Voice → Reading aloud", index: "Reading aloud", where: "route", kind: "installed", risk: "changes the computer",
+    about: "Kokoro, the more natural voice, English only, with British and American voices (George, a calm British man, reads English once it's here): a download from huggingface.co and github.com into Archmarshal's data folder." },
+  { id: "speech.voice", title: "Reading voice for English", place: "Voice → Reading aloud", index: "Reading voice and speed", where: "route", kind: "choice",
+    choices: [["bm_george", "George (Kokoro, British, male)"], ["bm_fable", "Fable (Kokoro, British, male)"], ["bm_lewis", "Lewis (Kokoro, British, male)"], ["bm_daniel", "Daniel (Kokoro, British, male)"], ["bf_emma", "Emma (Kokoro, British, female)"], ["bf_isabella", "Isabella (Kokoro, British, female)"], ["bf_alice", "Alice (Kokoro, British, female)"], ["bf_lily", "Lily (Kokoro, British, female)"], ["af_heart", "Heart (Kokoro, American, female)"], ["af_bella", "Bella (Kokoro, American, female)"], ["af_nicole", "Nicole (Kokoro, American, female)"], ["af_aoede", "Aoede (Kokoro, American, female)"], ["af_kore", "Kore (Kokoro, American, female)"], ["af_sarah", "Sarah (Kokoro, American, female)"], ["am_michael", "Michael (Kokoro, American, male)"], ["am_fenrir", "Fenrir (Kokoro, American, male)"], ["am_puck", "Puck (Kokoro, American, male)"], ...SUPERTONIC], risk: "changes Archmarshal",
+    about: "The voice English sentences are read in (a Kokoro one needs Kokoro downloaded)." },
+  { id: "speech.voiceDe", title: "Reading voice for German", place: "Voice → Reading aloud", index: "Reading voice and speed", where: "route", kind: "choice",
+    choices: SUPERTONIC, risk: "changes Archmarshal",
+    about: "The voice German sentences are read in: one of Supertonic's (Kokoro has no German)." },
   { id: "speech.rate", title: "Reading speed", place: "Voice → Reading aloud", index: "Reading voice and speed", where: "route", kind: "choice",
     choices: [[0.85, "Slower"], [1, "Normal"], [1.2, "Faster"], [1.4, "Fast"]], risk: "changes Archmarshal",
     about: "How fast answers are read." },
@@ -105,6 +116,19 @@ export const SETTINGS: SettingDef[] = [
     about: "In conversation mode the microphone stays on and hears when the person starts and stops talking. Off: they hold a key or click to talk." },
   { id: "talk.deafWhileSpeaking", title: "Don't listen while it speaks", place: "Conversation mode", index: "Conversation mode", where: "browser", kind: "bool", risk: "changes Archmarshal",
     about: "For open speakers: while a reply is spoken the microphone isn't listened to, so it can't hear itself; the person interrupts with a key or a click." },
+  { id: "talk.manner", title: "Manner", place: "Conversation mode", index: "Manner of the conversation", where: "browser", kind: "text", most: 40, risk: "changes Archmarshal",
+    about: `How conversation mode sounds: its tone, wit and brevity, never what it may do. One of the presets (${MANNERS.map((m) => `${m.name}: ${m.about.replace(/\.$/, "")}`).join("; ")}) or one of the user's own by its name (talk.ownManners).` },
+  { id: "talk.callMe", title: "How it addresses me", place: "Conversation mode", index: "Manner of the conversation", where: "browser", kind: "text", most: ADDRESS_MOST, risk: "changes Archmarshal",
+    about: "What conversation mode calls the user now and then, in every manner: a name, or a word like \"sir\" (empty: nothing)." },
+  { id: "talk.mannerWords", title: "The words of my own manner", place: "Conversation mode", index: "Manner of the conversation", where: "browser", kind: "text", most: OWN_MOST, risk: "changes Archmarshal",
+    about: "The instructions of the user's own manner in use: how it sounds (tone, how brief, how it confirms), in a few sentences; changing it replaces them. With a preset in use, a manner of the user's own is made from these words (named after the preset, \"mine\") and used." },
+  { id: "talk.ownManners", title: "My own manners", place: "Conversation mode", index: "Manner of the conversation", where: "browser", kind: "info", readOnly: true, risk: "changes Archmarshal",
+    about: "The names of the user's own manners, separated by semicolons. They make, rename and delete them in Settings." },
+  { id: "talk.tidy", title: "Tidy what I say", place: "Conversation mode", index: "Conversation mode", where: "browser", kind: "bool", risk: "changes Archmarshal",
+    about: "In conversation mode, \"um\", \"uh\", \"äh\" and a word said twice at once are left out of what's sent. Off: sent word for word. Dictation into the message box is always word for word." },
+  { id: "talk.wait", title: "Pause before it answers", place: "Conversation mode", index: "Conversation mode", where: "browser", kind: "choice",
+    choices: [["quick", "Quick"], ["normal", "Normal"], ["patient", "Patient"]], risk: "changes Archmarshal",
+    about: "How long a pause sends what the user said in conversation mode: Quick (about half a second after a sentence), Normal (about a second), Patient (about two, for thinking aloud). When it answers before they've finished, make it more patient." },
   // ---- Code editor ----
   { id: "editor.save", title: "When files are saved", place: "Code editor → Saving", index: "Saving files by themselves", where: "browser", kind: "choice",
     choices: [["off", "By hand"], ["delay", "After a pause"], ["leave", "When I leave the file"]], risk: "changes Archmarshal",
@@ -139,7 +163,10 @@ export const SETTINGS: SettingDef[] = [
   { id: "lsp", title: "Language servers", place: "Language servers", index: "Language servers", where: "route", kind: "installed", risk: "changes the computer", item: "the language server's id (from settings_read)",
     about: "What makes the code editor understand a kind of file. Those Archmarshal downloads are installed with npm into its data folder; others are programs of the person's own." },
   // ---- General, look, about ----
-  { id: "start", title: "When it opens, show", place: "When it opens", index: "When it opens, show", where: "server", path: "start", kind: "text", most: 200, risk: "changes Archmarshal",
+  { id: "app.language", title: "Language", place: "Language", index: "Language", where: "browser", kind: "choice",
+    choices: LANGUAGES.map((l): [string, string] => [l.code, l.name]), risk: "changes Archmarshal",
+    about: "The language Archmarshal's page shows its words, dates and numbers in, in this browser. It doesn't change what a chat answers in (that follows what the user writes)." },
+  { id: "start", title: "When it opens, show", place: "Start page", index: "When it opens, show", where: "server", path: "start", kind: "text", most: 200, risk: "changes Archmarshal",
     about: "What shows when Archmarshal is opened on its bare address: \"new\" (a new chat), \"last\" (where this browser left off), \"project <name or id>\" or \"app <id>\"." },
   { id: "theme.preset", title: "Colours (a preset)", place: "Theme", index: "Colours", where: "server", path: "theme", kind: "choice",
     choices: [["planner-dark", "Planner dark"], ["planner-light", "Planner light"], ["voyage", "Voyage"], ["fjord", "Fjord"], ["terminal", "Terminal"], ["paper", "Paper"], ["dusk", "Dusk"]], risk: "changes Archmarshal",
@@ -177,8 +204,8 @@ export const NEVER: NeverDef[] = [
   { id: "mail.cloud", title: "Mail for models over the internet", index: "Google account", place: "Accounts", why: "it decides which models may read mail", words: ["mail cloud", "mail to online", "mail for online models", "mail.cloud"] },
   { id: "apps.grants", title: "What each app may have", index: "Apps the chat can use", place: "Apps", why: "it decides what apps may use (keys, mail, Drive)", words: ["grant", "grants", "app permissions", "what apps may", "apps may use"] },
   { id: "skills", title: "Skills", index: "Skills", place: "Skills", why: "a skill is instructions every chat may follow, from the internet", words: ["skill", "skills"] },
-  { id: "approvals", title: "How much a code chat may do without asking", place: "the message box of a code chat (Ask, Edits, All, Plan)", why: "it weakens the asking itself", words: ["approval", "approvals", "approve", "permission", "permissions", "bypass", "allow all", "without asking", "ask mode"] },
-  { id: "kept", title: "What a project keeps from the model", place: "the project's settings (Kept from the model)", why: "it is a safety rule", words: ["kept from the model", "keep from the model", "hidden files", "exclude", "excluded", "keptaway", "kept away"] },
+  { id: "approvals", title: "How much a code chat may do without asking", place: "the message box of a code chat (Ask before edits, Auto, Plan mode, Bypass permissions)", why: "it weakens the asking itself", words: ["approval", "approvals", "approve", "permission", "permissions", "bypass", "allow all", "without asking", "ask mode"] },
+  { id: "kept", title: "What a project keeps from the model", place: "the project's settings (Private files)", why: "it is a safety rule", words: ["private files", "private file", "kept from the model", "keep from the model", "hidden files", "exclude", "excluded", "keptaway", "kept away"] },
 ];
 
 /** Entries of Settings' search that are neither here nor NEVER, with why. */

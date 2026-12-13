@@ -5,8 +5,9 @@
 //      address this tab had). It is kept in step with the place as the person moves (replaceState: no history entries).
 //   2. This tab's own memory (sessionStorage): what it showed last. Only a reload (or a duplicated or restored tab) has
 //      it; a new tab or window starts without. So F5 stays where it was, also on a new chat, which has no address.
-//   3. Settings → When it opens (the server's settings, shared/types.ts StartSettings): a new chat, where I left off
+//   3. Settings → Start page (the server's settings, shared/types.ts StartSettings): a new chat, where I left off
 //      (this browser's memory, localStorage), a project, or an app.
+import i18n from "i18next";
 import type { StartSettings } from "../shared/types";
 import type { View } from "./App";
 
@@ -63,9 +64,15 @@ export function keepPlace(v: View, passing = false) {
   if (hash !== location.hash) history.replaceState(history.state, "", hash || location.pathname + location.search);
 }
 
-/** The line said when a place can't be shown and a new chat opens instead. */
+/** The line said when a place can't be shown and a new chat opens instead, in the language shown when it's called:
+ *  call it where it's shown (in render), not once to keep the words (docs/i18n.md, "Outside React"). One whole sentence
+ *  per case, as "the project" and "the app" take different words in other languages. */
 export function goneNote(v: View, from: From) {
-  const what = v.kind === "project" ? "project" : v.kind === "chat" ? "chat" : "app";
-  const which = { address: "in the address", tab: "this tab showed", setting: "set to open first", last: "you left off in" }[from];
-  return `The ${what} ${which} isn't there anymore, so a new chat opened.`;
+  // (Whole keys, written out, so scripts/i18n-check.mjs sees each of them used.)
+  const keys = {
+    project: { address: "start.gone.projectAddress", tab: "start.gone.projectTab", setting: "start.gone.projectSetting", last: "start.gone.projectLast" },
+    chat: { address: "start.gone.chatAddress", tab: "start.gone.chatTab", setting: "start.gone.chatSetting", last: "start.gone.chatLast" },
+    app: { address: "start.gone.appAddress", tab: "start.gone.appTab", setting: "start.gone.appSetting", last: "start.gone.appLast" },
+  } as const;
+  return i18n.t(keys[v.kind === "project" ? "project" : v.kind === "chat" ? "chat" : "app"][from], { ns: "settings" });
 }

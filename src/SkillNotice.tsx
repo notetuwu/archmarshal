@@ -1,6 +1,7 @@
 // The notice above the message box when the model suggests a skill it doesn't have (the "skills_suggest" tool): it
 // rises out of the box's top edge, says why, and offers the suggestion's buttons.
 import { BookOpen, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { Action, Card } from "../shared/protocol";
 import type { Part } from "../shared/types";
 
@@ -19,6 +20,7 @@ export function noticeDone(id: string) {
 
 /** `onAction` does what the button says (the same way a card's button does); `onDismiss` takes the notice away. */
 export function SkillNotice({ card, onAction, onDismiss }: { card: Card; onAction: (a: Action) => void; onDismiss: () => void }) {
+  const { t } = useTranslation("chat");
   return (
     <div className="skill-notice" role="status">
       <BookOpen />
@@ -31,7 +33,7 @@ export function SkillNotice({ card, onAction, onDismiss }: { card: Card; onActio
           </div>
         )}
       </div>
-      <button type="button" className="icon-btn" title="Dismiss" onClick={onDismiss}><X /></button>
+      <button type="button" className="icon-btn" title={t("common:actions.dismiss")} onClick={onDismiss}><X /></button>
     </div>
   );
 }

@@ -4,6 +4,7 @@
 // when there are more than 8; the arrows move, Enter takes, Escape or a click elsewhere closes.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 
 /** A chat (or the Overview) in the menu: what it's doing, its title, a quiet word at the right (its state when it isn't
@@ -16,6 +17,7 @@ export function ChatMenu({ anchor, right, label, groups, foot, onPick, onClose }
   anchor: HTMLElement; right?: boolean; label: string; groups: ChatGroup[]; foot?: MenuFoot[];
   onPick: (e: ChatEntry) => void; onClose: () => void;
 }) {
+  const { t } = useTranslation("projects");
   const el = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), close = useRef(onClose);
   close.current = onClose;
   const [find, setFind] = useState("");
@@ -24,8 +26,8 @@ export function ChatMenu({ anchor, right, label, groups, foot, onPick, onClose }
   const shown = useMemo(() => groups.map((g) => {
     const hits = g.entries.filter((e) => words.every((w) => e.title.toLowerCase().includes(w)));
     const cut = !words.length && g.cap != null && hits.length > g.cap ? g.cap : hits.length;
-    return { ...g, entries: hits.slice(0, cut), more: hits.length - cut, note: words.length ? `${hits.length} of ${g.entries.length}` : g.note };
-  }), [groups, find]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { ...g, entries: hits.slice(0, cut), more: hits.length - cut, note: words.length ? t("chatMenu.matches", { shown: hits.length, total: g.entries.length }) : g.note };
+  }), [groups, find, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const flat = shown.flatMap((g) => g.entries);
   // (The keyboard starts on the first one that isn't in front already: Enter goes there.)
   const [at, setAt] = useState(() => Math.max(0, flat.findIndex((e) => !e.front)));
@@ -65,7 +67,7 @@ export function ChatMenu({ anchor, right, label, groups, foot, onPick, onClose }
   let i = -1;
   return createPortal(
     <div ref={el} className="menu pj-switch" role="menu" aria-label={label} tabIndex={-1} style={{ visibility: "hidden" }} onKeyDown={keys}>
-      {total > 8 && <input className="menu-find" placeholder="Find a chat…" aria-label="Find a chat" spellCheck={false} value={find} onChange={(e) => { setFind(e.target.value); setAt(0); }} />}
+      {total > 8 && <input className="menu-find" placeholder={t("chatMenu.find")} aria-label={t("chatMenu.find")} spellCheck={false} value={find} onChange={(e) => { setFind(e.target.value); setAt(0); }} />}
       <div className="menu-list" ref={list}>
         {shown.map((g) => (g.entries.length > 0 || g.more > 0) && (
           <div key={g.name} className="pj-switch-group">
@@ -82,10 +84,10 @@ export function ChatMenu({ anchor, right, label, groups, foot, onPick, onClose }
                 </button>
               );
             })}
-            {g.more > 0 && <div className="pj-switch-more">{g.more} more: type a part of the name to find them</div>}
+            {g.more > 0 && <div className="pj-switch-more">{t("chatMenu.more", { count: g.more })}</div>}
           </div>
         ))}
-        {!flat.length && <div className="menu-empty">{total ? "No chat has that in its name." : "No chats yet."}</div>}
+        {!flat.length && <div className="menu-empty">{total ? t("chatMenu.noMatch") : t("chatMenu.empty")}</div>}
       </div>
       {foot?.map((f, k) => (
         <button key={f.label} type="button" role="menuitem" className={`menu-item foot${k ? " pj-switch-foot" : ""}`} title={f.title} onClick={() => { close.current(); f.run(); }}>{f.icon}<span className="grow">{f.label}</span></button>

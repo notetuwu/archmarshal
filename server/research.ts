@@ -56,7 +56,7 @@ function queriesIn(said: string, max: number): { queries: string[]; recent: bool
 
 export async function runResearch(r: Run) {
   const { chat, question, found, signal } = r;
-  const s = readSettings(), today = new Date().toISOString().slice(0, 10), local = found.provider.kind === "ollama" || found.provider.local;
+  const s = readSettings(), today = new Date().toISOString().slice(0, 10), local = found.provider.kind === "ollama" || found.provider.place !== "online";
   // What a model on this computer can take in at once decides how much of a page, and of the notes, it's given.
   const room = found.provider.kind === "ollama" ? s.ai.numCtx : local ? 16_000 : 100_000;
   const pageChars = Math.min(24_000, Math.max(4000, (room - 2500) * 3)), notesChars = Math.max(6000, (room - 4500) * 3);

@@ -144,16 +144,18 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const host = useMemo<StepsHostValue>(() => ({ chatId, folder: on ? folder : null, open: on ? openFile : undefined, take, shots, onMode: (a) => { setAllowState(a); localStorage.setItem(ALLOW, a); } }), [chatId, on, folder, openFile, take, shots]);
 
   const name = folder ? folderName(folder) : "";
+  // (A model on another computer behind an OpenAI-compatible server: said why, as Ollama there would do.)
+  const cantWhy = picked?.place === "network" ? t("stepsMode.cantNetwork", { model: picked.name, machine: picked.provider }) : picked?.name ? t("stepsMode.cantModel", { model: picked.name }) : t("stepsMode.cant");
   const button = available && !embed && (
     <button type="button" className={`cp-tool cp-mode cp-code${on ? " on" : ""}${can || on ? "" : " cant"}`} aria-pressed={on} aria-disabled={!can && !on} onClick={toggle}
-      title={!can && !on ? (picked?.name ? t("stepsMode.cantModel", { model: picked.name }) : t("stepsMode.cant")) : t("stepsMode.codeTip")}>
+      title={!can && !on ? cantWhy : t("stepsMode.codeTip")}>
       <SquareTerminal /><span className="cp-label">{t("stepsMode.code")}</span>
     </button>
   );
   const row = on && (
     <div className="steps-row">
       <FolderPick folder={folder} locked={locked} recent={info?.recent || []} onFolder={setFolder} />
-      {!can && <span className="steps-row-warn" title={picked?.name ? t("stepsMode.cantModel", { model: picked.name }) : t("stepsMode.cant")}><TriangleAlert /> <span>{t("stepsMode.pickModel")}</span></span>}
+      {!can && <span className="steps-row-warn" title={cantWhy}><TriangleAlert /> <span>{t("stepsMode.pickModel")}</span></span>}
       {typeof rowEnd === "function" ? rowEnd(allow === "loop" && !chatId && !!embed?.loopable) : rowEnd}
     </div>
   );

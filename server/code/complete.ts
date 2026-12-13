@@ -151,7 +151,7 @@ async function openAi(j: Job): Promise<string> {
   for (;;) {
     const room = newStyle.has(`${p.id}::${j.model}`) ? { max_completion_tokens: SIZES[j.size].tokens } : { max_tokens: SIZES[j.size].tokens, temperature: 0.1 };
     // (Local servers are llama.cpp's kind: this keeps a thinking model from using the room up before it answers.)
-    const res = await post(`${p.baseUrl}/chat/completions`, p, { model: j.model, messages: chatMessages(j), stream: false, ...room, ...(p.local ? { chat_template_kwargs: { enable_thinking: false } } : {}) }, j.signal);
+    const res = await post(`${p.baseUrl}/chat/completions`, p, { model: j.model, messages: chatMessages(j), stream: false, ...room, ...(p.place !== "online" ? { chat_template_kwargs: { enable_thinking: false } } : {}) }, j.signal);
     if (p.cloud === "gemini" && res.ok) countGemini(j.model);
     if (res.ok) {
       const d: any = await res.json(), c = d?.choices?.[0];
@@ -228,7 +228,7 @@ async function suggest(b: any): Promise<{ text: string; cancelled?: boolean }> {
     if (e instanceof Bad) throw e;
     const msg = String((e as Error)?.message || e), name = found.provider.name;
     if ((e as Error)?.name === "TimeoutError" || /timed? ?out/i.test(msg)) throw new Bad(504, `${found.model} took longer than ${PATIENCE / 1000} seconds. A smaller model suits suggestions better.`);
-    if (/fetch failed|ECONNREFUSED|ENOTFOUND/i.test(msg)) throw new Bad(502, `${name} doesn't answer${found.provider.local ? `: start it, or pick another model under Settings → Code editor` : ""}.`);
+    if (/fetch failed|ECONNREFUSED|ENOTFOUND/i.test(msg)) throw new Bad(502, found.provider.place === "network" ? `${name} isn't answering: is that computer on?` : `${name} doesn't answer${found.provider.local ? `: start it, or pick another model under Settings → Code editor` : ""}.`);
     throw new Bad(502, `${name} gave no suggestion: ${msg}`);
   } finally { if (id && running.get(id) === ctrl) running.delete(id); }
 }

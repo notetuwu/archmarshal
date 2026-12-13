@@ -1035,7 +1035,7 @@ async function begin(b: LoopStart): Promise<{ status: number; body: object }> {
   if (!project) return { status: 404, body: { error: "That project isn't there (anymore)." } };
   const model = String(b?.model || project.defaults.model || readSettings().ai.defaultModel || ""), found = findModel(model);
   if (!found) return { status: 400, body: { error: "Pick a model first." } };
-  if (!canCode(found.provider)) return { status: 400, body: { error: `${found.provider.name} can't work in a folder: Keep going needs a model from your Claude plan, Strata, Ollama, an Anthropic key or OpenRouter.` } };
+  if (!canCode(found.provider)) return { status: 400, body: { error: `${found.provider.name} can't work in a folder: Keep going needs a model from your Claude plan, Strata, Ollama (on this computer or another), an Anthropic key or OpenRouter.` } };
   const L: LoopState = { goal, status: "planning", items: [], rounds: [], assumptions: [], questions: [], maxRounds: LOOP_DEFAULTS.maxRounds, maxMinutes: LOOP_DEFAULTS.maxMinutes, judgeEvery: LOOP_DEFAULTS.judgeEvery, judge: "", finalJudge: "", quiet: LOOP_DEFAULTS.quiet, startedAt: Date.now(), workedMinutes: 0 };
   const wrong = settings(b, L);
   if (wrong) return { status: 400, body: { error: wrong } };

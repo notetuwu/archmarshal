@@ -180,7 +180,8 @@ function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args: strin
   // on 2026-12-12, code/circles.ts. The tools it never used were left in: taking them out saved only 200 more.)
   if (how === "strata" || how === "ollama") env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
   if (how === "strata") Object.assign(env, names, { ANTHROPIC_BASE_URL: ai.strataUrl, ANTHROPIC_AUTH_TOKEN: "strata-local", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.strataCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
-  if (how === "ollama") Object.assign(env, names, { ANTHROPIC_BASE_URL: ai.ollamaUrl, ANTHROPIC_AUTH_TOKEN: "ollama", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.numCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
+  // (Any Ollama: this computer's, or one on another computer of the person's, which speaks the same Anthropic API.)
+  if (how === "ollama") Object.assign(env, names, { ANTHROPIC_BASE_URL: found.provider.baseUrl, ANTHROPIC_AUTH_TOKEN: found.provider.apiKey || "ollama", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.numCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
   return { env, args: [] };
 }
 
@@ -195,8 +196,9 @@ async function reach(found: CodeRun["found"], signal?: AbortSignal) {
   }
   if (how === "ollama") {
     // (Nothing is loaded by this: without a model named it only says so, in Anthropic's words if it speaks them.)
-    const status = await fetch(`${ai.ollamaUrl}/v1/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(4000) }).then((r) => r.status, () => 0);
-    if (!status) throw new Error(`Ollama isn't answering at ${ai.ollamaUrl}. Start it, then send this again.`);
+    const at = found.provider.baseUrl, far = found.provider.place === "network";
+    const status = await fetch(`${at}/v1/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(far ? 10000 : 4000) }).then((r) => r.status, () => 0);
+    if (!status) throw new Error(far ? `${found.provider.name} isn't answering at ${at}. Check that the computer is on and Ollama runs there, then send this again.` : `Ollama isn't answering at ${at}. Start it, then send this again.`);
     if (status === 404 || status === 405) throw new Error("This Ollama is too old for code mode: it doesn't speak the Anthropic API yet (/v1/messages). Update Ollama, then send this again.");
   }
 }
@@ -523,7 +525,7 @@ function earlier(chat: Chat): string {
 /** An error of the harness in plain words. */
 function plainError(msg: string, found: CodeRun["found"]): string {
   const how = howOf(found.provider), where = how === "plan" ? "Claude" : found.provider.name;
-  if (/ECONNREFUSED|Connection error|fetch failed|ENOTFOUND|ETIMEDOUT/i.test(msg)) return `${where} isn't answering${found.provider.local ? " (is it still running?)" : " (is the internet there?)"}: ${short(msg, 200)}`;
+  if (/ECONNREFUSED|Connection error|fetch failed|ENOTFOUND|ETIMEDOUT/i.test(msg)) return `${where} isn't answering${found.provider.local ? " (is it still running?)" : found.provider.place === "network" ? " (is that computer on?)" : " (is the internet there?)"}: ${short(msg, 200)}`;
   if (/\b401\b|authentication|invalid.*api.?key|\/login/i.test(msg)) return how === "plan" ? "Claude Code isn't signed in. Run “claude” in a terminal once and sign in." : `${where} refused the key: ${short(msg, 200)}`;
   return msg.slice(0, 600);
 }
@@ -1087,7 +1089,7 @@ export async function runCode(r: CodeRun): Promise<void> {
   try {
     const bin = findClaude();
     if (!bin) throw new Error("Claude Code wasn't found on this computer, and code mode works through it. Install it (claude.com/claude-code), or set CLAUDE_BIN to its path.");
-    if (!howOf(r.found.provider)) throw new Error(`${r.found.provider.name} can't be used for code mode: it needs a model from your Claude plan, Strata, Ollama, an Anthropic key or OpenRouter. Pick one of those, or switch Code off.`);
+    if (!howOf(r.found.provider)) throw new Error(`${r.found.provider.name} can't be used for code mode: it needs a model from your Claude plan, Strata, Ollama (on this computer or another), an Anthropic key or OpenRouter.${r.found.provider.place === "network" ? " A server that speaks only the OpenAI API can't drive it: code mode speaks Anthropic's API, which Ollama has and this server doesn't." : ""} Pick one of those, or switch Code off.`);
     let dir = false;
     try { dir = fs.statSync(r.folder).isDirectory(); } catch { /* not there */ }
     if (!dir) throw new Error(`The folder ${r.folder} isn't there (any more). Pick another one for this chat.`);

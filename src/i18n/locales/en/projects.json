@@ -421,6 +421,7 @@
     "findModel": "Search models",
     "sameModel": "The same model",
     "local": "Local",
+    "network": "Your network",
     "online": "Online",
     "noModel": "No matching models"
   },

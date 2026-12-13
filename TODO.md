@@ -15,6 +15,10 @@ already decided; what isn't decided is said too, so it's asked before it's built
 - **Memory**: one per project and one global, for the chats. Not decided: what's remembered, who writes it (the
   model, the person, both), where it's kept.
 
+- **Saying where a stop is, in the trip planner**: when a stop sits in the wrong place on the map ("stop 7 on day 5 is
+  in the wrong spot"), tell the chat or conversation mode where it really is (an address, a landmark, "next to the
+  station") and it's moved there, with the ways to and from it worked out again.
+
 ## Known rough edges
 
 - An empty answer (the model only thought, then stopped) should say so instead of ending silently.

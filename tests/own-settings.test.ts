@@ -53,7 +53,7 @@ async function main() {
   reach.ollamaLoaded = async () => ollamaUp;
   reach.strataContext = async () => 131072;
   reach.runs = () => runs;
-  const info = (providerId: string, provider: string, id: string, name: string, more = {}) => ({ id: `${providerId}::${id}`, name, provider, providerId, local: providerId === "strata" || providerId === "ollama", ...more });
+  const info = (providerId: string, provider: string, id: string, name: string, more = {}) => ({ id: `${providerId}::${id}`, name, provider, providerId, local: providerId === "strata" || providerId === "ollama", place: providerId === "strata" || providerId === "ollama" ? "here" : "online", ...more });
   reach.models = async () => ({ models: [
     info("strata", "Strata", "Balanced", "Balanced", { running: true }), info("strata", "Strata", "Compact", "Compact", { starts: true }), info("ollama", "Ollama", "qwen3:8b", "qwen3:8b"),
     info("claude-code", "Claude Code", "haiku", "Claude Haiku 4.5"), info("claude-code", "Claude Code", "sonnet", "Claude Sonnet 4.5"), info("anthropic", "Anthropic", "claude-haiku-4-5", "Claude Haiku 4.5"),

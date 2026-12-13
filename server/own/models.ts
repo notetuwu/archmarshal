@@ -127,8 +127,17 @@ const list: OwnTool = {
     const others = local.filter((m) => m.providerId !== "strata" && m.providerId !== "ollama");
     if (others.length) out.push(`- Other local servers: ${others.map((m) => `${m.name} (${m.provider})`).join(", ")}.`);
     if (!strata.length && !ollama.length && !others.length && !loaded && !now?.managed) out.push("- none found.");
+    // On the person's other computers (their names and whether they answer; never their addresses or keys).
+    const near = models.models.filter((m) => m.place === "network"), at = new Map<string, ModelInfo[]>();
+    for (const m of near) at.set(m.provider, [...(at.get(m.provider) || []), m]);
+    const silent = models.sources.filter((s) => s.group === "network" && !s.models);
+    if (at.size || silent.length) {
+      out.push("\nOn the user's other computers (used when they answer; never started from here):");
+      out.push(...[...at].map(([p, ms]) => `- ${p}: ${ms.slice(0, 30).map((m) => `${m.name} (id ${m.id})`).join(", ")}${models.sources.find((s) => s.name === p)?.stale ? " (it didn't answer just now: listed from before)" : ""}`));
+      out.push(...silent.map((s) => `- ${s.name}: ${s.note === "not answering" ? "isn't answering" : s.note || "no models"}`));
+    }
     // Over the internet, by where.
-    const cloud = models.models.filter((m) => !m.local), by = new Map<string, ModelInfo[]>();
+    const cloud = models.models.filter((m) => m.place === "online"), by = new Map<string, ModelInfo[]>();
     for (const m of cloud) by.set(m.provider, [...(by.get(m.provider) || []), m]);
     out.push("\nOver the internet:");
     out.push(...[...by].map(([p, ms]) => `- ${p}: ${ms.slice(0, 30).map((m) => `${m.name} (id ${m.id})`).join(", ")}${ms.length > 30 ? ` and ${ms.length - 30} more` : ""}`));
@@ -150,7 +159,7 @@ const switchChat: OwnTool = {
     const was = chatModel(ctx.chatId), m = await pickModel(a.model, was);
     if (m.id === was) return { text: `This chat answers with ${m.name} already.` };
     const models = (await reach.models()).models, before = models.find((x) => x.id === was);
-    const note = m.starts ? ` Strata isn't running it: the next message starts it in place of the model Strata runs now.` : !m.local && (!before || before.local || before.providerId !== m.providerId) ? ` The conversation then goes to ${m.provider}.` : "";
+    const note = m.starts ? ` Strata isn't running it: the next message starts it in place of the model Strata runs now.` : m.place === "online" && (!before || before.place !== "online" || before.providerId !== m.providerId) ? ` The conversation then goes to ${m.provider}.` : "";
     return {
       ask: `Switch this chat from ${before ? `${before.name} (${before.provider})` : was || "its model"} to ${m.name} (${m.provider})? It answers with it from your next message on.${note}`,
       go: async () => {

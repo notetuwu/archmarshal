@@ -3,6 +3,8 @@
 // API; everything else through the OpenAI chat API, which they all speak. One call streams one answer: text and
 // thinking as they come, and the tools the model wants to call.
 import crypto from "node:crypto";
+import { placeOfServer, type ModelPlace } from "../shared/network";
+export { placeOfServer };
 import type { CloudId, ModelInfo, ModelList, ModelMessage, Provider, Source } from "../shared/types";
 import { askClaude, claudeModels, findClaude } from "./claude";
 import { canCode } from "./code/harness";
@@ -34,19 +36,25 @@ export const KNOWN_LOCAL: [id: string, name: string, base: string][] = [
 ];
 export const isLocalUrl = (u: string) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/.test(u);
 
+/** A place for Ollama or Strata at the address set: on this computer, or (when the address was pointed elsewhere)
+ *  another computer of the person's. Never "online": they're the person's own servers. */
+const ownPlace = (url: string): ModelPlace => (isLocalUrl(url) ? "here" : "network");
+
 /** Everywhere models can come from, as the settings stand. */
 export function providers(): Provider[] {
   const ai = readSettings().ai;
   return [
-    { id: "ollama", kind: "ollama", name: "Ollama", baseUrl: ai.ollamaUrl, local: isLocalUrl(ai.ollamaUrl) },
+    { id: "ollama", kind: "ollama", name: "Ollama", baseUrl: ai.ollamaUrl, local: isLocalUrl(ai.ollamaUrl), place: ownPlace(ai.ollamaUrl) },
     // Strata (Settings installs it, and gets and runs its models): the model it serves, over the OpenAI chat API.
-    { id: "strata", kind: "openai", name: "Strata", baseUrl: `${ai.strataUrl}/v1`, local: isLocalUrl(ai.strataUrl) },
+    { id: "strata", kind: "openai", name: "Strata", baseUrl: `${ai.strataUrl}/v1`, local: isLocalUrl(ai.strataUrl), place: ownPlace(ai.strataUrl) },
     // (Strata's usual port is llama.cpp's too: what answers there is listed once, as Strata.)
-    ...(ai.findLocal ? KNOWN_LOCAL.filter(([, , base]) => base !== ai.strataUrl).map(([id, name, base]): Provider => ({ id, kind: "openai", name, baseUrl: `${base}/v1`, local: true })) : []),
-    ...(Object.keys(CLOUD) as CloudId[]).filter((id) => ai.keys[id]).map((id): Provider => ({ id, kind: "openai", name: CLOUD[id].name, baseUrl: CLOUD[id].baseUrl, apiKey: ai.keys[id], local: false, cloud: id })),
+    ...(ai.findLocal ? KNOWN_LOCAL.filter(([, , base]) => base !== ai.strataUrl).map(([id, name, base]): Provider => ({ id, kind: "openai", name, baseUrl: `${base}/v1`, local: true, place: "here" })) : []),
+    ...(Object.keys(CLOUD) as CloudId[]).filter((id) => ai.keys[id]).map((id): Provider => ({ id, kind: "openai", name: CLOUD[id].name, baseUrl: CLOUD[id].baseUrl, apiKey: ai.keys[id], local: false, place: "online", cloud: id })),
     // Claude Code, when it's on this computer: the person's Claude plan, no key.
-    ...(findClaude() ? [{ id: "claude-code", kind: "claude", name: "Claude Code", baseUrl: "", local: false } satisfies Provider] : []),
-    ...ai.servers.map((s): Provider => ({ id: s.id, kind: "openai", name: s.name, baseUrl: s.baseUrl, apiKey: s.apiKey, local: isLocalUrl(s.baseUrl) })),
+    ...(findClaude() ? [{ id: "claude-code", kind: "claude", name: "Claude Code", baseUrl: "", local: false, place: "online" } satisfies Provider] : []),
+    // Servers added by hand: on this computer, on another computer of the person's (Settings → Local models → Other
+    // computers), or online (Settings → Online models → Other servers).
+    ...ai.servers.map((s): Provider => { const place = placeOfServer(s); return { id: s.id, kind: s.kind || "openai", name: s.name, baseUrl: s.baseUrl, apiKey: s.apiKey, local: place === "here", place }; }),
   ];
 }
 
@@ -68,11 +76,16 @@ const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|audio|realtime|transcribe|
 const OPENAI_SKIP = /search|codex|instruct|babbage|davinci|-\d{4}-\d{2}-\d{2}$/;
 const OPENROUTER_LABS = /^(anthropic|openai|google|qwen|deepseek|mistralai|meta-llama|x-ai|moonshotai|z-ai)\//;
 
+/** How long a model list may take: a server on this computer answers at once or isn't running; another computer (a
+ *  Raspberry Pi) may be slow; a service on the internet, in between. */
+const wait = (p: Provider, here: number) => (p.place === "here" ? here : p.place === "network" ? NETWORK_LIST_MS : 10000);
+export const NETWORK_LIST_MS = 8000;
+
 async function modelsOf(p: Provider): Promise<ModelInfo[]> {
-  const info = (model: string, name = model, more: Partial<ModelInfo> = {}): ModelInfo => ({ id: `${p.id}::${model}`, name, provider: p.name, providerId: p.id, local: p.local, ...(canCode(p) ? { code: true } : {}), ...more });
+  const info = (model: string, name = model, more: Partial<ModelInfo> = {}): ModelInfo => ({ id: `${p.id}::${model}`, name, provider: p.name, providerId: p.id, local: p.local, place: p.place, ...(canCode(p) ? { code: true } : {}), ...more });
   if (p.kind === "claude") return (await claudeModels()).map(([id, name]) => info(id, name, { tools: true, vision: true }));
   if (p.kind === "ollama") {
-    const d = await getJson(`${p.baseUrl}/api/tags`, auth(p), 1500);
+    const d = await getJson(`${p.baseUrl}/api/tags`, auth(p), wait(p, 1500));
     return (d.models || []).filter((m: any) => !/embed/i.test(m.name))
       .map((m: any) => info(m.name, m.name, Array.isArray(m.capabilities) ? { tools: m.capabilities.includes("tools"), vision: m.capabilities.includes("vision") } : {}));
   }
@@ -88,7 +101,7 @@ async function modelsOf(p: Provider): Promise<ModelInfo[]> {
     const d = await getJson(`${p.baseUrl}/models?limit=100`, { "x-api-key": p.apiKey || "", "anthropic-version": "2023-06-01" }, 10000);
     return (d.data || []).filter((m: any) => String(m.id).startsWith("claude-")).map((m: any) => info(m.id, m.display_name || m.id, { tools: true, vision: true }));
   }
-  const d = await getJson(`${p.baseUrl}/models`, auth(p), p.local ? 1200 : 10000);
+  const d = await getJson(`${p.baseUrl}/models`, auth(p), wait(p, 1200));
   let list: any[] = (Array.isArray(d?.data) ? d.data : []).filter((m: any) => m?.id && !NOT_CHAT.test(m.id));
   if (p.cloud === "openai") list = list.filter((m) => /^(gpt-|o\d)/.test(m.id) && !OPENAI_SKIP.test(m.id)).sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 25);
   if (p.cloud === "openrouter") list = list.filter((m) => OPENROUTER_LABS.test(m.id) && (m.supported_parameters || []).includes("tools")).sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 40);
@@ -103,19 +116,54 @@ export async function keyModels(id: CloudId): Promise<string[]> {
 }
 
 // The services' lists change rarely and cost a request each: kept a few minutes (per key). Local servers are asked
-// every time, so a model just installed or a server just started shows at once.
-const listed = new Map<string, { at: number; models: ModelInfo[] }>();
+// every time, so a model just installed or a server just started shows at once. Other computers are asked every time
+// too, but the menu doesn't wait long for one: what it listed last is used meanwhile (marked stale), and the answer,
+// when it comes, is kept for next time.
+const listed = new Map<string, { at: number; models: ModelInfo[]; ms?: number }>();
+const asking = new Map<string, Promise<ModelInfo[]>>();
+const failed = new Map<string, { at: number; error: string }>();
+/** How long the list waits for another computer before it goes on with what that one listed last. */
+export const NETWORK_MENU_MS = 2500;
+
+/** One computer's models, asked once at a time; kept when they come, whoever is still waiting. */
+function askNetwork(p: Provider, key: string): Promise<ModelInfo[]> {
+  const now = asking.get(key);
+  if (now) return now;
+  const started = Date.now();
+  const job = modelsOf(p).then(
+    (models) => { listed.set(key, { at: Date.now(), models, ms: Date.now() - started }); failed.delete(key); return models; },
+    (e) => { failed.set(key, { at: Date.now(), error: String((e as Error)?.message || e) }); throw e; },
+  ).finally(() => asking.delete(key));
+  asking.set(key, job);
+  return job;
+}
+
+const UNREACHABLE = /abort|timeout|fetch failed|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ECONNRESET/i;
+function noteOf(p: Provider, msg: string): string {
+  if (UNREACHABLE.test(msg)) return p.place === "here" ? "not running" : p.place === "network" ? "not answering" : "not reachable";
+  return /^40[13]/.test(msg) ? "the key was refused" : msg.slice(0, 140);
+}
 
 export async function listModels(): Promise<ModelList> {
   const out: ModelList = { models: [], sources: [] };
   const ai = readSettings().ai;
   await Promise.all(providers().map(async (p) => {
-    const group: Source["group"] = p.cloud || p.kind === "claude" ? "cloud" : p.id === "ollama" || p.id === "strata" || KNOWN_LOCAL.some(([id]) => id === p.id) ? "local" : "server";
+    const group: Source["group"] = p.cloud || p.kind === "claude" ? "cloud" : p.id === "ollama" || p.id === "strata" || KNOWN_LOCAL.some(([id]) => id === p.id) ? "local" : p.place === "network" ? "network" : "server";
     const source: Source = { id: p.id, name: p.name, group, url: p.baseUrl, models: 0, note: "" };
     const key = `${p.id}|${p.baseUrl}|${(p.apiKey || "").slice(-8)}`, hit = listed.get(key);
     try {
-      const models = !p.local && hit && Date.now() - hit.at < 5 * 60_000 ? hit.models : await modelsOf(p);
-      if (!p.local) listed.set(key, { at: Date.now(), models });
+      let models: ModelInfo[];
+      if (p.place === "network") {
+        const job = askNetwork(p, key);
+        const got = await Promise.race([job.then((m) => ({ m }), (e) => ({ e })), new Promise<null>((r) => setTimeout(r, NETWORK_MENU_MS, null))]);
+        if (got && "m" in got) { models = got.m; source.ms = listed.get(key)?.ms; }
+        else if (got) throw got.e;
+        else if (hit) { models = hit.models; source.stale = true; }
+        else { const last = failed.get(key); throw new Error(last ? last.error : "timeout"); }
+      } else {
+        models = !p.local && hit && Date.now() - hit.at < 5 * 60_000 ? hit.models : await modelsOf(p);
+        if (!p.local) listed.set(key, { at: Date.now(), models });
+      }
       out.models.push(...models);
       // (Strata's installed models are listed while it serves none: it's "not running" all the same.)
       const asleep = p.id === "strata" && models.length > 0 && models.every((m) => m.starts);
@@ -123,8 +171,7 @@ export async function listModels(): Promise<ModelList> {
       if (!models.length) source.note = "running, no models yet";
       if (asleep) source.note = "not running";
     } catch (e) {
-      const msg = String((e as Error).message || e);
-      source.note = /abort|timeout|fetch failed|ECONNREFUSED/i.test(msg) ? (p.local ? "not running" : "not reachable") : /^40[13]/.test(msg) ? "the key was refused" : msg.slice(0, 140);
+      source.note = noteOf(p, String((e as Error)?.message || e));
     }
     out.sources.push(source);
   }));

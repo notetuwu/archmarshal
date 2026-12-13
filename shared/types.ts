@@ -4,6 +4,7 @@ import type { Theme } from "./theme";
 import type { CodeState, CodeStep } from "./code";
 import type { ChatPlace, FromChat } from "./projects";
 import type { LoopState } from "./loop";
+import type { ModelPlace, ServerKind } from "./network";
 
 /** The services reached with an API key (the same four the trip planner knows). */
 export type CloudId = "gemini" | "anthropic" | "openai" | "openrouter";
@@ -13,16 +14,24 @@ export type StrataEffort = "off" | "low" | "high" | "xhigh";
 export const STRATA_EFFORTS: StrataEffort[] = ["off", "low", "high", "xhigh"];
 
 /** One more server that speaks the OpenAI chat API, added by hand (another computer, an unusual port, a gateway). */
-export interface Server { id: string; name: string; baseUrl: string; /** Kept on the server; the page only learns whether one is set. */ apiKey?: string }
+export interface Server { id: string; name: string; baseUrl: string; /** Kept on the server; the page only learns whether one is set. */ apiKey?: string;
+  /** What it speaks (none: the OpenAI chat API, as every server added before there was a choice). */ kind?: ServerKind;
+  /** The person says it's a computer of their own (true) or not (false), where the address doesn't show it; none: the
+   *  address decides (shared/network.ts). */ own?: boolean }
 export type ServerView = Omit<Server, "apiKey"> & { keyHint: string };
 /** A key as the page sees it: whether it's set, and its last characters. */
 export interface KeyView { set: boolean; hint: string }
 
 /** Where a model is asked: resolved from the settings for each request (server/ai.ts). */
-export interface Provider { id: string; /** "claude": Claude Code on this computer (the person's Claude plan, no key). */ kind: "ollama" | "openai" | "claude"; name: string; baseUrl: string; apiKey?: string; local: boolean; cloud?: CloudId }
+export interface Provider { id: string; /** "claude": Claude Code on this computer (the person's Claude plan, no key). */ kind: "ollama" | "openai" | "claude"; name: string; baseUrl: string; apiKey?: string;
+  /** On this computer: it may be started here, shares this graphics card, answers one request at a time. */ local: boolean;
+  /** Where it is (shared/network.ts): "network" is another computer of the person's, never started from here. */ place: ModelPlace;
+  cloud?: CloudId }
 
 /** GET /api/models: one entry per place models can come from, found or not. */
-export interface Source { id: string; name: string; group: "local" | "cloud" | "server"; url: string; models: number; /** Why there are none ("not running", a rejected key). */ note: string }
+export interface Source { id: string; name: string; group: "local" | "cloud" | "server" | "network"; url: string; models: number; /** Why there are none ("not running", a rejected key, "not answering"). */ note: string;
+  /** A computer on the network that didn't answer in time this once: its models are the ones it listed last. */ stale?: boolean;
+  /** How long it took to list its models, in milliseconds (computers on the network). */ ms?: number }
 
 /** An app added to the portal: where it runs, and what the person lets it have (asked for in its manifest). */
 export interface AppEntry {
@@ -94,6 +103,8 @@ export interface ModelInfo {
   providerId: string;
   /** Runs on this computer. */
   local: boolean;
+  /** Where it runs (shared/network.ts): this computer, another computer of the person's, or online. */
+  place: ModelPlace;
   /** Says it can call tools (Ollama tells; unknown elsewhere). */
   tools?: boolean;
   /** Says it can look at pictures (Ollama tells; unknown elsewhere). */

@@ -95,7 +95,7 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
               const list = shown.filter((m) => m.providerId === g);
               return (
                 <div key={g}>
-                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("models.local") : t("models.online")}</small></div>
+                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("models.local") : list[0].place === "network" ? t("models.network") : t("models.online")}</small></div>
                   {list.map((m) => (
                     <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => pick(m.id)}>
                       <span className="grow">{m.name}{asleep(m) && <small className="menu-hint"> {t("models.startsWhenPicked")}</small>}</span>

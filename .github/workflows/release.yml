@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# On Linux, onnxruntime-node's install fetches its graphics card files (large, and left out of the package anyway:
+# scripts/package.mjs). When that download fails, so does the whole Linux build.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   build:
     strategy:

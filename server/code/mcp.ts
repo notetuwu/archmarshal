@@ -169,7 +169,7 @@ async function call(t: Token, name: string, a: any, useId = ""): Promise<string 
     const list = (await listModels()).models;
     // (Only the ones a chat of a project can work with: the others would only be noise to read.)
     const can = list.filter((m) => m.code);
-    return `${can.map((m) => `- ${m.id}: ${m.name} (${m.provider}${m.local ? ", on this computer" : ""})`).join("\n") || "No model here can work in a folder."}${list.length > can.length ? `\n(${list.length - can.length} more models are set up that can't work in a folder: not for chat_start.)` : ""}`;
+    return `${can.map((m) => `- ${m.id}: ${m.name} (${m.provider}${m.local ? ", on this computer" : m.place === "network" ? ", on another computer of the user's" : ""})`).join("\n") || "No model here can work in a folder."}${list.length > can.length ? `\n(${list.length - can.length} more models are set up that can't work in a folder: not for chat_start.)` : ""}`;
   }
   throw new Refused(`There is no tool ${name}.`);
 }

@@ -10,7 +10,7 @@ import { formatNumber } from "./i18n/format";
 
 interface Pull { name: string; status: string; total: number; completed: number; error?: string; done: boolean }
 interface Install { phase: "idle" | "running" | "done" | "error"; log: string[]; error: string; command: string; canRun: boolean }
-interface Info { installed: boolean; running: boolean; version: string; gpu: { name: string; memGb: number; unified?: boolean } | null; url: string; models: { name: string; size: number; params: string; quant: string; loaded: boolean }[]; pulls: Pull[]; install: Install }
+interface Info { installed: boolean; running: boolean; version: string; gpu: { name: string; memGb: number; unified?: boolean } | null; url: string; models: { name: string; size: number; params: string; quant: string; loaded: boolean }[]; pulls: Pull[]; install: Install; /** Its address is another computer's: nothing here starts or installs it. */ remote?: boolean }
 interface Rec { model: string; tag: string; sizeGb: number; context: string; caps: string[]; description: string }
 interface Lib { name: string; description: string; caps: string[]; sizes: string[]; downloads: number; cloudOnly: boolean }
 interface Tag { name: string; sizeGb: number; context: string }
@@ -62,12 +62,12 @@ export function OllamaPanel({ onChanged, children }: { onChanged: () => void; ch
     <div className="src">
       <b>Ollama</b>
       <span className="row" style={{ gridRow: "1 / span 2", gridColumn: 2, flexWrap: "nowrap" }}>
-        <span className={`state ${info.running ? "up" : info.installed ? "down" : ""}`}>{info.running ? (info.version ? t("ollama.runningVersion", { version: info.version }) : t("strata.state.running")) : info.installed ? t("status.notRunning") : t("strata.state.notInstalled")}</span>
-        {info.installed && !info.running && <button className="btn small" onClick={() => act(() => post("/api/ollama/start", {}))}><Play /> {t("ollama.start")}</button>}
+        <span className={`state ${info.running ? "up" : info.installed ? "down" : ""}`}>{info.running ? (info.version ? t("ollama.runningVersion", { version: info.version }) : t("strata.state.running")) : info.remote ? t("status.notAnswering") : info.installed ? t("status.notRunning") : t("strata.state.notInstalled")}</span>
+        {info.installed && !info.running && !info.remote && <button className="btn small" onClick={() => act(() => post("/api/ollama/start", {}))}><Play /> {t("ollama.start")}</button>}
       </span>
-      <small>{info.gpu ? <><Cpu style={{ verticalAlign: "-0.15em" }} /> {info.gpu.name} · {t("strata.gb", { size: formatNumber(info.gpu.memGb) })}</> : t("ollama.noGpu")}</small>
+      <small>{info.remote ? t("ollama.remote", { url: info.url }) : info.gpu ? <><Cpu style={{ verticalAlign: "-0.15em" }} /> {info.gpu.name} · {t("strata.gb", { size: formatNumber(info.gpu.memGb) })}</> : t("ollama.noGpu")}</small>
     </div>
-    {!info.installed && (
+    {!info.installed && !info.remote && (
       <div className="box inset">
         <b>{t("ollama.install")}</b>
         <span className="muted">{t("ollama.installAbout")}</span>
@@ -86,7 +86,7 @@ export function OllamaPanel({ onChanged, children }: { onChanged: () => void; ch
     {info.running && <>
       <div className="tabs">
         <button className={tab === "have" ? "on" : ""} onClick={() => setTab("have")}>{t("installed")} <b className="tab-n">{info.models.length}</b></button>
-        {recs !== null && recs.length > 0 && <button className={tab === "fit" ? "on" : ""} onClick={() => setTab("fit")}>{t("ollama.fitTab")}</button>}
+        {recs !== null && recs.length > 0 && !info.remote && <button className={tab === "fit" ? "on" : ""} onClick={() => setTab("fit")}>{t("ollama.fitTab")}</button>}
         <button className={tab === "find" ? "on" : ""} onClick={() => setTab("find")}>{t("strata.findTab")}</button>
       </div>
       {tab === "have" && <div className="box"><div className="rows">
@@ -104,7 +104,8 @@ export function OllamaPanel({ onChanged, children }: { onChanged: () => void; ch
         {info.pulls.filter((p) => !have.has(p.name) && !p.done).map((p) => <div className="src" key={p.name}><b>{p.name}</b><Get name={p.name} /><small>{t("ollama.downloading")}</small></div>)}
       </div></div>}
 
-      {tab === "fit" && recs !== null && recs.length > 0 && <div className="box">
+      {info.remote && <span className="muted small">{t("ollama.remotePull")}</span>}
+      {tab === "fit" && recs !== null && recs.length > 0 && !info.remote && <div className="box">
         <div className="rows">
           {recs.map((r) => (
             <div className="src" key={r.tag}>

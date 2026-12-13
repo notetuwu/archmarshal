@@ -226,6 +226,7 @@
     "pick": "Pick a model",
     "findPlaceholder": "Search models",
     "local": "Local",
+    "network": "Your network",
     "online": "Online",
     "startsWhenPicked": "starts when picked",
     "running": "Running",

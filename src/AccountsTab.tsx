@@ -81,6 +81,7 @@ export function AccountsTab({ brand, apps }: { brand: string; apps: AppInfo[] })
       </div>
       <label className="check"><input type="checkbox" checked={g.mailToCloud} onChange={(e) => run(async () => { await put("/api/settings", { mail: { cloud: e.target.checked } }); })} />
         <span>{t("accounts.mailToCloud")} <span className="muted">{t("accounts.mailToCloudHint")}</span></span></label>
+      <span className="muted small">{t("accounts.mailToNetwork")}</span>
       <details className="fold"><summary>{t("accounts.usedFor")}</summary>
         <span className="muted">{t("accounts.usedForText")}</span></details>
     </div>

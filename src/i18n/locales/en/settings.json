@@ -104,6 +104,10 @@
       "title": "Other local servers",
       "words": "lm studio llama.cpp jan koboldcpp vllm look for ports"
     },
+    "otherComputers": {
+      "title": "Other computers",
+      "words": "network raspberry pi lan remote another machine ollama llama.cpp lm studio tailscale"
+    },
     "claudeCode": {
       "title": "Claude Code",
       "words": "claude plan pro max team subscription"
@@ -257,6 +261,7 @@
     "noKey": "No key",
     "notFound": "Not found",
     "notReachable": "Not reachable",
+    "notAnswering": "Not answering",
     "keyRefused": "Key refused",
     "noModels": "Running, no models",
     "nothingFound": "Nothing found"
@@ -307,7 +312,7 @@
       "found_one": "{{count}} found",
       "found_other": "{{count}} found",
       "off": "Off",
-      "lead": "Found automatically on their usual ports. Add other addresses under Online models.",
+      "lead": "Found automatically on their usual ports. Servers on another computer go under Other computers.",
       "look": "Look for other local servers",
       "none": "None running",
       "notRunning": "Not running: {{names}}"
@@ -332,7 +337,7 @@
     },
     "servers": {
       "title": "Other servers",
-      "about": "Any server with an OpenAI-compatible API.",
+      "about": "Any online server with an OpenAI-compatible API. Your own computers go under Local models.",
       "editTip": "Edit {{name}}",
       "editServerTip": "Edit server",
       "removeTip": "Remove {{name}}",
@@ -485,6 +490,8 @@
     "runningVersion": "Running · {{version}}",
     "start": "Start",
     "noGpu": "No graphics card found. Small models work best.",
+    "remote": "On another computer ({{url}}). Start and install it there.",
+    "remotePull": "Downloads here happen on that computer.",
     "install": "Install Ollama",
     "installAbout": "Runs AI models on this computer.",
     "fitTab": "For your graphics card",
@@ -653,6 +660,7 @@
     "connectHint": "Sets up your sign-in ID first.",
     "mailToCloud": "Let online models read mail",
     "mailToCloudHint": "Emails go to the online model's provider when it reads them.",
+    "mailToNetwork": "Models on your other computers read mail without this. The email goes to that computer.",
     "usedFor": "What is a connected account used for?",
     "usedForText": "Mail shows it, and the chat can find, read and draft emails. An email is only sent when you press Send. Nothing is deleted for good. Apps you grant Gmail can only read.",
     "client": {
@@ -1182,5 +1190,50 @@
   "onTip": "The chat can use {{name}}",
   "offTip": "The chat can't use {{name}}",
   "on": "On",
-  "deleteNameTip": "Delete {{name}}"
+  "deleteNameTip": "Delete {{name}}",
+  "network": {
+    "name": "Other computers",
+    "about": "Models on a Raspberry Pi or another PC.",
+    "lead": "Models on your other computers. They're used as soon as they answer.",
+    "noneYet": "None yet",
+    "answering_one": "{{n}} of {{count}} answering",
+    "answering_other": "{{n}} of {{count}} answering",
+    "answers_one": "{{count}} model · {{ms}} ms",
+    "answers_other": "{{count}} models · {{ms}} ms",
+    "stale_one": "{{count}} model, from before",
+    "stale_other": "{{count}} models, from before",
+    "staleTip": "It didn't answer in time just now. These are the models it listed last.",
+    "notAnswering": "{{name}} isn't answering",
+    "none": "No computers yet.",
+    "add": "Add a computer",
+    "namePlaceholder": "Raspberry Pi",
+    "address": "Address",
+    "keyHint": "key ends in {{hint}}",
+    "removeConfirm": "Remove {{name}}? Its models leave the model menu.",
+    "listing": "Asking {{name}} for its models…",
+    "noModels": "No models there yet.",
+    "noModelsOllama": "No models there yet. On that computer, run ollama pull and a model's name.",
+    "pullThere": "To get another model, run ollama pull on that computer.",
+    "speaks": {
+      "label": "Speaks",
+      "auto": "Find out",
+      "ollama": "Ollama",
+      "openai": "OpenAI-compatible"
+    },
+    "mine": "This is my own computer",
+    "mineOn": "Mail and code can go to it, as to a model on this computer.",
+    "mineOff": "Treated as an online service.",
+    "keyInTheOpen": "The key goes unencrypted over plain http to an address outside your network.",
+    "testing": "Testing…",
+    "test": {
+      "button": "Test",
+      "ok_one": "{{kind}} answered in {{ms}} ms with {{count}} model.",
+      "ok_other": "{{kind}} answered in {{ms}} ms with {{count}} models.",
+      "keyRefused": "It answered, but refused the key.",
+      "notModels": "Something answered, but not a model server.",
+      "badAddress": "That isn't an address."
+    },
+    "howTitle": "How to set up the other computer",
+    "how": "Ollama: set OLLAMA_HOST=0.0.0.0 there and restart it. llama.cpp: start llama-server with --host 0.0.0.0. LM Studio: turn on Serve on Local Network. Then allow its port in that computer's firewall."
+  }
 }

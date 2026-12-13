@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { baseFor, looseAddress, type ServerKind } from "../shared/network";
 import { cleanTheme, DEFAULT_THEME } from "../shared/theme";
 import { CLOUD_IDS, STRATA_EFFORTS, type AppEntry, type Chat, type ChatSummary, type CloudId, type KeyView, type Server, type Settings, type SettingsView } from "../shared/types";
 
@@ -30,13 +31,19 @@ const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0
 const url = (v: unknown, fallback: string) => { const s = str(v).replace(/\/+$/, ""); return /^https?:\/\/[^\s]+$/.test(s) ? s : fallback; };
 
 function cleanServer(p: any): Server | null {
-  const baseUrl = url(p?.baseUrl, "");
+  // (One added in Settings → Local models → Other computers says what it speaks, and its address may be typed loosely:
+  // "raspberrypi.local", "192.168.1.50:11434". One added before that keeps its address as it was.)
+  const kind = p?.kind === "ollama" || p?.kind === "openai" ? (p.kind as ServerKind) : undefined;
+  const loose = kind ? looseAddress(str(p?.baseUrl)) : null;
+  const baseUrl = kind ? (loose ? baseFor(kind, loose) : "") : url(p?.baseUrl, "");
   if (!baseUrl) return null;
   return {
     id: /^[\w-]{1,40}$/.test(String(p?.id || "")) ? String(p.id) : `s${crypto.randomUUID().slice(0, 8)}`,
     name: str(p?.name, 40) || new URL(baseUrl).host,
     baseUrl,
     ...(str(p?.apiKey, 400) ? { apiKey: str(p.apiKey, 400) } : {}),
+    ...(kind ? { kind } : {}),
+    ...(typeof p?.own === "boolean" ? { own: p.own } : {}),
   };
 }
 

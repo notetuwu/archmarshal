@@ -21,6 +21,8 @@ import { toPage, type Inbox } from "./runs";
 import { allChats, newChat, readChat, readSettings, writeChat } from "./store";
 
 const MAX_ROUNDS = 6;
+/** After this long without a word from a model on another computer, the trail says it is loading there. */
+const LOADING_AFTER_MS = 3000;
 
 function systemPrompt(apps: LiveApp[]) {
   const s = readSettings();
@@ -396,11 +398,41 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
       const about = picked ? `\n\nThe user picked "${chat.focus!.label}" in ${picked.name} to talk about: questions are about that unless they name something else. Use ${picked.name}'s tools to read it rather than guessing; they know which one is meant.` : "";
       const system = (talk ? `${talkSystem(chat, talk, usable)}\n\n${ownGuide("talk")}` : systemPrompt(apps) + about) + (seen ? `\n\n${seen}` : "") + kept + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
       const messages: ModelMessage[] = [{ role: "system", content: system }, ...chat.history.slice(chat.summarized || 0)];
-      const ask = (defs: ToolDef[]) => askModel({
-        ...found, messages, signal,
-        tools: defs.map(({ name, description, parameters }) => ({ name, description, parameters })),
-        onText: (d) => grow("text", d), onThinking: (d) => grow("thinking", d),
-      });
+      // (A model on another computer, a small one especially, may take long to load before its first word: the trail
+      // says so after a few seconds, instead of nothing. Stop cancels it as any answer.)
+      const ask = async (defs: ToolDef[]) => {
+        let loading: Extract<Part, { type: "tool" }> | null = null;
+        const since = Date.now();
+        const loaded = () => {
+          clearTimeout(timer);
+          if (!loading || loading.status !== "running") return;
+          loading.status = "done"; loading.label = `Loaded the model on ${found.provider.name} (${Math.round((Date.now() - since) / 1000)} s)`;
+          send({ type: "tool", part: loading }); save();
+        };
+        const timer = setTimeout(() => {
+          if (found.provider.place !== "network" || signal.aborted) return;
+          loading = { type: "tool", id: `load-${Date.now().toString(36)}`, app: "", name: "load_model", label: `Loading the model on ${found.provider.name}`, status: "running" };
+          parts.push(loading); send({ type: "tool", part: loading }); save();
+        }, LOADING_AFTER_MS);
+        let ok = false;
+        try {
+          const got = await askModel({
+            ...found, messages, signal,
+            tools: defs.map(({ name, description, parameters }) => ({ name, description, parameters })),
+            onText: (d) => { loaded(); grow("text", d); }, onThinking: (d) => { loaded(); grow("thinking", d); },
+          });
+          ok = true;
+          return got;
+        } finally {
+          clearTimeout(timer);
+          // (Stopped or failed while it loaded: the step says it didn't finish.)
+          const l = loading as Extract<Part, { type: "tool" }> | null;
+          if (l && l.status === "running") {
+            if (ok) loaded();
+            else { l.status = "error"; l.note = signal.aborted ? "Stopped" : `${found.provider.name} didn't answer`; send({ type: "tool", part: l }); }
+          }
+        }
+      };
       let answer;
       try { answer = await ask(tools); }
       catch (e) {

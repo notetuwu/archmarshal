@@ -63,7 +63,7 @@ export type FindStep =
 export async function mailFind(ask: { model: string; text: string; accounts: string[] }, tell: (step: FindStep) => void, signal: AbortSignal): Promise<void> {
   const found = findModel(ask.model), wanted = String(ask.text || "").trim().slice(0, 600);
   if (!found) throw new Error("Pick a model first (the message box of the chat, or Settings → Local models or Online models).");
-  if (!found.provider.local && !readSettings().mail.cloud) throw new Error("This model runs over the internet, and mail is only shown to models on this computer. Pick a local model, or allow it in Settings → Accounts.");
+  if (found.provider.place === "online" && !readSettings().mail.cloud) throw new Error("This model runs over the internet, and mail is only shown to models on this computer or your other computers. Pick one of those, or allow it in Settings → Accounts.");
   if (!wanted) throw new Error("Describe the email you're looking for.");
   const say = async (system: string, user: string) => (await askModel({ ...found, signal, tools: [], onText: () => {}, onThinking: () => {}, messages: [{ role: "system", content: system }, { role: "user", content: user }] })).text;
 
@@ -119,7 +119,7 @@ export async function mailFind(ask: { model: string; text: string; accounts: str
 export async function mailAi(ask: MailAsk, onText: (delta: string) => void, signal: AbortSignal): Promise<void> {
   const found = findModel(ask.model);
   if (!found) throw new Error("Pick a model first (the message box of the chat, or Settings → Local models or Online models).");
-  if (!found.provider.local && !readSettings().mail.cloud) throw new Error("This model runs over the internet, and mail is only shown to models on this computer. Pick a local model, or allow it in Settings → Accounts.");
+  if (found.provider.place === "online" && !readSettings().mail.cloud) throw new Error("This model runs over the internet, and mail is only shown to models on this computer or your other computers. Pick one of those, or allow it in Settings → Accounts.");
   const draft = String(ask.draft || "").slice(0, 20_000), instruction = String(ask.instruction || "").trim().slice(0, 2000);
   const about = ask.account && ask.thread ? await conversation(ask.account, ask.thread) : "";
   let system = `You help the user with their email. ${BODY_ONLY}`, user: string;

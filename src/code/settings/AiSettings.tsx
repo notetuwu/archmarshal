@@ -69,7 +69,8 @@ export function AiSettings() {
       {note && <span className="ai-set-warn"><TriangleAlert />{note}</span>}
       {s.on && !s.model && <span className="ai-set-warn"><TriangleAlert />{t("ai.pickModel")}</span>}
       {s.model && models && !picked && <span className="ai-set-warn"><TriangleAlert />{t("ai.unavailable", { model: name })}</span>}
-      {picked && !picked.local && picked.providerId !== "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("ai.online", { model: picked.name, provider: picked.provider })}</span>}
+      {picked?.place === "online" && picked.providerId !== "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("ai.online", { model: picked.name, provider: picked.provider })}</span>}
+      {picked?.place === "network" && <span className="muted small">{t("ai.network", { model: picked.name, machine: picked.provider })}</span>}
       {picked?.providerId === "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("ai.claudeCode", { model: picked.name })}</span>}
       {picked?.starts && <span className="ai-set-warn"><TriangleAlert />{t("ai.notRunning", { model: picked.name })}</span>}
       <span className="muted small">{t("ai.privacy")}{picked?.providerId === "ollama" ? ` ${t("ai.ollama")}` : ""}</span>
@@ -153,7 +154,7 @@ export function ModelPick({ models, failed, value, onChange, aria, about, none }
               const list = shown.filter((m) => m.providerId === g);
               return (
                 <div key={g}>
-                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("ai.pick.local") : t("ai.pick.online")}</small></div>
+                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("ai.pick.local") : list[0].place === "network" ? t("ai.pick.network") : t("ai.pick.online")}</small></div>
                   {list.map((m) => (
                     <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => choose(m.id)}>
                       <span className="grow">{m.name}{hint(m) && <small className="menu-hint"> {hint(m)}</small>}</span>

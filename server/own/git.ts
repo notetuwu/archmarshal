@@ -473,7 +473,8 @@ const review: OwnTool = {
       } finally { ctx.signal?.removeEventListener("abort", stop); }
     };
     const own = findModel(mine);
-    if (found.provider.local || (own && !own.provider.local)) return doIt();
+    // (Not over the internet: a model on this computer or another of the person's, or a chat already online.)
+    if (found.provider.place !== "online" || (own && own.provider.place === "online")) return doIt();
     return { ask: `Send the diff of ${plural(sent.length, "changed file")} of ${where(p, root)} to ${name}, over the internet, for a review? ${own ? "This chat's own model runs on this computer." : ""}`.trim(), go: doIt };
   },
 };

@@ -33,7 +33,8 @@ export function GitSettings({ defaultModel }: { defaultModel: string }) {
       </div>
       {!id && <span className="ai-set-warn"><TriangleAlert />{t("gitSettings.pickModel")}</span>}
       {id && models && !picked && <span className="ai-set-warn"><TriangleAlert />{t("gitSettings.unavailable", { model: name })}</span>}
-      {picked && !picked.local && picked.providerId !== "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("gitSettings.online", { model: picked.name, provider: picked.provider })}</span>}
+      {picked?.place === "online" && picked.providerId !== "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("gitSettings.online", { model: picked.name, provider: picked.provider })}</span>}
+      {picked?.place === "network" && <span className="muted small">{t("gitSettings.network", { model: picked.name, machine: picked.provider })}</span>}
       {picked?.providerId === "claude-code" && <span className="ai-set-warn"><TriangleAlert />{t("gitSettings.claudeCode", { model: picked.name })}</span>}
       {picked?.starts && <span className="ai-set-warn"><TriangleAlert />{t("gitSettings.notRunning", { model: picked.name })}</span>}
       <span className="muted small">{t("gitSettings.privacy")}</span>

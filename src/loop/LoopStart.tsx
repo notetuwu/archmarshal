@@ -78,7 +78,7 @@ function JudgeMenu({ models, builder, value, onChange }: { models: ModelList; bu
               const list = shown.filter((m) => m.providerId === g);
               return (
                 <div key={g}>
-                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("loopStart.local") : t("loopStart.online")}</small></div>
+                  <div className="menu-head"><span>{list[0].provider}</span><small>{list[0].local ? t("loopStart.local") : list[0].place === "network" ? t("loopStart.network") : t("loopStart.online")}</small></div>
                   {list.map((m) => <button type="button" key={m.id} role="option" aria-selected={m.id === value} className={`menu-item${m.id === value ? " on" : ""}`} onClick={() => choose(m.id)}><span className="grow">{m.name}</span>{m.id === value ? <Check className="tick" /> : <span className="tick" />}</button>)}
                 </div>
               );

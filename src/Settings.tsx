@@ -3,7 +3,7 @@
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, TriangleAlert, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -19,6 +19,8 @@ import { BreadcrumbsSetting } from "./code/Breadcrumbs";
 import { LspTab } from "./LspTab";
 import { LimitsPanel } from "./LimitsPanel";
 import { OllamaPanel } from "./OllamaPanel";
+import { NetworkPanel, onNetwork } from "./NetworkPanel";
+import { keyInTheOpen } from "../shared/network";
 import { SearxngPanel } from "./SearxngPanel";
 import { SkillsTab } from "./SkillsTab";
 import { ContextPlan, StrataPanel, kTokens } from "./StrataPanel";
@@ -37,7 +39,7 @@ import { i18n } from "./i18n";
 import { formatList, formatNumber } from "./i18n/format";
 
 export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "language" | "theme" | "updates";
-type Local = "" | "ollama" | "strata" | "other";
+type Local = "" | "ollama" | "strata" | "other" | "network";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
 
@@ -75,6 +77,7 @@ const INDEX: { id: string; at: SettingsAt; title: string; label: string; words: 
   { id: "strataKeep", at: { place: "local", local: "strata" }, label: "index.strataKeep.title", words: "index.strataKeep.words", title: "Keep Strata's model loaded" },
   { id: "strata", at: { place: "local", local: "strata" }, label: "index.strata.title", words: "index.strata.words", title: "Strata" },
   { id: "otherLocal", at: { place: "local", local: "other" }, label: "index.otherLocal.title", words: "index.otherLocal.words", title: "Other local servers" },
+  { id: "otherComputers", at: { place: "local", local: "network" }, label: "index.otherComputers.title", words: "index.otherComputers.words", title: "Other computers" },
   { id: "claudeCode", at: { place: "cloud" }, label: "index.claudeCode.title", words: "index.claudeCode.words", title: "Claude Code" },
   { id: "apiKeys", at: { place: "cloud" }, label: "index.apiKeys.title", words: "index.apiKeys.words", title: "API keys" },
   { id: "otherServers", at: { place: "cloud" }, label: "index.otherServers.title", words: "index.otherServers.words", title: "Other servers" },
@@ -125,6 +128,7 @@ const SOURCE_NOTES: Record<string, string> = {
   "no key": "status.noKey",
   "not found": "status.notFound",
   "not reachable": "status.notReachable",
+  "not answering": "status.notAnswering",
   "the key was refused": "status.keyRefused",
   "running, no models yet": "status.noModels",
 };
@@ -215,7 +219,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
     });
   }, [find, t]);
   const here = PLACES.find((p) => p.id === place)!;
-  const LOCAL_NAMES: Record<Exclude<Local, "">, string> = { ollama: "Ollama", strata: "Strata", other: t("local.other.name") };
+  const LOCAL_NAMES: Record<Exclude<Local, "">, string> = { ollama: "Ollama", strata: "Strata", other: t("local.other.name"), network: t("network.name") };
+  const machines = servers.filter(onNetwork), answering = machines.filter((m) => source(m.id)?.models);
   const noteText = note === SAVED ? t("common:actions.saved") : note === SAVING ? t("head.saving") : note;
   const strataModel = settings.ai.strataModel ? settings.ai.strataModel.split("/")[1] : "";
 
@@ -255,6 +260,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                 <button className="set-link" onClick={() => go({ place: "local", local: "strata" })}><b>Strata</b><Status s={source("strata")} /><small>{t("local.strata.about")}</small><ChevronRight /></button>
                 <button className="set-link" onClick={() => go({ place: "local", local: "other" })}><b>{t("local.other.name")}</b>
                   <span className="state">{ai.findLocal ? t("local.other.found", { count: found.filter((s) => s.models).length }) : t("local.other.off")}</span><small>{t("local.other.about")}</small><ChevronRight /></button>
+                <button className="set-link" onClick={() => go({ place: "local", local: "network" })}><b>{t("network.name")}</b>
+                  <span className={`state${machines.length && answering.length === machines.length ? " up" : ""}`}>{machines.length ? t("network.answering", { count: machines.length, n: formatNumber(answering.length) }) : t("network.noneYet")}</span><small>{t("network.about")}</small><ChevronRight /></button>
               </div>
             </>}
 
@@ -299,6 +306,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                   <input value={ai.strataUrl} onChange={(e) => change({ strataUrl: e.target.value }, true)} placeholder="http://127.0.0.1:8080" spellCheck={false} /></label>
               </details>
             </StrataPanel>}
+
+            {place === "local" && local === "network" && <NetworkPanel servers={servers} sources={models.sources} save={async (list) => { const ok = !!(await send({ servers: list })); if (ok) onModels(); return ok; }} />}
 
             {place === "local" && local === "other" && <>
               <p className="lead">{t("local.other.lead")}</p>
@@ -345,8 +354,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
               <h2>{t("cloud.servers.title")}</h2>
               <div className="box">
                 <span className="muted">{t("cloud.servers.about")}</span>
-                {servers.length > 0 && <div className="rows">
-                  {servers.map((p) => (draft?.id === p.id ? null : (
+                {servers.some((p) => !onNetwork(p)) && <div className="rows">
+                  {servers.filter((p) => !onNetwork(p)).map((p) => (draft?.id === p.id ? null : (
                     <div className="src" key={p.id}>
                       <b>{p.name || p.baseUrl}</b>
                       <span className="row"><Status s={source(p.id)} />
@@ -361,8 +370,9 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                     <div className="grid3">
                       <label className="field">{t("cloud.servers.name")}<input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
                       <label className="field">{t("cloud.servers.key")}<input type="password" autoComplete="off" value={draft.apiKey ?? ""} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} placeholder={draft.keyHint ? t("cloud.servers.keySavedPlaceholder", { hint: draft.keyHint }) : t("cloud.servers.keyPlaceholder")} /></label>
-                      <label className="field">{t("cloud.servers.address")}<input value={draft.baseUrl} onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })} placeholder="http://192.168.1.20:1234/v1" spellCheck={false} /></label>
+                      <label className="field">{t("cloud.servers.address")}<input value={draft.baseUrl} onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })} placeholder="https://gateway.example.com/v1" spellCheck={false} /></label>
                     </div>
+                    {keyInTheOpen(draft.baseUrl, !!(draft.apiKey?.trim() || draft.keyHint)) && <span className="warn small"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {t("network.keyInTheOpen")}</span>}
                     <div className="row"><button className="btn primary small" disabled={!draft.baseUrl.trim()}>{t("common:actions.save")}</button><button type="button" className="btn small" onClick={() => setDraft(null)}>{t("common:actions.cancel")}</button></div>
                   </form>
                 ) : <div className="row"><button className="btn small" onClick={() => setDraft({ id: `s${Date.now().toString(36)}`, name: "", baseUrl: "", keyHint: "" })}><Plus /> {t("cloud.servers.add")}</button></div>}

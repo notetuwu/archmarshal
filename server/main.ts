@@ -16,6 +16,7 @@ import { handleDesk } from "./mail-desk";
 import { listSubscriptions, markOpened, unsubscribe } from "./subscriptions";
 import { limits, usageNotice } from "./limits";
 import { ensureOllama, handleOllama } from "./ollama";
+import { handleMachines } from "./machines";
 import { ensureStrata, handleStrata } from "./strata";
 import { handleSkills } from "./skills";
 import { deleteChatFully, handleProjects, newProjectChat, readProject } from "./projects";
@@ -276,6 +277,8 @@ async function api(req: Req, res: Res, url: URL) {
   }
   // Ollama (Settings → AI models): installed and running, installing it, its models, the library, downloads.
   if (p === "/api/ollama" || p.startsWith("/api/ollama/")) return handleOllama(method || "GET", p, url.searchParams, method === "GET" ? null : await body(req), (status, b) => json(res, status, b));
+  // Model servers on the person's other computers (Settings → Local models → Other computers): testing an address.
+  if (p.startsWith("/api/machines/")) return handleMachines(method || "GET", p, method === "GET" ? null : await body(req), (status, b) => json(res, status, b));
   // Strata (Settings → AI models): installed and serving, installing it, getting and running a model, stopping it.
   if (p === "/api/strata" || p.startsWith("/api/strata/")) return handleStrata(method || "GET", p, method === "GET" ? null : await body(req), (status, b) => json(res, status, b));
   // SearXNG (Settings → Web search): how it stands, setting it up, starting it, taking it away.

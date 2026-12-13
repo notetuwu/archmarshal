@@ -123,7 +123,7 @@ setInterval(() => {
 function why(e: unknown, found: NonNullable<ReturnType<typeof findModel>>): string {
   const msg = String((e as Error)?.message || e), name = found.provider.name;
   if ((e as Error)?.name === "TimeoutError" || /timed? ?out/i.test(msg)) return `${found.model} took longer than ${PATIENCE / 60_000} minutes. Ask again, or pick a quicker model.`;
-  if (/fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET/i.test(msg)) return `${name} doesn't answer${found.provider.local ? ": start it, or pick another model" : ""}.`;
+  if (/fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET/i.test(msg)) return found.provider.place === "network" ? `${name} isn't answering: is that computer on?` : `${name} doesn't answer${found.provider.local ? ": start it, or pick another model" : ""}.`;
   return `${name} gave no answer: ${msg.slice(0, 300)}`;
 }
 

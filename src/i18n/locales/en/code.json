@@ -462,6 +462,7 @@
     "codeTip": "Work in a folder",
     "cant": "This model can't work in a folder. Pick a Claude, Strata, Ollama or OpenRouter model.",
     "cantModel": "{{model}} can't work in a folder. Pick a Claude, Strata, Ollama or OpenRouter model.",
+    "cantNetwork": "{{model}} on {{machine}} can't work in a folder: that needs Ollama there, not an OpenAI-compatible server. Pick a Claude, Strata, Ollama or OpenRouter model.",
     "pickModel": "Pick another model",
     "answerPlaceholder": "Your answer",
     "planPlaceholder": "Changes to the plan",

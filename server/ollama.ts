@@ -11,6 +11,8 @@ import { lines } from "./ai";
 import { DATA, readSettings } from "./store";
 
 const url = () => readSettings().ai.ollamaUrl;
+/** The address was pointed at another computer: nothing here installs, starts or sizes it for this graphics card. */
+const remote = () => !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(url());
 const UA = "portal (local model manager)";
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -235,28 +237,31 @@ type Send = (status: number, body: unknown) => void;
 export async function handleOllama(method: string, p: string, query: URLSearchParams, body: any, send: Send) {
   const name = String(body?.name || "").trim();
   if (method === "GET" && p === "/api/ollama") {
-    const up = await ensureOllama();
+    const far = remote();
+    const up = far ? await fetch(`${url()}/api/tags`, { signal: AbortSignal.timeout(6000) }).then((r) => r.ok, () => false) : await ensureOllama();
     const [version, tags, ps, gpu] = await Promise.all([
       up ? ollama("/api/version").then((r) => r.json()).then((j: any) => String(j.version || "")).catch(() => "") : "",
       up ? ollama("/api/tags").then((r) => r.json()).catch(() => ({ models: [] })) : { models: [] },
       up ? ollama("/api/ps").then((r) => r.json()).catch(() => ({ models: [] })) : { models: [] },
-      gpuInfo(),
+      far ? null : gpuInfo(),
     ]) as [string, any, any, GpuInfo | null];
     const loaded = new Set((ps.models || []).map((m: any) => m.name));
     return send(200, {
-      installed: ollamaInstalled() || up, running: up, version, gpu, url: url(),
+      installed: far ? up : ollamaInstalled() || up, running: up, version, gpu, url: url(), remote: far,
       models: (tags.models || []).map((m: any) => ({ name: m.name, size: m.size, params: m.details?.parameter_size || "", quant: m.details?.quantization_level || "", loaded: loaded.has(m.name) })).sort((a: any, b: any) => a.name.localeCompare(b.name)),
       pulls: [...pulls.values()].map(pullView),
       install: { ...install, command: INSTALL_COMMAND, canRun: process.platform === "win32" },
     });
   }
   if (p === "/api/ollama/install" && method === "POST") {
+    if (remote()) return send(409, { error: "Ollama's address is another computer. Install Ollama there." });
     if (process.platform !== "win32") return send(400, { error: `Run this in a terminal: ${INSTALL_COMMAND}` });
     installOllama();
     return send(200, { ...install, command: INSTALL_COMMAND, canRun: true });
   }
   // Started by hand (for when Settings says it doesn't start by itself).
   if (p === "/api/ollama/start" && method === "POST") {
+    if (remote()) return send(409, { error: "Ollama's address is another computer. Start Ollama there." });
     return (await ensureOllama(true)) ? send(200, { ok: true }) : send(409, { error: ollamaInstalled() ? "Ollama didn't answer after it was started. Try again in a moment." : "Ollama isn't installed here." });
   }
   if (method === "GET" && p === "/api/ollama/library") {
@@ -268,7 +273,7 @@ export async function handleOllama(method: string, p: string, query: URLSearchPa
     try { return send(200, await libraryTags(model)); } catch (e) { return send(502, { error: errMsg(e) }); }
   }
   if (method === "GET" && p === "/api/ollama/recommend") {
-    const gpu = await gpuInfo();
+    const gpu = remote() ? null : await gpuInfo();
     if (!gpu) return send(200, { gpu: null, models: [] });
     try { return send(200, { gpu, models: await recommend(gpu.memGb, gpu.unified) }); } catch (e) { return send(502, { error: errMsg(e) }); }
   }

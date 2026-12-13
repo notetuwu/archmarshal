@@ -410,8 +410,9 @@ export function mailApp(kind: Kind = "chat"): LiveApp {
   return {
     id: "mail", name: "Mail", description: "Your connected Gmail accounts: the chat finds mail and shows it in Mail, opens it, and writes emails in Mail's compose window as you tell it; sending is asked first, every time.", icon: "mail", builtIn: true, url: "", page: "", version: "",
     guide: guide + onScreen, enabled: on, running: on, problem: on ? "" : "no Gmail account connected (Settings → Accounts)", wants: [], restart: false, examples: [], grants: { models: false, gmail: false, drive: false, cloud: false },
-    // Only for models on this computer, unless the person allowed the others (Settings → Accounts).
-    offeredTo: (p: Provider) => p.local || readSettings().mail.cloud,
+    // Only for models on this computer or another computer of the person's (their mail goes to that computer then),
+    // unless the person allowed the ones online (Settings → Accounts).
+    offeredTo: (p: Provider) => p.place !== "online" || readSettings().mail.cloud,
     tools: [search, open, read, back, write, fill, readDraft, send, organize],
   };
 }

@@ -1,7 +1,7 @@
 // Code mode as the chat sees it (ChatView.tsx): the Code switch and the mode button in the message box, the row above
 // the text that names the working folder, the line above the box that says what it's doing while an answer is written
 // (with its to-do list), and the place the chat sits in while Code is on (CodeSpace: the folder and its files beside it).
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Check, ChevronDown, Folder, FolderOpen, Hand, ListChecks, LoaderCircle, Map as MapIcon, Repeat, ShieldCheck, ShieldOff, ShieldQuestion, SquareTerminal, TriangleAlert } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 import { post } from "../api";
@@ -211,13 +211,31 @@ function useAway(open: boolean, wrap: RefObject<HTMLElement | null>, close: () =
   }, [open]);
 }
 
-/** The mode button (icon and name) and, while open, the menu above it: each mode with its icon, name and what it
- *  does, a tick on the one that's on. The trip planner's (companion.ts there). */
+/** The mode button (icon and name) and, while open, the menu beside it: each mode with its icon, name and what it
+ *  does, a tick on the one that's on. The trip planner's (companion.ts there). It opens to whichever side has more
+ *  room (as the model's menu does, ModelMenu.tsx) and never leaves the window: capped to the room it has, scrolling
+ *  inside when it's still too tall (a project's Overview stands its message box high, with little room above). */
 function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void; order: CodeAllow[]; /** The mode can't be changed (a chat that keeps going). */ fixed?: boolean }) {
   const { t } = useTranslation("code");
   const [open, setOpen] = useState(false);
+  const [up, setUp] = useState(true);
   const wrap = useRef<HTMLDivElement>(null);
   useAway(open, wrap, () => setOpen(false));
+  // Which side has more room, and the room it has (the menu's cap): measured when it opens, and on a resize.
+  useLayoutEffect(() => {
+    if (!open || !wrap.current) return;
+    const fit = () => {
+      const menu = wrap.current?.querySelector<HTMLElement>(".cp-mode-menu");
+      if (!menu) return;
+      const r = wrap.current!.getBoundingClientRect();
+      const upward = r.top > window.innerHeight - r.bottom;
+      setUp(upward);
+      menu.style.setProperty("--menu-room", `${Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120)}px`);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open]);
   const m = MODES[allow], Icon = m.icon;
   if (fixed) return <span className="cp-tool cp-mode steps-mode fixed" data-mode={allow} title={t("stepsMode.fixedTip")}><Icon /><span className="cp-label">{t(m.label)}</span></span>;
   return (
@@ -226,7 +244,7 @@ function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow:
         <Icon /><span className="cp-label">{t(m.label)}</span>
       </button>
       {open && (
-        <div className="cp-mode-menu" role="menu">
+        <div className={`cp-mode-menu${up ? " up" : " down"}`} role="menu">
           <div className="cp-mode-head">{t("stepsMode.modeHead")} <span className="muted">{t("stepsMode.modeHeadKey")}</span></div>
           {order.map((k) => {
             const I = MODES[k].icon;

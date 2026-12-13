@@ -32,6 +32,7 @@ import { Projects } from "./runs";
 import { loopRun, useLoops } from "../loop/loop";
 import { LoopPanel } from "../loop/LoopPanel";
 import { codeOf, flushLayout, knownLayout, loadLayout, restoreCode, saveLayout } from "./keep";
+import { setProjectFront } from "../appViews";
 import { agoWords, deleteChat, Overview, OverviewHead } from "./Overview";
 import { runTests, TestsButton, TestsDialog } from "./tests";
 import type { ProjectTests } from "../../shared/tests";
@@ -45,8 +46,8 @@ const HOME = "overview";
 
 interface Props {
   hidden: boolean; project: ProjectSummary; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
-  /** A chat to open (a click on a message from it, a step that names it); a new `n` each time. */
-  show?: { chat: string; n: number } | null;
+  /** A chat to open (a click on a message from it, a step that names it), or a file (a chat's go_to); a new `n` each time. */
+  show?: { chat?: string; file?: string; n: number } | null;
   onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: () => void; onAppChanged: (id: string) => void;
   /** A chat was deleted: the sidebar's list of chats is fetched again. */
   onChatsChanged?: () => void;
@@ -130,8 +131,9 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     if (g && was && was !== key) t = mapGroups(t, (x) => (x.id === g.id && x.tabs.some((tab) => tab.path === was) ? { ...x, active: was } : x));
     return activate(t, key);
   });
-  const shown = useRef(show?.n || 0);
-  useEffect(() => { if (show && show.n !== shown.current) { shown.current = show.n; openChat(show.chat); } }, [show, openChat]);
+  // (A chat handed over as the page is made is opened too: App clears it when a project opens without one.)
+  const shown = useRef(0);
+  useEffect(() => { if (show && show.n !== shown.current) { shown.current = show.n; if (show.chat) openChat(show.chat); if (show.file) setOpened({ file: show.file, n: ++opens.current }); } }, [show, openChat]);
   const goHome = () => setSpace((s) => activate(s, HOME));
   const add = (group?: string) => setSpace((s) => addTab(s, { path: `new-${++drafts.current}` }, { group }));
   /** The chat whose tab was just closed: the toast offers to delete it, with its data, for a few seconds. */
@@ -262,6 +264,8 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     let was = "", first = true;
     const look = () => {
       const code = codeOf(project.folder), text = JSON.stringify(code);
+      frontFile.current = filesIn(code.panes, true)[0] || "";
+      tellFront.current();
       if (text === was) return;
       const before = was ? (JSON.parse(was) as ReturnType<typeof codeOf>).panes : undefined;
       was = text;
@@ -294,6 +298,15 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     return () => { window.removeEventListener("pagehide", away); away(); };
   }, [project.id]);
   const titleOf = (key: string) => (key === HOME ? "Overview" : byId.get(chatOf(key))?.title || "New chat");
+  // What's in front, for what a turn tells the model of where the person is (appViews.ts): the chat in the focused
+  // tile (its Overview, or a new chat not sent yet) and the file in front in the code view.
+  const frontFile = useRef(""), tellFront = useRef(() => {});
+  tellFront.current = () => {
+    if (hidden) return;
+    const id = at === HOME ? "" : chatOf(atKey), file = frontFile.current;
+    setProjectFront({ id: project.id, chat: { id, title: titleOf(at) }, ...(file ? { file: file.startsWith(project.folder) ? file.slice(project.folder.length).replace(/^[\\/]+/, "") : file } : {}) });
+  };
+  useEffect(() => tellFront.current(), [hidden, at, atKey, titleOf(at)]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A chat's new title (a double click on its tab or in the head). The list and the tabs follow once it's saved. */
   const renameOf = (key: string) => {
     const id = key === HOME ? "" : chatOf(key);

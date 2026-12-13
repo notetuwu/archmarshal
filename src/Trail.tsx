@@ -1,7 +1,7 @@
 // What an answer did before and between its texts, step by step: it thought, it used a tool, it thought again. Each
 // step is a line of its own with a round marker, and a thin line joins the markers.
 import { useState } from "react";
-import { BookOpen, Brain, ChevronRight, LoaderCircle, Search, Telescope, TriangleAlert, Wrench } from "lucide-react";
+import { BookOpen, Brain, ChevronRight, LoaderCircle, Search, ShieldQuestion, Telescope, TriangleAlert, Wrench } from "lucide-react";
 import type { CodeStep } from "../shared/code";
 import type { AppInfo, Part } from "../shared/types";
 import { StepsCode, stepStays, StepsSummary } from "./code/StepsCode";
@@ -105,9 +105,9 @@ function StepView({ s: { p, now }, fresh, apps, compact = false }: { s: Step; fr
   const app = apps.find((a) => a.id === p.app), words = `${app ? `${app.name} · ` : ""}${p.label}`;
   return (
     <div className={`${cls}${failed ? " error" : ""}`}>
-      <span className="trail-dot">{now ? <LoaderCircle className="spin" /> : failed ? <TriangleAlert /> : p.app === "skills" ? <BookOpen /> : app ? <AppIcon name={app.icon} /> : <Wrench />}</span>
+      <span className="trail-dot">{p.status === "asking" ? <ShieldQuestion /> : now ? <LoaderCircle className="spin" /> : failed ? <TriangleAlert /> : p.app === "skills" ? <BookOpen /> : app ? <AppIcon name={app.icon} /> : <Wrench />}</span>
       <div className="trail-body line" title={p.note ? `${words} · ${p.note}` : undefined}>
-        {now ? <span className="dots">{words}</span> : words}{p.note && <small> · {p.note}</small>}
+        {p.status === "asking" ? `${words}: waiting for your OK` : now ? <span className="dots">{words}</span> : words}{p.note && <small> · {p.note}</small>}
       </div>
     </div>
   );

@@ -3,8 +3,9 @@
 // from a few words, answer the conversation, correct or reword what's there). The model only ever fills the message
 // box: nothing is sent until Send is pressed, and what's sent is what the box shows. While it's written the email is
 // kept under Gmail's Drafts, so it's there on the phone too and survives closing the page.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Bold, Eraser, Image, ImagePlus, Italic, Link, List, ListOrdered, Maximize2, Minimize2, Paperclip, Send, Sparkles, Square, Trash2, TriangleAlert, Underline, Undo2, X } from "lucide-react";
+import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
+import { Bold, Eraser, ShieldQuestion, Image, ImagePlus, Italic, Link, List, ListOrdered, Maximize2, Minimize2, Paperclip, Send, Sparkles, Square, Trash2, TriangleAlert, Underline, Undo2, X } from "lucide-react";
+import type { DeskCompose, Fill } from "../shared/mail-desk";
 import type { ModelList } from "../shared/types";
 import { api, post, streamLines } from "./api";
 import { ModelMenu } from "./ModelMenu";
@@ -78,13 +79,26 @@ function Addresses({ name, value, onChange, contacts, placeholder }: { name?: st
 
 const REWORD: [string, string][] = [["fix", "Fix spelling & grammar"], ["shorter", "Shorter"], ["formal", "More formal"], ["friendly", "Friendlier"], ["translate", "Translate…"]];
 
+/** What the chat's mail tools do to the window (through MailView, shared/mail-desk.ts): read it as it is, change its
+ *  fields where the person hasn't changed them meanwhile, and send it as it is once the person said yes. */
+export interface ComposeHandle {
+  state: () => DeskCompose;
+  fill: (set: Fill, base: Partial<Record<string, string>>) => { changed: string[]; kept: string[] };
+  /** "" once sent, else why not. */
+  send: (expect: DeskCompose) => Promise<string>;
+}
+
 interface Props {
   first: Draft; accounts: string[]; signatures: Record<string, string>; models: ModelList; model: string; onModel: (id: string) => void; onOpenSettings: () => void;
   /** Closed without sending: `kept` says whether it's under Drafts now. */
   onClose: (kept: boolean) => void; onSent: (d: Draft) => void;
+  /** For the chat's mail tools: the window's handle, what it holds once it's open, and that it changed (a moment after typing). */
+  desk?: MutableRefObject<ComposeHandle | null>; onOpened?: (s: DeskCompose) => void; onChange?: () => void;
+  /** A chat asks the person whether to send it (its card's Allow or Deny): said above Send, with the way to that chat. */
+  asking?: { text: string; chat: string } | null;
 }
 
-export function MailCompose({ first, accounts, signatures, models, model, onModel, onOpenSettings, onClose, onSent }: Props) {
+export function MailCompose({ first, accounts, signatures, models, model, onModel, onOpenSettings, onClose, onSent, desk, onOpened, onChange, asking }: Props) {
   const [d, setD] = useState<Draft>(first);
   const [files, setFiles] = useState<Attached[]>([]);
   const [more, setMore] = useState(!!(first.cc || first.bcc));
@@ -93,6 +107,9 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [kept, setKept] = useState(first.draftId ? "Kept under Drafts" : "");
+  /** What the chat changed last ("The chat changed the subject"), for a few seconds. */
+  const [told, setTold] = useState("");
+  const toldTimer = useRef(0), changeTimer = useRef(0), busyNow = useRef("");
   const [before, setBefore] = useState<string | null>(null);
   /** Files being dragged over the window: pictures among them (they can go into the text) or other files only. */
   const [over, setOver] = useState<"" | "files" | "images">("");
@@ -110,7 +127,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   // What's being written now, for the saving that runs later; whether it changed since it was last kept; a save under way.
   const now = useRef({ d, files }), dirty = useRef(false), saving = useRef<Promise<unknown> | null>(null), timer = useRef(0);
   now.current = { d, files };
-  const touched = () => { dirty.current = true; setKept(""); clearTimeout(timer.current); timer.current = window.setTimeout(() => { save().catch(() => {}); }, 25_000); setEmpty(!editor.current?.textContent?.trim() && !editor.current?.querySelector("img")); };
+  const touched = () => { dirty.current = true; setKept(""); clearTimeout(timer.current); timer.current = window.setTimeout(() => { save().catch(() => {}); }, 25_000); setEmpty(!editor.current?.textContent?.trim() && !editor.current?.querySelector("img")); clearTimeout(changeTimer.current); changeTimer.current = window.setTimeout(() => onChange?.(), 500); };
   const set = (patch: Partial<Draft>) => { setD((was) => ({ ...was, ...patch })); touched(); };
 
   // The message box starts with what the draft holds (or the plain words it came as), and a new email with the signature.
@@ -120,7 +137,8 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
     setEmpty(!el.textContent?.trim());
     dirty.current = !first.draftId && !!(first.text || first.html);
     (first.to ? el : document.querySelector<HTMLInputElement>(".compose input[name=to]"))?.focus();
-    return () => { stop.current?.abort(); clearTimeout(timer.current); };
+    onOpened?.(stateNow());
+    return () => { stop.current?.abort(); clearTimeout(timer.current); clearTimeout(toldTimer.current); clearTimeout(changeTimer.current); if (desk) desk.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { api<Contact[]>(`/api/mail/contacts?account=${encodeURIComponent(d.account)}`).then(setContacts).catch(() => setContacts([])); }, [d.account]);
@@ -232,14 +250,66 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
     const text = toText(editor.current!, false);
     if (!d.subject.trim() && !confirm("Send it without a subject?")) return;
     if (/\[[^\]\n]{2,60}\]/.test(text) && !confirm("The text still has [something in brackets] to fill in. Send it anyway?")) return;
-    setBusy("send"); setNote(""); clearTimeout(timer.current);
+    await deliver();
+  }
+  /** Sends what the window holds: "" once sent, else why not. (The chat's mail_send comes here once the person said yes
+   *  to who it goes to and its subject, so it doesn't ask again.) */
+  async function deliver(): Promise<string> {
+    setBusy("send"); busyNow.current = "send"; setNote(""); clearTimeout(timer.current);
     try {
       if (saving.current) await saving.current.catch(() => {});
       await post("/api/mail/send", payload());
       dirty.current = false;
       onSent(now.current.d);
-    } catch (e) { setNote((e as Error).message); setBusy(""); }
+      return "";
+    } catch (e) { setNote((e as Error).message); setBusy(""); busyNow.current = ""; return (e as Error).message; }
   }
+
+  /** The window as the chat's tools read it: the fields, the text without the signature, the files. */
+  const stateNow = (): DeskCompose => {
+    const { d: o, files: attached } = now.current;
+    return { kind: o.reply ? "reply" : o.forward ? "forward" : first.draftId ? "draft" : "new", account: o.account, to: o.to, cc: o.cc, bcc: o.bcc, subject: o.subject, body: editor.current ? toText(editor.current, false) : "", files: [...(o.carry?.files || []).map((f) => f.name), ...attached.map((f) => f.name)] };
+  };
+  const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+  /** A change from the chat: a field the person changed since the tool read it (`base`) stays as they wrote it. */
+  function fillFrom(set: Fill, base: Partial<Record<string, string>>) {
+    const was = stateNow(), el = editor.current!, changed: string[] = [], kept: string[] = [], patch: Partial<Draft> = {};
+    for (const f of ["to", "cc", "bcc", "subject"] as const) {
+      if (set[f] === undefined) continue;
+      if (base[f] === undefined || same(base[f]!, was[f])) { patch[f] = set[f]; changed.push(f); } else kept.push(f);
+    }
+    let body = was.body, whole = false;
+    if (set.body !== undefined) { if (base.body === undefined || same(base.body, was.body)) { body = set.body; whole = true; changed.push("text"); } else kept.push("text"); }
+    if (set.replace?.find) { if (body.includes(set.replace.find)) { body = body.replace(set.replace.find, set.replace.with); whole = true; changed.push("a passage of the text"); } else kept.push("replace"); }
+    const sig = el.querySelector("[data-sig]");
+    if (whole) el.innerHTML = toHtml(body.replace(/\s+$/, "")) + (sig?.outerHTML || "");
+    if (set.add) {
+      // (Added under what's there, which keeps its formatting.)
+      const more = `${el.textContent?.trim() ? "<div><br></div>" : ""}${toHtml(set.add.trim())}`;
+      if (!el.textContent?.trim()) el.innerHTML = toHtml(set.add.trim()) + (sig?.outerHTML || "");
+      else if (el.querySelector("[data-sig]")) el.querySelector("[data-sig]")!.insertAdjacentHTML("beforebegin", more);
+      else el.insertAdjacentHTML("beforeend", more);
+      changed.push("a paragraph added");
+    }
+    if (!changed.length) return { changed, kept };
+    now.current = { ...now.current, d: { ...now.current.d, ...patch } };
+    if (patch.cc || patch.bcc) setMore(true);
+    setBefore(null);
+    set_(patch);
+    const words = changed.map((c) => (c === "to" ? "who it's for" : c === "cc" || c === "bcc" ? `the ${c.toUpperCase()}` : c === "subject" || c === "text" ? `the ${c}` : c));
+    setTold(`The chat changed ${words.join(", ")}`); clearTimeout(toldTimer.current); toldTimer.current = window.setTimeout(() => setTold(""), 8000);
+    return { changed, kept };
+  }
+  const set_ = (patch: Partial<Draft>) => { if (Object.keys(patch).length) set(patch); else touched(); };
+  if (desk) desk.current = {
+    state: stateNow, fill: fillFrom,
+    send: async (expect) => {
+      const is = stateNow();
+      if (busyNow.current || busy) return "the compose window is busy (the AI is writing in it, or it's being sent)";
+      if (!(["to", "cc", "bcc", "subject", "body"] as const).every((f) => same(is[f], expect[f]))) return "the email was changed after the user was asked, so it wasn't sent; ask them again";
+      return deliver();
+    },
+  };
   /** Closing keeps it under Drafts; the bin takes it out of there too. */
   async function close() {
     if (busy === "send") return;
@@ -271,7 +341,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
       )}
       <div className="compose-top">
         <b>{d.reply ? "Reply" : d.forward ? "Forward" : d.draftId && first.draftId ? "Draft" : "New email"}</b>
-        {kept && <span className="muted">{kept}</span>}
+        {told ? <span className="muted compose-told"><Sparkles /> {told}</span> : kept && <span className="muted">{kept}</span>}
         <span className="fill" />
         <button className="icon-btn" title={big ? "Smaller" : "Larger"} onClick={() => setBig((b) => !b)}>{big ? <Minimize2 /> : <Maximize2 />}</button>
         <button className="icon-btn" title="Close: it's kept under Drafts" onClick={close}><X /></button>
@@ -337,6 +407,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
           <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
         </div>
       </div>}
+      {asking && <p className="compose-note compose-asking"><ShieldQuestion /> The chat asks you before it sends this: <button type="button" className="link-btn" title={asking.text} onClick={() => window.dispatchEvent(new CustomEvent("archmarshal-go", { detail: { kind: "chat", id: asking.chat } }))}>answer in the chat</button></p>}
       {note && <p className="warn compose-note"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {note}</p>}
       <div className="compose-foot">
         <button className="btn primary" disabled={!!busy || !(d.to.trim() || d.cc.trim() || d.bcc.trim())} onClick={send}><Send /> {busy === "send" ? "Sending…" : "Send"}</button>

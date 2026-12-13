@@ -33,6 +33,8 @@ export function loadSuggest(): Promise<void> {
   return (asked ??= api<{ settings: Suggest }>(AT).then((r) => set({ settings: r.settings, loaded: true, unread: "" }), (e) => { asked = null; set({ unread: (e as Error).message || "The server didn't answer." }); }));
 }
 loadSuggest();
+/** Reads what was chosen again (a chat changed it for the person: src/ownSettings.ts). */
+export function reloadSuggest(): Promise<void> { asked = null; return loadSuggest(); }
 
 export const suggestNow = () => now;
 export function useSuggest(): SuggestNow { return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => now); }

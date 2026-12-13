@@ -54,6 +54,26 @@ export interface ToolSpec {
   /** Only for buttons on cards (Action "call"), never offered to the model: a step the person takes themselves, like
    *  applying a change. */
   hidden?: boolean;
+  /** What the portal says aloud in conversation mode when the model calls this tool without a word of its own first
+   *  ("Looking at your October transactions."): one short sentence. Leave it out and the `label` is said. */
+  saying?: string;
+}
+
+/** What an app's page shows right now, as it tells the portal ({ type: "portal-view", view }): `title` names the view
+ *  ("Transactions, October 2025"), `text` says in plain words what is on screen (600 characters at most), `items` are
+ *  up to 20 things on screen the person may mean by "the second one" or "that one". The portal keeps the latest per app
+ *  (in each window), sends it with every tool call to that app (ToolContext.view), and tells the model what is on screen
+ *  in the app in front, as data. Cut to these sizes by the portal whatever the page sends. */
+export interface PortalView { title: string; text: string; items?: { id: string; label: string }[] }
+
+/** A view as an app's page sent it, cut to what a view can be; null when it isn't one. */
+export function cleanView(v: any): PortalView | null {
+  const str = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  if (!v || typeof v !== "object") return null;
+  const title = str(v.title, 120), text = str(v.text, 600);
+  if (!title && !text) return null;
+  const items = (Array.isArray(v.items) ? v.items : []).slice(0, 20).map((i: any) => ({ id: str(typeof i?.id === "number" ? String(i.id) : i?.id, 80), label: str(i?.label, 120) })).filter((i: { id: string; label: string }) => i.id && i.label);
+  return { title, text, ...(items.length ? { items } : {}) };
 }
 
 /** What the portal sends with a tool call, besides the arguments. */
@@ -69,6 +89,8 @@ export interface ToolContext {
   model?: { kind: "ollama" | "openai-compatible" | "gemini" | "anthropic" | "openai" | "openrouter" | "claude-code"; baseUrl: string; name: string; local: boolean };
   /** True when a button on a card called it (an Action "call") rather than the model. */
   byPerson?: boolean;
+  /** What this app's page last said it shows in the window the chat is in (its `portal-view`), when it said anything. */
+  view?: PortalView;
 }
 
 export interface ToolResult {
@@ -76,7 +98,9 @@ export interface ToolResult {
   text: string;
   /** What the person sees in the chat. For a button's call (Action "call"): replaces the card the button was on. */
   card?: Card;
-  /** Show the app's page now, with this handed to it (see "portal-open" in Injected). For a button's call only. */
+  /** Show the app's page now, with this handed to it (see "portal-open" in Injected): after a button's call, and after
+   *  the model's call in a turn that is the person's own message (never news of a task, a message from another chat, or
+   *  a round of Keep going), in the window that follows that chat's turn. */
   open?: unknown;
 }
 /** A tool may answer with one JSON object (a ToolResult), or with "application/x-ndjson": one of these per line. */
@@ -159,7 +183,8 @@ export type Action = { label: string; primary?: boolean } & (
  *    { type: "portal-refresh" }               the app's data was changed from the chat: read it again
  *  Messages from the page (parent.postMessage):
  *    { type: "portal-app-ready" }             the page is up (the portal then sends the theme and any pending target)
- *    { type: "portal-open-settings" }         show the portal's settings (where the app's own model settings would be) */
+ *    { type: "portal-open-settings" }         show the portal's settings (where the app's own model settings would be)
+ *    { type: "portal-view", view }           what the page shows now (PortalView), whenever that changes */
 export interface Injected { name: string; scheme: "light" | "dark"; /** What the person granted this app. */ grants: { models: boolean; gmail: boolean; drive: boolean; cloud: boolean } }
 export const THEME_VARS = ["--bg", "--sidebar", "--panel", "--field", "--ink", "--muted", "--line", "--line-strong", "--hover", "--accent", "--accent-ink", "--accent-soft", "--ok", "--ok-soft", "--warn", "--focus", "--shadow", "--shadow-pop", "--radius", "--radius-lg", "--radius-box", "--control-h", "--pad", "--font", "--font-size"];
 
@@ -171,7 +196,7 @@ export function cleanManifest(m: any): Manifest | null {
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
   if (!m || typeof m !== "object" || Number(m.protocol) !== PROTOCOL || !/^[a-z][a-z0-9_]{0,23}$/.test(str(m.id, 30)) || !str(m.name, 40)) return null;
   const tools: ToolSpec[] = (Array.isArray(m.tools) ? m.tools : []).filter((t: any) => /^[a-z][a-z0-9_]{0,39}$/.test(str(t?.name, 50)) && str(t?.description, 2000)).slice(0, 40)
-    .map((t: any) => ({ name: str(t.name, 50), description: str(t.description, 2000), ...(str(t.label, 60) ? { label: str(t.label, 60) } : {}), parameters: t.parameters && typeof t.parameters === "object" ? t.parameters : { type: "object", properties: {} }, ...(t.hidden === true ? { hidden: true } : {}) }));
+    .map((t: any) => ({ name: str(t.name, 50), description: str(t.description, 2000), ...(str(t.label, 60) ? { label: str(t.label, 60) } : {}), parameters: t.parameters && typeof t.parameters === "object" ? t.parameters : { type: "object", properties: {} }, ...(t.hidden === true ? { hidden: true } : {}), ...(str(t.saying, 120) ? { saying: str(t.saying, 120) } : {}) }));
   return {
     protocol: 1, id: str(m.id, 30), name: str(m.name, 40), description: str(m.description, 300), tools,
     ...(str(m.version, 30) ? { version: str(m.version, 30) } : {}), ...(str(m.icon, 20) ? { icon: str(m.icon, 20) } : {}),

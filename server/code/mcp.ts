@@ -1,5 +1,6 @@
-// The tools a project's code chat has for the other chats of its project (shared/projects.ts, "Chats talking to
-// chats"): seeing them, sending one a message, starting a new one as a worker, reading one's answer. They're given to
+// The tools Archmarshal gives a code chat of its own: the other chats (seeing them, sending one a message, starting a
+// new one as a worker, reading one's answer: shared/projects.ts, "Chats talking to chats", which are Archmarshal's own
+// tools now, own/chats.ts) and the models a project's chat can start one with. They're given to
 // the harness as an MCP server that Archmarshal serves itself, at /mcp/<token>: a token is made for each run of a chat
 // and gone when the run is, so a call says by its address which chat makes it, and nothing else can call.
 //
@@ -11,31 +12,25 @@
 // picture of it, click, type, read it and its console), and a chat in "Keep going" (shared/loop.ts) the loop's tools:
 // noting what it assumed, saying which items of the checklist it thinks are met, and that it's through. So the chat
 // tools are listed only for a chat in a project, the loop's only for a chat with a loop, the browser's always.
+// Archmarshal's own tools (own/tools.ts: its projects) are listed for every code chat too, and asked of the person
+// in the step of their call when they change something.
 import crypto from "node:crypto";
 import type http from "node:http";
-import type { CodeAllow } from "../../shared/code";
 import type { Chat } from "../../shared/types";
-import { findModel, listModels } from "../ai";
-import * as projects from "../projects";
-import { lastAnswer, runDone, runStates, startRun } from "../runs";
+import { listModels } from "../ai";
 import { ports } from "../share";
 import { readChat } from "../store";
 import { loopItem, loopListText, loopNote, loopSaysDone, loopShot } from "../loop";
 import * as browser from "./browser";
-import { canCode } from "./harness";
+import { askStep } from "./harness";
+import { isOwnMcp, ownGuide, ownMcpCall, ownMcpTools, OwnRefused } from "../own/tools";
+import { unaskedChatTools } from "../own/chats";
 
-/** What one run of a chat may still do: `starts` and `sends` count its calls; `hops`: how many messages between chats
- *  led to this run without the person writing in between. */
-interface Token { chatId: string; starts: number; sends: number; hops: number; stop: AbortController; /** Pictures can't go to this run's model inside a tool's answer: they're handed to this instead (see `mcpFor`). */ apart?: (p: Picture) => void }
+/** One run of a chat. */
+interface Token { chatId: string; stop: AbortController; /** Pictures can't go to this run's model inside a tool's answer: they're handed to this instead (see `mcpFor`). */ apart?: (p: Picture) => void }
 /** A picture the browser took, as it is given to a model. */
 export interface Picture { name: string; data: string; type: string }
 const tokens = new Map<string, Token>();
-/** How many messages between chats led to a chat's next run (set when one is sent, read when its run starts). */
-const hopsFor = new Map<string, number>();
-/** Chats that wait for another's answer right now (chat → the one it waits for): two that wait for each other never end. */
-const waitsFor = new Map<string, string>();
-
-const MAX_STARTS = 4, MAX_SENDS = 12, MAX_LEVELS = 3, MAX_HOPS = 8, MAX_WAIT = 30 * 60_000;
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /** A token for one run of a chat: the MCP config the harness is started with points at /mcp/<token>. Null: there is
@@ -47,30 +42,17 @@ export function mcpFor(chatId: string, apart?: (p: Picture) => void): { url: str
   const chat = readChat(chatId);
   if (!chat || !ports.api) return null;
   const token = crypto.randomBytes(24).toString("hex");
-  const t: Token = { chatId, starts: 0, sends: 0, hops: hopsFor.get(chatId) || 0, stop: new AbortController(), ...(apart ? { apart } : {}) };
-  hopsFor.delete(chatId);
+  const t: Token = { chatId, stop: new AbortController(), ...(apart ? { apart } : {}) };
   tokens.set(token, t);
-  return { url: `http://127.0.0.1:${ports.api}/mcp/${token}`, done: () => { tokens.delete(token); t.stop.abort(); if (waitsFor.has(chatId)) waitsFor.delete(chatId); } };
+  return { url: `http://127.0.0.1:${ports.api}/mcp/${token}`, done: () => { tokens.delete(token); t.stop.abort(); } };
 }
 
 // ---- The tools ---------------------------------------------------------------------------------------------------------
 
 const str = (description: string) => ({ type: "string", description });
-const WAIT = { type: "boolean", description: "true: this call only returns once that chat has finished, with its final answer as the result (this can take minutes). false (default): return at once; the chat works on its own and you can look later with chat_read." };
+// (The chats' own tools, chats_list, chat_read, chat_send, chat_start, are Archmarshal's own now: own/chats.ts.)
 const TOOLS = [
-  { name: "chats_list", description: "The chats of this project: each one's id, title, model, whether it is working, waiting for the user or idle, and what it's doing right now. You are one of them (marked).", inputSchema: { type: "object", properties: {} } },
-  { name: "chat_send", description: "Sends a message to another chat of this project. It starts a turn there, as if the user had written it, marked as coming from you. A chat that is working gets it after its current turn. Use it to hand over a question or a piece of work to a chat that already knows the matter, or to answer a chat that asked you something.",
-    inputSchema: { type: "object", properties: { chat: str("The chat's id (from chats_list), or its exact title."), message: str("What to tell it. It doesn't see your conversation: say everything it needs."), wait: WAIT }, required: ["chat", "message"] } },
-  { name: "chat_start", description: `Starts a new chat in this project as a worker on a task, in parallel to you. It has the same tools as you and works in the project's folder (or a copy of its own). Use it for a self-contained piece of work that can go on while you do something else, or that another model does better or cheaper. At most ${MAX_STARTS} per turn.`,
-    inputSchema: { type: "object", properties: {
-      task: str("The task, complete: the worker knows nothing of your conversation. Say what to do, where, and what to report back."),
-      model: str("The model's id, one of models_list (only those that can code). Left out: the project's usual model."),
-      title: str("A short name for the chat, as the user will see it in the list."),
-      place: { type: "string", enum: ["folder", "worktree"], description: "folder (default): it works in the project's folder itself, like you. worktree: in a copy of its own (a git worktree on its own branch), so its changes can't collide with yours; the user merges them later." },
-      wait: WAIT,
-    }, required: ["task"] } },
-  { name: "chat_read", description: "Another chat's last answer, and what it is doing now.", inputSchema: { type: "object", properties: { chat: str("The chat's id (from chats_list), or its exact title.") }, required: ["chat"] } },
-  { name: "models_list", description: "The models a new chat can be started with: id, name, whether it runs on this computer (free, private, slower) and whether it can code (only those can be used for chat_start).", inputSchema: { type: "object", properties: {} } },
+  { name: "models_list", description: "The models a new chat can be started with: id, name, whether it runs on this computer (free, private, slower) and whether it can code (only those can be used for chat_start in a project).", inputSchema: { type: "object", properties: {} } },
 ];
 
 // The browser (code/browser.ts). Written for a small local model: when to use it, and one call as an example.
@@ -102,7 +84,12 @@ const LOOP_TOOLS = [
     inputSchema: { type: "object", properties: { summary: str("What was built and what shows that it's done, in a sentence or two.") }, required: ["summary"] } },
 ];
 /** The tools one chat is given. */
-const toolsOf = (chat: Chat | null) => [...(chat?.project ? TOOLS : []), ...BROWSER_TOOLS, ...(chat?.loop ? LOOP_TOOLS : [])];
+/** (And Archmarshal's own, own/tools.ts: its projects and chats, for every code chat; one that keeps going, where nobody
+ *  is there to be asked, only gets the chats' tools that do its own work without asking.) */
+const ownFor = (chat: Chat | null) => (chat?.loop ? ownMcpTools().filter((t) => unaskedChatTools.includes(t.name)) : ownMcpTools());
+// (A name Archmarshal's own tools have too, models_list, is theirs: it isn't listed twice. A chat that keeps going
+// gets only its own few of those, so there the one here stays.)
+const toolsOf = (chat: Chat | null) => { const own = ownFor(chat), has = new Set(own.map((t) => t.name)); return [...(chat?.project ? TOOLS.filter((t) => !has.has(t.name)) : []), ...BROWSER_TOOLS, ...(chat?.loop ? LOOP_TOOLS : []), ...own]; };
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 /** No call to the browser takes longer than this (each of its steps has its own limit besides). */
@@ -167,107 +154,22 @@ async function ownCall(t: Token, name: string, a: any): Promise<string | Content
 /** A tool's answer that says it couldn't (the model reads it and goes on). */
 class Refused extends Error {}
 
-const modelOf = (chat: Chat) => chat.messages.findLast((m) => m.role === "assistant" && m.model)?.model || "";
-/** How many chats stand above this one (the one that started it, the one that started that…). */
-function levelOf(chat: Chat): number {
-  let n = 0;
-  for (let c: Chat | null = chat; c?.startedBy && n < 10; n++) c = readChat(c.startedBy);
-  return n;
-}
-
-/** The project's chats, each with what it's doing. */
-function chatsOf(me: Chat): { chat: Chat; state: string; doing: string }[] {
-  const project = projects.readProject(me.project!);
-  if (!project) throw new Refused("This chat's project isn't there any more.");
-  const runs = new Map(runStates().map((r) => [r.chatId, r]));
-  return project.chats.map((id) => readChat(id)).filter((c): c is Chat => !!c).map((chat) => ({ chat, state: runs.get(chat.id)?.state || "idle", doing: (runs.get(chat.id)?.state !== "idle" && runs.get(chat.id)?.doing) || "" }));
-}
-
-/** The chat a model means: by its id (or the start of it), or its title. */
-function pick(me: Chat, said: unknown): Chat {
-  const q = String(said || "").trim(), all = chatsOf(me).map((c) => c.chat);
-  if (!q) throw new Refused("Say which chat: its id from chats_list.");
-  const hit = all.find((c) => c.id === q) || all.find((c) => c.title.toLowerCase() === q.toLowerCase()) || (q.length >= 6 ? all.filter((c) => c.id.startsWith(q)) : []).find((_, i, l) => l.length === 1);
-  if (!hit) throw new Refused(`There is no chat "${q.slice(0, 80)}" in this project. chats_list shows the ones there are.`);
-  return hit;
-}
-
-/** Waits for a chat's answer on behalf of another (which is marked as waiting meanwhile). */
-async function answerOf(t: Token, chatId: string): Promise<string> {
-  waitsFor.set(t.chatId, chatId);
-  const late = AbortSignal.any([t.stop.signal, AbortSignal.timeout(MAX_WAIT)]);
-  try {
-    const answer = await runDone(chatId, late);
-    if (t.stop.signal.aborted) throw new Refused("Stopped.");
-    if (late.aborted) return `It is still working after ${MAX_WAIT / 60_000} minutes. It goes on by itself: look again later with chat_read.`;
-    return answer;
-  } finally { if (waitsFor.get(t.chatId) === chatId) waitsFor.delete(t.chatId); }
-}
-
-/** What a turn of this chat is started with: its own model and folder, as it last worked. */
-function turnFor(chat: Chat, fallbackModel: string) {
-  const project = projects.readProject(chat.project!);
-  const model = modelOf(chat) || project?.defaults.model || fallbackModel;
-  const folder = chat.place?.path || chat.code?.folder || project?.folder || "";
-  const allow: CodeAllow = chat.code?.allow || project?.defaults.allow || "ask";
-  return { chatId: chat.id, images: [], model, tools: true, ...(folder ? { code: { folder, allow } } : {}) };
-}
-
-async function call(t: Token, name: string, a: any): Promise<string | Content[]> {
+async function call(t: Token, name: string, a: any, useId = ""): Promise<string | Content[]> {
+  // Archmarshal's own tools: what changes something asks the person in this call's step (harness.askStep); in Keep
+  // going nobody is asked, and only what needs no asking is done.
+  const loop = !!readChat(t.chatId)?.loop;
+  if (isOwnMcp(name) && (!loop || unaskedChatTools.includes(name))) {
+    try { return await ownMcpCall(t.chatId, name, a && typeof a === "object" ? a : {}, loop ? undefined : (question) => askStep(t.chatId, name, useId, question), t.stop.signal); }
+    catch (e) { throw new Refused(e instanceof OwnRefused ? e.message : `That didn't work: ${(e as Error).message}`); }
+  }
   const own = await ownCall(t, name, a);
   if (own !== null) return own;
-  const me = readChat(t.chatId);
-  if (!me?.project) throw new Refused("This chat isn't part of a project (any more).");
-  const from = { chatId: me.id, title: me.title };
-  if (name === "chats_list") {
-    return chatsOf(me).map(({ chat, state, doing }) => `- ${chat.id}${chat.id === me.id ? " (you)" : ""}: "${chat.title}"${modelOf(chat) ? `, model ${modelOf(chat)}` : ""}, ${state}${doing ? ` (${doing})` : ""}${chat.startedBy ? `, started by ${chat.startedBy === me.id ? "you" : chat.startedBy}` : ""}${chat.place?.kind === "worktree" ? `, works in its own copy (branch ${chat.place.branch || "?"})` : ""}`).join("\n") || "No chats.";
-  }
+  if (!readChat(t.chatId)?.project) throw new Refused("This chat isn't part of a project (any more).");
   if (name === "models_list") {
     const list = (await listModels()).models;
     // (Only the ones a chat of a project can work with: the others would only be noise to read.)
     const can = list.filter((m) => m.code);
     return `${can.map((m) => `- ${m.id}: ${m.name} (${m.provider}${m.local ? ", on this computer" : ""})`).join("\n") || "No model here can work in a folder."}${list.length > can.length ? `\n(${list.length - can.length} more models are set up that can't work in a folder: not for chat_start.)` : ""}`;
-  }
-  if (name === "chat_read") {
-    const chat = pick(me, a?.chat), run = chatsOf(me).find((c) => c.chat.id === chat.id);
-    return `"${chat.title}" is ${run?.state || "idle"}${run?.doing ? ` (${run.doing})` : ""}.\n\nIts last answer:\n${lastAnswer(chat.id)}`;
-  }
-  if (name === "chat_send") {
-    const chat = pick(me, a?.chat), message = String(a?.message || "").trim(), wait = a?.wait === true;
-    if (chat.id === me.id) throw new Refused("That's you: a chat can't message itself.");
-    if (!message) throw new Refused("The message is empty.");
-    if (++t.sends > MAX_SENDS) throw new Refused(`That's more than ${MAX_SENDS} messages in one turn: stop here and tell the user where things stand.`);
-    if (t.hops >= MAX_HOPS) throw new Refused("The chats have been messaging each other for a while without the user: stop here and tell the user where things stand, so they can say how to go on.");
-    // (It waits for me, directly or through others: my waiting for it would never end.)
-    for (let c: string | undefined = chat.id, n = 0; c && n < 20; c = waitsFor.get(c), n++) if (waitsFor.get(c) === me.id && wait) throw new Refused(`"${chat.title}" is itself waiting for your answer: send without wait, or just answer.`);
-    hopsFor.set(chat.id, t.hops + 1);
-    const busy = runStates().some((r) => r.chatId === chat.id && (r.state === "working" || r.state === "waiting"));
-    await startRun({ ...turnFor(chat, modelOf(me)), text: message.slice(0, 100_000), from });
-    if (!wait) return `Sent to "${chat.title}". It works on it by itself${busy ? " once its current turn is through" : ""}; chat_read shows its answer later.`;
-    return `"${chat.title}" answered:\n\n${await answerOf(t, chat.id)}`;
-  }
-  if (name === "chat_start") {
-    const task = String(a?.task || "").trim(), wait = a?.wait === true;
-    if (!task) throw new Refused("Say what the new chat should do (task).");
-    if (levelOf(me) >= MAX_LEVELS - 1) throw new Refused("This chat was itself started by a chat that was started by a chat: it can't start more. Do the work yourself, or report back.");
-    if (t.starts >= MAX_STARTS) throw new Refused(`At most ${MAX_STARTS} chats can be started in one turn. Use chat_send for the ones you started, or wait for them.`);
-    const project = projects.readProject(me.project);
-    if (!project) throw new Refused("This chat's project isn't there any more.");
-    const model = String(a?.model || "").trim() || project.defaults.model || modelOf(me), found = findModel(model);
-    if (!found) throw new Refused(`There is no model "${model}". models_list shows the ones there are.`);
-    if (!canCode(found.provider)) throw new Refused(`${model} can't work in a folder. Pick one that can code (models_list).`);
-
-
-    t.starts++;
-    const place = a?.place === "worktree" ? "worktree" : "folder", allow: CodeAllow = me.code?.allow || project.defaults.allow || "ask";
-    const id = await projects.newProjectChat(project.id, { model, allow, place, ...(typeof a?.title === "string" && a.title.trim() ? { title: a.title.trim().slice(0, 80) } : {}), startedBy: me.id });
-    const made = readChat(id);
-    if (!made) throw new Refused("The chat couldn't be made.");
-    const told = `${task.slice(0, 100_000)}\n\n(You were started by that chat as a worker for this task${made.place?.kind === "worktree" ? ", in a copy of the project of your own (a git worktree): change files only there" : ""}. ${wait ? "It waits for you: your final answer is handed back to it as it is, so end with a short, complete report of what you did and found." : `It doesn't wait: when you're done, send it a short, complete report with chat_send to chat ${me.id}.`})`;
-    hopsFor.set(id, t.hops + 1);
-    await startRun({ ...turnFor(made, model), model, text: told, from });
-    if (!wait) return `Started "${made.title}" (chat ${id}) with ${model}. It works by itself and will send you its report; chats_list shows how it's doing.`;
-    return `"${made.title}" (chat ${id}) is done. Its answer:\n\n${await answerOf(t, id)}`;
   }
   throw new Refused(`There is no tool ${name}.`);
 }
@@ -303,12 +205,12 @@ export async function handleMcp(req: http.IncomingMessage, res: http.ServerRespo
     if (m.method === "initialize") {
       const asked = String(m.params?.protocolVersion || "");
       return result(m, { protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[1], capabilities: { tools: {} }, serverInfo: { name: "archmarshal", title: "Archmarshal: a browser, and this project's chats", version: "1.1.0" },
-        instructions: `A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click and type (browser_click, browser_type), read it (browser_text) and its console (browser_console), ask how something looks exactly (browser_inspect).${readChat(t.chatId)?.project ? " The other chats of the user's project: see them (chats_list), message one (chat_send), start a new one as a worker (chat_start), read one's answer (chat_read)." : ""}${readChat(t.chatId)?.loop ? " Keep going: note what you assumed (loop_note), say which items are met (loop_item), and when all are (loop_done)." : ""} The user sees every such call live.` });
+        instructions: `A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click and type (browser_click, browser_type), read it (browser_text) and its console (browser_console), ask how something looks exactly (browser_inspect).${readChat(t.chatId)?.project ? " The other chats of the user's project: see them (chats_list), message one (chat_send), start a new one as a worker (chat_start, with a model from models_list), read one's answer (chat_read)." : ""}${readChat(t.chatId)?.loop ? " Keep going: note what you assumed (loop_note), say which items are met (loop_item), and when all are (loop_done)." : ""} ${ownGuide("code")} The user sees every such call live.` });
     }
     if (m.method === "ping") return result(m, {});
     if (m.method === "tools/list") return result(m, { tools: toolsOf(readChat(t.chatId)) });
     if (m.method === "tools/call") {
-      try { const said = await call(t, String(m.params?.name || ""), m.params?.arguments || {}); return result(m, { content: typeof said === "string" ? [{ type: "text", text: said }] : said }); }
+      try { const said = await call(t, String(m.params?.name || ""), m.params?.arguments || {}, String(m.params?._meta?.["claudecode/toolUseId"] || "")); return result(m, { content: typeof said === "string" ? [{ type: "text", text: said }] : said }); }
       catch (e) { return result(m, { content: [{ type: "text", text: e instanceof Refused ? e.message : `That didn't work: ${(e as Error).message}` }], isError: true }); }
     }
     return { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: `Method not found: ${m.method}` } };

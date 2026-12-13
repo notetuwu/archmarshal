@@ -8,6 +8,13 @@ const ends = new Map<string, NodeJS.Timeout>();
 const pages = new Set<http.ServerResponse>();
 const key = (a: { app: string; id: string }) => `${a.app}\n${a.id}`;
 
+/** Something else for the portal's pages over this same answer (Mail's desk, mail-desk.ts: a page has only so many
+ *  connections to the server, so it isn't one more). How many pages got it. */
+export function toPages(ev: object): number { tell(ev); return pages.size; }
+export const pagesOpen = () => pages.size;
+/** Told when a page connects (again). */
+const joining = new Set<() => void>();
+export const onPageJoins = (fn: () => void) => { joining.add(fn); };
 function tell(ev: object) { for (const res of pages) { try { res.write(`data: ${JSON.stringify(ev)}\n\n`); } catch { pages.delete(res); } } }
 function drop(k: string) {
   const a = now.get(k);
@@ -34,6 +41,7 @@ export function activityEvents(req: http.IncomingMessage, res: http.ServerRespon
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
   res.write(`data: ${JSON.stringify({ type: "all", list: [...now.values()] })}\n\n`);
   pages.add(res);
+  for (const fn of joining) fn();
   // (A comment now and then, so nothing in between closes a quiet connection.)
   const beat = setInterval(() => { try { res.write(": beat\n\n"); } catch { /* gone */ } }, 25_000);
   req.on("close", () => { clearInterval(beat); pages.delete(res); });

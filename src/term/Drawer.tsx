@@ -22,11 +22,14 @@ interface Props {
   onSave: (tab: Tab) => void;
   /** Which saved terminals keep a password (their ids): a tab of one types it with Enter at a password question. */
   secrets: string[];
+  /** The sessions on the server, as App last looked: one opened elsewhere (by a chat, server/own/terminals.ts, or
+   *  another window) gets its tab here too. */
+  sessions: TermInfo[];
 }
 
 const tabOf = (s: TermInfo): Tab => ({ id: s.id, title: s.title, kind: s.kind, ...(s.savedId ? { savedId: s.savedId } : {}), ...(s.shell ? { shell: s.shell } : {}), folder: s.folder });
 
-export function TermDrawer({ open, onClose, folder, focus, onSave, secrets }: Props) {
+export function TermDrawer({ open, onClose, folder, focus, onSave, secrets, sessions }: Props) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState("");
   const [shells, setShells] = useState<ShellInfo[]>([]);
@@ -53,13 +56,16 @@ export function TermDrawer({ open, onClose, folder, focus, onSave, secrets }: Pr
         localStorage.setItem("term-shells", JSON.stringify(byFolder));
         localStorage.setItem("term-shell", def.shell);
       }
-      setTabs((ts) => [...ts.filter((x) => x.id !== replaceId), tabOf(session)]);
+      setTabs((ts) => [...ts.filter((x) => x.id !== replaceId && x.id !== session.id), tabOf(session)]);
       setActive(session.id);
       setNote("");
     } catch (e) { complain(e); }
   };
 
+  /** Tabs closed here, so a look at the sessions taken just before the close doesn't bring one back. */
+  const closed = useRef(new Set<string>());
   const close = (t: Tab) => {
+    closed.current.add(t.id);
     const rest = tabsRef.current.filter((x) => x.id !== t.id);
     setTabs(rest);
     if (active === t.id) setActive(rest.length ? rest[Math.max(0, tabsRef.current.findIndex((x) => x.id === t.id) - 1)].id : "");
@@ -85,6 +91,16 @@ export function TermDrawer({ open, onClose, folder, focus, onSave, secrets }: Pr
       } catch { /* the note would say it; nothing else to do */ }
     })();
   }, [open, folder]);
+
+  // A session opened elsewhere (a chat opened it, or ran a command in a new one): its tab joins the others, behind the
+  // one in front; nothing comes to the front by itself.
+  useEffect(() => {
+    if (!opened.current) return;
+    const fresh = sessions.filter((s) => s.alive && !closed.current.has(s.id) && !tabsRef.current.some((t) => t.id === s.id));
+    if (!fresh.length) return;
+    setTabs((ts) => [...ts, ...fresh.filter((s) => !ts.some((t) => t.id === s.id)).map(tabOf)]);
+    setActive((a) => a || fresh[0].id);
+  }, [sessions]);
 
   // A saved terminal asked for from the sidebar: its session brought to the front, or started.
   useEffect(() => {

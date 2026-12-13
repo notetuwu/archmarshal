@@ -2,6 +2,7 @@
 // the message box offers it in faded letters (Tab takes it). One short call with the end of the conversation only, so
 // it costs little; nothing is kept. Off in Settings → How it answers.
 import { askModel, findModel } from "./ai";
+import { strataRunning } from "./strata";
 import { readChat } from "./store";
 import type { ChatMessage } from "../shared/types";
 
@@ -21,6 +22,10 @@ export async function suggestNext(b: any, signal?: AbortSignal): Promise<{ text:
   const last = chat?.messages.at(-1);
   // (Only after an answer that is whole and says something.)
   if (!chat || !found || !last || last.role !== "assistant" || last.writing || last.cut || !said(last)) return { text: "" };
+  // A suggestion never starts a model: Strata's is read from the disk onto the graphics card, which nobody asked for by
+  // getting an answer from another model. (Seen on 2026-12-13: in conversation mode, with the chat's own model one of
+  // Strata's and another model talking, every reply started Strata.)
+  if (found.provider.id === "strata" && !(await strataRunning())) return { text: "" };
   const tail = chat.messages.slice(-6).map((m) => `${m.role === "user" ? "PERSON" : "ASSISTANT"}:\n${m.role === "user" ? (m.text || "(a picture)").slice(0, 600) : ends(said(m) || "(it worked, without words)", 1800)}`).join("\n\n");
   let answer;
   try {

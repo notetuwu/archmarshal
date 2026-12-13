@@ -86,9 +86,14 @@ async function installDocker(j: Job) {
 const containerState = async () => { try { return await docker(["inspect", "-f", "{{.State.Status}}", NAME], 8000); } catch { return ""; } };
 /** The folder the container reads its settings from, as Docker has it ("" when there's none). */
 const mountOf = async () => { try { return await docker(["inspect", "-f", "{{range .Mounts}}{{if eq .Destination \"/etc/searxng\"}}{{.Source}}{{end}}{{end}}", NAME], 8000); } catch { return ""; } };
-/** The container reads its settings from another folder than this one's: it was made before Archmarshal's folder was
- *  moved or renamed (Docker then keeps the old folder alive, and the settings written here never reach it). */
-const moved = async () => { const at = await mountOf(); return !!at && path.resolve(at).toLowerCase() !== path.resolve(DIR).toLowerCase(); };
+/** The container reads its settings from a folder that is gone: it was made before Archmarshal's folder was moved or
+ *  renamed (Docker then keeps the old folder alive, and the settings written here never reach it). A folder that is
+ *  still there is another copy of Archmarshal's on this computer (the one worked on beside the one in use, each with
+ *  its own data): they share the one container as it is. (Seen on 2026-12-13: each copy, when started, took the
+ *  container away from the other and downloaded SearXNG again.) */
+const moved = async () => { const at = await mountOf(); return !!at && path.resolve(at).toLowerCase() !== path.resolve(DIR).toLowerCase() && !fs.existsSync(path.join(at, "settings.yml")); };
+/** SearXNG's image is on this computer already (then it isn't downloaded again). */
+const haveImage = async () => { try { return !!(await docker(["image", "inspect", "-f", "{{.Id}}", IMAGE], 8000)).trim(); } catch { return false; } };
 
 /** Answers a JSON search? (Fresh SearXNG takes a few seconds to start.) */
 async function answers() {
@@ -126,8 +131,7 @@ async function install(j: Job) {
   if (!there || !port() || elsewhere) {
     // (A container left from a set-up whose port isn't known any more, or that reads another folder, is made anew.)
     if (there) await docker(["rm", "-f", NAME]).catch(() => {});
-    j.stage = "pull"; j.step = "Downloading SearXNG (about 200 MB)…";
-    await docker(["pull", IMAGE], 15 * 60 * 1000);
+    if (!(await haveImage())) { j.stage = "pull"; j.step = "Downloading SearXNG (about 200 MB)…"; await docker(["pull", IMAGE], 15 * 60 * 1000); }
     j.stage = "run"; j.step = "Starting SearXNG…";
     // (Made anew because the folder moved: on the port it had, which apps may have been told.)
     const p = elsewhere && port() ? port()! : await freePort(47716);
@@ -200,6 +204,11 @@ async function info() {
   const running = container === "running";
   return { installed: installed(), running, answering: running && await answers(), container, docker: dockerNow, url: searxngUrl(), busy: !!job && !job.done, platform: process.platform, job };
 }
+
+/** For a chat's own tools (server/own/websearch.ts): Docker as this file runs it, the container's name and the folder
+ *  this copy's settings are in, what's under way, whether it answers, and a set-up or start begun as Settings begins
+ *  it. */
+export const searxngParts = { docker, name: NAME, dir: DIR, job: () => job, answers, begin: (action: "install" | "start") => run(action) };
 
 type Send = (status: number, body: unknown) => void;
 /** /api/searxng (how it stands), and POST /api/searxng/install, /start, /uninstall. */

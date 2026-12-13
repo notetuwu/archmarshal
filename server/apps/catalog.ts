@@ -91,6 +91,12 @@ async function view() {
   });
 }
 
+/** For a chat's own tools (server/own/apps.ts): the catalog as Settings shows it, one entry whole (its commands, to
+ *  name them when the person is asked), and an install begun as the Install button begins it. */
+export const catalogView = view;
+export const catalogEntry = (id: string) => CATALOG.find((a) => a.id === id) || null;
+export const catalogInstall = (id: string) => { const a = CATALOG.find((x) => x.id === id); if (a) begin(a, "install"); };
+
 type Send = (status: number, body: unknown) => void;
 /** GET /api/apps/catalog, and POST /api/apps/catalog/install or /update with { id }. */
 export async function handleCatalog(method: string, p: string, body: any, send: Send) {

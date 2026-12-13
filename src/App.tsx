@@ -8,8 +8,9 @@ import { ProjectView } from "./projects/ProjectView";
 import { Projects, useProjects } from "./projects/runs";
 import { ExternalLink, LoaderCircle, Play, RefreshCw, RotateCw, TriangleAlert } from "lucide-react";
 import { appThemeCss, themeVars, WALL_POS_CSS, type Theme } from "../shared/theme";
-import type { AppInfo, ChatSummary, Focus, ModelList, SettingsView } from "../shared/types";
+import type { AppInfo, ChatSummary, Focus, GoPlace, ModelList, SettingsView } from "../shared/types";
 import { MailView, type MailTarget } from "./MailView";
+import { listenDesk } from "./mailDesk";
 import { ActivityIsland, useActivity } from "./Activity";
 import { ChatIsland } from "./ChatIsland";
 import { api, post, put } from "./api";
@@ -18,7 +19,7 @@ import { CommandPalette } from "./CommandPalette";
 import { useCommands } from "./commands";
 import { Games } from "./Games";
 import { SearchView } from "./SearchView";
-import { Settings, type SettingsAt } from "./Settings";
+import { Settings, type Place as SettingsPlace, type SettingsAt } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { TermDrawer } from "./term/Drawer";
 import { SavedDialog } from "./term/Saved";
@@ -27,6 +28,10 @@ import type { SavedTerm, TermInfo } from "../shared/term";
 import { PictureViewer } from "./PictureView";
 import { UpdateBar } from "./UpdateBar";
 import { useUpdates } from "./updates";
+import { goneNote, isTest, keepPlace, opening, placeOf, type Opening } from "./start";
+import { onServerSettings } from "./ownSettings";
+import { setAppView, setFrontApp, setOverlays, setWhere } from "./appViews";
+import { talkingChats, useTalking } from "./voice/Talk";
 
 export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "project"; id: string };
 
@@ -74,24 +79,52 @@ export function App() {
   const [chatKey, setChatKey] = useState(0);
   // The chat stays loaded behind the other views (an answer still being written goes on), so its id is kept on its own.
   const [chatId, setChatId] = useState<string | null>(null);
+  // A chat in conversation mode (voice/Talk.tsx) isn't dropped when another chat or a new one takes its place: it stays
+  // loaded, hidden, and the conversation goes on from there, shown in the island (ChatIsland.tsx); going back to it
+  // shows it as it is. It's let go when the conversation ends. (A project with such a chat is kept the same way.)
+  const [parked, setParked] = useState<{ key: number; id: string } | null>(null);
+  const [parkedProject, setParkedProject] = useState("");
+  const keys = useRef(0);
+  const talking = useTalking();
+  /** The main chat view shows `id` (null: a new chat), keeping a chat in conversation mode loaded. */
+  const showChat = (id: string | null) => {
+    const keep = chatId && talkingChats().has(chatId) ? { key: chatKey, id: chatId } : null;
+    if (id && parked?.id === id) { setParked(keep); setChatKey(parked.key); setChatId(id); return; }
+    if (keep) setParked(keep);
+    setChatKey(++keys.current); setChatId(id);
+  };
   // Projects: the one opened last stays loaded behind the other views, like the chat; a chat of it to bring to the
   // front, "new chat" asked for from the left bar, and the chat in front there (the left bar marks it).
   const [projectId, setProjectId] = useState("");
-  const [projectShow, setProjectShow] = useState<{ chat: string; n: number } | null>(null);
+  const [projectShow, setProjectShow] = useState<{ chat?: string; file?: string; n: number } | null>(null);
+  const projectNow = useRef(projectId);
+  projectNow.current = projectId;
   /** The open chat, when it works in a folder and isn't in a project: it can become one (the left bar offers it). */
   const [canBeProject, setCanBeProject] = useState("");
-  const openProject = useCallback((id: string, chat?: string) => {
+  const openProject = useCallback((id: string, chat?: string, file?: string) => {
+    // (The project shown so far has the chat the person talks with: it stays loaded behind, see `parked`.)
+    const was = projectNow.current;
+    setParkedProject((p) => (was && was !== id && [...talkingChats()].some((c) => byChatNow.current.get(c)?.project === was) ? was : p === id ? "" : p));
     setProjectId(id);
-    if (chat) setProjectShow((was) => ({ chat, n: (was?.n || 0) + 1 }));
+    if (chat || file) setProjectShow((was) => ({ ...(chat ? { chat } : {}), ...(file ? { file } : {}), n: (was?.n || 0) + 1 }));
+    // (Another project without a chat to show: one meant for the last one isn't shown in it.)
+    else setProjectShow((was) => (was && id !== projectNow.current ? null : was));
     setView({ kind: "project", id });
   }, []);
   const pj = useProjects((chat, project) => { if (project) openProject(project, chat); else goRef.current({ kind: "chat", id: chat }); });
+  const byChatNow = useRef(pj.byChat);
+  byChatNow.current = pj.byChat;
+  // (The conversation ended: what was kept for it is let go.)
+  useEffect(() => {
+    if (parked && !talking.has(parked.id)) setParked(null);
+    if (parkedProject && ![...talking].some((c) => pj.byChat.get(c)?.project === parkedProject)) setParkedProject("");
+  }); // (every render: `talking` is the same set, changed in place)
   const go = (v: View) => {
     // (A chat that belongs to a project is shown there, with the project's other chats.)
     const of = v.kind === "chat" && v.id ? pj.byChat.get(v.id) : undefined;
     if (of) return openProject(of.project, of.id);
     if (v.kind === "project") return openProject(v.id);
-    if (v.kind === "chat" && (v.id !== chatId || v.id === null)) { setChatKey((k) => k + 1); setChatId(v.id); }
+    if (v.kind === "chat" && (v.id !== chatId || v.id === null)) showChat(v.id);
     setView(v);
   };
   const goRef = useRef(go);
@@ -160,20 +193,113 @@ export function App() {
   const liveTerms = useMemo(() => Object.fromEntries(termSessions.filter((s) => s.savedId && s.alive).map((s) => [s.savedId!, true])), [termSessions]);
 
   const refreshChats = useCallback(() => api<ChatSummary[]>("/api/chats").then(setChats).catch(() => {}), []);
+  // (A chat at work that the list doesn't have, nor a project: one another chat started, server/own/chats.ts.)
+  const unlisted = Object.keys(pj.runs).filter((id) => !pj.byChat.has(id) && !chats.some((c) => c.id === id)).join("|");
+  useEffect(() => { if (unlisted) refreshChats(); }, [unlisted, refreshChats]);
   const noModels = useRef(true);
   const refreshModels = useCallback(() => api<ModelList>("/api/models").then((m) => { noModels.current = !m.models.length; setModels(m); }).catch(() => {}), []);
   /** Until when the apps are asked about every second: while one that the portal starts isn't answering yet. */
   const waitingForApps = useRef(Date.now() + 90_000);
   /** The addresses of the apps the portal starts itself (null: the settings aren't read yet). */
   const startable = useRef<string[] | null>(null);
+  const [appsIn, setAppsIn] = useState(false);
   const refreshApps = useCallback(() => api<AppInfo[]>("/api/apps").then((list) => {
     // (All that should be up are: back to looking now and then.)
     if (startable.current && !list.some((a) => a.enabled && !a.running && startable.current!.includes(a.url))) waitingForApps.current = 0;
-    setApps(list);
+    setApps(list); setAppsIn(true);
   }).catch(() => {}), []);
 
+  // What shows first (src/start.ts: the address, else this tab's own memory on a reload, else Settings → When it
+  // opens). A chat or an app is looked up before it's shown, with "Opening…" in its place meanwhile, so a new chat never
+  // shows first and then jumps; one that's gone gives a new chat and a line saying why.
+  const [waiting, setWaiting] = useState<Opening | null>(null);
+  const [startNote, setStartNote] = useState("");
+  const begun = useRef(false);
+  const instead = (o: Opening) => { setWaiting(null); goRef.current({ kind: "chat", id: null }); setStartNote(goneNote(o.view, o.from)); setTimeout(() => setStartNote(""), 9000); };
+  const arrive = (o: Opening) => {
+    const v = o.view;
+    begun.current = true;
+    if (v.kind === "project") {
+      openProject(v.id);
+      // (It shows "Opening the project…" until the list has it; one that's gone isn't waited for.)
+      fetch(`/api/projects/${encodeURIComponent(v.id)}`).then((r) => { if (r.status === 404) instead(o); }, () => {});
+    } else if ((v.kind === "chat" && v.id) || v.kind === "app" || v.kind === "mail") { setWaiting(o); setView(v); }
+    else go(v);
+  };
+  const arriveRef = useRef(arrive);
+  arriveRef.current = arrive;
+  // A chat: shown where it belongs (its project, with its other chats).
   useEffect(() => {
-    api<SettingsView>("/api/settings").then(setSettings);
+    const v = waiting?.view;
+    if (v?.kind !== "chat" || !v.id) return;
+    let on = true;
+    fetch(`/api/chats/${encodeURIComponent(v.id)}`).then(async (r) => {
+      if (!on) return;
+      if (r.status === 404) return instead(waiting!);
+      const c = r.ok ? await r.json().catch(() => null) as { project?: string } | null : null;
+      setWaiting(null);
+      if (c?.project) { const project = c.project; openProject(project, v.id!); fetch(`/api/projects/${encodeURIComponent(project)}`).then((p) => { if (p.status === 404) goRef.current({ kind: "chat", id: v.id }); }, () => {}); }
+      else goRef.current({ kind: "chat", id: v.id });
+    }, () => { if (on) { setWaiting(null); goRef.current({ kind: "chat", id: v.id }); } });
+    return () => { on = false; };
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An app (Mail too): once the apps are listed.
+  useEffect(() => {
+    const v = waiting?.view;
+    if (!appsIn || (v?.kind !== "app" && v?.kind !== "mail")) return;
+    const id = v.kind === "mail" ? "mail" : v.id, app = apps.find((a) => a.id === id);
+    if (!app || !app.enabled || (id === "mail" && !app.running)) return instead(waiting!);
+    setWaiting(null);
+    openApp(id);
+  }, [waiting, appsIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Somebody changes the address of an open tab (or follows a link to a place in it): it goes there.
+  useEffect(() => {
+    const on = () => { const v = placeOf(location.hash); if (v) arriveRef.current({ view: v, from: "address" }); };
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  // A chat the person asked to take them somewhere (server/own/chats.ts, go_to; ChatView passes it on when it's in
+  // sight): a place the server found to be there, so it's simply gone to.
+  const [searchQuery, setSearchQuery] = useState<{ q: string; n: number } | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const to = (e as CustomEvent<GoPlace>).detail;
+      if (!to || typeof to !== "object") return;
+      if (to.kind === "project") openProject(to.id, to.chat, to.file);
+      else if (to.kind === "chat") goRef.current({ kind: "chat", id: to.id });
+      else if (to.kind === "new-chat") goRef.current({ kind: "chat", id: null });
+      else if (to.kind === "app") openAppRef.current(to.id, to.target);
+      else if (to.kind === "mail") openAppRef.current("mail");
+      else if (to.kind === "search") { setSearchQuery((was) => ({ q: to.query || "", n: (was?.n || 0) + 1 })); goRef.current({ kind: "search" }); }
+      else if (to.kind === "settings") openSettings({ place: to.place as SettingsPlace, ...(to.local ? { local: to.local as SettingsAt["local"] } : {}) });
+      else if (to.kind === "terminal") { setTermOpen(true); localStorage.setItem("term-open", "1"); }
+    };
+    addEventListener("archmarshal-go", on);
+    return () => removeEventListener("archmarshal-go", on);
+  }, [openProject, openSettings]);
+  // Where the person is: kept by this tab and in the address, and (not a test's chat or project, nor one that isn't
+  // known yet) as where this browser left off. Settings isn't a place: it's a window over one.
+  // Which app is in front, for what a turn tells the model is on screen (appViews.ts).
+  useEffect(() => { setFrontApp(waiting ? "" : view.kind === "app" ? view.id : view.kind === "mail" ? "mail" : ""); }, [view, waiting]);
+  // And where the person is, by name, for the model of a turn: "which app am I in?" has an answer (appViews.ts).
+  useEffect(() => {
+    if (waiting) return;
+    setWhere(view.kind === "chat" ? { kind: "chat", ...(view.id ? { id: view.id, name: chats.find((c) => c.id === view.id)?.title || "" } : {}) }
+      : view.kind === "project" ? { kind: "project", id: view.id, name: pj.projects.find((p) => p.id === view.id)?.name || "" }
+      : view.kind === "app" ? { kind: "app", id: view.id, name: apps.find((a) => a.id === view.id)?.name || view.id }
+      : { kind: view.kind });
+  }, [view, waiting, chats, pj.projects, apps]);
+  useEffect(() => { setOverlays({ terminal: termOpen }); }, [termOpen]);
+  useEffect(() => {
+    if (!begun.current || waiting) return;
+    const title = view.kind === "chat" && view.id ? chats.find((c) => c.id === view.id)?.title : view.kind === "project" ? pj.projects.find((p) => p.id === view.id)?.name : view.kind === "app" ? apps.find((a) => a.id === view.id)?.name : "";
+    keepPlace(view, title === undefined || isTest(title));
+  }, [view, waiting, chats, pj.projects, apps]);
+
+  // A chat changed a setting kept on the server, as the person allowed (src/ownSettings.ts): read again, the look too.
+  useEffect(() => onServerSettings(() => { api<SettingsView>("/api/settings").then(setSettings).catch(() => {}); refreshModels(); }), [refreshModels]);
+  useEffect(() => {
+    api<SettingsView>("/api/settings").then((s) => { setSettings(s); if (!begun.current) arriveRef.current(opening(s.start)); });
     refreshChats(); refreshModels(); refreshApps();
     // Whether an app is running shows in the sidebar: looked at again now and then, and every second while one that
     // starts with the portal isn't up yet (the first minutes after the page opens, or after Start).
@@ -205,6 +331,9 @@ export function App() {
     const timer = setInterval(count, 60_000);
     return () => clearInterval(timer);
   }, [hasMail]);
+  // What the chat's mail tools ask Mail to do (src/mailDesk.ts): Mail is loaded for it, and comes to the front when the
+  // turn is the person's own message (in the tab they're looking at).
+  useEffect(() => (hasMail ? listenDesk((cmd) => { if (cmd.do !== "report") setMailOpened(true); if (cmd.front && document.visibilityState === "visible") openAppRef.current("mail"); }) : undefined), [hasMail]);
 
   const theme = settings?.theme;
   const sendTheme = useCallback((frame: HTMLIFrameElement | null | undefined) => {
@@ -221,7 +350,9 @@ export function App() {
       if (!frame || e.source !== frame.contentWindow) return;
       // What it's busy with, for the ring in the sidebar and the island (Activity.tsx).
       if (e.data?.type === "portal-activity") fromPage(app, e.data);
-      if (e.data?.type === "portal-app-ready") { pageGone(app); setReady((r) => ({ ...r, [app]: framesNow.current[app]?.key ?? 0 })); sendTheme(frame); }
+      // What it shows now (docs/apps.md, "What is on screen"), for the chats' turns and its tools.
+      if (e.data?.type === "portal-view") setAppView(app, e.data.view);
+      if (e.data?.type === "portal-app-ready") { setAppView(app, null); pageGone(app); setReady((r) => ({ ...r, [app]: framesNow.current[app]?.key ?? 0 })); sendTheme(frame); }
       if (e.data?.type === "portal-open-settings") openSettings();
     };
     addEventListener("message", onMessage);
@@ -266,6 +397,8 @@ export function App() {
     setView({ kind: "app", id });
   };
   /** Start from the bar above an app's page: an app that isn't running is started the way Settings → Apps says. */
+  const openAppRef = useRef(openApp);
+  openAppRef.current = openApp;
   const startShown = async (a: AppInfo) => {
     setRestarting(a.id); setRestartNote("");
     waitingForApps.current = Date.now() + 30_000;
@@ -320,7 +453,7 @@ export function App() {
       <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
         onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
         canBeProject={canBeProject} onMakeProject={async (chat) => {
-          try { const p = await post<{ id: string }>("/api/projects", { fromChat: chat }); pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(p.id, chat); }
+          try { const p = await post<{ id: string }>("/api/projects", { fromChat: chat }); pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(p.id, chat); }
           catch (e) { setProjectNote(`It couldn't be made a project: ${(e as Error).message}`); setTimeout(() => setProjectNote(""), 8000); }
         }}
         onRenameProject={async (id, name) => { await api(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }).catch(() => {}); pj.refresh(); }}
@@ -331,7 +464,8 @@ export function App() {
         onRenameChat={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); pj.refresh(); }}
         onDeleteChat={async (id) => {
           await api(`/api/chats/${id}`, { method: "DELETE" });
-          if (chatId === id) { setChatKey((k) => k + 1); setChatId(null); if (view.kind === "chat") setView({ kind: "chat", id: null }); }
+          if (chatId === id) { setChatKey(++keys.current); setChatId(null); if (view.kind === "chat") setView({ kind: "chat", id: null }); }
+          if (parked?.id === id) setParked(null);
           refreshChats(); pj.refresh();
         }} />
       {games && <Games onClose={() => setGames(false)} />}
@@ -341,21 +475,27 @@ export function App() {
           <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
           <ChatIsland chats={chats} />{/* a chat out of sight that finished, needs you or failed */}
         </div>
-        <ChatView key={chatKey} hidden={view.kind !== "chat"} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
+        {waiting && <div className="empty frame-wait"><LoaderCircle className="spin" /> {waiting.view.kind === "chat" ? "Opening the chat…" : `Opening ${apps.find((a) => a.id === (waiting.view.kind === "app" ? waiting.view.id : "mail"))?.name || "the app"}…`}</div>}
+        {startNote && <div className="toasts"><div className="toast"><span>{startNote}</span></div></div>}
+        {parked && <ChatView key={parked.key} hidden chatId={parked.id} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
+          onChat={() => refreshChats()} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={pj.runs[parked.id]}
+          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}{/* the chat talked with, out of sight */}
+        <ChatView key={chatKey} hidden={view.kind !== "chat" || !!waiting} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
           onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
-          onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey((k) => k + 1); setChatId(null); openProject(id, was || undefined); }}
+          onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(id, was || undefined); }}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
-        {shownProject && <ProjectView key={shownProject.id} onChatsChanged={refreshChats} hidden={view.kind !== "project"} project={shownProject} theme={settings.theme} models={models} model={activeModel} apps={apps}
-          show={projectShow} onOpenApp={openApp} onOpenSettings={() => openSettings()}
-          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}
+        {[pj.projects.find((p) => p.id === parkedProject && p.id !== projectId), shownProject].map((p) => p && <ProjectView key={p.id} onChatsChanged={refreshChats} hidden={view.kind !== "project" || p !== shownProject} project={p} theme={settings.theme} models={models} model={activeModel} apps={apps}
+          show={p === shownProject ? projectShow : null} onOpenApp={openApp} onOpenSettings={() => openSettings()}
+          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />)}
         {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> Opening the project…</div>}
         {pickingFolder && <FolderPicker recent={pickingFolder} onPick={makeProject} onClose={() => setPickingFolder(null)} />}
         {projectNote && <div className="toasts"><div className="toast warn"><TriangleAlert /><span>{projectNote}</span></div></div>}
         {mailOpened && hasMail && <MailView hidden={view.kind !== "mail"} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
+          onView={(view) => setAppView("mail", view)}
           chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
             onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} onAppChanged={() => {}} />} />}
-        {view.kind === "search" && <SearchView onOpen={(id) => go({ kind: "chat", id })} />}
+        {view.kind === "search" && <SearchView query={searchQuery} onOpen={(id) => go({ kind: "chat", id })} />}
         {settingsAt && <Settings at={settingsAt} settings={settings} models={models} apps={apps} onModels={refreshModels} onTheme={setTheme} onClose={() => setSettingsAt(null)}
           onRestarted={(id) => { refreshApps(); if (frames[id]) reload(id); }}
           onSaved={(s) => { setSettings((was) => (was ? { ...s, theme: was.theme } : s)); refreshModels(); refreshApps(); }} />}
@@ -382,7 +522,7 @@ export function App() {
           );
         })}
       </div>
-      <TermDrawer open={termOpen} onClose={foldTerm} folder={termFolder} focus={termFocus} secrets={termSecrets}
+      <TermDrawer open={termOpen} onClose={foldTerm} folder={termFolder} focus={termFocus} secrets={termSecrets} sessions={termSessions}
         onSave={(tab) => setSavedDlg({ entry: termSaved.find((e) => e.id === tab.savedId), tab })} />
       {savedDlg && <SavedDialog entry={savedDlg.entry} tab={savedDlg.tab} hasSecret={!!savedDlg.entry && termSecrets.includes(savedDlg.entry.id)}
         onSaved={setTermSaved} onSecrets={setTermSecrets} onClose={() => setSavedDlg(null)} />}

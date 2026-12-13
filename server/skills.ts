@@ -357,6 +357,18 @@ async function installListed(source: string, skillId: string): Promise<Skill> {
   return install(source, dir);
 }
 
+/** For a chat's own tools (server/own/skills.ts): the directory as Settings → Skills browses it, a listed skill's
+ *  SKILL.md as it would be got, getting one, switching one on or off, and where one is kept. */
+export const browseSkills = browse;
+export const lookupSkill = lookup;
+export const installListedSkill = installListed;
+export const skillFolder = skillDir;
+export function switchSkill(id: string, on: boolean) {
+  const s = readState();
+  if (!skillDir(id)) throw new Error("No such skill.");
+  writeState({ ...s, off: on ? s.off.filter((x) => x !== id) : [...new Set([...s.off, id])] });
+}
+
 type Send = (status: number, body: unknown) => void;
 export async function handleSkills(method: string, p: string, query: URLSearchParams, body: any, send: Send) {
   const view = () => ({ skills: installedSkills(), sources: readState().sources, defaultSource: DEFAULT_SOURCE });

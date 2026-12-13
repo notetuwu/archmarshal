@@ -64,9 +64,11 @@ export interface ProjectsValue {
   byChat: Map<string, ChatRef>;
   /** Shows a chat: in its project when it has one. */
   openChat: (chatId: string) => void;
+  /** Shows a project (its page, as it was left). */
+  openProject: (id: string) => void;
   refresh: () => void;
 }
-export const Projects = createContext<ProjectsValue>({ projects: [], runs: {}, byChat: new Map(), openChat: () => {}, refresh: () => {} });
+export const Projects = createContext<ProjectsValue>({ projects: [], runs: {}, byChat: new Map(), openChat: () => {}, openProject: () => {}, refresh: () => {} });
 
 /** The projects and the runs, kept up to date: the server says when a chat's state changes, and the list is read again
  *  then (a chat may have been started by another). */
@@ -102,6 +104,7 @@ export function useProjects(openChat: (chatId: string, project?: string) => void
   const open = useRef(openChat);
   open.current = openChat;
   const show = useCallback((chatId: string) => open.current(chatId, byChatNow.current.get(chatId)?.project), []);
+  const showProject = useCallback((id: string) => open.current("", id), []);
   const byChatNow = useRef(byChat);
   byChatNow.current = byChat;
   // Keep going (loop/loop.ts): a chat that works in a separate copy may be one that keeps going, which is asked once;
@@ -112,5 +115,5 @@ export function useProjects(openChat: (chatId: string, project?: string) => void
   const projectsNow = useRef(projects);
   projectsNow.current = projects;
   useLoopAlerts(names, show, Object.values(all).some((r) => r?.state === "waiting"));
-  return useMemo(() => ({ projects, runs: all, byChat, openChat: show, refresh }), [projects, all, byChat, show, refresh]);
+  return useMemo(() => ({ projects, runs: all, byChat, openChat: show, openProject: showProject, refresh }), [projects, all, byChat, show, showProject, refresh]);
 }

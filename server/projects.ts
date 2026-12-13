@@ -397,6 +397,15 @@ function create(b: any): Project {
   return p;
 }
 
+/** For Archmarshal's own tools (own/projects.ts), which check the folder themselves first: every project, a new one
+ *  on a folder that exists (the one there already is, when it has one), a new name. */
+export const projectList = (): Project[] => allProjects();
+export const makeProject = (folder: string, name: string): Project => create({ folder, name });
+export const renameProject = (id: string, name: string): Project => patch(id, { name });
+/** (own/chats.ts) A chat that works in a folder becomes a chat of the project on that folder, made when there's none:
+ *  what the left bar's "Make it a project" does. */
+export const chatToProject = (chatId: string): Project => create({ fromChat: chatId });
+
 function patch(id: string, b: any, page = false): Project {
   const p = need(id);
   // The project's tests: a command run as the person, so it's taken only from the project's page (code/tests.ts).

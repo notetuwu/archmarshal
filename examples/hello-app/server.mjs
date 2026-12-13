@@ -4,6 +4,8 @@
 //   - tools the chat's model calls (add_note, list_notes), returning text for the model and a card for the person
 //   - buttons on a card: one that pins a note as what the chat is about, one that calls a tool directly (delete)
 //   - a page of its own, shown inside the portal in the portal's colours, that reacts when the chat changed something
+//   - a tool that shows the page at what was asked for (show_notes returns `open`), and a page that tells the portal
+//     what it shows (`portal-view`), so "that one" means something to the model and the tool gets it as context.view
 // docs/apps.md explains each part.
 import fs from "node:fs";
 import http from "node:http";
@@ -22,11 +24,14 @@ const MANIFEST = {
   icon: "file",
   description: "A list of short notes.",
   page: "/",
-  guide: "notes_add_note keeps something the user wants to remember; notes_list_notes shows what's kept (optionally only those containing a word).",
+  guide: "notes_add_note keeps something the user wants to remember; notes_list_notes answers what's kept (optionally only those containing a word); notes_show_notes shows the Notes page itself, filtered or at one note.",
   examples: ["Note that the plumber comes on Friday at 9.", "What notes do I have?"],
   tools: [
     { name: "add_note", label: "Writing it down", description: "Keeps a short note for the user.", parameters: { type: "object", properties: { text: { type: "string", description: "The note, in a sentence." } }, required: ["text"] } },
     { name: "list_notes", label: "Looking at your notes", description: "Lists the user's notes, newest first. Shown to them as a card.", parameters: { type: "object", properties: { containing: { type: "string", description: "Only notes with this word. Leave out for all." } } } },
+    // Shows the page (its answer has `open`), at a word or at one note; `saying` is what conversation mode says aloud
+    // when the model calls it without a word of its own first.
+    { name: "show_notes", label: "Showing your notes", saying: "Showing your notes", description: "Shows the user the Notes page, optionally only the notes with a word, or with one note picked out (by its id, as the page says what's on screen).", parameters: { type: "object", properties: { containing: { type: "string", description: "Only notes with this word. Leave out for all." }, note: { type: "string", description: "The id of one note to pick out." } } } },
     // Only for the Delete button on the card (hidden: the model is never offered it).
     { name: "delete_note", hidden: true, description: "Deletes a note (the button on the list).", parameters: { type: "object", properties: { id: { type: "string" } } } },
   ],
@@ -66,6 +71,13 @@ const TOOLS = {
       card: listCard(word),
     };
   },
+  show_notes({ containing, note }, context) {
+    const word = String(containing || ""), picked = notes.find((n) => n.id === note);
+    if (note && !picked) throw new Error(`There's no note ${note}.${context.view ? ` On screen now: ${context.view.items?.map((i) => `${i.id} "${i.label}"`).join(", ") || context.view.text}` : ""}`);
+    const shown = notes.filter((n) => !word || n.text.toLowerCase().includes(word.toLowerCase()));
+    // `open` shows the page now, handed this (as "portal-open"), when the person asked in their own message.
+    return { text: `The Notes page shows ${shown.length} note${shown.length === 1 ? "" : "s"}${word ? ` containing "${word}"` : ""}${picked ? `, with "${picked.text}" picked out` : ""}.`, open: { containing: word, note: picked?.id || "" } };
+  },
   delete_note({ id, word }) {
     const gone = notes.find((n) => n.id === id);
     notes = notes.filter((n) => n.id !== id);
@@ -81,19 +93,29 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>Notes</tit
   h1 { font-size: 1.4em; } li { padding: 10px 14px; margin: 8px 0; list-style: none; background: var(--panel, #f4f4f4); border: 1px solid var(--line, #ddd); border-radius: var(--radius, 8px); }
   li.picked { border-color: var(--accent, #c00); } small { color: var(--muted, #777); float: right; } ul { padding: 0; max-width: 640px; }
 </style></head><body><h1>Notes</h1><p id="where"></p><ul id="list"></ul><script>
-  let picked = "";
-  const load = () => fetch("/api/notes").then((r) => r.json()).then((notes) => {
+  let picked = "", word = "";
+  // A target handed over before the page was loaded comes in the address.
+  try { const t = JSON.parse(decodeURIComponent((location.hash.match(/portal-open=([^&]*)/) || [])[1] || "null")); if (t) { picked = t.note || ""; word = t.containing || ""; } } catch {}
+  const load = () => fetch("/api/notes").then((r) => r.json()).then((all) => {
+    const notes = all.filter((n) => !word || n.text.toLowerCase().includes(word.toLowerCase()));
     document.getElementById("list").innerHTML = notes.map((n) => '<li class="' + (n.id === picked ? "picked" : "") + '"><small>' + n.at.slice(0, 10) + "</small>" + n.text.replace(/</g, "&lt;") + "</li>").join("") || "<li>No notes yet. Ask the chat to note something.</li>";
+    // What's on screen, for the portal: the chat then knows what "the second one" is.
+    const p = notes.find((n) => n.id === picked);
+    if (parent !== window) parent.postMessage({ type: "portal-view", app: "notes", view: {
+      title: word ? 'Notes containing "' + word + '"' : "All notes",
+      text: notes.length + " note" + (notes.length === 1 ? "" : "s") + " listed, newest first." + (p ? ' Picked out: "' + p.text + '".' : ""),
+      items: notes.slice(0, 20).map((n) => ({ id: n.id, label: n.text.slice(0, 100) })),
+    } }, "*");
   });
   document.getElementById("where").textContent = window.__PORTAL__ ? "Shown inside " + window.__PORTAL__.name + ", in its colours." : "Running on its own.";
   addEventListener("message", (e) => {
     const d = e.data || {};
     if (d.type === "portal-theme") document.getElementById("portal-theme").textContent = d.css;   // the look changed
     if (d.type === "portal-refresh") load();                                                      // the chat changed the notes
-    if (d.type === "portal-open") { picked = (d.target || {}).note || ""; load(); }               // an "open" button's target
+    if (d.type === "portal-open") { picked = (d.target || {}).note || ""; word = (d.target || {}).containing || ""; load(); }   // a target to show
   });
-  load();
   if (parent !== window) parent.postMessage({ type: "portal-app-ready", app: "notes" }, "*");
+  load();
 </script></body></html>`;
 
 const json = (res, status, body) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };

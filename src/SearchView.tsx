@@ -3,10 +3,15 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import type { ChatSummary } from "../shared/types";
 import { ago, api } from "./api";
+import { setSearchWords } from "./appViews";
 
-export function SearchView({ onOpen }: { onOpen: (id: string) => void }) {
-  const [q, setQ] = useState("");
+/** `query`: words to look for, handed over (a chat's go_to); a new `n` each time. */
+export function SearchView({ onOpen, query }: { onOpen: (id: string) => void; query?: { q: string; n: number } | null }) {
+  const [q, setQ] = useState(query?.q || "");
+  useEffect(() => { if (query) setQ(query.q); }, [query]);
   const [hits, setHits] = useState<ChatSummary[]>([]);
+  // (The words looked for, for what a turn tells the model of where the person is.)
+  useEffect(() => { setSearchWords(q); return () => setSearchWords(""); }, [q]);
   useEffect(() => {
     const timer = setTimeout(() => { api<ChatSummary[]>(`/api/chats?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits([])); }, 150);
     return () => clearTimeout(timer);

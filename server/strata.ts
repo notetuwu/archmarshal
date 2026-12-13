@@ -379,6 +379,9 @@ function launch(family: string, model: string, restart: boolean, id?: string, af
   }
 }
 
+/** Strata is answering right now (asked without starting anything). */
+export const strataRunning = () => up();
+
 /** Starts the model last run here, if Strata is installed and serves nothing. For the start of Archmarshal. */
 export async function ensureStrata() {
   const [family, model] = readSettings().ai.strataModel.split("/");

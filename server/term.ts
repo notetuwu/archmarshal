@@ -172,6 +172,8 @@ interface Session {
   /** The last of its output, to replay to a page that attaches late. */
   chunks: Buffer[]; kept: number;
   clients: Set<WebSocket>;
+  /** Who else reads its output as it comes (a chat's command, server/own/terminals.ts); null when it ended. */
+  taps: Set<(text: string | null) => void>;
 }
 const sessions = new Map<string, Session>();
 
@@ -208,16 +210,18 @@ function start(b: any): Session {
       env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
     });
   } catch (e) { throw new Bad(`It couldn't start: ${(e as Error).message}`); }
-  const s: Session = { id: crypto.randomUUID(), title, kind, savedId, shellId, folder, pty, startedAt: Date.now(), alive: true, chunks: [], kept: 0, clients: new Set() };
+  const s: Session = { id: crypto.randomUUID(), title, kind, savedId, shellId, folder, pty, startedAt: Date.now(), alive: true, chunks: [], kept: 0, clients: new Set(), taps: new Set() };
   pty.onData((d) => {
     const buf = Buffer.from(d, "utf8");
     s.chunks.push(buf); s.kept += buf.length;
     while (s.kept > KEEP && s.chunks.length > 1) s.kept -= s.chunks.shift()!.length;
     for (const c of s.clients) if (c.readyState === c.OPEN) c.send(buf);
+    for (const t of s.taps) { try { t(d); } catch { /* the reader's own trouble */ } }
   });
   pty.onExit(({ exitCode }) => {
     s.alive = false; s.exitCode = exitCode; s.deadAt = Date.now();
     for (const c of s.clients) if (c.readyState === c.OPEN) c.send(JSON.stringify({ t: "exit", code: exitCode }));
+    for (const t of s.taps) { try { t(null); } catch { /* the reader's own trouble */ } }
   });
   sessions.set(s.id, s);
   return s;
@@ -247,6 +251,44 @@ async function typePassword(s: Session, ws: WebSocket) {
     if (!pw) { say("No password is kept for this terminal — keep one in its dialog, and Enter types it at the question."); return; }
     if (s.alive) s.pty.write(pw + "\r");
   } catch { say("The kept password couldn't be read."); }
+}
+
+// ---- For a chat's own tools (server/own/terminals.ts): the same sessions and kept terminals the page has. ----
+// Nothing here reads or hands on a kept password, and nothing makes or changes an SSH terminal.
+
+export const termShells = () => shells().map(({ id, label }) => ({ id, label }));
+export const termKept = (): SavedTerm[] => readSaved();
+export const termSessions = (): TermInfo[] => [...sessions.values()].map(info);
+/** Opens a session as the drawer's + or a kept one's click does (its tab shows up in the drawer). */
+export function termOpen(b: { savedId?: string; shell?: string; folder?: string }): TermInfo {
+  try { return info(start(b)); } catch (e) { throw e instanceof Bad ? new Error(e.message) : e; }
+}
+/** Keeps a shell in a folder in the left bar, as the drawer's save button does. Only a shell on this computer. */
+export function termKeep(b: { name?: string; shell?: string; folder?: string }): SavedTerm {
+  try {
+    const list = readSaved(), s = savedFrom({ kind: "local", name: b.name, shell: b.shell, folder: b.folder }, crypto.randomUUID());
+    if (list.some((e) => e.name === s.name)) throw new Bad(`A terminal is already kept as "${s.name}".`);
+    list.push(s); writeSaved(list);
+    return s;
+  } catch (e) { throw e instanceof Bad ? new Error(e.message) : e; }
+}
+/** The last of a session's output, as it came (with the terminal's own escape codes). */
+export function termOutput(id: string): string | null {
+  const s = sessions.get(id);
+  return s ? Buffer.concat(s.chunks).toString("utf8") : null;
+}
+/** Types into a session, as keys pressed in it. */
+export function termType(id: string, text: string) {
+  const s = sessions.get(id);
+  if (!s || !s.alive) throw new Error("That terminal isn't running (any more).");
+  s.pty.write(text);
+}
+/** Reads a session's output as it comes; null once it ended. Returns how to stop reading. */
+export function termTap(id: string, read: (text: string | null) => void): () => void {
+  const s = sessions.get(id);
+  if (!s) throw new Error("That terminal is gone.");
+  s.taps.add(read);
+  return () => { s.taps.delete(read); };
 }
 
 /** The WebSocket upgrade for `/api/term/ws?id=…` (main.ts has checked it's this computer before calling). */

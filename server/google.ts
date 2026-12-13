@@ -11,12 +11,14 @@
 // short-lived access token for one account when it asks (never the stored sign-in), and that token can only read.
 // The permission asked for is Gmail's "modify": read, label, move to the bin, send. Nothing can be deleted for good.
 // An email is only ever sent by sendMail, which only the Mail page's Send button reaches (and its Unsubscribe button,
-// for a sender that asks to be written to for that: subscriptions.ts): no tool of the chat sends.
+// for a sender that asks to be written to for that: subscriptions.ts). The chat's mail_send has the page press Send
+// for the email its window shows, and only after the person said yes to it (apps/mail.ts).
 // (An account connected before Mail could send has the read-only permission, until it's connected again.)
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { DATA, readSettings } from "./store";
 
 const FILE = path.join(DATA, "google.json");
@@ -34,8 +36,15 @@ interface Client { id: string; secret: string }
 interface Account { email: string; refresh: string; expired?: boolean; /** Connected with the permission to organise and send. */ write?: boolean; /** Connected with Google Drive too. */ drive?: boolean; /** And with read-only Google Cloud access. */ cloud?: boolean }
 interface Saved { client?: Client; gmail?: Account[]; /** The account whose Drive the apps granted Drive use (else the first that has it). */ driveEmail?: string }
 
-function read(): Saved { try { return JSON.parse(fs.readFileSync(FILE, "utf8")) || {}; } catch { return {}; } }
-function write(s: Saved) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(s, null, 2), { mode: 0o600 }); }
+/** For tests only (MAIL_FAKE=1): a made-up mailbox in memory stands in for Gmail (tests/mail-fake.ts, loaded by its
+ *  path only then), with one account connected; no sign-in is read, and nothing reaches Google. */
+const FAKE = process.env.MAIL_FAKE === "1";
+let fake: Promise<{ FAKE_ACCOUNT: string; fakeGmail: (email: string, p: string, init: object) => Promise<any> }> | null = null;
+const fakeMail = () => (fake ||= import(/* @vite-ignore */ pathToFileURL(path.join(process.cwd(), "tests", "mail-fake.ts")).href));
+const FAKE_ACCOUNTS: Account[] = [{ email: "you@example.com", refresh: "-", write: true }];
+
+function read(): Saved { if (FAKE) return { client: { id: "fake", secret: "fake" }, gmail: FAKE_ACCOUNTS }; try { return JSON.parse(fs.readFileSync(FILE, "utf8")) || {}; } catch { return {}; } }
+function write(s: Saved) { if (FAKE) return; fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(s, null, 2), { mode: 0o600 }); }
 const client = () => { const c = read().client; return c?.id && c.secret ? c : null; };
 /** The sign-in ID with its secret, for the person to copy (Settings → Accounts): only ever sent when they press Copy. */
 export const clientForCopy = () => client();
@@ -213,6 +222,7 @@ function spentLately(email: string) {
 /** A request to Gmail's API for one account, counted against its per-minute allowance (for subscriptions.ts). */
 export const gmailApi = (email: string, pathAndQuery: string, init: { method?: string; json?: unknown } = {}) => gmail(email, pathAndQuery, init);
 async function gmail(email: string, pathAndQuery: string, init: { method?: string; json?: unknown; body?: Buffer; type?: string; base?: string } = {}, again = true, tries = 0): Promise<any> {
+  if (FAKE) return (await fakeMail()).fakeGmail(email, pathAndQuery, init);
   const units = cost(init.method || "GET", pathAndQuery);
   // (Waits at most a quarter of a minute for room; after that Gmail decides.)
   for (let i = 0; i < 15 && spentLately(email) + units > BUDGET; i++) await new Promise((r) => setTimeout(r, 1000));

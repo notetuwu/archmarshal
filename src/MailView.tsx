@@ -9,10 +9,12 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Archive, ArrowLeft, Bell, BellOff, Check, ChevronDown, ExternalLink, FileText, Forward, ImageOff, Inbox, Languages, MailMinus, MailOpen, Mails, MessageCircleQuestion, Moon, Paperclip, PenLine, RefreshCw, Reply, ReplyAll, Search, SendHorizontal, ShieldAlert, Sparkles, Star, Sun, Tag, Trash2, TriangleAlert, Undo2, X, type LucideIcon } from "lucide-react";
+import type { DeskAck, DeskCommand, DeskState, PortalView } from "../shared/mail-desk";
 import type { Focus, ModelList } from "../shared/types";
 import { api, post, streamLines } from "./api";
 import { Avatar } from "./Avatar";
-import { type Draft, type Kept, MailCompose, emptyDraft } from "./MailCompose";
+import { type ComposeHandle, type Draft, type Kept, MailCompose, emptyDraft } from "./MailCompose";
+import { takeDesk, tellDesk } from "./mailDesk";
 import { MailSubscriptions } from "./MailSubscriptions";
 import { MailSearchInput } from "./MailSearchInput";
 
@@ -71,9 +73,12 @@ interface Props {
   /** A chat about the open conversation, as a panel. */
   chat: (side: { focus: Focus; hints: string[] }, key: number) => ReactNode;
   onSettings: () => void;
+  /** What Mail shows, in the portal's words (shared/mail-desk.ts PortalView), whenever that changes: for "that one" and
+   *  "the second one". Senders and subjects only, never what an email says. */
+  onView?: (view: PortalView) => void;
 }
 
-export function MailView({ hidden, target, models, model, onModel, scheme, unread, chat, onSettings }: Props) {
+export function MailView({ hidden, target, models, model, onModel, scheme, unread, chat, onSettings, onView }: Props) {
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   const [smart, setSmart] = useState(false);
@@ -108,6 +113,11 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const [side, setSide] = useState<{ key: number; focus: Focus } | null>(null);
   const [notify, setNotify] = useState(() => localStorage.getItem(NOTIFY) === "on" && typeof Notification !== "undefined" && Notification.permission === "granted");
   const [note, setNote] = useState<{ text: string; undo?: { account: string; id: string; action: string } } | null>(null);
+  /** The compose window, as the chat's mail tools reach it; the command waiting for it to open; that it changed. */
+  const composeRef = useRef<ComposeHandle | null>(null), opening = useRef(0);
+  const [composeTick, setComposeTick] = useState(0);
+  /** A chat asking the person whether to send the email being written (its card's Allow and Deny). */
+  const [asking, setAsking] = useState<{ text: string; chat: string } | null>(null);
   const turn = useRef(0), pages = useRef(1), sum = useRef<AbortController | null>(null), trans = useRef<AbortController | null>(null), langPop = useRef<HTMLSpanElement>(null), finding = useRef<AbortController | null>(null), noteTimer = useRef(0);
 
   /** The list as it stands in Gmail. `quiet`: looked at again in the background, without a spinner or a jump. */
@@ -184,6 +194,31 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
     if (target.compose?.thread && target.compose.account) setOpen({ account: target.compose.account, id: target.compose.thread });
     else if (target.account && target.id) setOpen({ account: target.account, message: target.id });
   }, [target]);
+
+  // What the chat's mail tools ask (src/mailDesk.ts): done as the person would do it by hand, and answered.
+  const deskNow = useRef<(cmd: DeskCommand) => void>(() => {});
+  deskNow.current = (cmd) => {
+    const ack = (a: Omit<DeskAck, "id">) => tellDesk({ ack: { id: cmd.id, compose: composeRef.current?.state() ?? null, ...a } });
+    if (cmd.do === "search") { setSubs(false); finding.current?.abort(); setSmart(false); setFound(null); setAccount(""); setTyped(cmd.q); setQ(cmd.q); setOpen(null); return ack({ ok: true }); }
+    if (cmd.do === "open") { setSubs(false); setOpen({ account: cmd.account, id: cmd.thread }); return ack({ ok: true }); }
+    if (cmd.do === "list") { setOpen(null); return ack({ ok: true }); }
+    if (cmd.do === "reload") { load("", true); if (open) readThread(open, true); return ack({ ok: true }); }
+    if (cmd.do === "asking") { setAsking(cmd.text ? { text: cmd.text, chat: cmd.chat } : null); return ack({ ok: true }); }
+    if (cmd.do === "report") { reportNow.current(); return ack({ ok: true }); }
+    if (cmd.do === "compose") {
+      const was = composeRef.current?.state();
+      if (was && (was.to.trim() || was.subject.trim() || was.body.trim())) return ack({ ok: false, error: "An email is being written already." });
+      opening.current = cmd.id; setSubs(false);
+      compose({ ...emptyDraft(String(cmd.draft.account || "")), ...(cmd.draft as Partial<Draft>), quote: !!cmd.draft.reply });
+      if (cmd.open) setOpen({ account: cmd.open.account, id: cmd.open.thread });
+      return;
+    }
+    const c = composeRef.current;
+    if (!c) return ack({ ok: false, error: "No email is being written." });
+    if (cmd.do === "fill") { const r = c.fill(cmd.set, cmd.base); return ack({ ok: true, ...r }); }
+    if (cmd.do === "send") c.send(cmd.expect).then((error) => tellDesk({ ack: { id: cmd.id, ok: !error, ...(error ? { error } : {}), compose: composeRef.current?.state() ?? null } }));
+  };
+  useEffect(() => takeDesk((cmd) => deskNow.current(cmd)), []);
 
   const openKey = open ? `${open.account}/${open.id || ""}/${open.message || ""}` : "";
   const readThread = useCallback(async (o: { account: string; id?: string; message?: string }, quiet = false) => {
@@ -324,6 +359,26 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   }, [thread, current, folded]);
   const told = tr && current && tr.id === current.id ? tr : null;
   const offered = langs ? [...new Set([lang, ...LANGS])].filter((l) => l.toLowerCase().includes(langs.find.trim().toLowerCase())) : [];
+  // What Mail shows, told to the server (for the chat's mail tools) and to the portal (`onView`) a moment after it changes.
+  const viewNow = useRef(onView); viewNow.current = onView;
+  const reportNow = useRef(() => {});
+  reportNow.current = () => {
+    const threads = list?.threads || [], c = composeRef.current?.state() ?? null, reading = thread && open ? thread : null;
+    const first = threads.slice(0, 3).map((x, i) => `${i + 1}. ${x.from}: “${x.subject}” (${when(x.date)})`).join("; ");
+    const text = [
+      subs ? "Mail shows the subscriptions (newsletters and lists)." : `${q ? `Mail's list shows what the search “${q}” finds` : `Mail shows ${place}`}: ${threads.length ? `${threads.length}${list?.next ? " or more" : ""} conversation${threads.length === 1 ? "" : "s"}${first ? `, ${first}` : ""}` : "nothing"}.`,
+      reading ? `Open in the reading view: “${reading.subject}” from ${reading.messages.at(-1)?.mine ? "me" : reading.messages.at(-1)?.name}.` : "",
+      c ? `An email is being written to ${c.to || "nobody yet"}, subject “${c.subject || "(none)"}”.` : "",
+    ].filter(Boolean).join(" ").slice(0, 600);
+    const view: PortalView = { title: reading ? `Mail · ${reading.subject}` : `Mail · ${q ? `Search: ${q}` : place}`, text, items: threads.slice(0, 20).map((x, i) => ({ id: `${x.account}/${x.id}`, label: `${i + 1}. ${x.from} · ${x.subject} · ${when(x.date)}` })) };
+    const state: Partial<DeskState> = { query: q, place, items: threads.map((x) => ({ account: x.account, id: x.id, from: x.from, subject: x.subject, date: x.date, ...(x.unread ? { unread: true } : {}) })), open: reading ? { account: reading.account, id: reading.id, subject: reading.subject } : null, compose: c, view };
+    tellDesk({ state });
+    viewNow.current?.(view);
+  };
+  useEffect(() => {
+    const t = setTimeout(() => reportNow.current(), 400);
+    return () => clearTimeout(t);
+  }, [list, q, place, thread, open, subs, writing, composeTick]);
   const Tool = ({ title, icon: Icon, onUse, on, disabled }: { title: string; icon: LucideIcon; onUse: () => void; on?: boolean; disabled?: boolean }) => <button className={`icon-btn${on ? " on" : ""}`} title={title} aria-label={title} disabled={disabled} onClick={onUse}><Icon /></button>;
 
   return (
@@ -508,8 +563,9 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
       )}
 
       {writing && <MailCompose key={writing.n} first={writing.draft} accounts={senders} signatures={list?.signatures || {}} models={models} model={model} onModel={onModel} onOpenSettings={onSettings}
-        onClose={(kept) => { setWriting(null); if (kept) say("Kept under Drafts."); if (box === "DRAFT") load(); }}
-        onSent={(d) => { setWriting(null); say(`Sent to ${d.to || d.cc || d.bcc}.`); if (thread && d.thread === thread.id) readThread({ account: thread.account, id: thread.id }, true); if (box === "SENT" || box === "DRAFT") load(); }} />}
+        desk={composeRef} asking={asking} onChange={() => setComposeTick((t) => t + 1)} onOpened={(s) => { if (opening.current) { tellDesk({ ack: { id: opening.current, ok: true, compose: s } }); opening.current = 0; } setComposeTick((t) => t + 1); }}
+        onClose={(kept) => { setWriting(null); setAsking(null); if (kept) say("Kept under Drafts."); if (box === "DRAFT") load(); }}
+        onSent={(d) => { setWriting(null); setAsking(null); say(`Sent to ${d.to || d.cc || d.bcc}.`); if (thread && d.thread === thread.id) readThread({ account: thread.account, id: thread.id }, true); if (box === "SENT" || box === "DRAFT") load(); }} />}
       {note && <div className="mail-toast">{note.text}{note.undo && <button className="link-btn" onClick={() => { const u = note.undo!; setNote(null); move(u, u.action, true); }}><Undo2 /> Undo</button>}<button className="icon-btn" onClick={() => setNote(null)}><X /></button></div>}
     </div>
   );

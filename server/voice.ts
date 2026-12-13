@@ -434,10 +434,15 @@ function say(s: Session) {
   tell(s, { text: join(s.settled, s.tail), settled: s.settled });
 }
 
-/** What counts as speech in this recording: well above its quietest moments (a microphone's own hiss), and above nothing. */
+/** What counts as speech in this recording: well above its quietest moments (a microphone's own hiss), and above a
+ *  least level. That least is low (-56 dBFS): a quiet microphone gives speech around -50 dBFS, and at 0.006, as it
+ *  was, such speech was taken for silence and nothing was heard at all (measured: a sentence at -54 dBFS came back as
+ *  "", at -48 dBFS half of it). */
 function speechLevel(s: Session): number {
-  const sorted = [...s.loud].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.1)] || 0;
-  return Math.max(0.006, floor * 3.5);
+  const sorted = [...s.loud].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.1)] || 0, loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  // (A recording that is nearly all speech, as conversation mode's are, from the first word to the last: its quietest
+  // tenth is speech too, and three and a half times that would be louder than the speech itself.)
+  return Math.max(0.0015, Math.min(floor * 3.5, loud * 0.25));
 }
 /** Where the tail can be cut: the middle of the last pause in it that has had time to be one, as a sample index (0: nowhere yet). */
 function cutAt(s: Session): number {
@@ -465,6 +470,16 @@ function spoken(s: Session, from: number, to: number): boolean {
   for (let f = Math.floor(from / FRAME); f < Math.floor(to / FRAME); f++) if (s.loud[f] >= level && ++n >= 6) return true;
   return false;
 }
+/** The part of a stretch that has speech in it, with a little room on each side. Parakeet gives nothing at all for a
+ *  short phrase in a stretch that is mostly quiet ("I was thinking about, and" with a second of silence around it,
+ *  measured: ""), which is what a pause in the middle of something said leaves on either side of a cut. */
+function voiced(s: Session, from: number, to: number): [number, number] {
+  const level = speechLevel(s), a = Math.floor(from / FRAME), b = Math.floor(to / FRAME);
+  let first = -1, last = -1;
+  for (let f = a; f < b; f++) if (s.loud[f] >= level) { if (first < 0) first = f; last = f; }
+  if (first < 0) return [from, to];
+  return [Math.max(from, (first - 15) * FRAME), Math.min(to, (last + 18) * FRAME)];
+}
 /** A pass that lost its way: the same few letters over and over. */
 const lost = (text: string) => /(.{1,6}?)\1{5,}/.test(text);
 
@@ -487,10 +502,11 @@ async function pass(s: Session): Promise<void> {
     if (spoken(s, s.from, to)) {
       // Which language: heard once there's a second or two, and once more when there's more to go by.
       const sure = s.language && (s.languageAt >= RATE * 4 || to - s.from < RATE * 4);
-      const r = await transcribe(s.audio.subarray(Math.max(0, s.from - RATE * 0.1), to), sure ? s.language : undefined);
+      const [a, b] = voiced(s, Math.max(0, s.from - RATE * 0.1), to);
+      const r = await transcribe(s.audio.subarray(a, b), sure ? s.language : undefined);
       if (!sure) { s.language = r.language; s.languageAt = to - s.from; }
       // (PORTAL_VOICE_LOG=1: how long each pass took, to compare the engines.)
-      if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard ${((to - s.from) / RATE).toFixed(1)} s in ${r.ms} ms${cut ? " (settled)" : ""}`);
+      if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard ${((to - s.from) / RATE).toFixed(1)} s in ${r.ms} ms${cut ? " (settled)" : ""}: ${JSON.stringify(r.text)}`);
       text = lost(r.text) ? (cut ? "" : s.tail) : r.text;
     }
     if (s.ended) return;

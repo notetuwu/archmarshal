@@ -15,7 +15,7 @@ import crypto from "node:crypto";
 import type { ChatRun, Queued } from "../shared/projects";
 import type { ChatEvent } from "../shared/types";
 import type { CodeAllow } from "../shared/code";
-import { runTurn, type TurnRequest } from "./chat";
+import { runTurn, screenOf, type TurnRequest } from "./chat";
 import { readChat } from "./store";
 import { talkOf } from "./talk";
 
@@ -101,7 +101,10 @@ function doingOf(run: Live, ev: ChatEvent) {
     else if (p.status === "running") { if (s.state !== "waiting") tell(run.chatId, { doing: p.label }); }
     // (Answered, or done: it works on, unless another step still asks.)
     else if (s.state === "waiting" && !run.events.some((e) => e.type === "code" && e.part.status === "asking")) tell(run.chatId, { state: "working", doing: undefined });
-  } else if (s.state === "waiting") return;
+  } else if (ev.type === "tool" && ev.part.status === "asking") tell(run.chatId, { state: "waiting", doing: `Waiting for your OK: ${ev.part.ask || ev.part.label}` });
+  // (One of Archmarshal's own tools was answered, own/tools.ts: it works on.)
+  else if (ev.type === "tool" && s.state === "waiting" && !run.events.some((e) => (e.type === "tool" || e.type === "code") && e.part.status === "asking")) tell(run.chatId, { state: "working", doing: ev.part.label });
+  else if (s.state === "waiting") return;
   else if (ev.type === "tool" && ev.part.status === "running") tell(run.chatId, { doing: ev.part.label });
   else if (ev.type === "research" && ev.part.status === "running") tell(run.chatId, { doing: ev.part.note || "Researching" });
   else if (ev.type === "rate" && ev.doing) tell(run.chatId, { doing: ev.doing });
@@ -191,6 +194,39 @@ export async function startRun(req: Request, waiting: Queued[] = []): Promise<st
   return id;
 }
 
+/** A chat at work changed the projects (made or renamed one, server/own/projects.ts): said as what it's doing, which
+ *  every page hears, and a page reads the list of projects again whenever it hears something (the left bar). */
+export function projectsChanged(chatId: string, doing: string) {
+  const s = states.get(chatId);
+  if (s && (s.state === "working" || s.state === "waiting")) tell(chatId, { doing });
+}
+
+/** Something only the pages that follow this chat's turn right now are told (a chat takes the person somewhere,
+ *  own/chats.ts go_to): not kept, so a page that comes later never gets it. How many pages got it. */
+export function toPage(chatId: string, ev: ChatEvent): number {
+  const run = live.get(chatId);
+  if (!run) return 0;
+  for (const w of run.watchers) w(ev);
+  return run.watchers.size;
+}
+
+/** The turn that runs now in this chat is the person's own message: not one from another chat, news of a task, or a
+ *  round of Keep going. False when nothing runs. */
+export function turnByPerson(chatId: string): boolean {
+  const run = live.get(chatId);
+  return !!run && !run.req.from && !run.req.talk?.news;
+}
+
+/** An event for the pages that follow a chat's running turn, kept with its others (one of Archmarshal's own tools
+ *  sets a setting the browser keeps, server/own/settings.ts). False: no turn of that chat runs. */
+export function tellTurn(chatId: string, ev: ChatEvent): boolean {
+  const run = live.get(chatId);
+  if (!run) return false;
+  keep(run.events, ev);
+  for (const w of run.watchers) w(ev);
+  return true;
+}
+
 /** What each chat that has run is doing. */
 export function runStates(): ChatRun[] { return [...states.values()]; }
 
@@ -260,8 +296,12 @@ export function turnOf(b: any): TurnRequest | string {
   if (b.code && !code) return "Pick a folder to work in first (its full path).";
   // Conversation mode (talk.ts): the conversation model answers, and never works in the folder itself.
   const talk = talkOf(b);
-  if (talk) return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: true, talk };
-  return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(b.retry === true ? { retry: true } : {}), ...(Number.isInteger(b.redo) && b.redo >= 0 ? { redo: b.redo as number } : {}), ...(code ? { code } : {}) };
+  // (The settings this browser keeps, for settings_read: a plain object, checked again where it's kept.)
+  const browser = b.browser && typeof b.browser === "object" && !Array.isArray(b.browser) ? { browser: b.browser as Record<string, unknown> } : {};
+  // (What the window shows: the app in front and what the apps' pages say they show, chat.ts Screen.)
+  const screen = screenOf(b), seen = screen ? { screen } : {};
+  if (talk) return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: true, talk, ...browser, ...seen };
+  return { ...browser, ...seen, ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(b.retry === true ? { retry: true } : {}), ...(Number.isInteger(b.redo) && b.redo >= 0 ? { redo: b.redo as number } : {}), ...(code ? { code } : {}) };
 }
 
 /** /api/runs and below. False: not one of them. */

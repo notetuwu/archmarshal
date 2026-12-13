@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, Folder
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Theme } from "../shared/theme";
-import type { AppInfo, Chat, ChatEvent, ChatMessage, ContextUse, Focus, ModelList, Part, Picture, Research, WebSource } from "../shared/types";
+import type { AppInfo, Chat, ChatEvent, ChatMessage, ContextUse, Focus, GoPlace, ModelList, Part, Picture, Research, WebSource } from "../shared/types";
 import { api, post, streamChat } from "./api";
 import { ARTIFACT_WIDE, Artifacts, Fence, fileKey, FilePanel, isPage, projectOf, type ArtifactHost, type OpenHow, type PanelShow } from "./Artifact";
 import { act, CardView, type CardHost } from "./cards";
@@ -23,6 +23,8 @@ import { TestsLine } from "./projects/tests";
 import { useVoice } from "./voice/Voice";
 import { answerText, ReadAloudButton, useReadAlong, useReadAloudShown } from "./voice/ReadAloud";
 import { useTalk, type News } from "./voice/Talk";
+import { usePaced } from "./voice/pace";
+import { leaving, screenNow } from "./appViews";
 import type { Queued } from "../shared/projects";
 import { ModelMenu } from "./ModelMenu";
 import { StrataStart } from "./StrataStart";
@@ -36,8 +38,10 @@ import { RoundMark } from "./loop/LoopParts";
 import { LoopCant, LoopStartRow } from "./loop/LoopStart";
 import { sharpenUsed, useSharpen } from "./loop/Sharpen";
 import { useSuggest } from "./Suggest";
+import { browserSettings, settingFromChat } from "./ownSettings";
 import { Mark } from "./Mark";
 import { openPictures } from "./PictureView";
+import { MadeCard, OwnAsk } from "./Made";
 import { SentRefs, splitRefs, useChatRefs } from "./code/chatRef";
 
 interface Props {
@@ -208,12 +212,17 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { if (!hidden) box.current?.focus(); }, [hidden]);
+  /** (Whether this chat is in sight: only then does its going somewhere move the page, see onEvent.) */
+  const inSightNow = useRef(!hidden);
+  inSightNow.current = !hidden;
   const asked = useRef(ask?.n || 0);
   useEffect(() => { if (ask && ask.n !== asked.current) { asked.current = ask.n; setFocus(ask.focus); } }, [ask]);
   // The box grows with what's typed, up to its limit.
   useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = "26px"; el.style.height = `${Math.min(200, el.scrollHeight)}px`; } }, [text, hidden]);
   // The log follows the answer as it grows, unless they scrolled up to read.
   useLayoutEffect(() => { const el = log.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [messages]);
+  /** Keeps the end in sight as an answer grows by itself (drawn as it's said), when the person was at the end. */
+  const toEnd = useCallback(() => { const el = log.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, []);
 
   const usable = apps.filter((a) => a.enabled && a.running);
   const picked = models.models.find((m) => m.id === model);
@@ -242,7 +251,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   // (Not while conversation mode is on: it speaks the reply itself, and the two would say it twice.)
   useReadAlong(messages, readKey, hidden || !!talkNow.current?.on);
   /** Voice input (voice/Voice.tsx): what was said goes into the box where the cursor is, with a space after it. */
-  const voice = useVoice({ box, onNote: setFileNote, whole: !!talkNow.current?.on, onLevel: (v) => talkNow.current?.level(v), onText: (said, { from, to }) => {
+  // (In conversation mode what the microphone has to say shows in the mode's bar, where the person is looking.)
+  const voice = useVoice({ box, onNote: (n) => { if (talkNow.current?.on) talkNow.current.note(n); else setFileNote(n); }, whole: !!talkNow.current?.on, onLevel: (v) => talkNow.current?.level(v), onText: (said, { from, to }) => {
     if (talkNow.current?.on) return talkNow.current.heard(said);
     let caret = 0;
     setText((now) => {
@@ -253,7 +263,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     });
     requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
   } });
-  const talk = useTalk({ chatId: id.current, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => void send(said, [], undefined, undefined, news) });
+  const talk = useTalk({ chatId: id.current, paceKey: readKey, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => { const why = !model ? "No model is picked for this chat: pick one in the message box, then say it again." : busy && (!viaRun.current || !id.current) ? "This chat is still answering: wait for it or press Stop, then say it again." : ""; if (!why) void send(said, [], undefined, undefined, news); return why; },
+    redo: (at, said) => { if (!canEdit(at)) return false; void send(said, [], at, true); return true; }, stopReply: () => stopTurn() });
   talkNow.current = talk;
   useCommands(side ? null : formEl, side ? {} : { "chat.talk": () => talk.toggle() });
   /** The file or lines open in the editor beside this chat, and those added on purpose, as references (code/chatRef.tsx).
@@ -372,7 +383,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       queueSend(chat, q, images).catch((e) => { setText((now) => now || what); setFileNote(`It couldn't be queued: ${(e as Error).message}`); });
       return;
     }
-    if (!model || !code.ready) return;
+    // (In conversation mode the conversation model answers and never works in the folder: code mode needn't be ready.)
+    if (!model || (!code.ready && !talk.on)) return;
     // Keep going: the server makes the chat (in a separate copy) and works on the ask by itself from here.
     if (code.loop && inProject && !id.current) {
       if (!what.trim() || busyNow.current) return;
@@ -418,7 +430,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     following.current = { since: 0, round: roundNow.current, ctrl };
     let whole = true;
     // (In conversation mode the conversation model answers, and the chat's own model does the tasks: talk.turn.)
-    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}) };
+    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}), browser: browserSettings(), screen: screenNow() };
     try {
       // Where turns run on the server by themselves, this one is started there and watched; else it's streamed here.
       if (await runsLive()) {
@@ -482,6 +494,11 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     if (ev.type === "chat") { title.current = ev.title || title.current; if (!id.current) { id.current = ev.id; onChat(ev.id); } }
     else if (ev.type === "text" || ev.type === "thinking") addDelta(ev.type, ev.delta);
     else if (ev.type === "notice") addDelta("text", `> ${ev.text}\n\n`);
+    // The person asked this chat to take them somewhere (server/own/chats.ts, go_to; an app's tool that shows its page):
+    // the frame goes there (App.tsx), unless they've gone elsewhere meanwhile. The conversation they talk with follows
+    // them out of sight (the island), so it takes them places from there too.
+    // (Where they were is kept first: "go back" goes there, appViews.ts.)
+    else if (ev.type === "go") { if (inSightNow.current || talkNow.current?.leads) { leaving(); window.dispatchEvent(new CustomEvent<GoPlace>("archmarshal-go", { detail: ev.to })); } }
     else if (ev.type === "tool" || ev.type === "research" || ev.type === "code") edit((m) => {
       const parts = [...(m.parts || [])], at = parts.findIndex((p) => p.type === ev.type && p.id === ev.part.id);
       if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
@@ -493,10 +510,12 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     else if (ev.type === "summary") edit((m) => ({ ...m, parts: [...(m.parts || []), { type: "summary", text: ev.text }] }));
     else if (ev.type === "context" || ev.type === "done") { if (ev.context?.harness) setCodeContext(ev.context); else if (ev.context) setContext(ev.context); }
     else if (ev.type === "error") edit((m) => ({ ...m, error: ev.error }));
+    // (A setting the person allowed a chat to change, server/own/settings.ts: carried out in this page.)
+    else if (ev.type === "setting") settingFromChat(ev, onModel);
   }
   /** The turn is through (or was stopped): nothing is being written any more. */
   function ended() {
-    edit((m) => (m?.role !== "assistant" ? m : { ...m, live: false, parts: (m.parts || []).map((p) => ((p.type === "tool" || p.type === "research") && p.status === "running" ? { ...p, status: "error", note: "Stopped" }
+    edit((m) => (m?.role !== "assistant" ? m : { ...m, live: false, parts: (m.parts || []).map((p) => ((p.type === "tool" || p.type === "research") && (p.status === "running" || p.status === "asking") ? { ...p, status: "error", note: "Stopped" }
       : p.type === "code" && (p.status === "running" || p.status === "asking") ? { ...p, status: "error", note: "Stopped" } : p)) }));
     stop.current = null;
     busyNow.current = false;
@@ -647,7 +666,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   ];
   // What they might write next, offered in the empty box after an answer (Tab takes it).
   const lastShown = messages[messages.length - 1];
-  const suggest = useSuggest({ can: !side && loaded && !code.answering && !code.loop && !loopOpen(loop), busy, text, setText, model, chatId: id, box,
+  const suggest = useSuggest({ can: !side && loaded && !code.answering && !code.loop && !loopOpen(loop) && !talk.on, busy, text, setText, model, chatId: id, box,
     answered: lastShown?.role === "assistant" && !lastShown.error && !lastShown.live && !lastShown.cut });
   const slash = useSlash({ text, setText, own: commands, folder: code.on && code.folder ? code.folder : "", model, onSend: (t) => void send(t, []) });
   /** "Ask about this trip": the chat is about it from the next message on, and the box is ready to type in. */
@@ -715,12 +734,12 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           if (files.length) { e.preventDefault(); attach(files); }
           else if (longPaste(pasted)) { e.preventDefault(); attachPaste(pasted); }
         }}
-        onKeyDown={(e) => { if (voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e) || suggest.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (talk.keys(e) || voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e) || suggest.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       {code.loop && <LoopStartRow models={models} model={model} opts={loopOpt} onOpts={setLoopOpt} />}
       <div className="cp-tools">
         <label className="cp-tool" title="Attach pictures or text files (you can also paste or drop them)"><Paperclip />
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
-        {voice.button}
+        {talk.mic || voice.button}
         {!side && talk.button}
         {sharp.button}
         {models.models.length
@@ -799,7 +818,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
             {messages.map((m, i) => (m.role === "user" ? (roundTitle(m.from) ? <RoundMark key={i} m={m} /> : <Asked key={i} m={m} retry={canRetry(i) ? () => retry(i) : undefined}
               edit={canEdit(i) ? { on: editing === i, coding: code.on, start: () => setEditing(i), cancel: () => setEditing(null), send: (said) => resend(i, said) } : undefined} />)
               : <Answer key={i} at={i} m={m} apps={apps} arts={arts} quiet={hush} host={id.current ? { chatId: id.current, model, onOpenApp, onAppChanged, onFocus: pick, onSay: (t) => send(t, []) } : null}
-                fork={canFork(i) ? { busy: forking, go: () => void forkAt(i) } : undefined} readKey={`${readKey}:${i}`} />))}
+                fork={canFork(i) ? { busy: forking, go: () => void forkAt(i) } : undefined} readKey={`${readKey}:${i}`} onGrow={toEnd} />))}
             {/* A question that waits for an answer is part of the conversation, at its end: the chat scrolls to it. */}
             {code.ask.dock}
           </div>
@@ -879,10 +898,13 @@ function EditAsked({ said, edit }: { said: string; edit: Editing }) {
 type Host = Omit<CardHost, "partId" | "app"> | null;
 /** What the chat knows about its artifacts; each text part adds its own text to it (see ArtifactHost). */
 type Arts = Omit<ArtifactHost, "part" | "source" | "live"> | null;
-function Answer({ m, at, apps, arts, host, quiet, fork, readKey }: { m: Shown; at: number; apps: AppInfo[]; arts: Arts; host: Host; /** Only its steps and the last thing it said show. */ quiet?: boolean;
+function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: Shown; at: number; apps: AppInfo[]; arts: Arts; host: Host; /** Only its steps and the last thing it said show. */ quiet?: boolean;
   /** "Continue in a new chat from here" under it, on the pointer (and whether that's being done). */ fork?: { busy: boolean; go: () => void };
-  /** What it's known by for reading aloud (Read aloud under it). */ readKey: string }) {
-  const parts = m.parts || [];
+  /** What it's known by for reading aloud (Read aloud under it), and in conversation mode for drawing it as it's said. */ readKey: string;
+  /** It grew without the chat's messages changing (drawn as it's said): the chat follows it down when it was at the end. */ onGrow?: () => void }) {
+  // In conversation mode, what the voice hasn't said yet isn't drawn (voice/pace.ts); the message itself is whole.
+  const { parts, paced } = usePaced(readKey, m.parts || []);
+  useLayoutEffect(() => { if (paced) onGrow?.(); });
   const aloud = useReadAloudShown(readKey, m);
   const lastText = quiet ? parts.map((p) => p.type).lastIndexOf("text") : -1;
   // Deep research: its sources number the report's citations, and are all listed under it.
@@ -902,13 +924,16 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey }: { m: Shown; a
     if (!isStep(p)) { trail(); shown.push(<PartView key={i} p={p} at={`${at}.${i}`} open={last} arts={arts} sources={research?.sources} />); return; }
     run.push({ p, at: i, now: p.type === "thinking" ? last : p.status === "running" || p.status === "asking" });
     if (p.type === "tool" && p.card && !isSkillNotice(p)) { trail(); if (host) shown.push(<CardView key={`c${i}`} card={p.card} host={{ ...host, partId: p.id, app: apps.find((a) => a.id === p.app) }} />); }
+    // Archmarshal's own tools (Made.tsx): the OK one waits for in a plain chat, and what one made, to open.
+    if (p.type === "tool" && p.status === "asking") { trail(); shown.push(<OwnAsk key={`a${i}`} part={p} chatId={host?.chatId ?? null} />); }
+    if ((p.type === "tool" || p.type === "code") && p.made) { trail(); shown.push(<MadeCard key={`m${i}`} made={p.made} />); }
   });
   trail();
   return (
     <>
       <div className="rc-msg ai">
         {shown}
-        {m.live && !parts.length && <span className="muted dots">Thinking</span>}
+        {(m.live || paced) && !parts.length && <span className="muted dots">Thinking</span>}
         {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
         {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>Cut off: Archmarshal's server stopped while this was being written. Send your message again.</span></div>}
         {research && <Sources r={research} />}

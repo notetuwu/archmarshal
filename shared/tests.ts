@@ -4,7 +4,8 @@
 //
 // The command is the person's alone. It is set only by PATCH /api/projects/:id {tests} from a page of this computer
 // (a browser's own request: a local Origin and Sec-Fetch-Site "same-origin"); anything else gets 403, so neither the
-// chats' tools (server/code/mcp.ts) nor an app's server can set it, and no tool is given that reads or runs it.
+// chats' tools (server/code/mcp.ts, server/own/) nor an app's server can set it. A chat's own tools (server/own/git.ts)
+// may read it and its runs, and run it only after the person said yes to the command, shown to them; none sets it.
 //
 // GET  /api/projects/:id/tests?chat=…   → TestsState: that chat's runs (without their output), the one running now in
 //                                         the project, the latest of all.

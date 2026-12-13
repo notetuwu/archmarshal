@@ -106,6 +106,26 @@
 .ci-item.done > .lucide { color: var(--ok); }
 .ci-item.error > .lucide { color: var(--warn); }
 .ci-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The conversation's island (ChatIsland.tsx, TalkIsland): conversation mode while its chat is out of sight. The other
+   chats' notices are counted on it (.ci-more with the newest's icon). */
+.chat-island.talk-island { max-width: 520px; }
+.talk-island .island-icon .cp-voice-meter { height: 14px; gap: 1px; }
+.talk-island .island-icon .cp-voice-meter i { width: 2px; }
+.talk-island.hearing, .talk-island.speaking { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
+.talk-island.warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--line-strong)); }
+.talk-island.warn .island-icon { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.talk-island.muted .island-icon, .talk-island.ended .island-icon { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); }
+.talk-island.ended .island-main { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: default; }
+.ti-tasks { display: flex; gap: 1px; flex: none; }
+.talk-island .ti-task { justify-content: center; width: 24px; height: 24px; flex: none; color: var(--muted); }
+.talk-island .ti-task .lucide { width: 13px; height: 13px; }
+.talk-island .ti-task.waiting { color: var(--accent); }
+.talk-island .ti-task.idle { color: var(--ok); }
+.talk-island .ti-task.error { color: var(--warn); }
+.talk-island .ci-x.on { color: var(--warn); }
+.chat-island .ci-more.ask > .lucide:first-child { color: var(--accent); }
+.chat-island .ci-more.done > .lucide:first-child { color: var(--ok); }
+.chat-island .ci-more.error > .lucide:first-child { color: var(--warn); }
 @media (prefers-reduced-motion: reduce) { .chat-island, .chat-island.leaving { animation: none; } }
 .view { flex: 1; min-height: 0; overflow: auto; }
 .view.padded { padding: calc(28px * var(--pad)) clamp(18px, 4vw, 48px) 60px; }
@@ -347,6 +367,9 @@
 .compose-tools .link-btn:hover:not(:disabled) { text-decoration: none; background: var(--hover); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .compose-tools .link-btn:disabled { opacity: .4; cursor: default; text-decoration: none; }
 .compose-note { margin: 0; padding: 8px 14px 0; font-size: .9em; flex: none; }
+/* The chat at work in the window: what it changed last (at the top), and that it asks before sending (above Send). */
+.compose-told .lucide, .compose-asking .lucide { width: 1em; height: 1em; vertical-align: -0.15em; color: var(--accent); }
+.compose-asking { color: var(--muted); }
 .compose-foot { display: flex; align-items: center; gap: 8px; padding: 12px 12px 14px; flex: none; }
 .compose-foot .btn { border-radius: 999px; padding: 0 18px; }
 .compose-foot label.btn { cursor: pointer; }
@@ -800,9 +823,15 @@ dialog.dialog.reader { width: min(820px, calc(100vw - 32px)); }
 .talk-bar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; width: min(820px, 100%); margin: 0 auto calc(-1 * var(--box-r, var(--radius-box))); padding: 7px 8px calc(var(--box-r, var(--radius-box)) + 7px) 14px; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--box-r, var(--radius-box)) var(--box-r, var(--radius-box)) 0 0; background: var(--panel); font-size: .9em; animation: notice-up .24s ease-out; }
 .talk-bar + .cp-box { position: relative; }
 .talk-bar .fill { flex: 1; }
+.talk-with { position: relative; }
+.talk-with > .menu { left: 0; max-height: min(420px, 60vh); overflow-y: auto; }
 .talk-now { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--muted); }
 .talk-now .lucide { flex: none; color: var(--accent); }
 .talk-now.rec { color: var(--ink); }
+.talk-now.warn { color: var(--ink); }
+.talk-now.warn .lucide { color: var(--warn); }
+.talk-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-bar .icon-btn.on { color: var(--warn); }
 .talk-tasks { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .talk-task { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; height: 24px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); color: var(--ink); font: inherit; font-size: .92em; cursor: pointer; }
 .talk-task:hover { background: var(--hover); }
@@ -1536,6 +1565,8 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
 .steps-approve-head .lucide { flex: none; width: 1.1em; height: 1.1em; color: var(--warn); }
 .steps-approve-head b { flex: none; }
 .steps-approve-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+/* The question one of Archmarshal's own tools asks (Made.tsx, code mode's step): whole, the folder's path included. */
+.steps-approve .steps-own { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: min(22em, 40vh); overflow-y: auto; }
 .steps-approve-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .steps-approve-foot .dots { margin-right: auto; }
 .trail-body .steps-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .96em; font-weight: 600; white-space: nowrap; }

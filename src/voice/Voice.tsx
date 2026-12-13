@@ -11,16 +11,27 @@ import { LoaderCircle, Mic } from "lucide-react";
 /** A recording ends by itself after this long. */
 const MOST_SECONDS = 300;
 /** What the server wants: one channel, 16,000 samples a second, as 16-bit numbers. */
-const RATE = 16000;
+export const RATE = 16000;
 /** How often what was recorded is sent. */
 const SEND_EVERY = 250;
 
 /** Collects what the microphone hears, in the sound thread (so nothing is lost while the page is busy). */
-const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor { process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } });`;
+export const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor { process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } });`;
+/** What the microphone is asked for: the browser's echo canceller (so a reply coming out of the speakers isn't heard
+ *  back), its noise suppression, and its gain control. */
+export const MIC: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+/** Why the microphone couldn't be had, in words. */
+export function micRefused(e: unknown): string {
+  const name = (e as DOMException)?.name;
+  return name === "NotAllowedError" || name === "SecurityError" ? "The microphone isn't allowed for this page. Allow it in the browser (the icon beside the address), then try again."
+    : name === "NotFoundError" || name === "OverconstrainedError" ? "No microphone was found. Plug one in, or switch it on in the system's sound settings."
+    : name === "NotReadableError" ? "The microphone is in use by another program, or the system blocks it (Windows: Settings → Privacy → Microphone)."
+    : `The microphone couldn't be used: ${(e as Error)?.message || name}.`;
+}
 
 /** Brings the microphone's sound down to 16 kHz as it comes: each sample out is the average of the ones it covers
  *  (which also takes out what's too high to be kept), carried over from one piece to the next. */
-function downTo16k(rate: number) {
+export function downTo16k(rate: number) {
   const step = rate / RATE;
   let sum = 0, n = 0, pos = 0;
   return (chunks: Float32Array[]): Int16Array => {
@@ -37,6 +48,8 @@ function downTo16k(rate: number) {
 type State = "idle" | "asking" | "recording" | "wrapping";
 interface Rec {
   stream: MediaStream; ctx: AudioContext; chunks: Float32Array[]; frame: number; timer: number; sender: number; held: boolean;
+  /** The loudest moment so far (to tell a microphone that gives no sound from one that wasn't spoken into). */
+  loudest: number; began: number;
   /** The recording on the server, what was heard so far, and the sending under way (one piece after the other). */
   id: string; text: string; down: (chunks: Float32Array[]) => Int16Array; sending: Promise<unknown>; events?: EventSource;
 }
@@ -58,6 +71,8 @@ export function useVoice({ box, onText, onNote, whole, onLevel }: { box: RefObje
   /** How far the speech model is, while it's fetched (the first time): 0..1, null when it's there. */
   const [got, setGot] = useState<number | null>(null);
   const rec = useRef<Rec | null>(null), btn = useRef<HTMLButtonElement>(null), now = useRef<State>("idle");
+  /** Let go of (the key, the button) while the browser was still opening the microphone. */
+  const letGoEarly = useRef(false);
   const to = (s: State) => { now.current = s; setState(s); };
   const give = useRef({ onText, onNote, whole, onLevel });
   give.current = { onText, onNote, whole, onLevel };
@@ -84,33 +99,33 @@ export function useVoice({ box, onText, onNote, whole, onLevel }: { box: RefObje
 
   const start = useCallback(async (held = false) => {
     if (now.current !== "idle") return;
-    give.current.onNote("");
+    give.current.onNote(""); letGoEarly.current = false;
     if (!navigator.mediaDevices?.getUserMedia) return give.current.onNote("This browser doesn't let a page use the microphone here. (It needs the page to be opened at 127.0.0.1 or localhost.)");
     to("asking");
     // (Voice input is a download: not set up yet, it says where, before the microphone is asked for.)
     const set = await api("").then((x) => x.json(), () => null) as { available?: boolean } | null;
     if (set?.available === false) { to("idle"); return give.current.onNote("Voice input is a download, so it isn't part of the app: pick Whisper or Parakeet under Settings → Voice."); }
     let stream: MediaStream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-    catch (e) {
-      to("idle");
-      const name = (e as DOMException)?.name;
-      return give.current.onNote(name === "NotAllowedError" || name === "SecurityError" ? "The microphone isn't allowed for this page. Allow it in the browser (the icon beside the address), then press the microphone again."
-        : name === "NotFoundError" || name === "OverconstrainedError" ? "No microphone was found. Plug one in, or switch it on in the system's sound settings."
-        : `The microphone couldn't be used: ${(e as Error)?.message || name}.`);
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: MIC }); }
+    catch (e) { to("idle"); return give.current.onNote(micRefused(e)); }
+    // (Released, or cancelled, while the browser was still asking: said, so it isn't a silent nothing.)
+    if ((now.current as State) !== "asking") {
+      for (const t of stream.getTracks()) t.stop();
+      if (letGoEarly.current) { letGoEarly.current = false; give.current.onNote("The microphone was still being opened when you let go. Hold the key (or click the microphone) until it shows Listening, then talk."); }
+      return;
     }
-    // (Released, or cancelled, while the browser was still asking.)
-    if ((now.current as State) !== "asking") { for (const t of stream.getTracks()) t.stop(); return; }
     try {
       const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), meter = ctx.createAnalyser(), chunks: Float32Array[] = [];
+      // (A browser that holds sound back until the page is used: the recording would hear nothing.)
+      if (ctx.state === "suspended") await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
       const url = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
       await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
       const tap = new AudioWorkletNode(ctx, "tap", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
-      tap.port.onmessage = (e) => chunks.push(e.data as Float32Array);
+      tap.port.onmessage = (e) => { const c = e.data as Float32Array; chunks.push(c); if (rec.current) for (let i = 0; i < c.length; i += 8) { const v = Math.abs(c[i]); if (v > rec.current.loudest) rec.current.loudest = v; } };
       src.connect(tap); src.connect(meter);
       meter.fftSize = 512;
       const wave = new Float32Array(meter.fftSize), began = Date.now();
-      const r: Rec = { stream, ctx, chunks, frame: 0, held, id: "", text: "", down: downTo16k(ctx.sampleRate), sending: Promise.resolve(), sender: 0,
+      const r: Rec = { stream, ctx, chunks, frame: 0, held, id: "", text: "", down: downTo16k(ctx.sampleRate), sending: Promise.resolve(), sender: 0, loudest: 0, began,
         timer: window.setInterval(() => { const s = Math.floor((Date.now() - began) / 1000); setSecs(s); if (s >= MOST_SECONDS) stopRef.current(); }, 250) };
       // How loud it is right now, for the button's meter.
       const level = () => {
@@ -148,10 +163,14 @@ export function useVoice({ box, onText, onNote, whole, onLevel }: { box: RefObje
   /** Done speaking: what's in the box is text now. The server hears the last words once more, and they're put right
    *  if that changed them and nothing was typed meanwhile. */
   const stop = useCallback(async () => {
-    if (now.current === "asking") { setPreview(null); return to("idle"); }
+    if (now.current === "asking") { letGoEarly.current = true; setPreview(null); return to("idle"); }
     const r = end();
     if (!r) return;
     const el = box.current, where = at.current, said = r.text.trim(), once = !!give.current.whole;
+    /** Why nothing could be made out: no sound at all from the microphone, too short, or not loud enough. */
+    const nothing = () => r.loudest < 0.0005 ? "The microphone gave no sound at all. Check which microphone the browser uses (the icon beside the address) and that it isn't muted in the system's sound settings."
+      : Date.now() - r.began < 900 ? "That was too short to hear anything: talk while the microphone shows Listening, then stop."
+      : "Nothing could be made out. Try again, a little closer to the microphone.";
     setPreview(null);
     // What ChatView puts into the box for a text (a space before it when needed, one after it): how long that is.
     const before = (el?.value || "").slice(0, Math.min(where.from, (el?.value || "").length));
@@ -165,10 +184,10 @@ export function useVoice({ box, onText, onNote, whole, onLevel }: { box: RefObje
       await r.sending;
       const fin = await api(`/${r.id}/stop`, { method: "POST" }).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`${x.status}`))));
       const text = String(fin.text || "").trim();
-      if (!said || once) { if (text || said) give.current.onText(text || said, where); else give.current.onNote("Nothing could be made out. Try again, a little closer to the microphone."); }
+      if (!said || once) { if (text || said) give.current.onText(text || said, where); else give.current.onNote(nothing()); }
       // (The last words came out differently on the last pass: put right, as long as the box is as it was left.)
       else if (text && text !== said && (box.current?.value ?? "") === shown) give.current.onText(text, { from: before.length, to: before.length + put(said) });
-    } catch (e) { if (!said) give.current.onNote(`The speech couldn't be turned into text: ${(e as Error).message}.`); else if (once) give.current.onText(said, where); }
+    } catch (e) { if (!said) give.current.onNote(r.id ? `The speech couldn't be turned into text: ${(e as Error).message}.` : nothing()); else if (once) give.current.onText(said, where); }
     if (now.current === "wrapping") { to("idle"); box.current?.focus(); }
   }, [end, box]);
   const stopRef = useRef(stop);

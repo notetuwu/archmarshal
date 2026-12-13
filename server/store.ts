@@ -22,6 +22,8 @@ const DEFAULTS: Settings = {
   apps: [{ url: "http://127.0.0.1:5173", enabled: true, grants: { models: true, gmail: true, drive: true, cloud: true } }],
   mail: { cloud: false, signatures: {} },
   theme: DEFAULT_THEME,
+  // (A new chat, as it always opened.)
+  start: { show: "new", project: "", app: "" },
 };
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -84,6 +86,11 @@ function clean(s: any): Settings {
       signatures: Object.fromEntries(Object.entries(s?.mail?.signatures && typeof s.mail.signatures === "object" ? s.mail.signatures : {}).filter(([k, v]) => /^[^\s@]+@[^\s@]+$/.test(k) && typeof v === "string" && v.trim()).slice(0, 20).map(([k, v]) => [k, String(v).slice(0, 2000)])),
     },
     theme: cleanTheme(s?.theme),
+    start: {
+      show: ["new", "last", "project", "app"].includes(s?.start?.show) ? s.start.show : DEFAULTS.start.show,
+      project: /^[\w-]{6,40}$/.test(str(s?.start?.project)) ? str(s.start.project) : "",
+      app: str(s?.start?.app),
+    },
   };
 }
 
@@ -103,7 +110,7 @@ export function writeSettings(patch: any): Settings {
   }
   ai.keys = { ...now.ai.keys };
   for (const id of CLOUD_IDS) if (typeof patch?.ai?.keys?.[id] === "string") ai.keys[id] = patch.ai.keys[id];
-  cache = clean({ ai, apps: Array.isArray(patch?.apps) ? patch.apps : now.apps, mail: { ...now.mail, ...(patch?.mail || {}), signatures: { ...now.mail.signatures, ...(patch?.mail?.signatures || {}) } }, theme: patch?.theme || now.theme });
+  cache = clean({ ai, apps: Array.isArray(patch?.apps) ? patch.apps : now.apps, mail: { ...now.mail, ...(patch?.mail || {}), signatures: { ...now.mail.signatures, ...(patch?.mail?.signatures || {}) } }, theme: patch?.theme || now.theme, start: { ...now.start, ...(patch?.start || {}) } });
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(cache, null, 2), { mode: 0o600 });
   return cache;

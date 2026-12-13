@@ -75,7 +75,13 @@ export interface Settings {
   /** Mail in the chat: only models on this computer get to read it, unless this says otherwise. */
   mail: { cloud: boolean; /** The signature under new emails, by the account they're sent from. */ signatures: Record<string, string> };
   theme: Theme;
+  start: StartSettings;
 }
+
+/** What shows when Archmarshal is opened on its bare address (Settings → When it opens; src/start.ts): a new chat,
+ *  where this browser left off, a project, or an app (by id; "mail" for Mail). An address that names a place, and a
+ *  reload, come first. */
+export interface StartSettings { show: "new" | "last" | "project" | "app"; project: string; app: string }
 
 /** GET /api/google: the Google sign-in ID in use (not its secret), the connected Gmail accounts, a sign-in under way. */
 export interface GoogleStatus { clientId: string; accounts: { email: string; expired?: boolean; /** Connected before Mail could send: reading only, until connected again. */ readOnly?: boolean; /** Connected with Google Drive too. */ drive?: boolean; /** Connected with read-only access to its Google Cloud projects too. */ cloud?: boolean }[]; signingIn: boolean; signInError: string; mailToCloud: boolean; /** The account whose Drive apps use. */ driveEmail: string; /** The account whose Google Cloud projects apps may read. */ cloudEmail: string; signatures: Record<string, string> }
@@ -152,12 +158,46 @@ export type Part =
   /** The older messages were summarized here to make room (the summary is what the model keeps of them). */
   | { type: "summary"; text: string }
   | { type: "thinking"; text: string }
-  | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "done" | "error"; note?: string; card?: Card }
+  /** "asking": one of Archmarshal's own tools (server/own/tools.ts) waits for the person's OK, `ask` saying for what;
+   *  `made`: what it made, offered to open. */
+  | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "asking" | "done" | "error"; note?: string; card?: Card; ask?: string; made?: Made;
+      /** In conversation mode: what's said aloud for it when the model wrote nothing before calling it ("Opening Finance."). */
+      say?: string }
   | Research
   /** Code mode: one thing the harness did in the folder (shared/code.ts). */
   | CodeStep
   /** A message of the person's that was picked up in the middle of this answer (sent while it was being written). */
   | { type: "queued"; id: string; text: string; images?: Picture[] };
+
+/** Something one of Archmarshal's own tools made in a chat (server/own/tools.ts): the chat shows it as a card that
+ *  opens it. */
+export type Made = { kind: "project"; id: string; name: string; folder: string }
+  /** A chat one of them started (server/own/chats.ts), `project` the one it's in. */
+  | { kind: "chat"; id: string; name: string; project?: string };
+
+/** A place in Archmarshal a chat takes the person to when they ask (server/own/chats.ts, go_to): the page that shows
+ *  that chat goes there (App.tsx). */
+export type GoPlace =
+  | { kind: "chat"; id: string }
+  | { kind: "project"; id: string; chat?: string; file?: string }
+  /** `target`: what the app's page is handed to show (a tool's `open`, as an "open" button hands it). */
+  | { kind: "app"; id: string; target?: unknown }
+  | { kind: "mail" }
+  | { kind: "search"; query?: string }
+  | { kind: "settings"; place: string; local?: string }
+  | { kind: "terminal" }
+  | { kind: "new-chat" };
+
+/** Where the person is in Archmarshal, in the window a turn comes from (src/appViews.ts), told to the model as data
+ *  (server/chat.ts, whereLine): a chat (`id`, `name` its title; no id: a new chat), a project (`id`, `name`; `chat` the
+ *  one in front, id "" for its Overview; `file` open in it), an app (`id`, `name`), Mail, Search (`query`); with
+ *  Settings open over it at a page (`settings`, its name) or the terminal drawer open. */
+export interface Where {
+  kind: "chat" | "project" | "app" | "mail" | "search";
+  id?: string; name?: string;
+  chat?: { id: string; title: string }; file?: string; query?: string;
+  settings?: string; terminal?: boolean;
+}
 
 /** A page deep research read and took notes from. `n` is its number in the report's citations ([3]). */
 export interface WebSource { n: number; url: string; title: string; site: string; /** YYYY-MM-DD, when the page says. */ date?: string; /** The report cites it (known once it's written). */ cited?: boolean }
@@ -224,7 +264,13 @@ export type ChatEvent =
     /** Strata is far slower than it should be (it reads or writes a few tokens a second, its memory being moved over
      *  the bus): why, in a sentence, for the "may be stuck" hint with its restart button. */ slow?: string }
   | { type: "notice"; text: string }
+  /** The person asked the chat to take them somewhere (go_to): only live, to the page that follows this turn. */
+  | { type: "go"; to: GoPlace }
   | { type: "summary"; text: string }
+  /** One of Archmarshal's own tools changed a setting the person allowed (server/own/settings.ts): one the browser
+   *  keeps is set by the page (src/ownSettings.ts), by its id in shared/own-settings.ts; `server`: it's kept on the
+   *  server, and the page reads its settings again. "chat.model": the model this chat answers with from now on. */
+  | { type: "setting"; id: string; value: unknown; server?: boolean }
   /** How full the context is by now, said while a turn in code mode works (after each of the model's answers). */
   | { type: "context"; context: ContextUse }
   | { type: "done"; context?: ContextUse }

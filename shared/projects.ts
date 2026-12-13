@@ -76,6 +76,8 @@ export interface ProjectLayout {
   tiles?: unknown;
   /** The tab in front in the tile that had the focus. */
   front?: string;
+  /** The chats' side is hidden (the head's button, or its command): they keep working, and come back as they were. */
+  chatOff?: boolean;
   /** When each chat was last in sight on the page, by chat (ms). */
   opened?: Record<string, number>;
   /** The files opened last in the project's folder, the last one first (paths as the code view names them). */
@@ -120,19 +122,23 @@ export interface ProjectLayout {
 // GET  /api/runs → ChatRun[] for every chat that has run since the server started (idle ones included, with `since`).
 // GET  /api/runs/watch → server-sent events: one ChatRun per `data:` line whenever a chat's state or `doing` changes.
 
-// ---- Chats talking to chats (server/code/mcp.ts) ----
-// A code chat of a project is given these tools (an MCP server Archmarshal serves itself at /mcp/<token>, one token per
-// run, so it knows which chat calls). The names as the model sees them:
-//   chats_list()                               the project's chats: id, title, model, state, what each does now.
-//   chat_send(chat, message, wait?)            a message to another chat of the project: it starts a turn there with
-//                                              "Message from <this chat's title>: …"; wait: until that chat answers, and
-//                                              its answer is the result. A chat that is working gets it after its turn.
-//   chat_start(task, model?, title?, place?, wait?)  a new chat of the project (a worker), started on `task`; model:
-//                                              one of `models_list`; the worker is told who started it and to answer
-//                                              there. wait: until it's done, with its final answer as the result.
-//   chat_read(chat)                            another chat's last answer, and what it's doing.
+// ---- Chats talking to chats (server/own/chats.ts, served to code chats by server/code/mcp.ts) ----
+// A code chat is given these tools (an MCP server Archmarshal serves itself at /mcp/<token>, one token per run, so it
+// knows which chat calls); they are Archmarshal's own tools, which plain chats and the conductor have too. The names
+// as the model sees them (the full list, with chat_stop, chat_rename and go_to: own/chats.ts):
+//   chats_list(words?, project?, state?, mine?)  chats: id, title, project, model, state; in a project's chat without
+//                                              anything given, that project's.
+//   chat_send(chat, message, wait?)            a message to another chat: it starts a turn there with "Message from
+//                                              <this chat's title>: …"; wait: until that chat answers, and its answer
+//                                              is the result. A chat that is working gets it after its turn. Not asked
+//                                              within the project, or to a chat this one started; else asked.
+//   chat_start(message, project?, model?, title?, mode?, place?, wait?)  a new chat; in a project's chat without
+//                                              project, a worker of the project (not asked), told who started it and to
+//                                              answer there. wait: until it's done, with its final answer as the result.
+//   chat_read(chat, messages?)                 another chat's last answer (or last messages), and what it's doing.
 //   models_list()                              the models a new chat can use (id, name, local, whether it can code).
-// Limits: no chat may message itself; at most 4 chats started per run, at most 3 levels deep; a message's turn is
+// Limits: no chat may message itself; at most 4 chats started and 12 messages sent per turn, at most 3 levels deep, 8
+// messages from chats in a row without the person; a message's turn is
 // marked `startedBy`. The person sees each of these calls as a step, and the started chat in the left bar.
 
 /** A message that came from another chat: how its turn's user message is marked (Chat.messages[].from). */

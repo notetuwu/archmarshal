@@ -9,9 +9,10 @@ import { findModel, listModels } from "./ai";
 import { handleCatalog } from "./apps/catalog";
 import { findApps, startApp, startAppsMarked } from "./apps/launch";
 import { liveApps, manifestOf, restartApp } from "./apps/registry";
-import { compactChat, contextUse, forkChat, runAction } from "./chat";
+import { compactChat, contextUse, forkChat, runAction, screenOf } from "./chat";
 import { type Outgoing, SignedOut, contacts, deleteDraft, clientForCopy, cloudAccount, driveAccount, setDriveAccount, gmailAccounts, gmailSignOut, gmailToken, googleStatus, listLabels, listThreads, mailAttachment, mailInline, moveThread, parseClient, readDraft, readThread, saveDraft, sendMail, setClient, startGmailSignIn, unreadCount } from "./google";
 import { MAIL_TASKS, type MailAsk, mailAi, mailFind } from "./mail-ai";
+import { handleDesk } from "./mail-desk";
 import { listSubscriptions, markOpened, unsubscribe } from "./subscriptions";
 import { limits, usageNotice } from "./limits";
 import { ensureOllama, handleOllama } from "./ollama";
@@ -25,7 +26,7 @@ import { handleUpdate } from "./update";
 import { sharpen } from "./sharpen";
 import { suggestNext } from "./suggest";
 import { handleRuns, runStates, startRun, turnOf, watchRun } from "./runs";
-import { handleTalk } from "./talk";
+import { handleTalk, talkLogged } from "./talk";
 import { handleMcp } from "./code/mcp";
 import { handleSpeech } from "./speech";
 import { handleVoice } from "./voice";
@@ -165,6 +166,8 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/google/gmail/signout" && method === "POST") { await gmailSignOut(String((await body(req)).email || "")); return json(res, 200, googleStatus()); }
   // The Mail page: the connected accounts' conversations, a page at a time (newest first; with a search, what Gmail
   // finds), one conversation in full, and one attached file.
+  // What the Mail page shows and what the chat's mail tools ask it to do (mail-desk.ts).
+  if (p.startsWith("/api/mail/desk") && await handleDesk(req, res, p, () => body(req))) return;
   if (p.startsWith("/api/mail") && method === "GET") {
     const live = gmailAccounts().filter((a) => !a.expired).map((a) => a.email), account = url.searchParams.get("account") || "";
     try {
@@ -209,7 +212,8 @@ async function api(req: Req, res: Res, url: URL) {
     } catch (e) { return json(res, e instanceof SignedOut ? 401 : 502, { error: (e as Error).message }); }
   }
   // Organising a conversation (read, archived, starred, the bin), and sending an email the person wrote. Sending is
-  // only ever asked for by the Mail page's Send button: no tool of the chat and no app reaches this.
+  // only ever asked for by the Mail page's Send button (pressed by the page for the chat's mail_send only after the
+  // person said yes to it, apps/mail.ts): no tool of the chat and no app reaches this.
   if (["/api/mail/move", "/api/mail/send", "/api/mail/draft", "/api/mail/draft/delete"].includes(p) && method === "POST") {
     // (A page of another site can't send JSON here unasked; a form could post text, so it's refused outright.)
     if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return json(res, 415, { error: "JSON only." });
@@ -293,6 +297,7 @@ async function api(req: Req, res: Res, url: URL) {
   // The installed app: its updates (update.ts) and its window (desktop.ts).
   if (p === "/api/update" || p.startsWith("/api/update/")) { if (await handleUpdate(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return; }
   if (p.startsWith("/api/desktop/")) { if (handleDesktop(method || "GET", p, (status, b) => json(res, status, b))) return; }
+  if (method === "POST" && p === "/api/talk/log") { talkLogged(await body(req)); return json(res, 200, { ok: true }); }
   if (p.startsWith("/api/talk/") && handleTalk(method || "GET", p, (status, b) => json(res, status, b))) return;
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
@@ -382,7 +387,7 @@ async function api(req: Req, res: Res, url: URL) {
   // A button on a card that calls a tool directly (Apply, Accept).
   if (p === "/api/action" && method === "POST") {
     const b = await body(req);
-    try { return json(res, 200, await runAction(b as ActionRef, String(b.model || ""))); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
+    try { return json(res, 200, await runAction(b as ActionRef, String(b.model || ""), screenOf(b))); } catch (e) { return json(res, 400, { error: (e as Error).message }); }
   }
   if (p === "/api/chats" && method === "GET") return json(res, 200, listChats(url.searchParams.get("q") || ""));
   // Summarize the older messages now (the ring in the message box), rather than when the context is full.

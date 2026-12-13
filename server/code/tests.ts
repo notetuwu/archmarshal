@@ -185,6 +185,19 @@ export function afterTurn(r: { chat: { id: string; project?: string; messages: {
   try { startTests(p, { by: "turn", folder: r.folder, chatId: r.chat.id, answerAt: answer?.at }); } catch { /* the turn's end isn't held up by its tests */ }
 }
 
+// ---- For Archmarshal's own tools (server/own/git.ts) -----------------------------------------------------------------
+// They read the runs, start one by hand (after the person said yes to the command, shown to them) and stop one. The
+// command is still only the project's own, read from its file here: nothing they're called with reaches it.
+
+/** The project's runs kept (the latest last, with their output's end), and the one going on now. */
+export const testRuns = (project: string): { runs: TestRun[]; running: TestRun | null } => ({ runs: runsOf(project).slice(), running: live.get(project)?.run || null });
+/** A run by hand of the project's own command, in its folder (or the folder of one of its chats, `folder`). */
+export function runTestsByHand(project: string, folder?: string): TestRun {
+  const p = readProject(project);
+  if (!p?.tests?.command) throw new Error("This project has no test command.");
+  return startTests(p, { by: "hand", folder: folder || p.folder });
+}
+
 // ---- The routes (/api/projects/:id/tests…, from server/projects.ts) ---------------------------------------------------
 
 export function handleTests(method: string, p: Project, rest: string[], query: URLSearchParams | null, reply: Reply): boolean {

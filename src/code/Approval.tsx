@@ -50,14 +50,15 @@ export function Approval({ step, children }: { step: CodeStep; children?: ReactN
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); deny(); }
       else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement && e.target !== allowBtn.current)) { e.preventDefault(); tell({ allow: true }); }
     }}>
-      <div className="steps-approve-head"><ShieldQuestion /> <b>{step.tool || "Tool"}</b> <span>{step.label}</span></div>
+      <div className="steps-approve-head"><ShieldQuestion /> <b>{step.tool.startsWith("mcp__archmarshal__") ? "Archmarshal" : step.tool || "Tool"}</b> <span>{step.label}</span></div>
+      {step.ask && <p className="steps-own">{step.ask}</p>}
       {children}
       {step.note && <div className="steps-why">{step.note}</div>}
       {note && <div className="steps-note">{note}</div>}
       <div className="steps-approve-foot">
         {waiting && <span className="muted dots">Telling it</span>}
         <button type="button" className="steps-btn quiet" disabled={waiting} title="Don't do this (Esc). If you wrote something in the message box, it's told that as what to do instead." onClick={deny}>Deny <kbd>Esc</kbd></button>
-        <button type="button" className="steps-btn" disabled={waiting} title="Don't ask again for this kind of thing in this chat" onClick={() => tell({ allow: true, always: true })}>Always allow</button>
+        {!step.once && <button type="button" className="steps-btn" disabled={waiting} title="Don't ask again for this kind of thing in this chat" onClick={() => tell({ allow: true, always: true })}>Always allow</button>}
         <button type="button" ref={allowBtn} className="steps-btn primary" disabled={waiting} title="Let it do this, once (Enter)" onClick={() => tell({ allow: true })}>Allow <kbd>↵</kbd></button>
       </div>
     </div>

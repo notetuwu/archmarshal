@@ -2,7 +2,7 @@
 // usage, how the chat answers, web search, apps, accounts, the look). Shared by every app: one opened inside uses these
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -26,10 +26,12 @@ import { UpdatesPage } from "./UpdatesPage";
 import { VoiceSettings } from "./VoiceSettings";
 import { SpeechSettings } from "./SpeechSettings";
 import { TalkSettings } from "./voice/Talk";
+import { StartSetting } from "./StartSetting";
 import { put } from "./api";
 import { setSuggestOn, suggestOn } from "./Suggest";
+import { setOverlays } from "./appViews";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -48,6 +50,7 @@ const PLACES: { group: string; id: Place; name: string; icon: typeof Cpu; about:
   { group: "Code", id: "editor", name: "Code editor", icon: CodeXml, about: "When files are saved, the code's colours, suggestions from a model as you type, and snippets." },
   { group: "Code", id: "keys", name: "Keyboard shortcuts", icon: Keyboard, about: "The keys of every command, in the code editor and everywhere else." },
   { group: "Code", id: "lsp", name: "Language servers", icon: Braces, about: "What makes the code editor understand a kind of file: completion, problems, go to definition." },
+  { group: "General", id: "start", name: "When it opens", icon: DoorOpen, about: "What shows when it's opened in a new tab or window: a new chat, where you left off, a project or an app." },
   { group: "Look", id: "theme", name: "Theme", icon: Palette, about: "Colours, font, corners and spacing, carried into the apps." },
   { group: "About", id: "updates", name: "Updates", icon: RotateCw, about: "The version that runs, a newer one, and what changed in each." },
 ];
@@ -83,9 +86,11 @@ const INDEX: { at: SettingsAt; title: string; words: string }[] = [
   { at: { place: "editor" }, title: "Suggestions from a model as you type", words: "inline ai completion copilot ghost text autocomplete" },
   { at: { place: "editor" }, title: "Saving files by themselves", words: "auto save autosave delay focus ctrl s" },
   { at: { place: "editor" }, title: "Blame and reviewing changes", words: "git blame gitlens author who changed line review commit model source control" },
+  { at: { place: "editor" }, title: "Breadcrumbs", words: "path above the text folders symbols navigation bar" },
   { at: { place: "editor" }, title: "Snippets", words: "templates shortcuts tab stops" },
   { at: { place: "keys" }, title: "Keyboard shortcuts", words: "keys keybindings hotkeys command palette ctrl shift" },
   { at: { place: "lsp" }, title: "Language servers", words: "lsp typescript python pyright rust gopls clangd completion intellisense errors definition rename" },
+  { at: { place: "start" }, title: "When it opens, show", words: "start startup open opening initial first page home landing new chat last place where i left off restore resume project app launch" },
   { at: { place: "theme" }, title: "Colours", words: "dark light preset accent" },
   { at: { place: "theme" }, title: "Font, text size, corners, spacing", words: "density compact roomy radius" },
   { at: { place: "theme" }, title: "Name", words: "brand tagline called" },
@@ -115,6 +120,9 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   const dialog = useRef<HTMLDialogElement>(null);
   const [place, setPlace] = useState<Place>(at.place);
   const [local, setLocal] = useState<Local>(at.local || "");
+  // (Which page is open, for what a turn tells the model of where the person is: appViews.ts.)
+  useEffect(() => { setOverlays({ settings: PLACES.find((p) => p.id === place)?.name || place }); }, [place]);
+  useEffect(() => () => setOverlays({ settings: "" }), []);
   const [find, setFind] = useState("");
   /** "Saving…", "Saved", or what went wrong: beside the title. */
   const [note, setNote] = useState("");
@@ -394,6 +402,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             </>}
             {place === "keys" && <KeysTab />}
             {place === "lsp" && <LspTab />}
+            {place === "start" && <StartSetting brand={brand} start={settings.start} apps={apps} onSaved={onSaved} onNote={setNote} />}
             {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}
             {place === "updates" && <UpdatesPage brand={brand} />}
           </div>

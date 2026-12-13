@@ -2,8 +2,16 @@
 // waits for an OK or an answer, or failed; and, when chosen in Settings, a notification on the desktop while the window
 // isn't in front. Drawn from what the page already hears of every chat (projects/runs.ts, Keep going's loops counted
 // in, loop/loop.ts); a click shows the chat.
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, CircleHelp, Map as MapIcon, ShieldQuestion, TriangleAlert, X } from "lucide-react";
+//
+// The conversation (conversation mode, voice/Talk.tsx) has the island while its chat is out of sight: who the person
+// talks with and what it's doing (listening with its level, hearing them with their words, thinking, speaking with the
+// sentence being said), the last thing it said, its tasks, Stop and Mute; a click goes back to its chat. Meanwhile the
+// other chats' notices aren't a second pill beside it: they're counted on it ("+2", the same menu of them all), and the
+// conversation's own tasks aren't notices at all (it says their news, and lists them).
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AudioLines, Check, ChevronDown, CircleHelp, LoaderCircle, Map as MapIcon, Mic, MicOff, ShieldQuestion, Square, TriangleAlert, Volume2, X } from "lucide-react";
+import { conversationNow as shownNow, onTalkLevel, talkingChats, useConversation, type Conversation } from "./voice/Talk";
+import { useSaidLine } from "./voice/pace";
 import type { ChatRun } from "../shared/projects";
 import type { ChatSummary } from "../shared/types";
 import { desktopAlerts, setChatAlerts, useChatAlerts, type ChatAlerts } from "./chatAlerts";
@@ -46,6 +54,9 @@ const sentence = (n: Notice) => { const { words, more } = wordsOf(n); return `${
 
 /** Whether the chat's conversation is on screen (its page, a tile in front, the panel beside Mail). */
 const onScreen = (chatId: string) => [...document.querySelectorAll(`[data-chat="${CSS.escape(chatId)}"]`)].some((el) => el.getClientRects().length > 0);
+/** The conversation's chat is on screen: its chat, or a new chat in front that has no id yet (the conversation's, as
+ *  only the chat in front can have been put into conversation mode before its first message). */
+const talkOnScreen = (chatId: string | null) => (chatId ? onScreen(chatId) : [...document.querySelectorAll(".chat:not(.side):not([data-chat])")].some((el) => el.getClientRects().length > 0));
 /** Another window or tab is in front of this one. */
 const away = () => document.hidden || !document.hasFocus();
 
@@ -83,6 +94,8 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
         : r.state === "idle" && (prev === "working" || prev === "waiting") ? (loop?.status === "failed" ? { chatId: id, kind: "failed", at: Date.now(), detail: loop.why || "" } : { chatId: id, kind: "done", at: Date.now(), detail: "" })
         : null;
       if (!n || mode === "off") continue;
+      // (A task of the conversation: it says the news itself, and lists the task.)
+      if (r.startedBy && talkingChats().has(r.startedBy)) continue;
       // (A chat that keeps going tells the desktop by itself: loop/loop.ts.)
       if (away() && desktopAlerts() && !loop) desktop(n);
       if (!onScreen(id)) add.push(n);
@@ -130,7 +143,7 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
     document.addEventListener("mousedown", close, true); document.addEventListener("keydown", close, true);
     return () => { document.removeEventListener("mousedown", close, true); document.removeEventListener("keydown", close, true); };
   }, [menu]);
-  useEffect(() => { if (list.length < 2) setMenu(false); }, [list.length]);
+  useEffect(() => { if (!list.length) setMenu(false); }, [list.length]);
 
   // The last one, kept a moment as it eases out.
   const [gone, setGone] = useState<Notice | null>(null), last = useRef<Notice | null>(null);
@@ -146,8 +159,38 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
   const [said, setSaid] = useState("");
   useEffect(() => { if (top) { const who = now.current.names(top.chatId); setSaid(`${who.title}${who.project ? `, in ${who.project},` : ""} ${wordsOf(top).words}.`); } }, [top?.chatId, top?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = top || gone;
+  // ---- The conversation, out of sight ----
+  const conv = useConversation(), c = conv.now;
+  const [out, setOut] = useState(false);
+  // (Whether its chat is on screen is known once the page shows what it shows now, and looked at again now and then.
+  // Back in sight it goes at once; out of sight it comes after a moment, so a chat that's just getting its id, or a
+  // view that's changing, doesn't make it flicker.)
+  const outSoon = useRef(0);
+  const look = () => {
+    const o = !!shownNow() && !talkOnScreen(shownNow()!.chatId);
+    if (!o) { window.clearTimeout(outSoon.current); outSoon.current = 0; setOut(false); }
+    else if (!outSoon.current) outSoon.current = window.setTimeout(() => { outSoon.current = 0; const s = shownNow(); setOut(!!s && !talkOnScreen(s.chatId)); }, 350);
+  };
+  useLayoutEffect(look);
+  useEffect(() => { if (!c) return; const t = window.setInterval(look, 700); return () => window.clearInterval(t); }, [c?.chatId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => window.clearTimeout(outSoon.current), []);
+  const talkEl = useRef<HTMLDivElement>(null);
+  useEffect(() => onTalkLevel((v) => talkEl.current?.style.setProperty("--level", v.toFixed(3))), []);
+  // How a conversation ended, for a while.
+  useEffect(() => { if (!conv.ended) return; const t = window.setTimeout(conv.seen, Math.max(0, conv.ended.at + 10_000 - Date.now())); return () => window.clearTimeout(t); }, [conv.ended?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = <span className="ci-said" role="status" aria-live="polite">{said}</span>;
+  if (c && out) return <TalkIsland c={c} line={conv.line} el={talkEl} onOpen={() => c.chatId && now.current.openChat(c.chatId)} onStop={conv.stop} onMute={conv.mute}
+    title={c.chatId ? now.current.names(c.chatId).title : ""} list={list} menu={menu} setMenu={setMenu} wrap={wrap} go={go} names={names} live={live} onDismissAll={() => { setMenu(false); setNotices({}); }} />;
+  if (!c && conv.ended && !top) return (
+    <div className="ci-wrap">{live}
+      <div className="island chat-island talk-island ended" role="status">
+        <span className="island-main"><span className="island-icon"><AudioLines /></span><span className="island-text"><b>Conversation ended</b><small>{conv.ended.text}</small></span></span>
+        <button type="button" className="ci-x" title="Dismiss" onClick={conv.seen}><X /></button>
+      </div>
+    </div>
+  );
+
+  const shown = top || gone;
   if (!shown) return live;
   const who = names(shown.chatId), { words, more } = wordsOf(shown), Icon = ICON[shown.kind], others = list.length - 1;
   return (
@@ -174,6 +217,62 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
             );
           })}
           <button type="button" role="menuitem" className="menu-item foot" onClick={() => { setMenu(false); setNotices({}); }}><X /><span className="grow">Dismiss all</span></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the conversation is doing, in a word or two, with its icon. */
+const TALK: Record<Conversation["kind"], [typeof Mic, string]> = {
+  opening: [LoaderCircle, "Opening the microphone…"], listening: [Mic, "Listening"], hearing: [Mic, "Hearing you"], getting: [LoaderCircle, "Getting your words…"],
+  thinking: [LoaderCircle, "Thinking…"], speaking: [Volume2, "Speaking"], muted: [MicOff, "Muted"], warn: [TriangleAlert, ""], push: [AudioLines, "Hold Ctrl+Space to talk"], paused: [AudioLines, "Paused"],
+};
+const TASK = { working: LoaderCircle, waiting: ShieldQuestion, error: TriangleAlert, idle: Check };
+
+/** The island while the person talks with a chat that's out of sight. */
+function TalkIsland({ c, line, el, title, onOpen, onStop, onMute, list, menu, setMenu, wrap, go, names, live, onDismissAll }: {
+  c: Conversation; line: string; el: React.RefObject<HTMLDivElement | null>; title: string; onOpen: () => void; onStop: () => void; onMute: () => void;
+  list: Notice[]; menu: boolean; setMenu: (f: (m: boolean) => boolean) => void; wrap: React.RefObject<HTMLDivElement | null>; go: (chatId: string) => void;
+  names: (chatId: string) => { title: string; project: string }; live: React.ReactNode; onDismissAll: () => void;
+}) {
+  const [Icon, state] = TALK[c.kind], metered = c.kind === "listening" || c.kind === "hearing";
+  const said = line ? `“${line}”` : "";
+  // (While a real voice speaks, the line shows as it's said, word by word, as the chat draws it: voice/pace.ts.)
+  const spoken = useSaidLine();
+  const second = c.kind === "hearing" ? c.heard || "…" : c.kind === "warn" ? "" : c.kind === "speaking" ? spoken ?? line : said || (title ? `In ${title}` : "");
+  const top = list[0], TopIcon = top ? ICON[top.kind] : null;
+  return (
+    <div className="ci-wrap" ref={wrap}>
+      {live}
+      <div ref={el} className={`island chat-island talk-island ${c.kind}`}>
+        <button type="button" className="island-main" onClick={onOpen}
+          title={`You're talking with ${c.talker}${title ? ` in "${title}"` : ""}: talk any time, it hears you here too. Click to go back to the chat.${said ? `\nLast said: ${said}` : ""}`}>
+          <span className="island-icon">{metered ? <span className="cp-voice-meter" aria-hidden="true"><i /><i /><i /><i /></span> : <Icon className={Icon === LoaderCircle ? "spin" : undefined} />}</span>
+          <span className="island-text"><b>{c.talker} · {state || c.words}</b>{second && <small>{second}</small>}</span>
+        </button>
+        {c.tasks.length > 0 && <span className="ti-tasks">{c.tasks.map((t) => {
+          const T = t.state === "waiting" && /your answer/i.test(t.doing) ? CircleHelp : TASK[t.state];
+          const what = t.state === "working" ? `working${t.doing ? `: ${t.doing}` : ""}` : t.state === "waiting" ? t.doing || "waits for you" : t.state === "error" ? `failed: ${t.doing}` : "done";
+          return <button key={t.chatId} type="button" className={`ti-task ${t.state}`} title={`${t.title}: ${what}. Click to show it${t.state === "waiting" ? " and answer there" : ""}.`} onClick={() => go(t.chatId)}><T className={t.state === "working" ? "spin" : undefined} /></button>;
+        })}</span>}
+        {top && TopIcon && <button type="button" className={`ci-more ${TONE[top.kind]}${menu ? " on" : ""}`} aria-haspopup="menu" aria-expanded={menu}
+          title={`${list.length} other chat${list.length === 1 ? "" : "s"} with something for you (the newest: ${names(top.chatId).title}, ${wordsOf(top).words}): show them`} onClick={() => setMenu((m) => !m)}><TopIcon />{list.length}<ChevronDown /></button>}
+        {c.replying && <button type="button" className="ci-x" title="Stop the reply: it stops talking and writing. Its tasks keep working." onClick={onStop}><Square /></button>}
+        {c.always && c.kind !== "warn" && <button type="button" className={`ci-x${c.muted ? " on" : ""}`} aria-pressed={c.muted} title={c.muted ? "Unmute: the microphone opens again" : "Mute: the microphone closes and nothing is heard until you unmute. The conversation stays on."} onClick={onMute}>{c.muted ? <MicOff /> : <Mic />}</button>}
+      </div>
+      {menu && list.length > 0 && (
+        <div className="menu down ci-menu" role="menu">
+          <div className="menu-head"><span>Chats with something for you</span></div>
+          {list.map((n) => {
+            const w = names(n.chatId), I = ICON[n.kind];
+            return (
+              <button key={n.chatId} type="button" role="menuitem" className={`menu-item ci-item ${TONE[n.kind]}`} title={`Show ${w.title}${n.detail ? `\n${sentence(n)}` : ""}`} onClick={() => go(n.chatId)}>
+                <I /><span className="grow"><b>{w.title}</b> · {wordsOf(n).words}{w.project && <small>{w.project}</small>}</span>
+              </button>
+            );
+          })}
+          <button type="button" role="menuitem" className="menu-item foot" onClick={onDismissAll}><X /><span className="grow">Dismiss all</span></button>
         </div>
       )}
     </div>

@@ -82,6 +82,7 @@ async function added(entry: AppEntry): Promise<LiveApp> {
   const was = m ? null : lastKnown(entry.url), d = m || was;
   const tools: LiveTool[] = (m?.tools || []).map((t) => ({
     name: `${m!.id}_${t.name}`, label: t.label || t.name.replace(/_/g, " "), description: t.description, parameters: t.parameters || { type: "object", properties: {} }, hidden: !!t.hidden,
+    ...(t.saying ? { saying: () => t.saying! } : {}),
     run: (args, ctx) => call(entry.url, m!.name, t.name, args, ctx),
   }));
   return {

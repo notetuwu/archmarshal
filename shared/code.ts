@@ -67,6 +67,12 @@ export interface CodeStep {
   /** A picture the chat's browser took in this step (the browser_screenshot tool, kind "web"): its name, served at
    *  GET /api/loop/<chatId>/shot/<name> (for a chat without a loop too). */
   shot?: string;
+  /** One of Archmarshal's own tools (server/own/tools.ts): asked once, never "always" (the page offers no Always
+   *  allow); and what it made, offered to open. */
+  once?: true;
+  /** While such a step asks: the question, in full ("Make the folder C:\… and a project "invoices" on it?"). */
+  ask?: string;
+  made?: import("./types").Made;
 }
 
 /** One question with answers to pick from (`multi`: several may be picked). The person may always answer in their own

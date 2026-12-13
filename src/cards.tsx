@@ -6,6 +6,7 @@ import { ArrowRight, Download, MessageCircleQuestion, TriangleAlert } from "luci
 import type { Action, Card, CardMap, Chip, Row } from "../shared/protocol";
 import type { ActionResult, AppInfo, Focus } from "../shared/types";
 import { post } from "./api";
+import { screenNow } from "./appViews";
 import { Avatar } from "./Avatar";
 import { AppIcon } from "./icons";
 
@@ -82,7 +83,7 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
     if (a.do !== "call" || (a.confirm && !confirm(a.confirm))) return;
     setBusy(key);
     try {
-      const r = await post<ActionResult>("/api/action", { chatId: host.chatId, partId: host.partId, ...(row == null ? {} : { row }), index, model: host.model });
+      const r = await post<ActionResult>("/api/action", { chatId: host.chatId, partId: host.partId, ...(row == null ? {} : { row }), index, model: host.model, screen: screenNow() });
       if (r.card) setCard(r.card);
       host.onAppChanged(app.id);
       if (r.open !== undefined) host.onOpenApp(app.id, r.open);

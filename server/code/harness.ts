@@ -34,6 +34,8 @@ import { readProject } from "../projects";
 import { readChat, writeChat } from "../store";
 import { strataReady } from "../strata";
 import { circles, type Nudge } from "./circles";
+import { answerOk, takeMade } from "../own/ask";
+import { ownLabel } from "../own/tools";
 
 export interface CodeRun {
   /** What the person sends while the turn works (runs.ts): handed to the harness as it comes, which reads it at its
@@ -217,6 +219,8 @@ const scopeAt = (folder: string) => scopes.get(path.resolve(folder).toLowerCase(
 
 /** The tools of code/mcp.ts as the harness names them (the server is given to it as "archmarshal"). */
 const OURS = "mcp__archmarshal__";
+/** Archmarshal's own chat tools that keep the look they had as the project's chat tools (an agent's step, the message shown). */
+const CHATTING = ["chat_start", "chat_send", "chat_read", "chats_list"];
 
 /** The file the harness keeps its plan in while in plan mode (in its own config folder, not the project). */
 const isPlanFile = (file: string | undefined) => !!file && /\/(claude-config|\.claude)\/plans\/[^/]+\.md$/.test(file);
@@ -358,19 +362,23 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
       : name === "item" ? `${i.done === true || i.done === "true" ? (tense === 2 ? "Ticked" : "Ticking") : tense === 2 ? "Not met yet" : "Marking as not met"}: ${short(String(i._item || `item ${i.id ?? "?"}`), 70)}`
       : name === "done" ? (tense === 2 ? "Says it's done" : "Saying it's done") : name;
     if (typeof said === "string" && said) step.command = cut(said, 4000);
+  } else if (tool.startsWith(OURS) && !CHATTING.includes(tool.slice(OURS.length)) && ownLabel(tool.slice(OURS.length), i, tense) !== null) {
+    // Archmarshal's own tools (own/tools.ts). (While one asks, its question is `ask`: askStep.)
+    step.kind = "other";
+    step.label = ownLabel(tool.slice(OURS.length), i, tense)!;
   } else if (tool.startsWith(OURS)) {
-    // The project's other chats (code/mcp.ts): seen, messaged, started.
+    // The other chats (own/chats.ts, which code chats had first): seen, messaged, started, shown as before.
     step.kind = "agent";
     const name = tool.slice(OURS.length), title = typeof i.chat === "string" && i.chat ? short(readChat(i.chat)?.title || i.chat, 50) : "";
     const words: Record<string, [string, string, string]> = {
       chat_start: ["Start a chat", "Starting a chat", "Started a chat"], chat_send: ["Send a message to", "Sending a message to", "Sent a message to"],
-      chat_read: ["Read the answer of", "Reading the answer of", "Read the answer of"], chats_list: ["Look at the project's chats", "Looking at the project's chats", "Looked at the project's chats"],
+      chat_read: ["Read the answer of", "Reading the answer of", "Read the answer of"], chats_list: ["Look for chats", "Looking for chats", "Looked for chats"],
       models_list: ["Look at the models", "Looking at the models", "Looked at the models"],
     };
     const w = words[name];
     step.label = !w ? name : name === "chat_start" ? `${w[tense]}${typeof i.title === "string" && i.title ? `: ${short(i.title, 50)}` : ""}${i.wait === true && tense === 1 ? " (waiting for it)" : ""}`
       : name === "chat_send" ? `${w[tense]} ${title || "a chat"}${i.wait === true && tense === 1 ? " (waiting for its answer)" : ""}` : name === "chat_read" ? `${w[tense]} ${title || "a chat"}` : w[tense];
-    const said = name === "chat_start" ? i.task : name === "chat_send" ? i.message : undefined;
+    const said = name === "chat_start" ? i.message ?? i.task : name === "chat_send" ? i.message : undefined;
     if (typeof said === "string" && said) step.command = cut(said, 4000);
   } else if (tool === "ExitPlanMode") {
     step.kind = "plan";
@@ -413,6 +421,17 @@ function inProject(chat: Chat): string {
 const waiting = new Map<string, (a: CodeApproval | null) => void>();
 const keyOf = (chatId: string, stepId: string) => `${chatId}\n${stepId}`;
 
+/** The turns at work, by chat: how one of Archmarshal's own tools has the person asked in a step (askStep). */
+const askers = new Map<string, (name: string, useId: string, question: string) => Promise<boolean | null>>();
+/** Asks the person, in the step of that call of one of Archmarshal's own tools (code/mcp.ts), and waits: true only for
+ *  their yes. Throws when the chat has no turn at work that made such a call. */
+export async function askStep(chatId: string, name: string, useId: string, question: string): Promise<boolean> {
+  const ask = askers.get(chatId);
+  const said = ask ? await ask(name, useId, question) : null;
+  if (said === null) throw new Error("The user can't be asked right now (this chat's turn isn't at work), so nothing was done.");
+  return said;
+}
+
 /** The person's answer to a step that is asking. False: nothing was waiting for it. */
 /** The turns at work, by chat: how each is told that its mode changed. */
 const modes = new Map<string, (a: CodeAllow) => void>();
@@ -433,7 +452,8 @@ export function setMode(b: any): boolean {
 export function approve(a: CodeApproval): boolean {
   if (!a || typeof a.chatId !== "string" || typeof a.stepId !== "string") return false;
   const answer = waiting.get(keyOf(a.chatId, a.stepId));
-  if (!answer) return false;
+  // (Not a step of code mode's: one of Archmarshal's own tools in a plain chat, own/ask.ts. Never "always".)
+  if (!answer) return answerOk(a.chatId, a.stepId, a.allow === true);
   const answers: Record<string, string> = {};
   if (a.answers && typeof a.answers === "object") for (const [q, v] of Object.entries(a.answers)) if (typeof v === "string") answers[q] = v.slice(0, 4000);
   answer({ chatId: a.chatId, stepId: a.stepId, allow: a.allow === true, always: a.always === true, answers, ...(a.then === "edits" || a.then === "ask" ? { then: a.then } : {}), ...(typeof a.say === "string" && a.say.trim() ? { say: a.say.trim().slice(0, 4000) } : {}) });
@@ -689,6 +709,25 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       if (r.chat.code && r.chat.code.allow !== "loop") { r.chat.code.allow = a; r.save(); }
     };
     modes.set(r.chat.id, remode);
+    /** One of Archmarshal's own tools asks the person (own/tools.ts, through mcp.ts): the step of its call asks, with the
+     *  question as its words, whatever the mode (Bypass too), and once (no "Always allow"). Null: no such step here. */
+    const askOwn = async (name: string, useId: string, question: string): Promise<boolean | null> => {
+      const tool = `${OURS}${name}`, step = (useId && steps.get(useId)?.tool === tool ? steps.get(useId) : undefined) || [...steps.values()].reverse().find((s) => s.tool === tool && s.status === "running");
+      if (!step || settled) return null;
+      step.status = "asking"; step.once = true; step.ask = question;
+      describe(step, r.folder, inputs.get(step.id), 0);
+      show(step); r.save();
+      asked.add(step.id);
+      const said = await new Promise<CodeApproval | null>((answer) => waiting.set(keyOf(r.chat.id, step.id), answer));
+      waiting.delete(keyOf(r.chat.id, step.id)); asked.delete(step.id);
+      if (settled) return null;
+      step.status = said?.allow ? "running" : "denied"; delete step.ask;
+      if (said?.allow) began.set(step.id, Date.now());
+      describe(step, r.folder, inputs.get(step.id), step.status === "running" ? 1 : 0);
+      show(step); r.save();
+      return !!said?.allow;
+    };
+    askers.set(r.chat.id, askOwn);
     /** The turn is through and nothing waits: the input is closed so the harness ends (and it's ended if it doesn't). */
     const end = () => {
       if (closing) return;
@@ -727,6 +766,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       for (const answer of [...asks.values()]) answer(null);
       clearTimeout(endTimer); clearTimeout(again); clearInterval(rateTimer); forget();
       if (modes.get(r.chat.id) === remode) modes.delete(r.chat.id);
+      if (askers.get(r.chat.id) === askOwn) askers.delete(r.chat.id);
       r.signal.removeEventListener("abort", stop);
       for (const id of asked) waiting.get(keyOf(r.chat.id, id))?.(null);
       // Whatever didn't get its result: stopped, or left behind by a harness that ended early.
@@ -879,6 +919,9 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         // The browser's picture: the name it was kept under, for the step to show. A ticked item: its own words.
         const kept = step.tool === `${OURS}browser_screenshot` ? /\(kept as ([\w-]+\.png)\)/.exec(text)?.[1] : undefined;
         if (kept) step.shot = kept;
+        // What one of Archmarshal's own tools made (a project): the step offers to open it.
+        const made = step.tool.startsWith(OURS) && !block.is_error ? takeMade(r.chat.id, step.tool.slice(OURS.length)) : undefined;
+        if (made) step.made = made;
         const item = step.tool === `${OURS}loop_item` ? /^Noted for “(.+?)”: you say/.exec(text)?.[1] : undefined;
         if (item) inputs.set(id, { ...inputs.get(id), _item: item });
         const input = step.kind === "read" && extra?.file?.numLines > 0 && extra.file.totalLines > extra.file.numLines ? { ...inputs.get(id), offset: extra.file.startLine, limit: extra.file.numLines } : null;

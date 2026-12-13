@@ -1,6 +1,7 @@
 // Reading aloud, in the page: text goes to the server sentence by sentence (server/speech.ts makes the sound on this
 // computer), and each sentence is played as soon as its sound is there, while the next ones are being made. One queue
-// for the whole page: a second speak() is said after the first, unless it interrupts.
+// for the whole page: a second speak() is said after the first, unless it interrupts. It plays through the page's own
+// AudioContext, so the browser's echo canceller has it as its reference while conversation mode listens.
 //
 // Also what of an answer's Markdown is worth saying (speakable), the person's choices (the voice, how fast, whether
 // answers are read by themselves: useSpeech), and which answer is being read (readAnswer, useReading).
@@ -37,7 +38,12 @@ export async function speakReady(): Promise<boolean> {
 
 // ---- The queue ----------------------------------------------------------------------------------------------------------
 
-interface Line { text: string; voice?: string; rate?: number; audio?: Promise<AudioBuffer | null>; stop?: AbortController; last?: () => void }
+/** When a line's sound began and how long it lasts, by the clock it plays to (the AudioContext's, which stands still
+ *  while the voice is held): what conversation mode draws the reply's words by (pace.ts). */
+export interface LineTiming { start: number; dur: number; clock: () => number }
+/** A line to say, and who wants to know when its sound starts and when it's over (said, or skipped). */
+export interface LineToSay { text: string; begin?: (t: LineTiming) => void; end?: () => void }
+interface Line extends LineToSay { voice?: string; rate?: number; audio?: Promise<AudioBuffer | null>; stop?: AbortController; last?: () => void }
 let lines: Line[] = [];
 /** Raised by stopSpeaking: what was under way before it is dropped. */
 let gen = 0;
@@ -107,6 +113,9 @@ async function pump() {
       if (mine !== gen) return;
       if (buf) {
         ctx ||= new AudioContext();
+        // (Held on purpose, conversation mode hearing someone start to talk: it goes on where it was, or is stopped.)
+        while (paused && mine === gen) await new Promise<void>((r) => unpause.add(r));
+        if (mine !== gen) return;
         if (ctx.state === "suspended") await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
         // (The browser plays nothing until the person has done something on the page: said, and stopped.)
         if (ctx.state !== "running") { failed("The browser doesn't let the page play sound yet: click anywhere on the page, then try again."); stopSpeaking(); return; }
@@ -115,10 +124,14 @@ async function pump() {
           src.buffer = buf; src.connect(ctx!.destination);
           src.onended = () => { if (playing === src) playing = null; done(); };
           playing = src; src.start();
+          // (Its time as heard: what was handed to the speakers a moment ago is heard now.)
+          const c = ctx!, lag = () => c.outputLatency || c.baseLatency || 0;
+          try { l.begin?.({ start: c.currentTime, dur: buf.duration, clock: () => c.currentTime - lag() }); } catch { /* the drawing's own trouble */ }
         });
         if (mine !== gen) return;
       }
       lines.shift();
+      try { l.end?.(); } catch { /* as above */ }
       l.last?.();
     }
   } finally {
@@ -136,24 +149,49 @@ export const speechError = () => lastError;
 /** Queues plain text (no Markdown) to be spoken sentence by sentence; resolves when it has been said, or was stopped.
  *  `interrupt` drops what's queued and being said first. */
 export function speak(text: string, opts: { voice?: string; rate?: number; interrupt?: boolean } = {}): Promise<void> {
+  return speakLines(sentences(text).map((s) => ({ text: s })), opts);
+}
+
+/** Queues lines as they are (no cutting into sentences), each said as one sound; `begin` and `end` are told when its
+ *  sound starts and when it's over. Resolves when the last has been said, or was stopped. */
+export function speakLines(items: LineToSay[], opts: { voice?: string; rate?: number; interrupt?: boolean } = {}): Promise<void> {
   if (opts.interrupt) stopSpeaking();
   // (A sound can only start after the person did something on the page; the context is made now when it can be.)
-  try { ctx ||= new AudioContext(); if (ctx.state === "suspended") void ctx.resume().catch(() => {}); } catch { /* none */ }
-  const said = sentences(text);
+  try { ctx ||= new AudioContext(); if (ctx.state === "suspended" && !paused) void ctx.resume().catch(() => {}); } catch { /* none */ }
+  const said = items.filter((x) => x.text.trim());
   if (!said.length) return Promise.resolve();
   lastError = "";
   return new Promise<void>((resolve) => {
     const done = () => { waiting.delete(done); resolve(); };
     waiting.add(done);
-    said.forEach((s, i) => lines.push({ text: s, voice: opts.voice, rate: opts.rate, last: i === said.length - 1 ? done : undefined }));
+    said.forEach((s, i) => lines.push({ ...s, voice: opts.voice, rate: opts.rate, last: i === said.length - 1 ? done : undefined }));
     // (While a sentence plays, the ones just queued are made already.)
     if (pumping) ahead();
     void pump();
   });
 }
 
+/** Holds what's being said where it is, at once (conversation mode: someone may be starting to talk). The sound is
+ *  the page's own (its AudioContext), so holding it is suspending that; resumeSpeaking goes on from the same place. */
+let paused = false;
+const unpause = new Set<() => void>();
+export function pauseSpeaking(): void {
+  if (paused || !speaking) return;
+  paused = true;
+  void ctx?.suspend().catch(() => {});
+}
+export function resumeSpeaking(): void {
+  if (!paused) return;
+  paused = false;
+  void ctx?.resume().catch(() => {});
+  for (const f of [...unpause]) f();
+  unpause.clear();
+}
+export const isPaused = () => paused;
+
 /** Stops what's being said, and drops what's queued. */
 export function stopSpeaking(): void {
+  if (paused) resumeSpeaking();
   gen++;
   for (const l of lines) l.stop?.abort();
   lines = [];

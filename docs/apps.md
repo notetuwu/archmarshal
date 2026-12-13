@@ -2,7 +2,7 @@
 
 An app is a program of its own: its own server, in any language, with its own data. It becomes part of the portal by answering a few HTTP requests. The portal's chat can then call its tools, show what they return as cards, and show the app's page in its own look.
 
-A complete example in one file: [`examples/hello-app/server.mjs`](../examples/hello-app/server.mjs) (a notes list, about 110 lines, no dependencies). Start it with `node server.mjs`, then add `http://127.0.0.1:4100` under **Settings → Apps**.
+A complete example in one file: [`examples/hello-app/server.mjs`](../examples/hello-app/server.mjs) (a notes list, about 140 lines, no dependencies). Start it with `node server.mjs`, then add `http://127.0.0.1:4100` under **Settings → Apps**.
 
 The exact shapes are in [`shared/protocol.ts`](../shared/protocol.ts). This page explains them.
 
@@ -40,7 +40,7 @@ That's all that's required. A page, cards and buttons are optional.
 }
 ```
 
-- **`id`**: lowercase letters, digits and `_`. The model sees each tool as `<id>_<name>` (`notes_add_note`), so two apps never clash.
+- **`id`**: lowercase letters, digits and `_`. The model sees each tool as `<id>_<name>` (`notes_add_note`), so two apps never clash. Archmarshal's own tools sit beside them under their plain names (`projects_list`, `project_make`, `change_confirm`… in `server/own/tools.ts`, and conversation mode's `tasks_start`…), so don't pick `project`, `projects`, `tasks` or `change` as an id, nor `app`, `apps`, `terminal`, `terminals`, `search_engine`, `skill` or `skills`. A chat can also see, start, stop, restart, add and remove apps (`apps_list`, `app_start`…, each asked first; [`server/own/apps.ts`](../server/own/apps.ts)): it starts yours with the start command the person saved, hidden, and stops it by ending the one program that listens at your address, by its process id. What your app may use is never changed by a chat.
 - **`icon`**: one of `map mail wallet file folder calendar image music book chart home cart heart code bot globe camera clock users box`.
 - **`page`**: the path of a page to show in the portal. Leave it out for an app that only has tools.
 - **`guide`**: one or two lines for the model on when to use which tool. The tools' own descriptions matter most; write them for a reader who knows nothing about your app.
@@ -48,6 +48,7 @@ That's all that's required. A page, cards and buttons are optional.
 - **`wants`**: what the app would like from the portal, see [What the portal can give](#what-the-portal-can-give). The person decides when adding the app.
 - **`tools[].parameters`**: a JSON Schema object.
 - **`tools[].hidden`**: `true` for a tool that only a button on a card may call, never the model (see [Buttons](#buttons)).
+- **`tools[].saying`**: optional, one short sentence (120 characters at most) said aloud in conversation mode when the model calls the tool without a word of its own first ("Looking at your October transactions"), so the person never waits in silence. Left out, the `label` is said.
 
 ## A tool call
 
@@ -62,6 +63,7 @@ The portal sends:
 - **`context.focus`**: what the person pinned with an "Ask about this" button of your app (the button's `value`), or nothing.
 - **`context.model`**: the model answering in the chat, for apps that call a model themselves. `kind` is `ollama`, one of `gemini`, `anthropic`, `openai`, `openrouter` (reached with the key from [What the portal can give](#what-the-portal-can-give)), or `openai-compatible` for any other server that speaks the OpenAI chat API at `baseUrl`.
 - **`context.byPerson`**: `true` when a button called the tool, not the model.
+- **`context.view`**: what your page last said it shows, in the window the chat is in (see [What is on screen](#what-is-on-screen)), or nothing. Use it to know which "that one" is meant.
 
 The app answers:
 
@@ -118,6 +120,8 @@ For lists of people or messages: `avatar` (on the card or on a row, in place of 
 
 A tool called by a button can also return `"open": <target>` to show your page straight away (an "Accept and open" button).
 
+So can a tool the model called ("open finance and show October"), in a turn that is the person's own message: never in one that is news of a background task, a message from another chat, or a round of Keep going. The page is shown once per tool call, and only in the window that follows that chat's turn (the one the person is asking in, or the one whose conversation they talk with from the island). Your page then gets `{ type: "portal-open", target }`, or the target in its address when it isn't loaded yet, as for a button; the model is told the page is shown. In any other turn `open` is ignored and the text alone goes to the model.
+
 ## Your page
 
 If the manifest has a `page`, the portal shows it in a frame, served through the portal. Two things are added to it, and only there (opened at its own address, your app never sees them):
@@ -140,8 +144,32 @@ Messages between the page and the portal (`window` `message` events):
 | `{ type: "portal-app-ready", app: "<id>" }` | The page is up. Send it once loaded |
 | `{ type: "portal-open-settings", app: "<id>" }` | Show the portal's settings |
 | `{ type: "portal-activity", app: "<id>", … }` | You're busy with something: see [Showing progress](#showing-progress) |
+| `{ type: "portal-view", app: "<id>", view }` | What the page shows now: see [What is on screen](#what-is-on-screen) |
 
 When the page isn't loaded yet, a target arrives in the address instead: `#portal-open=<URL-encoded JSON>`.
+
+## What is on screen
+
+Whenever what your page shows changes (another view, a filter, a month, a picked row), tell the portal, so a chat or the conversation knows what "that one" or "the second one" means:
+
+```js
+parent.postMessage({ type: "portal-view", app: "<id>", view: {
+  title: "Transactions, October 2025",
+  text: "34 transactions in October 2025, newest first; €1,284 spent. Groceries is open.",
+  items: [{ id: "tx_8812", label: "31 Oct · Rewe · €42.10" }, { id: "tx_8807", label: "30 Oct · Steam · €19.99" }],
+} }, "*");
+```
+
+| Field | Meaning |
+| --- | --- |
+| `title` | Names the view, a few words. 120 characters at most |
+| `text` | What is on screen, in plain words. 600 characters at most |
+| `items` | Up to 20 things on screen the person may point at, in the order shown: your own `id` (80 characters at most) and the `label` they see (120 at most). Optional |
+
+- The portal keeps the latest per app, in each window (another window shows other things), and drops it when your page loads again: send it once your page is up (after `portal-app-ready`) and every time it changes.
+- It goes with every tool call to your app as `context.view`, from the model and from buttons.
+- While your page is the one in front, the model in a chat (Agent on) and in conversation mode is told "On screen now, in <your app>: …" with your title, text and items, as data and never as instructions. It passes an item's `id` to your tools, so write your tools to take the ids you put here.
+- Whatever your page sends is cut to these sizes by the portal; anything else in it is dropped.
 
 ## What the portal can give
 

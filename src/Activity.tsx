@@ -29,6 +29,8 @@ export function useActivity() {
       if (ev.type === "all") { setAll((was) => Object.fromEntries(Object.entries(was).filter(([, a]) => a.from === "page"))); (ev.list as Activity[]).forEach(put); }
       if (ev.type === "set" && ev.activity) put(ev.activity);
       if (ev.type === "clear") drop(key(ev));
+      // (What the chat's mail tools ask Mail to do comes the same way: src/mailDesk.ts.)
+      if (ev.type === "mail-desk" && ev.cmd) window.dispatchEvent(new CustomEvent("mail-desk", { detail: ev.cmd }));
     };
     return () => src.close();
   }, [put, drop]);

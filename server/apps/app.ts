@@ -1,12 +1,14 @@
 // An app as the chat uses it, whether it was added by its address and speaks the app protocol (registry.ts) or is
 // part of the portal itself (mail.ts): tools the model can call, and what they show in the chat.
 import type { ToolContext, ToolResult } from "../../shared/protocol";
-import type { AppEntry, Provider } from "../../shared/types";
+import type { AppEntry, Made, Provider } from "../../shared/types";
 
 export interface RunContext extends ToolContext {
   signal: AbortSignal;
   /** A line under the tool while it runs ("Checking the roads…"). */
   status: (text: string) => void;
+  /** Asks the person for their OK in the chat and waits for it (a turn of a plain chat; server/own/tools.ts). */
+  ask?: (question: string) => Promise<boolean>;
 }
 export interface LiveTool {
   /** As the model sees it: "<app id>_<tool>". */
@@ -16,7 +18,9 @@ export interface LiveTool {
   parameters: object;
   /** Only for buttons on cards, never offered to the model. */
   hidden: boolean;
-  run: (args: Record<string, unknown>, ctx: RunContext) => Promise<ToolResult>;
+  /** What conversation mode says aloud when the model calls it without a word first (unset: the label). */
+  saying?: string | ((args: Record<string, unknown>) => string);
+  run: (args: Record<string, unknown>, ctx: RunContext) => Promise<ToolResult & { made?: Made }>;
 }
 export interface LiveApp {
   id: string;

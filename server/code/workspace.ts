@@ -102,7 +102,7 @@ function at(root: string, raw: unknown, opts: { top?: boolean; link?: boolean } 
 // ---- Looking for a folder --------------------------------------------------------------------------------------------
 
 /** The starting points of the folder picker: home, Desktop, Documents, where the code is kept if that's plain, the drives. */
-function places(): Place[] {
+export function places(): Place[] {
   const home = os.homedir(), out: Place[] = [];
   const add = (p: string | undefined, name: string, kind: Place["kind"]) => {
     if (!p || !isDir(p)) return false;

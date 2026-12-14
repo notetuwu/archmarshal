@@ -5,6 +5,12 @@ already decided; what isn't decided is said too, so it's asked before it's built
 
 ## Next
 
+- **The office view**: each project is a company, and its chats are employees, seen at their desks in a picture of the
+  office (as in a game's HQ snapshot: rooms per department, agents at monitors). A separate tab in the project view.
+  It shows who is working on what and each one's status, live; clicking an employee shows what they're doing — without
+  the chat itself opening (that stays where it is). Not decided: what clicking shows exactly (a card in place? the last
+  message?), whether departments come from the chats' subjects or are fixed, and how much of the picture is drawn vs
+  animated.
 - **A richer project page**: it recognises the project's own notes and gives them a place: a `TODO.md` (or similar)
   as a tab in the side bar with its items to tick off, and asks to send one to a chat; an overview of the project's
   memory and standing instructions (see Memory below); the files and links the chats shared, gathered in one

@@ -6,4 +6,9 @@ What Archmarshal shares with its apps is in `kit/kit.css`; what only it has is i
 
 To check a change you can see: build (`npx vite build`), start a copy of your own with a throwaway data folder on a free port (`PORTAL_DATA=<temp folder> PORT=<free port> npx tsx server/main.ts --prod`, never the person's own `data/`), open it with browser_open, click to the place, and look with browser_screenshot. For an exact colour, style, blur or what covers what, ask browser_inspect (`{"selector": "dialog.settings"}`, `{"x": 640, "y": 400}`); don't write scripts that read a picture's pixels. If browser_open says the browser can't be started, believe it: don't call it again, end browsers or delete their folders; check another way (curl, the build) and say so. Stop that copy when done.
 
+Keep test copies small, and clean up after them (they once left 40 GB behind):
+- Voice models: only when the test needs them, and never copied or downloaded again when `data/voice` has them. Hard-link its folders into the throwaway data folder (`$T`), in Git Bash: `mkdir -p "$T/voice" && for d in data/voice/*/; do cp -rl "$d" "$T/voice/"; done`. Copy the small `.json` files beside them normally, since those get written to. Don't use a junction or symlink: removing a model in the test copy would then remove the real one. Never edit a linked file in place.
+- Browser profiles: one per session, used again for each test, not a new one per test.
+- When done, stop what you started (test servers, browsers, `tail -f`) by its process id, then delete the throwaway data folders, browser profiles, test repositories and downloads you made. Logs and screenshots may stay. Only delete what this session made.
+
 An app made for Archmarshal follows the same guide and speaks the protocol in [docs/apps.md](docs/apps.md).

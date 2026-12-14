@@ -2,7 +2,7 @@
 //   npm run package  ->  release/  (Windows: portable zip, and release/win for the installer; macOS: .app zip; Linux: tar.gz)
 // What's made: the program (a copy of Node with packaging/launcher.cjs baked in, a "single executable application")
 // and beside it the app folder: the server as one file (server.mjs), the built page (dist), packaging/start.cjs, and
-// the package that can't go into one file because it brings a program of its own (the terminal). Beside the app, the
+// the packages that can't go into one file because they bring a program of their own (the terminal, looking at the screen). Beside the app, the
 // voice engine (…-voice.zip or .tar.gz): onnxruntime and transformers.js, which voice input downloads when a model is
 // first downloaded (server/voice.ts), so they aren't part of the app.
 // It runs `npm run build` first.
@@ -18,9 +18,10 @@ const win = process.platform === "win32";
 const plat = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform] || process.platform;
 const arch = process.arch === "arm64" ? "arm64" : "x64";
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", cwd: WORK, shell: win && /^(npm|npx)$/.test(cmd), ...opts });
-/** Packages left out of server.mjs: they load programs of their own (.node files, onnxruntime). The terminal's comes
- *  with the app; the voice engine's are a download (step 1). */
-const EXTERNAL = ["@lydell/node-pty", "@huggingface/transformers", "onnxruntime-node"];
+/** Packages left out of server.mjs: they load programs of their own (.node files, onnxruntime). The terminal's and
+ *  what looks at the screen (server/own/screen.ts) come with the app; the voice engine's are a download (step 1). */
+const WITH_APP = ["@lydell/node-pty", "node-screenshots", "sharp"];
+const EXTERNAL = [...WITH_APP, "@huggingface/transformers", "onnxruntime-node"];
 const versionOf = (n) => JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", n, "package.json"), "utf8")).version;
 const base = `Archmarshal-${version}-${plat}-${arch}`;
 /** Installs packages, at the versions this folder has, into `dir` for this system; then leaves out what isn't needed to
@@ -76,8 +77,8 @@ await esbuild.build({
 });
 fs.cpSync(path.join(ROOT, "dist"), path.join(APP, "dist"), { recursive: true });
 fs.copyFileSync(path.join(ROOT, "packaging/start.cjs"), path.join(APP, "start.cjs"));
-// The terminal's package, installed for this system.
-install(APP, ["@lydell/node-pty"]);
+// The terminal's package and the screen's, installed for this system.
+install(APP, WITH_APP);
 
 // 3. The program: a copy of Node with the launcher injected.
 fs.copyFileSync(path.join(ROOT, "packaging/launcher.cjs"), path.join(WORK, "launcher.cjs"));

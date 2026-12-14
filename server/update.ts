@@ -171,7 +171,9 @@ async function install(i: UpdateInfo) {
   for (const [from] of items) if (!fs.existsSync(from)) throw new Error(`The update doesn't contain ${path.basename(from)}.`);
   const start = i.mode === "mac" ? path.join(target, "Contents", "MacOS", NAME) : path.join(HOME, NAME);
   if (process.platform === "win32") {
-    const script = path.join(stage, "swap.ps1");
+    // (Not in the staging folder: the script ends by deleting that folder, and PowerShell keeps the running script
+    // open, so a script inside it would leave the folder behind.)
+    const script = path.join(os.tmpdir(), `archmarshal-swap-${process.pid}.ps1`);
     const list = (k: 0 | 1) => `@(${items.map((x) => q(x[k])).join(", ")})`;
     fs.writeFileSync(script, [
       `Start-Transcript -Append -Path ${q(log)} | Out-Null`,

@@ -14,7 +14,7 @@ import { isSkillNotice, noticeDone, noticesDone, SkillNotice } from "./SkillNoti
 import { linesIn, sizeOf, TextReader } from "./TextReader";
 import { isStep, Trail, type Step } from "./Trail";
 import { StepsFiles } from "./code/StepsCode";
-import { useStepsMode } from "./code/StepsMode";
+import { useChatMode, useStepsMode } from "./code/StepsMode";
 import type { CodeSpaceProps } from "./code/CodeSpace";
 import type { ChatRun } from "../shared/projects";
 import type { CodeAllow } from "../shared/code";
@@ -81,7 +81,7 @@ interface Props {
   /** Whether this chat could become a project (it works in a folder and isn't in one): its id, or null. */
   onCanBeProject?: (chatId: string | null) => void;
 }
-type Shown = ChatMessage & { error?: string; live?: boolean };
+type Shown = ChatMessage & { error?: string; live?: boolean; /** What the model's server says it's at before it writes ("Reading the conversation (40%)"). */ says?: string };
 /** Something attached to the message being written: a picture (made small enough to send), or a text file's contents
  *  (`pasted`: a long text that was pasted into the box, kept out of it as a file). */
 type Attached = { name: string } & ({ picture: Picture } | { text: string; pasted?: boolean });
@@ -267,13 +267,16 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     });
     requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); });
   } });
-  const talk = useTalk({ chatId: id.current, paceKey: readKey, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => { const why = !model ? "noModel" as const : busy && (!viaRun.current || !id.current) ? "busy" as const : undefined; if (!why) void send(said, [], undefined, undefined, news); return why; },
+  // (With Code on there is no Agent switch: the conversation has its tools and tasks.)
+  const codeOn = useRef(!!inProject);
+  const talk = useTalk({ agent: agent || codeOn.current, chatId: id.current, paceKey: readKey, model, models, busy, messages, voice, onOpenSettings, send: (said, news) => { const why = !model ? "noModel" as const : busy && (!viaRun.current || !id.current) ? "busy" as const : undefined; if (!why) void send(said, [], undefined, undefined, news); return why; },
     redo: (at, said) => { if (!canEdit(at)) return false; void send(said, [], at, true); return true; }, stopReply: () => stopTurn() });
   talkNow.current = talk;
   useCommands(side ? null : formEl, side ? {} : { "chat.talk": () => talk.toggle() });
   /** The file or lines open in the editor beside this chat, and those added on purpose, as references (code/chatRef.tsx).
    *  In code mode they sit on the folder's row, after the folder; otherwise with the attachments. */
   const refs = useChatRefs({ form: formEl, box, on: !side, onNote: setFileNote });
+  const chatMode = useChatMode();
   const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject ? { ...inProject, loopable: !!inProject.create && !!inProject.started && !id.current } : undefined,
     rowEnd: (looping) => <>{looping ? (
       <span className="steps-place on fixed" title={t("place.loopTip")}><Files /> <span>{t("place.separate")}</span></span>
@@ -287,6 +290,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         {making ? <LoaderCircle className="spin" /> : <FolderKanban />} <span>{t("project.make")}</span>
       </button>
     )}{refs.chips}</> });
+  useEffect(() => { codeOn.current = code.on; });
   const sharp = useSharpen({ text, setText, model, folder: code.on ? code.folder : undefined, project: inProject?.id || ofProject || undefined, box, onNote: setFileNote, most: MOST_TYPED });
   // (The mode changed: what was said about Keep going no longer stands.)
   useEffect(() => { if (!code.loop) setCant(null); }, [code.loop]);
@@ -433,7 +437,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     following.current = { since: 0, round: roundNow.current, ctrl };
     let whole = true;
     // (In conversation mode the conversation model answers, and the chat's own model does the tasks: talk.turn.)
-    const body = { chatId: id.current, text: q, images, model, tools: agent, focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}), browser: browserSettings(), screen: screenNow() };
+    const body = { chatId: id.current, text: q, images, model, tools: agent, ...(code.on ? {} : { allow: chatMode.allow }), focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}), browser: browserSettings(), screen: screenNow() };
     try {
       // Where turns run on the server by themselves, this one is started there and watched; else it's streamed here.
       if (await runsLive()) {
@@ -511,7 +515,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       if (at >= 0) parts[at] = ev.part; else parts.push(ev.part);
       return { ...m, parts };
     });
-    else if (ev.type === "rate") code.rate(ev.tokS, ev.doing, ev.slow);
+    else if (ev.type === "rate") { code.rate(ev.tokS, ev.doing, ev.slow); if (!code.on || talk.on) edit((m) => (m?.role === "assistant" && m.live ? { ...m, says: ev.doing } : m)); }
     // A message of theirs that was waiting is picked up here: it shows at this place in the answer.
     else if (ev.type === "queued") edit((m) => ((m.parts || []).some((p) => p.type === "queued" && p.id === ev.id) ? m : { ...m, parts: [...(m.parts || []), { type: "queued", id: ev.id, text: ev.text, ...(ev.images ? { images: ev.images } : {}) }] }));
     else if (ev.type === "summary") edit((m) => ({ ...m, parts: [...(m.parts || []), { type: "summary", text: ev.text }] }));
@@ -767,6 +771,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           title={agent ? t("mode.agentTip") : t("mode.chatTip")}>
           {agent ? <><Bot /><span className="cp-label">{t("mode.agent")}</span></> : <><MessageCircle /><span className="cp-label">{t("mode.chat")}</span></>}
         </button>}
+        {!code.on && agent && chatMode.button}
         {/* One button: while it works and there's nothing to send, it stops; as soon as something is written (or an
             answer picked), it sends that. */}
         {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title={t("send.answerTip")}><ArrowUp /></button>
@@ -934,6 +939,7 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: 
     if (p.type === "tool" && p.card && !isSkillNotice(p)) { trail(); if (host) shown.push(<CardView key={`c${i}`} card={p.card} host={{ ...host, partId: p.id, app: apps.find((a) => a.id === p.app) }} />); }
     // Archmarshal's own tools (Made.tsx): the OK one waits for in a plain chat, and what one made, to open.
     if (p.type === "tool" && p.status === "asking") { trail(); shown.push(<OwnAsk key={`a${i}`} part={p} chatId={host?.chatId ?? null} />); }
+    if (p.type === "tool" && p.shots) { const all = p.shots.map((x) => ({ src: picSrc(x) })); trail(); shown.push(<div key={`s${i}`} className="sent-files screen-shots">{all.map((x, n) => <button key={n} type="button" className="sent-pic" title={t("attach.pictureTip")} onClick={() => openPictures(all, n)}><img src={x.src} alt="" /></button>)}</div>); }
     if ((p.type === "tool" || p.type === "code") && p.made) { trail(); shown.push(<MadeCard key={`m${i}`} made={p.made} />); }
   });
   trail();
@@ -941,7 +947,7 @@ function Answer({ m, at, apps, arts, host, quiet, fork, readKey, onGrow }: { m: 
     <>
       <div className="rc-msg ai">
         {shown}
-        {(m.live || paced) && !parts.length && <span className="muted dots">{t("answer.thinking")}</span>}
+        {(m.live || paced) && (!parts.length || (m.live && m.says)) && <span className="muted dots">{(m.live && m.says) || t("answer.thinking")}</span>}
         {m.error && <div className="msg-error"><TriangleAlert /> <span>{m.error}</span></div>}
         {m.cut && !m.live && <div className="msg-error"><TriangleAlert /> <span>{t("answer.cutOff")}</span></div>}
         {research && <Sources r={research} />}

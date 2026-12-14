@@ -47,6 +47,8 @@ export function sharedAi(app: AppEntry) {
     // Strata's address: the model it serves answers there over the OpenAI chat API. It is in localServers too, so an
     // app that only reads that list finds it.
     strataUrl: models ? s.ai.strataUrl : "",
+    // How much Strata's model thinks (Settings → Local models): apps ask it for the same.
+    strataThinking: models ? s.ai.strataEffort : "",
     localServers: models ? [
       ["Strata", s.ai.strataUrl],
       ...(s.ai.findLocal ? KNOWN_LOCAL.filter(([, , base]) => base !== s.ai.strataUrl).map(([, name, base]) => [name, base]) : []),

@@ -11,16 +11,19 @@ import { askModel, findModel, NoToolsError, type ToolDef } from "./ai";
 import type { LiveApp, LiveTool, RunContext } from "./apps/app";
 import { liveApps } from "./apps/registry";
 import { mailApp } from "./apps/mail";
-import { runCode } from "./code/harness";
+import { phaseWords, runCode } from "./code/harness";
 import { runResearch } from "./research";
-import { talkApp, talkSystem, type TalkTurn } from "./talk";
+import { talkApp, talkOf, talkSystem, tasksNow, tuck, type TalkTurn } from "./talk";
 import { waitForOk } from "./own/ask";
-import { ownApp, ownGuide } from "./own/tools";
+import { type ChatAllow, ownApp, ownGuide } from "./own/tools";
+import { SCREEN_NOTE } from "./own/screen";
 import { noteBrowser } from "./own/settings";
-import { toPage, type Inbox } from "./runs";
+import { runStates, toPage, type Inbox } from "./runs";
 import { allChats, newChat, readChat, readSettings, writeChat } from "./store";
 
 const MAX_ROUNDS = 6;
+/** How many looks at the screen the model keeps in mind before the earlier ones are taken out. */
+const MOST_SCREENS = 6;
 /** After this long without a word from a model on another computer, the trail says it is loading there. */
 const LOADING_AFTER_MS = 3000;
 
@@ -47,15 +50,22 @@ function systemPrompt(apps: LiveApp[]) {
 // only the summary is sent from then on; the last couple of exchanges stay as they are. The page keeps every message.
 
 const tokens = (m: ModelMessage) => Math.ceil((m.content.length + (m.toolCalls ? JSON.stringify(m.toolCalls).length : 0)) / 3) + (m.images?.length || 0) * 1600;
+/** What a picture takes: up to 1600 tokens with most models; Strata's reader makes 270 to 450 of any (measured). */
+const pictureOf = (p: Provider) => (p.id === "strata" ? 450 : 1600);
 /** Room kept for the instructions, the tools' descriptions and the answer. */
 const RESERVED = 5000;
 
-export function contextUse(chat: Chat, provider: Provider): ContextUse {
+/** What a model was last asked in a plain chat, for the one small question that follows it (suggest.ts): asked as a
+ *  continuation, a model on this computer, which remembers one conversation only, doesn't lose this one. */
+export let lastAsked: { chatId: string; model: string; messages: ModelMessage[]; tools: ToolDef[] } | null = null;
+
+/** `most`: how much a conversation by voice keeps in mind (TalkTurn.most). */
+export function contextUse(chat: Chat, provider: Provider, most = Infinity, /** What the instructions and the tools take, when it's known. */ base = 0): ContextUse {
   // What fills it: the summary of what came before, then the messages since, by who wrote them.
   const n = { summary: Math.ceil((chat.summary || "").length / 3), yours: 0, answers: 0, tools: 0, pictures: 0 };
   const byTool = new Map<string, number>();
   for (const m of chat.history.slice(chat.summarized || 0)) {
-    const pictures = (m.images?.length || 0) * 1600, text = tokens(m) - pictures;
+    const pictures = (m.images?.length || 0) * pictureOf(provider), text = tokens(m) - (m.images?.length || 0) * 1600;
     n.pictures += pictures;
     if (m.role === "tool") { n.tools += text; byTool.set(m.toolName || "a tool", (byTool.get(m.toolName || "a tool") || 0) + text); }
     else if (m.role === "user") n.yours += text; else n.answers += text;
@@ -65,7 +75,7 @@ export function contextUse(chat: Chat, provider: Provider): ContextUse {
     .filter(([, t]) => t > 0).map(([name, t]) => ({ name, tokens: t, ...(name.startsWith("What your apps") && of.length > 1 ? { of } : {}) }));
   // Ollama reads as much as Settings gives it; the services read far more, but long prompts cost money and time.
   const window = provider.kind === "ollama" ? Math.max(2000 + RESERVED, readSettings().ai.numCtx) : 0;
-  return { used: parts.reduce((sum, p) => sum + p.tokens, 0), budget: window ? window - RESERVED : 60_000, parts, ...(window ? { window } : {}) };
+  return { used: parts.reduce((sum, p) => sum + p.tokens, 0), budget: Math.min(most, window ? Math.max(2000, window - Math.max(RESERVED, base + 1500)) : 60_000), parts, ...(window ? { window } : {}) };
 }
 
 /** Summarizes the history up to the `keep`-th last message of theirs (never in the middle of a tool call and its
@@ -186,6 +196,8 @@ export interface TurnRequest {
   /** Conversation mode (server/talk.ts): answered by the conversation model, which hands the work to background tasks
    *  run by `talk.work`. */
   talk?: TalkTurn;
+  /** How much a plain chat or the conversation may do in the terminals without asking (own/tools.ts). */
+  allow?: ChatAllow;
   /** The settings this browser keeps, as the page has them now (shared/own-settings.ts BROWSER_IDS): what
    *  settings_read answers for them (server/own/settings.ts). */
   browser?: Record<string, unknown>;
@@ -280,6 +292,79 @@ function sayingOf(tool: LiveTool, args: Record<string, unknown>): string {
   return s ? `${s[0].toUpperCase()}${s.slice(1)}.` : "";
 }
 
+/** What a turn is offered: the apps that can help right now (switched on, running, and for this model: mail isn't shown
+ *  to a model over the internet unless that's allowed), Archmarshal's own tools (own/tools.ts), and for the conductor its
+ *  tasks beside them, with what it rarely needs as a list (talk.ts, tuck). */
+async function offer(chat: Chat, found: { provider: Provider; model: string }, req: Pick<TurnRequest, "talk" | "tools" | "code" | "from" | "allow">) {
+  const { talk } = req;
+  // (Mail gives the conductor its own set and guide, for driving it by voice: apps/mail.ts.)
+  const everyApp = (talk || (req.tools && !req.code) ? await liveApps() : []).map((a) => (talk && a.id === "mail" ? mailApp("talk") : a));
+  const usable = everyApp.filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider)));
+  // The apps this model isn't given (Mail, for a model over the internet, unless Settings allows it): it's told, so it
+  // says so instead of handing the request to a task that isn't given them either. (Seen on 2026-12-13: asked by voice
+  // to find mail, a model without Mail's tools started a background task that could find nothing.)
+  const withheld = everyApp.filter((a) => a.enabled && a.running && a.offeredTo && !a.offeredTo(found.provider)).map((a) => a.name);
+  const kept = withheld.length ? `\n\nNot open to you: ${withheld.join(", ")}. The user hasn't allowed models over the internet there. Asked for something in ${withheld.length > 1 ? "them" : "it"}, say that in a sentence, and that Settings can allow it or a model on this computer can do it; don't start a task for it, and don't guess what's in there. You can still take the user there with go_to.` : "";
+  const me = { id: `${found.provider.id}::${found.model}`, local: found.provider.place === "here" && !/[:-]cloud$/i.test(found.model) }; // (Ollama also passes on to models of its own online.)
+  const apps = talk?.just ? [] : talk ? tuck([talkApp(chat.id, talk), ownApp("talk", !talk.news, req.allow, me), ...usable]) : req.tools && !req.code ? [...usable, ownApp("chat", !req.from, req.allow, me)] : [];
+  // (Tools that are only for buttons on cards are never offered to the model.)
+  const tools: LiveTool[] = apps.flatMap((a) => a.tools.filter((t) => !t.hidden && !t.listed));
+  return { everyApp, usable, kept, apps, tools };
+}
+/** The instructions of a turn. They stay the same from turn to turn (what changes goes with the message, `note`): a
+ *  model on this computer reads everything again from the first place that changed. */
+const systemFor = (chat: Chat, talk: TalkTurn | undefined, o: { apps: LiveApp[]; usable: LiveApp[]; kept: string }, about: string) =>
+  (talk ? `${talkSystem(chat, talk, talk.just ? [] : o.usable)}${talk.just ? "" : `\n\n${ownGuide("talk")} Tools named here or by an app that you don't have directly are in the list of tools_show.`}` : systemPrompt(o.apps) + about) + (talk?.just ? "" : o.kept)
+  + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
+const historyFor = (chat: Chat): ModelMessage[] => chat.history.slice(chat.summarized || 0).map(({ note, ...m }) => (note ? { ...m, content: `${m.content}\n\n${note}` } : m));
+
+// ---- Reading a conversation in ahead of time ----
+// Strata keeps one conversation in mind. The first answer of a conversation, and the first after anything else used the
+// model, would wait until all of it is read: so while conversation mode is on and nobody needs the model, it's read in
+// already (the page asks every few seconds, voice/Talk.tsx). The older part is summed up then, too, so that no answer waits for it.
+
+/** What was read last for a conversation: by Strata's own number of the request, so anything asked since shows. */
+const ahead: { chatId: string; request: string; system: string; busy: boolean; summing?: AbortController } = { chatId: "", request: "", system: "", busy: false };
+const strataNews = () => fetch(`${readSettings().ai.strataUrl}/metrics`, { signal: AbortSignal.timeout(1000) }).then((r) => r.json(), () => null) as Promise<any>;
+async function aheadIs(chatId: string, system = "") { ahead.chatId = chatId; ahead.system = system; ahead.request = String((await strataNews())?.requests?.[0]?.id || ""); }
+
+/** POST /api/talk/warm, with what a turn would be sent with. What it did, for the tests. */
+export async function readAhead(b: any): Promise<{ did: "read" | "summed" | "" }> {
+  const talk = talkOf(b), found = findModel(String(b?.model || "")), id = typeof b?.chatId === "string" ? b.chatId : "";
+  if (!talk || !found || found.provider.id !== "strata" || ahead.busy) return { did: "" };
+  // (Never while any chat works: one that codes with this model would lose its own place between two of its steps.)
+  const free = () => !runStates().some((r) => r.state === "working" || r.state === "waiting");
+  if (!free()) return { did: "" };
+  ahead.busy = true;
+  try {
+    const now = await strataNews(), chat = (id && readChat(id)) || newChat();
+    // (Not running: it isn't started for this.)
+    if (!now?.live || now.live.state !== "idle" || now.live.queued > 0) return { did: "" };
+    const o = await offer(chat, found, { talk, tools: true }), tools = o.tools.map(({ name, description, parameters }) => ({ name, description, parameters }));
+    const use = contextUse(chat, found.provider, talk.most);
+    if (id && use.used > use.budget * 0.8 && free()) {
+      const was = chat.history.length, stop = (ahead.summing = new AbortController());
+      const ok = await compactChat(chat, found, stop.signal, 2).catch(() => false).finally(() => { ahead.summing = undefined; });
+      const disk = readChat(id);
+      // (The person spoke meanwhile: theirs stands, and it's summed up another time.)
+      if (!ok || stop.signal.aborted || !free() || !disk || disk.history.length !== was) return { did: "" };
+      Object.assign(disk, { summary: chat.summary, summarized: chat.summarized });
+      writeChat(disk);
+      return { did: "summed" };
+    }
+    const system = systemFor(chat, talk, o, ""), key = `${system.length}:${JSON.stringify(tools).length}:${talk.think === false}:${!!talk.just}`;
+    if (ahead.chatId === id && ahead.request && ahead.request === String(now.requests?.[0]?.id || "") && (!ahead.system || ahead.system === key)) return { did: "" };
+    if (!free()) return { did: "" };
+    ahead.chatId = id;
+    // (It ends where the person's next message begins: Strata goes back to the end of the last message it read, so a
+    // made-up message here would cost thousands of tokens again.)
+    await askModel({ ...found, tools, most: 1, noThink: talk.think === false, signal: AbortSignal.timeout(120_000), onText: () => {}, onThinking: () => {},
+      messages: [{ role: "system", content: system }, ...historyFor(chat)] });
+    await aheadIs(id, key);
+    return { did: "read" };
+  } catch { return { did: "" }; } finally { ahead.busy = false; }
+}
+
 export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, signal: AbortSignal, inbox?: Inbox) {
   const found = findModel(req.model);
   if (!found) throw new Error("Pick a model first (Settings → Local models or Online models adds them).");
@@ -312,27 +397,25 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   // Conversation mode: news of a task is marked as coming from it; the conductor's tools are the tasks' (talk.ts).
   // (Its news is said once: a turn started again from this request, for what was sent meanwhile, is the person's.)
   const talk = req.talk;
-  if (talk?.news) { const task = readChat(talk.news); req.from = { chatId: talk.news, title: task?.title || "A task" }; req.talk = { work: talk.work, ...(talk.manner ? { manner: talk.manner } : {}) }; }
+  if (talk?.news) { const task = readChat(talk.news); req.from = { chatId: talk.news, title: task?.title || "A task" }; req.talk = { work: talk.work, ...(talk.manner ? { manner: talk.manner } : {}), ...(talk.think === false ? { think: false } : {}), ...(talk.most ? { most: talk.most } : {}), ...(talk.just ? { just: true } : {}) }; }
+  // (Conversation mode's "Let it think" off: the model is told not to think, and what it thinks is left out.)
+  const noThink = talk?.think === false;
+  // (The older part being summed up meanwhile, or not yet: the person goes first.)
+  ahead.summing?.abort();
 
-  // Which apps can help right now: switched on, running, and for this model (mail isn't shown to a model over the
-  // internet unless that's allowed). Archmarshal's own tools (own/tools.ts) come with them. The conductor has the same
-  // apps (showing something or looking it up is done directly), beside its tasks.
-  // (Mail gives the conductor its own set and guide, for driving it by voice: apps/mail.ts.)
-  const everyApp = (talk || (req.tools && !req.code) ? await liveApps() : []).map((a) => (talk && a.id === "mail" ? mailApp("talk") : a));
-  const usable = everyApp.filter((a) => a.enabled && a.running && (!a.offeredTo || a.offeredTo(found.provider)));
-  // The apps this model isn't given (Mail, for a model over the internet, unless Settings allows it): it's told, so it
-  // says so instead of handing the request to a task that isn't given them either. (Seen on 2026-12-13: asked by voice
-  // to find mail, a model without Mail's tools started a background task that could find nothing.)
-  const withheld = everyApp.filter((a) => a.enabled && a.running && a.offeredTo && !a.offeredTo(found.provider)).map((a) => a.name);
-  const kept = withheld.length ? `\n\nNot open to you: ${withheld.join(", ")}. The user hasn't allowed models over the internet there. Asked for something in ${withheld.length > 1 ? "them" : "it"}, say that in a sentence, and that Settings can allow it or a model on this computer can do it; don't start a task for it, and don't guess what's in there. You can still take the user there with go_to.` : "";
-  const apps = talk ? [talkApp(chat.id, talk), ownApp("talk", !talk.news), ...usable] : req.tools && !req.code ? [...usable, ownApp("chat", !req.from)] : [];
-  // (Tools that are only for buttons on cards are never offered to the model.)
-  let tools: LiveTool[] = apps.flatMap((a) => a.tools.filter((t) => !t.hidden));
+  const { everyApp, usable, kept, apps, tools: offered } = await offer(chat, found, req);
+  let tools = offered;
   /** What the window shows, for the model (the app in front). */
   // (And where they are in Archmarshal, for the conductor and a chat with the apps: "which app am I in?")
   const placed = talk || (req.tools && !req.code) ? whereLine(req.screen, req.chatId || "") : "";
-  const seen = [placed, onScreen(req.screen, everyApp)].filter(Boolean).join("\n\n");
+  // (Said with the person's message, and only when it changed since it was last said: in the instructions, at the very
+  // start, every step to another page made a model on this computer read the whole conversation and all the tools'
+  // descriptions again, 13 s of it on 2026-12-14.)
+  const told = talk?.just ? "" : [placed, onScreen(req.screen, everyApp), talk ? tasksNow(chat) : ""].filter(Boolean).join("\n\n");
+  const note = told ? `[From Archmarshal, not written by the user. It counts until the next such note.]\n${told}` : "";
+  const saidBefore = chat.history.slice(chat.summarized || 0).findLast((m) => m.note)?.note || "";
   const appOf = (tool: string) => apps.find((a) => a.tools.some((t) => t.name === tool));
+  const listed = apps.flatMap((a) => a.tools.filter((t) => !t.hidden && t.listed));
   /** How often each tool failed in this turn: a model that keeps trying the same thing is stopped. */
   const failed = new Map<string, number>();
 
@@ -341,7 +424,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   // (A message from no chat is the loop's own, a round of Keep going: it reads as it is.)
   const text = req.from?.chatId ? `Message from ${req.from.title} (chat ${req.from.chatId}): ${req.text}` : req.text;
   chat.messages.push({ role: "user", text: req.text, ...images, at: now, ...(req.from ? { from: req.from } : {}) });
-  chat.history.push({ role: "user", content: text, ...images });
+  chat.history.push({ role: "user", content: text, ...images, ...(note && note !== saidBefore ? { note } : {}) });
   const reply: ChatMessage = { role: "assistant", parts: [], model: req.model, at: now, writing: true };
   chat.messages.push(reply);
   const parts = reply.parts!;
@@ -383,8 +466,10 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
   try {
     // Too long for the model by now: the older messages are summarized first (keeping the last exchange, or when even
     // that is too much, only the message just sent).
+    const base = Math.ceil((JSON.stringify(tools.map(({ name, description, parameters }) => ({ name, description, parameters }))).length + (req.code ? 0 : systemFor(chat, talk, { apps, usable, kept }, "").length)) / 3.5);
+    if (!req.code && found.provider.kind === "ollama" && base + 3000 > readSettings().ai.numCtx) send({ type: "notice", text: `The tools alone take about ${Math.round(base / 1000)}k tokens, and Ollama reads ${Math.round(readSettings().ai.numCtx / 1000)}k at most: it may miss some of them. Raise the context in Settings → Local models, or switch Agent off.` });
     for (const keep of [2, 1]) {
-      const use = contextUse(chat, found.provider);
+      const use = contextUse(chat, found.provider, talk?.most, base);
       if (use.used <= use.budget) break;
       if (await compactChat(chat, found, signal, keep)) { parts.push({ type: "summary", text: chat.summary! }); send({ type: "summary", text: chat.summary! }); save(); }
     }
@@ -396,15 +481,27 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     else for (let round = 0; round < MAX_ROUNDS; round++) {
       const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
       const about = picked ? `\n\nThe user picked "${chat.focus!.label}" in ${picked.name} to talk about: questions are about that unless they name something else. Use ${picked.name}'s tools to read it rather than guessing; they know which one is meant.` : "";
-      const system = (talk ? `${talkSystem(chat, talk, usable)}\n\n${ownGuide("talk")}` : systemPrompt(apps) + about) + (seen ? `\n\n${seen}` : "") + kept + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
-      const messages: ModelMessage[] = [{ role: "system", content: system }, ...chat.history.slice(chat.summarized || 0)];
+      const system = systemFor(chat, talk, { apps, usable, kept }, about);
+      const messages: ModelMessage[] = [{ role: "system", content: system }, ...historyFor(chat)];
       // (A model on another computer, a small one especially, may take long to load before its first word: the trail
       // says so after a few seconds, instead of nothing. Stop cancels it as any answer.)
       const ask = async (defs: ToolDef[]) => {
         let loading: Extract<Part, { type: "tool" }> | null = null;
         const since = Date.now();
+        // (Strata says what it is at: reading the conversation in is the slow part, and it has one reader for everything.)
+        let quiet = found.provider.id !== "strata", said = "";
+        const strata = () => fetch(`${readSettings().ai.strataUrl}/metrics`, { signal: AbortSignal.timeout(800) }).then((r) => r.json(), () => null) as Promise<any>;
+        const tell = (doing: string) => { if (doing !== said) { said = doing; send({ type: "rate", tokS: 0, doing }); } };
+        const watch = quiet ? undefined : setInterval(async () => {
+          const live = (await strata())?.live;
+          if (quiet || !live) return;
+          // (At it for longer than this was asked: another request. Reading this very conversation ahead counts as ours.)
+          const theirs = live.state !== "idle" && Number(live.elapsed_s) * 1000 > Date.now() - since + 500 && !(ahead.busy && ahead.chatId === chat.id);
+          tell(theirs ? "Waiting: the model is busy with something else" : phaseWords(live));
+        }, 400);
         const loaded = () => {
           clearTimeout(timer);
+          if (!quiet) { quiet = true; clearInterval(watch); tell(""); }
           if (!loading || loading.status !== "running") return;
           loading.status = "done"; loading.label = `Loaded the model on ${found.provider.name} (${Math.round((Date.now() - since) / 1000)} s)`;
           send({ type: "tool", part: loading }); save();
@@ -417,14 +514,15 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
         let ok = false;
         try {
           const got = await askModel({
-            ...found, messages, signal,
+            ...found, messages, signal, noThink,
             tools: defs.map(({ name, description, parameters }) => ({ name, description, parameters })),
-            onText: (d) => { loaded(); grow("text", d); }, onThinking: (d) => { loaded(); grow("thinking", d); },
+            onText: (d) => { loaded(); grow("text", d); }, onThinking: (d) => { loaded(); if (!noThink) grow("thinking", d); },
           });
           ok = true;
           return got;
         } finally {
           clearTimeout(timer);
+          if (!quiet) { quiet = true; clearInterval(watch); tell(""); }
           // (Stopped or failed while it loaded: the step says it didn't finish.)
           const l = loading as Extract<Part, { type: "tool" }> | null;
           if (l && l.status === "running") {
@@ -436,6 +534,16 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
       let answer;
       try { answer = await ask(tools); }
       catch (e) {
+        // (The picture of the screen was too much for the model: taken out again, or every later message would fail
+        // too, and the model says so.)
+        const seen = chat.history.at(-1);
+        if (!signal.aborted && seen?.images && seen.content === SCREEN_NOTE) {
+          // (Earlier ones too, seen by another model before.)
+          for (const m of chat.history) if (m.images && m.content === SCREEN_NOTE) delete m.images;
+          seen.content = `(The picture of the screen couldn't be read by this model: ${(e as Error).message.slice(0, 200)}. Tell the user it can't look at pictures here and that another model can; don't guess what's on the screen.)`;
+          save();
+          continue;
+        }
         if (!(e instanceof NoToolsError) || !tools.length) throw e;
         // A model that can't call tools still answers, just without the apps.
         send({ type: "notice", text: "This model can't use tools, so it answers without your apps. Pick another model for app questions." });
@@ -445,10 +553,19 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
       chat.history.push({ role: "assistant", content: answer.text, ...(answer.toolCalls.length ? { toolCalls: answer.toolCalls } : {}) });
       // Through, unless the person wrote meanwhile (runs.ts keeps what they send while it works): the answer goes on
       // with that, in the same turn.
+      if (!answer.toolCalls.length) lastAsked = talk ? null : { chatId: chat.id, model: req.model, messages: [...messages, { role: "assistant", content: answer.text }], tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })) };
       if (!answer.toolCalls.length) { if (takeQueued()) { round = -1; continue; } break; }
 
-      for (const call of answer.toolCalls) {
-        const tool = tools.find((t) => t.name === call.name), app = appOf(call.name);
+      let pictures: Picture[] | undefined;
+      for (let call of answer.toolCalls) {
+        // (A listed tool, called through tools_use or by its own name: from here on it's that tool's call.)
+        const given = call.name;
+        if (call.name === "tools_use" && listed.some((t) => t.name === call.args.tool)) {
+          let args: unknown = call.args.args;
+          if (typeof args === "string") try { args = JSON.parse(args); } catch { /* the tool says what it needs */ }
+          call = { ...call, name: String(call.args.tool), args: args && typeof args === "object" && !Array.isArray(args) ? args as Record<string, unknown> : {} };
+        }
+        const tool = tools.find((t) => t.name === call.name) || (tools.length ? listed.find((t) => t.name === call.name) : undefined), app = appOf(call.name);
         const part: Extract<Part, { type: "tool" }> = { type: "tool", id: call.id, app: app?.id || "", name: call.name, label: tool?.label || call.name, status: "running" };
         // In conversation mode the person hears a word before any tool runs: the model's own sentence before it, else
         // one made from the tool ("Opening Finance."), which the page says (voice/Talk.tsx).
@@ -470,6 +587,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
           part.status = "done"; delete part.note;
           if (out.card) part.card = out.card;
           if (out.made) part.made = out.made;
+          if (out.pictures) { part.shots = out.pictures; pictures = out.pictures; }
           result = out.text;
           // An app's tool shows its page: only in a turn that is the person's own message (not news of a task, a message
           // from another chat or Keep going), and only to the window that follows this turn (runs.ts, toPage).
@@ -487,11 +605,19 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
           if (times >= 3 || all >= 4) tools = [];
         }
         send({ type: "tool", part });
-        chat.history.push({ role: "tool", content: result, toolCallId: call.id, toolName: call.name });
+        chat.history.push({ role: "tool", content: result, toolCallId: call.id, toolName: given });
         save();
       }
       // (Between two rounds of tools: what the person wrote meanwhile is read with the results.)
       takeQueued();
+      // A picture of the screen goes last, as a message of its own (a tool's answer is only text). Old ones
+      // say nothing any more, but taking one out makes a model on this computer read everything since again: they go
+      // together, once there are a few.
+      if (pictures) {
+        if (chat.history.filter((m) => m.images && m.content === SCREEN_NOTE).length >= MOST_SCREENS) for (const m of chat.history) if (m.images && m.content === SCREEN_NOTE) { delete m.images; m.content = "(An earlier picture of the user's screen stood here.)"; }
+        chat.history.push({ role: "user", content: SCREEN_NOTE, images: pictures });
+        save();
+      }
     }
   } finally {
     // Cancelled part way: a tool still marked as running is closed, and the model's history stays well-formed (every
@@ -510,6 +636,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     delete reply.writing;
     save();
   }
+  if (talk && found.provider.id === "strata") await aheadIs(chat.id);
   // (A turn in code mode: the harness's own count of its context, when it said.)
-  send({ type: "done", context: req.code ? chat.code?.context : contextUse(chat, found.provider) });
+  send({ type: "done", context: req.code ? chat.code?.context : contextUse(chat, found.provider, talk?.most) });
 }

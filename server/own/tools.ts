@@ -9,7 +9,8 @@
 //
 // A tool says how risky it is. "reads" just runs. One that changes something ("changes Archmarshal", "changes the
 // computer") first checks everything and says what exactly it would do (a `Proposal`); the person is then asked, once,
-// in the chat, and only their yes makes it happen, in every mode (Bypass too):
+// in the chat, and only their yes makes it happen, in every mode (Bypass too). The one exception: a plain chat's or the
+// conversation's terminals and its look at the screen, which its own mode (Ask, Auto, Bypass) can let through unasked (`Proposal.free`):
 //
 //   chat  the tool's part in the answer is "asking" with the question, and the turn waits for Allow or Deny
 //         (RunContext.ask, chat.ts; the answer comes through POST /api/code/approve, see ask.ts);
@@ -18,7 +19,7 @@
 //         later turn that is the person speaking (never news of a task), after their message.
 //
 // To add a group: a file beside this one that exports its OwnTool[] (projects.ts is the example), added to TOOLS.
-import type { Made } from "../../shared/types";
+import type { Made, Picture } from "../../shared/types";
 import type { LiveApp, LiveTool } from "../apps/app";
 import { readChat } from "../store";
 import { noteMade } from "./ask";
@@ -33,14 +34,16 @@ import { appTools, appsGuide } from "./apps";
 import { terminalTools, terminalsGuide } from "./terminals";
 import { webSearchTools, webSearchGuide } from "./websearch";
 import { skillTools, skillsGuide } from "./skills";
+import { camera, screenGuide, screenTools } from "./screen";
 
 export type Kind = "chat" | "code" | "talk";
+export type ChatAllow = "ask" | "edits" | "all";
 export type Risk = "reads" | "changes Archmarshal" | "changes the computer";
-export interface OwnContext { chatId: string; kind: Kind; /** The turn is the person's (in conversation mode: not news of a task). */ byPerson: boolean; signal?: AbortSignal }
-export interface OwnResult { text: string; made?: Made }
+export interface OwnContext { chatId: string; kind: Kind; /** How much a plain chat or the conversation may do in the terminals unasked (Auto, Bypass; unset: nothing). */ allow?: ChatAllow; /** The turn is the person's (in conversation mode: not news of a task). */ byPerson: boolean; /** The model answering in a plain chat or the conversation (its id), and whether it runs on this computer. */ model?: { id: string; local: boolean }; signal?: AbortSignal }
+export interface OwnResult { text: string; made?: Made; /** Pictures for the model to look at (screen.ts): chat.ts sends them after the answer. */ pictures?: Picture[] }
 /** What a tool that changes something would do: `ask`, the question as the person reads it ("Make the folder C:\…
  *  and a project "invoices" on it?"), and `go`, which does it (checking again first). */
-export interface Proposal { ask: string; go: () => Promise<OwnResult> }
+export interface Proposal { ask: string; go: () => Promise<OwnResult>; /** The least mode that does it unasked ("edits": Auto, "all": Bypass). Unset: asked in every mode. */ free?: "edits" | "all" }
 export interface OwnTool {
   /** As the model sees it (lowercase, "_"; in code mode after mcp__archmarshal__). */
   name: string;
@@ -92,10 +95,10 @@ const confirm: OwnTool = {
 };
 
 /** Every one of Archmarshal's own tools. */
-export const TOOLS: OwnTool[] = [...projectTools, ...chatTools, ...gitTools, ...modelTools, ...settingTools, ...appTools, ...terminalTools, ...webSearchTools, ...skillTools, confirm];
+export const TOOLS: OwnTool[] = [...projectTools, ...chatTools, ...gitTools, ...modelTools, ...settingTools, ...appTools, ...terminalTools, ...webSearchTools, ...skillTools, ...screenTools, confirm];
 
 /** The tools a kind of chat is given. */
-export const ownTools = (kind: Kind) => TOOLS.filter((t) => t.kinds.includes(kind));
+export const ownTools = (kind: Kind) => TOOLS.filter((t) => t.kinds.includes(kind) && (t.name !== "screen_look" || camera.ready()));
 
 /** Calls a tool for a chat, asking the person first when it changes something (see the top). `ask`: how this chat asks
  *  and waits (chat, code); the conductor's way needs none. */
@@ -116,6 +119,10 @@ export async function callOwn(name: string, args: Record<string, unknown>, ctx: 
 export async function askFirst(name: string, args: Record<string, unknown>, ctx: OwnContext, run: OwnTool["run"], ask?: (question: string) => Promise<boolean>): Promise<OwnResult> {
   const out = await run(args && typeof args === "object" ? args : {}, ctx);
   if (!("ask" in out)) return out;
+  // (The chat's mode, for the terminals and looking at the screen: they alone say `free`. Never for a code chat, whose mode is the harness's, nor in
+  // a turn that isn't the person's own. By voice Bypass counts as Auto: words can be misheard.)
+  const allow = ctx.byPerson && ctx.kind !== "code" ? (ctx.kind === "talk" && ctx.allow === "all" ? "edits" : ctx.allow) : undefined;
+  if (out.free && (allow === "all" || (allow === "edits" && out.free === "edits"))) return out.go();
   if (ctx.kind === "talk") { proposed.set(ctx.chatId, { tool: name, args, ask: out.ask, at: Date.now(), run }); return { text: aloud(out.ask) }; }
   if (!ask) throw new OwnRefused("The user can't be asked for their OK here, so this wasn't done. Tell them to ask for it in a chat.");
   if (!(await ask(out.ask))) return { text: "The user said no: nothing was done. Don't try to get it done another way; ask them what they'd like instead." };
@@ -136,21 +143,21 @@ export function ownGuide(kind: Kind): string {
     + ` ${chatsGuide(kind)}` + ` ${gitGuide(kind)}`
     + " Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start)."
     + " Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that."
-    + ` ${[appsGuide(kind), terminalsGuide(kind), webSearchGuide(kind), skillsGuide(kind)].join(" ")}`;
+    + ` ${[appsGuide(kind), terminalsGuide(kind), webSearchGuide(kind), skillsGuide(kind), ...(kind === "code" ? [] : [screenGuide()])].join(" ")}`;
   return kind === "talk"
     ? `${base} These you use yourself, without a task. A change (making or renaming a project) is never done at once: the tool answers with the question to ask the user; ask it aloud, and call change_confirm only once they answered in their own message. When something was made, say so and that it's in the left bar; don't open it for them.`
     : `${base} A change is asked of the user in the chat before it's done; after it, say in a sentence what was made and that the card in the chat opens it (don't open it for them).`;
 }
 
 /** The tools as a built-in app, for a plain chat in agent mode or the conductor. */
-export function ownApp(kind: "chat" | "talk", byPerson: boolean): LiveApp {
+export function ownApp(kind: "chat" | "talk", byPerson: boolean, allow?: ChatAllow, model?: OwnContext["model"]): LiveApp {
   const tools: LiveTool[] = ownTools(kind).map((t) => ({
     name: t.name, label: t.label[1], description: t.description, parameters: t.parameters, hidden: false,
     saying: (a) => t.saying?.(a) || t.label[1],
     run: async (args, rc) => {
       try {
-        const r = await callOwn(t.name, args, { chatId: rc.chat, kind, byPerson, signal: rc.signal }, rc.ask);
-        return { text: r.text, ...(r.made ? { made: r.made } : {}) };
+        const r = await callOwn(t.name, args, { chatId: rc.chat, kind, byPerson, signal: rc.signal, ...(allow ? { allow } : {}), ...(model ? { model } : {}) }, rc.ask);
+        return { text: r.text, ...(r.made ? { made: r.made } : {}), ...(r.pictures ? { pictures: r.pictures } : {}) };
       } catch (e) { throw e instanceof OwnRefused ? e : new Error(`That didn't work: ${(e as Error).message}`); }
     },
   }));

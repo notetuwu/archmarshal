@@ -455,6 +455,21 @@
         "tip": "Works in a separate copy until done. Asks only before risky steps."
       }
     },
+    "chatModes": {
+      "head": "Commands and screenshots",
+      "ask": {
+        "label": "Ask first",
+        "tip": "Asks before every command and screenshot."
+      },
+      "edits": {
+        "label": "Auto",
+        "tip": "Only risky commands ask. Screenshots don't, if the model is on this computer."
+      },
+      "all": {
+        "label": "Bypass permissions",
+        "tip": "Runs any command and takes screenshots without asking. By voice, it works like Auto."
+      }
+    },
     "doing": {
       "writing": "Writing",
       "thinking": "Thinking"

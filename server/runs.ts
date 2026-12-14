@@ -314,8 +314,10 @@ export function turnOf(b: any): TurnRequest | string {
   const browser = b.browser && typeof b.browser === "object" && !Array.isArray(b.browser) ? { browser: b.browser as Record<string, unknown> } : {};
   // (What the window shows: the app in front and what the apps' pages say they show, chat.ts Screen.)
   const screen = screenOf(b), seen = screen ? { screen } : {};
-  if (talk) return { ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: true, talk, ...browser, ...seen };
-  return { ...browser, ...seen, ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(b.retry === true ? { retry: true } : {}), ...(Number.isInteger(b.redo) && b.redo >= 0 ? { redo: b.redo as number } : {}), ...(code ? { code } : {}) };
+  // (A plain chat's mode: its terminals. Code mode's is in `code`.)
+  const may = b.allow === "edits" || b.allow === "all" ? { allow: b.allow as "edits" | "all" } : {};
+  if (talk) return { ...may, ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: true, talk, ...browser, ...seen };
+  return { ...may, ...browser, ...seen, ...(typeof b.chatId === "string" && b.chatId ? { chatId: b.chatId } : {}), text: String(b.text || "").slice(0, 200000), images, model: String(b.model || ""), tools: b.tools !== false, focus, research: b.research === true, ...(b.retry === true ? { retry: true } : {}), ...(Number.isInteger(b.redo) && b.redo >= 0 ? { redo: b.redo as number } : {}), ...(code ? { code } : {}) };
 }
 
 /** /api/runs and below. False: not one of them. */

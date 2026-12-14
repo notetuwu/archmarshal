@@ -171,7 +171,7 @@ export type Part =
   | { type: "thinking"; text: string }
   /** "asking": one of Archmarshal's own tools (server/own/tools.ts) waits for the person's OK, `ask` saying for what;
    *  `made`: what it made, offered to open. */
-  | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "asking" | "done" | "error"; note?: string; card?: Card; ask?: string; made?: Made;
+  | { type: "tool"; id: string; app: string; name: string; label: string; status: "running" | "asking" | "done" | "error"; note?: string; card?: Card; ask?: string; made?: Made; /** The pictures it took of the person's screen (server/own/screen.ts), as the model got them. */ shots?: Picture[];
       /** In conversation mode: what's said aloud for it when the model wrote nothing before calling it ("Opening Finance."). */
       say?: string }
   | Research
@@ -236,6 +236,9 @@ export interface ChatMessage { role: "user" | "assistant"; text?: string; images
 export interface ModelMessage {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
+  /** What Archmarshal adds to the person's message for the model (where they are, how the tasks stand): kept as it was
+   *  said, so what the model has read stays the same from turn to turn (server/chat.ts). */
+  note?: string;
   images?: Picture[];
   toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
   toolCallId?: string;

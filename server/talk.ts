@@ -40,15 +40,16 @@ export function talkLogged(b: unknown) {
 }
 
 /** What a turn in conversation mode carries: the work model the tasks are run by, for a turn that is news about a
- *  task (not the person speaking) that task, and the manner it's spoken in (shared/manner.ts; none: Plain). */
-export interface TalkTurn { work: string; news?: string; manner?: MannerTurn }
+ *  task (not the person speaking) that task, the manner it's spoken in (shared/manner.ts; none: Plain), and whether
+ *  the model thinks before it answers (false: it's told not to, and its thinking is left out of the chat). */
+export interface TalkTurn { work: string; news?: string; manner?: MannerTurn; think?: boolean; /** How much of the conversation it keeps in mind, in tokens, before the older part is summed up (unset: as in any chat). */ most?: number; /** Only talking (the Agent switch off): no tools, no tasks. */ just?: boolean }
 
 /** The conversation part of a request's body, checked. */
 export function talkOf(b: any): TalkTurn | undefined {
   const t = b?.talk;
   if (!t || typeof t.work !== "string") return undefined;
   const manner = mannerOf(t.manner);
-  return { work: t.work.slice(0, 200), ...(typeof t.news === "string" && /^[\w-]{1,80}$/.test(t.news) ? { news: t.news } : {}), ...(manner ? { manner } : {}) };
+  return { work: t.work.slice(0, 200), ...(typeof t.news === "string" && /^[\w-]{1,80}$/.test(t.news) ? { news: t.news } : {}), ...(manner ? { manner } : {}), ...(typeof t.think === "boolean" ? { think: t.think } : {}), ...(b.tools === false ? { just: true } : {}), ...(Number(t.most) > 0 ? { most: Math.max(4000, Math.min(200_000, Math.round(Number(t.most)))) } : {}) };
 }
 
 const MAX_STARTS = 4;
@@ -111,19 +112,24 @@ export function newsOf(conductor: string, taskId: string): { text: string; title
   return { title, text: `Finished. Its report:\n${lastAnswer(taskId).slice(0, 3000)}` };
 }
 
+/** How the conversation's tasks stand, for the model: with the person's message, never in the instructions, which would
+ *  make a model on this computer read everything again whenever a task moves on (chat.ts, `note`). */
+export function tasksNow(me: Chat): string {
+  const now = [...tasksOf(me.id)].map((id) => readChat(id)).filter((c): c is Chat => !!c).slice(-8).map((c) => `- ${c.id.slice(0, 8)} "${c.title}": ${stateOf(c.id).state}`);
+  return now.length ? `Your tasks so far:\n${now.join("\n")}` : "";
+}
+
 /** What the conversation model is told besides the conversation. The manner comes first and the rules after it, which
  *  say they win over it (shared/manner.ts). */
 export function talkSystem(me: Chat, t: TalkTurn, apps: LiveApp[] = []): string {
   const brand = readSettings().theme.brand, { project, folder } = whereOf(me);
-  const now = [...tasksOf(me.id)].map((id) => readChat(id)).filter((c): c is Chat => !!c).slice(-8).map((c) => { const s = stateOf(c.id); return `- ${c.id.slice(0, 8)} "${c.title}": ${s.state}${s.doing ? ` (${s.doing})` : ""}`; });
   return [
     `You are ${brand}, talking with the user by voice. Everything you write is spoken aloud. Today is ${new Date().toISOString().slice(0, 10)}.`,
     mannerLines(t.manner),
-    "Answer in one to three short sentences of plain speech, at most about 40 words, unless the user asks for more. No lists, no code, no markdown, no headings, no links, no emoji. Say what you are doing and what you need. Don't read out file paths or ids.",
-    `Showing the user something or looking something up you do yourself, at once, with a tool: taking them to a place or an app (go_to), and the apps' own tools, which can show their page at what was asked for and answer questions from the user's data. Anything that takes real work (changing files, a long analysis, research, writing something long) you hand to a background task with tasks_start, then say in a sentence that it's under way; when it's done, say what came of it in a sentence or two. The user keeps talking with you while tasks run. Your tasks are chats you started: chats_list (with mine) and chat_read say how they are doing, chat_send adds to a task's instructions, chat_stop stops one. Tasks are done by ${nameOf(t.work)}${project ? ` in the project ${project.name}` : folder ? ` in the folder ${folder}` : ", without a folder (it can use the user's apps)"}. Small talk and quick questions you know the answer to you answer yourself.`,
+    "Answer in one to three short sentences of plain speech, at most about 40 words, unless the user asks for more. Make the first sentence very short, a few words: it's spoken while the rest is still being made. No lists, no code, no markdown, no headings, no links, no emoji. Say what you are doing and what you need. Don't read out file paths or ids.",
+    t.just ? "You have no tools in this conversation: you only talk. Asked to do something on the computer or to look something up, say in a few words that switching on Agent in the message box lets you." : `Showing the user something or looking something up you do yourself, at once, with a tool: taking them to a place or an app (go_to), and the apps' own tools, which can show their page at what was asked for and answer questions from the user's data. Anything that takes real work (changing files, a long analysis, research, writing something long) you hand to a background task with tasks_start, then say in a sentence that it's under way; when it's done, say what came of it in a sentence or two. The user keeps talking with you while tasks run. Your tasks are chats you started: chats_list (with mine) and chat_read say how they are doing, chat_send adds to a task's instructions, chat_stop stops one. Tasks are done by ${nameOf(t.work)}${project ? ` in the project ${project.name}` : folder ? ` in the folder ${folder}` : ", without a folder (it can use the user's apps)"}. Small talk and quick questions you know the answer to you answer yourself.`,
     apps.length ? `The user's apps, whose tools you have:\n${apps.map((a) => `- ${a.name}: ${a.guide || a.description}`).join("\n")}\nAn app's tool result is often shown to the user as a card or on the app's page: then don't read it out, say in a sentence what they're looking at or the one thing that matters.` : "",
-    "Your words are spoken as you write them. Before a tool call write one short sentence (\"Opening Finance now.\", \"I'll start that now.\"), which is spoken while the tool runs; don't say it again after the tool has answered, say only what's new. A message that starts with \"Message from\" is news from one of your tasks, not the user: tell the user in a sentence or two what came of it, or that it failed and what could be done. When a task waits for the user's OK or answer, ask the user in one short question. Only after the user answered that in their own message, call tasks_decide: yes allows that one step only, no denies it. Never decide in their place, and never in a turn that is news from a task.",
-    now.length ? `Your tasks so far:\n${now.join("\n")}` : "",
+    t.just ? "" : "Your words are spoken as you write them. Before a tool call write one short sentence (\"Opening Finance now.\", \"I'll start that now.\"), which is spoken while the tool runs; don't say it again after the tool has answered, say only what's new. A message that starts with \"Message from\" is news from one of your tasks, not the user: tell the user in a sentence or two what came of it, or that it failed and what could be done. When a task waits for the user's OK or answer, ask the user in one short question. Only after the user answered that in their own message, call tasks_decide: yes allows that one step only, no denies it. Never decide in their place, and never in a turn that is news from a task.",
     readSettings().ai.instructions,
   ].filter(Boolean).join("\n\n");
 }
@@ -178,6 +184,44 @@ export function talkApp(conductor: string, t: TalkTurn): LiveApp {
     id: "tasks", name: "Tasks", description: "Background tasks of a conversation", icon: "bot", guide: "", builtIn: true, url: "", page: "", version: "",
     enabled: true, running: true, problem: "", wants: [], restart: false, examples: [], grants: { models: false, gmail: false, drive: false, cloud: false }, tools,
   };
+}
+
+/** Archmarshal's own tools the conversation has at hand; the others are in the list (tuck). */
+const AT_HAND = new Set(["go_to", "terminal_run", "screen_look", "chats_list", "chat_read", "chat_send", "chat_stop", "projects_list", "settings_read", "setting_change", "change_confirm"]);
+/** An app whose tools' descriptions are longer than this (in characters) has them in the list. */
+const BIG_APP = 8000;
+const sizeOf = (t: LiveTool) => t.name.length + t.description.length + JSON.stringify(t.parameters).length;
+
+/** The conversation's tools, with the ones it rarely needs kept as a list of names: what the model reads before its
+ *  first word is most of what a spoken answer waits for (93 tools were 27,000 tokens on 2026-12-14, 13 s of reading, the
+ *  trip planner's half of it). Nothing is taken away: `tools_show` tells how a listed tool is called, and `tools_use`
+ *  calls it (chat.ts takes it for a call of that tool itself, so it's shown, asked and answered as ever). The answer
+ *  of tools_show is added at the end, where adding costs little; the tools given never change because of it. */
+export function tuck(apps: LiveApp[]): LiveApp[] {
+  const listed: { app: LiveApp; tools: LiveTool[] }[] = [];
+  const out = apps.map((a) => {
+    const shown = a.tools.filter((t) => !t.hidden);
+    const away = a.id === "archmarshal" ? shown.filter((t) => !AT_HAND.has(t.name)) : a.id === "skills" || (a.id !== "tasks" && shown.reduce((n, t) => n + sizeOf(t), 0) > BIG_APP) ? shown : [];
+    if (!away.length) return a;
+    listed.push({ app: a, tools: away });
+    return { ...a, tools: a.tools.map((t) => (away.includes(t) ? { ...t, listed: true } : t)) };
+  });
+  if (!listed.length) return out;
+  const all = listed.flatMap((l) => l.tools), first = (t: LiveTool) => t.description.split(/(?<=[.:;])\s|\n/)[0].replace(/[.:;]$/, "").slice(0, 70);
+  const tool = (name: string, label: string, description: string, parameters: object, run: LiveTool["run"]): LiveTool => ({ name, label, description, parameters, hidden: false, saying: "One moment", run });
+  const tools = [
+    tool("tools_show", "Looking up a tool", `Tells how tools of this list are called, before you use them with tools_use. You have all of these, too: never say you can't do something that is in here.\n${listed.map((l) => `${l.app.name}:\n${l.tools.map((t) => `- ${t.name}: ${first(t)}`).join("\n")}`).join("\n")}`,
+      { type: "object", properties: { tools: { type: "array", items: { type: "string" }, description: "The names, one to four." } }, required: ["tools"] },
+      async (a) => {
+        const names = (Array.isArray(a.tools) ? a.tools : String(a.tools || "").split(/[\s,]+/)).map(String).slice(0, 4), hit = names.map((n) => all.find((t) => t.name === n)).filter((t): t is LiveTool => !!t);
+        if (!hit.length) throw new Error("None of those is in the list. Take the names as they stand there.");
+        return { text: `${hit.map((t) => `${t.name}: ${t.description}\nArguments (JSON Schema): ${JSON.stringify(t.parameters)}`).join("\n\n")}\n\nCall one with tools_use: its name as tool, its arguments as args.` };
+      }),
+    tool("tools_use", "Using a tool", "Calls a tool of the list of tools_show. Look up how it's called first (tools_show), unless you did so earlier in this conversation.",
+      { type: "object", properties: { tool: str("Its name."), args: { type: "object", description: "Its arguments, as tools_show told them." } }, required: ["tool"] },
+      async () => { throw new Error("Say which tool (tool): a name from the list of tools_show."); }),
+  ];
+  return [...out, { ...out[0], id: "tools", name: "More tools", description: "The tools used less often", icon: "wrench", guide: "", tools }];
 }
 
 /** /api/talk/… False: not one of them. */

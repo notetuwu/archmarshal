@@ -44,7 +44,7 @@
   "mode": {
     "agent": "Agent",
     "chat": "Chat",
-    "agentTip": "The model can use your apps",
+    "agentTip": "The model can use your apps and tools. Off, it only talks, which is faster.",
     "chatTip": "Let the model use your apps"
   },
   "place": {

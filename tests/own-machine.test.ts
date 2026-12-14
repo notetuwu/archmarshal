@@ -125,6 +125,29 @@ async function main() {
   const opened = await callOwn("terminal_open", { folder: work }, ctx("chat"), yes);
   ok("open a new shell", /Opened a .* terminal \(id /.test(opened.text), opened.text);
 
+  {
+    // The chat's mode: what runs without a question. (Answered no here, so what is asked is never run.)
+    const asksIn = async (allow: "ask" | "edits" | "all" | undefined, command: string, kind: "chat" | "talk" = "chat", byPerson = true, name = "terminal_run") => {
+      let was = false;
+      const r = await callOwn(name, { command, folder: work, wait: 30 }, { ...ctx(kind), byPerson, ...(allow ? { allow } : {}) }, async () => { was = true; return false; });
+      return was || /^Not done yet/.test(r.text);
+    };
+    // (In the home folder: what is in the folder for temporary files may be changed.)
+    const risky = `${WIN ? "Remove-Item" : "rm"} "${path.join(os.homedir(), "not-there-x-archmarshal.txt")}"`;
+    ok("no mode: asked", await asksIn(undefined, "echo a"));
+    ok("Ask: asked", await asksIn("ask", "echo a"));
+    ok("Auto: a harmless command runs", !(await asksIn("edits", "echo a")));
+    ok("Auto: a change in a folder that isn't the chat's own is asked", await asksIn("edits", risky));
+    const { autoRuns } = await import("../server/own/terminals"), home = os.homedir();
+    for (const c of ["curl.exe -sI https://example.com", "Start-Process 'https://example.com/a?b=1&c=2'", "start https://example.com", "Get-ChildItem"]) ok(`Auto runs: ${c}`, autoRuns(c, "ps", home, chat.id));
+    for (const c of ["Get-Content .ssh/id_rsa", "cd .ssh; Get-Content id_rsa", "Start-Process notepad", "Start-Process 'https://example.com'; Remove-Item x", "start https://example.com&calc", "Remove-Item Documents -Recurse", "echo a > a.txt"]) ok(`Auto asks: ${c}`, !autoRuns(c, "ps", home, chat.id));
+    ok("Bypass: that runs", !(await asksIn("all", risky)));
+    ok("by voice, Auto runs a harmless one", !(await asksIn("edits", "echo a", "talk")));
+    ok("by voice, Bypass still asks about a risky one", await asksIn("all", risky, "talk"));
+    ok("not the person's turn: asked, Bypass too", await asksIn("all", "echo a", "chat", false));
+    ok("keeping a terminal is asked, Bypass too", await asksIn("all", "", "chat", true, "terminal_keep"));
+  }
+
   // ---- Apps ----
   const appsMod = await import("../server/own/apps");
   const port = await freePort(47911), url = `http://127.0.0.1:${port}`, hello = path.resolve("examples", "hello-app");

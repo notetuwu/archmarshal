@@ -1378,12 +1378,20 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
   .steps-status-esc { display: none; }
 }
 
+/* A plain chat in a narrow window: its switches show only their icons too, before they run into each other. */
+.chat:not(.coding):not(.side) { container: plainchat / inline-size; }
+@container plainchat (max-width: 780px) {
+  .cp-label { display: none; }
+  .cp-mode { width: 30px; padding: 0; }
+}
+
 /* ---- The Code switch, the mode button with its menu, and the row above the text with the folder ---- */
 .cp-code.on { border-color: var(--accent); background: var(--accent-soft); }
 .cp-code.cant { opacity: .45; cursor: default; }
 .cp-code.cant:hover { color: var(--muted); background: transparent; }
 .steps-mode-wrap { position: relative; display: flex; flex: none; }
 .steps-mode { color: var(--ink); }
+.steps-mode.small { width: 30px; padding: 0; }
 .steps-mode .cp-label { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
 .steps-mode[data-mode="all"] { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); color: color-mix(in srgb, var(--warn) 65%, var(--ink)); }
 .steps-mode[data-mode="all"] .lucide { color: var(--warn); }

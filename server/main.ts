@@ -9,7 +9,7 @@ import { findModel, listModels } from "./ai";
 import { handleCatalog } from "./apps/catalog";
 import { findApps, startApp, startAppsMarked } from "./apps/launch";
 import { liveApps, manifestOf, restartApp } from "./apps/registry";
-import { compactChat, contextUse, forkChat, runAction, screenOf } from "./chat";
+import { compactChat, contextUse, forkChat, readAhead, runAction, screenOf } from "./chat";
 import { type Outgoing, SignedOut, contacts, deleteDraft, clientForCopy, cloudAccount, driveAccount, setDriveAccount, gmailAccounts, gmailSignOut, gmailToken, googleStatus, listLabels, listThreads, mailAttachment, mailInline, moveThread, parseClient, readDraft, readThread, saveDraft, sendMail, setClient, startGmailSignIn, unreadCount } from "./google";
 import { MAIL_TASKS, type MailAsk, mailAi, mailFind } from "./mail-ai";
 import { handleDesk } from "./mail-desk";
@@ -39,6 +39,7 @@ import { approve, compactCode, harnessCommands, setMode } from "./code/harness";
 import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
+import { LocalBusy, chatForApp, modelsForApp, readyRequest } from "./local";
 import { appOf, ports, sharedAi } from "./share";
 import { activityEvents, report } from "./activity";
 import { DATA, listChats, readChat, readSettings, settingsView, writeChat, writeSettings } from "./store";
@@ -106,6 +107,22 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/share/ai" && method === "GET") {
     const app = req.headers.origin ? null : appOf(req.headers.authorization);
     return app ? json(res, 200, sharedAi(app)) : json(res, 403, { error: "Not for you." });
+  }
+  // The models for an app that was granted them (local.ts): the list the chat's own menu has, asking before it uses one
+  // on this computer (a second is never loaded beside the one that is: 409), and an answer asked through here.
+  if (p === "/api/share/models" || p === "/api/share/ready" || p === "/api/share/chat") {
+    const app = req.headers.origin ? null : appOf(req.headers.authorization);
+    if (!app?.grants.models) return json(res, 403, { error: "This app wasn't given the AI models (Settings → Apps)." });
+    if (p === "/api/share/models" && method === "GET") return json(res, 200, await modelsForApp());
+    if (method !== "POST") return json(res, 404, { error: "Not found" });
+    const gone = new AbortController();
+    res.on("close", () => { if (!res.writableEnded) gone.abort(); });
+    try {
+      const b = await body(req);
+      if (p === "/api/share/chat") return json(res, 200, await chatForApp(b, gone.signal));
+      await readyRequest(b, gone.signal);
+      return json(res, 200, { ok: true });
+    } catch (e) { return json(res, e instanceof LocalBusy ? 409 : 502, { error: (e as Error).message }); }
   }
   // The same, for mail: a token that reads one connected Gmail account for the next hour or so (never the sign-in).
   if (p === "/api/share/gmail-token" && method === "GET") {
@@ -301,6 +318,7 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/update" || p.startsWith("/api/update/")) { if (await handleUpdate(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return; }
   if (p.startsWith("/api/desktop/")) { if (handleDesktop(method || "GET", p, (status, b) => json(res, status, b))) return; }
   if (method === "POST" && p === "/api/talk/log") { talkLogged(await body(req)); return json(res, 200, { ok: true }); }
+  if (p === "/api/talk/warm" && method === "POST") return json(res, 200, await readAhead(await body(req)));
   if (p.startsWith("/api/talk/") && handleTalk(method || "GET", p, (status, b) => json(res, status, b))) return;
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.

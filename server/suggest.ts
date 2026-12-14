@@ -4,7 +4,8 @@
 import { askModel, findModel } from "./ai";
 import { strataRunning } from "./strata";
 import { readChat } from "./store";
-import type { ChatMessage } from "../shared/types";
+import { lastAsked } from "./chat";
+import type { ChatMessage, ModelMessage } from "../shared/types";
 
 const SYSTEM = `You predict what a person will write next to their assistant. You are shown the end of their conversation. Reply with the one message the person would most likely send now, exactly as they would type it, in their voice and their language: 2 to 12 words, one line, no quotes, no explanation.
 
@@ -31,7 +32,10 @@ export async function suggestNext(b: any, signal?: AbortSignal): Promise<{ text:
   try {
     answer = await askModel({
       ...found, tools: [], signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000), onText: () => {}, onThinking: () => {},
-      messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `The end of the conversation:\n\n${tail}\n\nThe person's next message:` }],
+      // (Strata keeps one conversation in mind: asked on its own, this made the chat's next answer wait until everything
+      // was read again. So it's asked as the chat's next message, when the chat was what was asked last.)
+      ...(found.provider.id === "strata" && lastAsked?.chatId === chat.id && lastAsked.model === b.model ? { tools: lastAsked.tools, messages: [...lastAsked.messages, { role: "user" as const, content: `${SYSTEM}\n\nThat is asked of you now, about this conversation: the person's next message, and nothing else. Call no tool.` }] } : {
+      messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `The end of the conversation:\n\n${tail}\n\nThe person's next message:` }] as ModelMessage[] }),
     });
   } catch { return { text: "" }; }
   const line = answer.text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0] || "";

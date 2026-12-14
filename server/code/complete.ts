@@ -18,6 +18,7 @@
 // which project a folder belongs to, and refuses.
 import fs from "node:fs";
 import path from "node:path";
+import { roomFor } from "../local";
 import { strataReady } from "../strata";
 import { DEFAULT_HIDE, type Project } from "../../shared/projects";
 import type { Provider } from "../../shared/types";
@@ -108,6 +109,8 @@ function chatMessages(j: Job) {
 /** Which Ollama models can't fill in the middle, or can't have their thinking switched off (found by asking once). */
 const noInsert = new Set<string>(), noThinkSwitch = new Set<string>();
 async function ollama(j: Job): Promise<string> {
+  // (A suggestion comes by itself while typing: it never puts another model out.)
+  await roomFor(j.provider, j.model, true);
   const p = j.provider, options = { num_predict: SIZES[j.size].tokens, temperature: 0.1, num_ctx: readSettings().ai.numCtx };
   if (!j.wake) {
     // (Asking Ollama for a model that isn't loaded loads it, which takes a while and the graphics card's memory: a
@@ -144,6 +147,7 @@ async function openAi(j: Job): Promise<string> {
     if (!served.includes(j.model.toLowerCase())) {
       if (!j.wake) throw new Bad(409, `Strata isn't running ${j.model} right now, and a suggestion doesn't start a model. Start it from a chat, or allow it under Settings → Code editor ("Start the model when it isn't running").`);
       // (Starting takes longer than a suggestion waits: the model goes on starting, and the next one is answered.)
+      await roomFor(p, j.model, true);
       try { await strataReady(j.model, j.signal); }
       catch (e) { throw j.signal.aborted ? new Bad(409, `Strata is starting ${j.model}: suggestions come once it's running.`) : e; }
     }

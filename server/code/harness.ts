@@ -32,6 +32,7 @@ import { judge } from "./policy";
 import { afterTurn } from "./tests";
 import { readProject } from "../projects";
 import { readChat, writeChat } from "../store";
+import { roomFor } from "../local";
 import { strataReady } from "../strata";
 import { circles, type Nudge } from "./circles";
 import { answerOk, takeMade } from "../own/ask";
@@ -195,6 +196,7 @@ async function reach(found: CodeRun["found"], signal?: AbortSignal) {
     if (!ok) throw new Error(`Strata isn't answering at ${ai.strataUrl}. Start it (Settings → Local models), then send this again.`);
   }
   if (how === "ollama") {
+    await roomFor(found.provider, found.model);
     // (Nothing is loaded by this: without a model named it only says so, in Anthropic's words if it speaks them.)
     const at = found.provider.baseUrl, far = found.provider.place === "network";
     const status = await fetch(`${at}/v1/messages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(far ? 10000 : 4000) }).then((r) => r.status, () => 0);
@@ -229,7 +231,7 @@ const isPlanFile = (file: string | undefined) => !!file && /\/(claude-config|\.c
 
 /** What Strata says it's at, in the status line's words ("" when it's only thinking or writing text, which the page
  *  already shows). Reading a long conversation in is the slow part of a step: it says how far it got. */
-function phaseWords(live: any): string {
+export function phaseWords(live: any): string {
   if (!live || live.state === "idle") return "";
   const phase = String(live.phase || "");
   const tool = /tool call: *(\w+)/i.exec(phase)?.[1];

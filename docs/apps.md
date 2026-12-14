@@ -142,7 +142,7 @@ Messages between the page and the portal (`window` `message` events):
 | From your page (`parent.postMessage`) | Meaning |
 | --- | --- |
 | `{ type: "portal-app-ready", app: "<id>" }` | The page is up. Send it once loaded |
-| `{ type: "portal-open-settings", app: "<id>" }` | Show the portal's settings |
+| `{ type: "portal-open-settings", app: "<id>" }` | Show the portal's settings, at its AI models: what your own settings link to in place of model settings |
 | `{ type: "portal-activity", app: "<id>", … }` | You're busy with something: see [Showing progress](#showing-progress) |
 | `{ type: "portal-view", app: "<id>", view }` | What the page shows now: see [What is on screen](#what-is-on-screen) |
 
@@ -190,6 +190,10 @@ Authorization: Bearer <x-portal-token>
 - **`searxng`** (for every app, nothing to grant): the SearXNG the person set up under **Settings → Web search**, or `null`. Search the web through it (`GET <url>/search?q=…&format=json`) instead of setting up a search engine of your own. If it doesn't answer (Docker is closed after a restart of the computer), `POST <x-portal-url>/api/share/searxng/start` with the same `Authorization` header: the portal starts Docker and SearXNG and answers `{ "ok": true, "url": … }` once searches work, which can take a minute or two.
 
 - With **`models`** granted: the person's API keys and local model servers, so your app uses the models they set up once instead of asking for its own. `ollamaUrl` speaks Ollama's API. `strataUrl` is Strata, which serves one model at a time over the OpenAI chat API (`<strataUrl>/v1`), as every entry of `localServers` does (each is `[name, address without /v1]`, Strata's among them). The portal installs both and gets their models under **Settings → AI models**; an app inside it doesn't install or start them itself.
+  **Inside the portal, use its models and none of your own settings**: hide your model, server and key settings there (they are for when your app runs on its own), and never start a model by yourself. With the same `Authorization` header:
+  - `GET <x-portal-url>/api/share/models`: every model the portal's own menu has, `{ "models": [{ "id", "name", "provider", "providerId", "place": "here" | "network" | "online", "local", "loaded", "tools", "vision", "kind", "url" }], "current": "<id>" }`. `current` is what to use unless the person picks another: the one loaded now, else the one new chats start with (`""`: neither). `kind` and `url` are there for a server you can ask yourself.
+  - `POST <x-portal-url>/api/share/chat` with `{ "model": "<id>", "messages": […], "tools": [{ "name", "description", "parameters" }] }`: one answer of any of them, `{ "text", "thinking", "toolCalls": [{ "id", "name", "args" }] }`. Messages are `{ role, content, images?: [{ type, data }], toolCalls?, toolCallId?, toolName? }`.
+  - `POST <x-portal-url>/api/share/ready` with `{ "url": "http://127.0.0.1:11434", "name": "<model>" }` (or `{ "model": "<id>" }`): ask this **before every request you send to a local server yourself**. `200`: go ahead: yours is ready, or has the place of the one that was loaded. `409`: the loaded one is at work and stays, so yours must not be asked for (two at once can take the computer down); show its `error` to the person. Ask only when the person uses a feature that needs a model, never when your page opens. For work that starts by itself send `"auto": true` (here and to `chat`): it only goes ahead when nothing else is loaded.
 - With **`gmail`** granted: the connected accounts, and `GET <x-portal-url>/api/share/gmail-token?email=…` for a token that reads one account's mail for about an hour.
 - With **`drive`** granted (and a Google account connected with Drive): `"drive": { "email": "…" }` in the answer above, and `GET <x-portal-url>/api/share/drive-token` for a token that uses that account's Google Drive (and nothing else) for about an hour. Your app then needs no Google sign-in of its own.
 

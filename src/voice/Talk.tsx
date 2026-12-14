@@ -27,7 +27,7 @@ import { AudioLines, Check, ChevronDown, CircleHelp, LoaderCircle, Mic, MicOff, 
 import type { ChatMessage, ModelList } from "../../shared/types";
 import { ADDRESS_MOST, MANNERS, NAME_MOST, OWN_COUNT, OWN_MOST, sampleOf, type MannerPreset, type MannerTurn } from "../../shared/manner";
 import type { ChatRun } from "../../shared/projects";
-import { api } from "../api";
+import { api, post } from "../api";
 import { Projects } from "../projects/runs";
 import { ModelPick } from "../code/settings/AiSettings";
 import { isSpeaking, onSpeaking, pauseSpeaking, resumeSpeaking, speak, speakable, speakLines, stopSpeaking, voiceIsReal, voiceReady } from "./talkSpeech";
@@ -56,9 +56,15 @@ export interface TalkPrefs {
   own: OwnManner[];
   /** What's said is sent without its "um"s and words said twice (tidy.ts). */
   tidy: boolean;
+  /** The model thinks before it answers (off: it's told not to, and what it thinks is left out of the chat). */
+  think: boolean;
   /** How long a pause sends what was said. */
   wait: Wait;
+  /** How much of the conversation the model keeps in mind, in thousands of tokens (0: as much as any chat). */
+  keeps: number;
 }
+/** What there is to pick for it. */
+export const KEEPS = [8, 16, 32, 0];
 export interface OwnManner { id: string; name: string; text: string }
 const KEY = "portal-talk";
 const cleanOwn = (v: unknown): OwnManner[] => (Array.isArray(v) ? v : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && typeof m.text === "string")
@@ -73,7 +79,7 @@ export const WAITS: [Wait, string, string, number][] = [
 const clean = (v: Partial<TalkPrefs> | null): TalkPrefs => {
   const own = cleanOwn(v?.own), m = typeof v?.manner === "string" ? v.manner : "";
   const manner = MANNERS.some((x) => x.id === m) || own.some((x) => `own:${x.id}` === m) ? m : "plain";
-  return { model: typeof v?.model === "string" ? v.model : "", always: v?.always !== false, deaf: v?.deaf === true, tidy: v?.tidy !== false, wait: WAITS.some((w) => w[0] === v?.wait) ? v!.wait! : "normal", manner, address: typeof v?.address === "string" ? v.address.slice(0, ADDRESS_MOST) : "", own };
+  return { model: typeof v?.model === "string" ? v.model : "", always: v?.always !== false, deaf: v?.deaf === true, tidy: v?.tidy !== false, think: v?.think !== false, keeps: KEEPS.includes(v?.keeps as number) ? v!.keeps! : 16, wait: WAITS.some((w) => w[0] === v?.wait) ? v!.wait! : "normal", manner, address: typeof v?.address === "string" ? v.address.slice(0, ADDRESS_MOST) : "", own };
 };
 /** The person's own manner in use, if it's one of theirs. */
 export const ownInUse = (p: TalkPrefs) => p.own.find((x) => `own:${x.id}` === p.manner);
@@ -183,6 +189,17 @@ export function TalkSettings({ onNote }: { onNote: (note: string) => void }) {
       </div>}
       {p.always && <span className="muted small">{t(WAITS.find((w) => w[0] === p.wait)?.[2] || "talkSettings.waitOptions.normalHint")}</span>}
       <label className="check"><input type="checkbox" checked={p.tidy} onChange={(e) => { setTalkPrefs({ tidy: e.target.checked }); onNote(t("common:actions.saved")); }} /> {t("talkSettings.tidy")}</label>
+      <label className="check"><input type="checkbox" checked={p.think} onChange={(e) => { setTalkPrefs({ think: e.target.checked }); onNote(t("common:actions.saved")); }} /> {t("talkSettings.think")}</label>
+      <span className="muted small">{t("talkSettings.thinkHint")}</span>
+      <div className="ai-set-rows">
+        <div className="ai-set-row">
+          <span>{t("talkSettings.keeps")}</span>
+          <div className="seg" role="group" aria-label={t("talkSettings.keeps")}>
+            {KEEPS.map((k) => <button type="button" key={k} className={p.keeps === k ? "on" : ""} aria-pressed={p.keeps === k} onClick={() => { setTalkPrefs({ keeps: k }); onNote(t("common:actions.saved")); }}>{k ? t("talkSettings.keepsSize", { size: k }) : t("talkSettings.keepsAll")}</button>)}
+          </div>
+        </div>
+      </div>
+      <span className="muted small">{t("talkSettings.keepsHint")}</span>
     </div>
     <h2>{t("manner.heading")}</h2>
     <MannerSettings onNote={onNote} />
@@ -427,8 +444,10 @@ const sameLine = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")
 /** An answer that has begun: any text, or a tool or step. */
 const begun = (m?: ChatMessage) => !!m && m.role === "assistant" && (m.parts || []).some((p) => (p.type === "text" ? !!p.text.trim() : p.type !== "thinking"));
 
-export function useTalk({ chatId, paceKey, model, models, busy, messages, voice, send, redo, stopReply, onOpenSettings }: {
-  chatId: string | null; model: string; models: ModelList; busy: boolean; messages: (ChatMessage & { live?: boolean; error?: string })[]; voice: VoiceLike;
+export function useTalk({ agent, chatId, paceKey, model, models, busy, messages, voice, send, redo, stopReply, onOpenSettings }: {
+  /** It may use tools and start tasks (the Agent switch); off: it only talks. */
+  agent: boolean;
+  chatId: string | null; model: string; models: ModelList; busy: boolean; messages: (ChatMessage & { live?: boolean; error?: string; says?: string })[]; voice: VoiceLike;
   /** What the view knows its answers by: the answer at `i` is drawn paced under `${paceKey}:${i}` (pace.ts). */
   paceKey: string;
   /** Sends it; why not, when it can't be sent now (no model picked, or still answering). */
@@ -752,7 +771,17 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
 
   // ---- What a turn is sent with ----
   /** The part of a message's body that makes it a turn of the conversation. */
-  const turn = (n?: News) => { const m = mannerTurn(p); return { model: talker, tools: true, research: false, talk: { work: model, ...(n ? { news: n.taskId } : {}), ...(m ? { manner: m } : {}) } }; };
+  const turn = (n?: News) => { const m = mannerTurn(p); return { model: talker, tools: agent, research: false, talk: { work: model, think: p.think, ...(p.keeps ? { most: p.keeps * 1000 } : {}), ...(n ? { news: n.taskId } : {}), ...(m ? { manner: m } : {}) } }; };
+  // While nobody talks, a model on this computer reads the conversation in already, so the next answer needn't wait for
+  // it (server/chat.ts, readAhead: it does nothing when it's read, or anything else needs the model).
+  const warm = useRef(() => {});
+  warm.current = () => { if (!now.current.busy && talker) void post("/api/talk/warm", { chatId, ...turn() }).catch(() => {}); };
+  useEffect(() => {
+    if (!on || !active || busy) return;
+    warm.current();
+    const every = window.setInterval(() => warm.current(), 8000);
+    return () => window.clearInterval(every);
+  }, [on, active, busy, chatId, talker, agent]);
   /** What was said by push to talk (voice/Voice.tsx), or `talk:heard` for a test: sent as the person's message. */
   const heard = (text: string) => { talkLog("heard", `${text}${noWords(text) ? " (no words: dropped)" : ""}`); if (!noWords(text)) void deliver(text); };
   useEffect(() => {
@@ -779,6 +808,7 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
   ) : null;
   const ptt = voice.state === "recording" || voice.state === "asking";
   const err = hear?.s === "error";
+  const says = messages.at(-1)?.live ? messages.at(-1)?.says : "";
   type Shown = [typeof Mic, string, boolean, Conversation["kind"]];
   const [Icon, words, metered, kind]: Shown = !active ? [AudioLines, t("talk.status.paused"), false, "paused"]
     : p.always ? (
@@ -788,12 +818,12 @@ export function useTalk({ chatId, paceKey, model, models, busy, messages, voice,
       : wrapping && !phase ? [LoaderCircle, t("talk.status.getting"), false, "getting"]
       : phase ? [Mic, heardText ? t("talk.status.hearingText", { heard: heardText }) : t("talk.status.hearing"), true, "hearing"]
       : speaking ? [Volume2, t("talk.status.speaking"), false, "speaking"]
-      : busy ? [LoaderCircle, t("talk.status.thinking"), false, "thinking"]
+      : busy ? [LoaderCircle, says || t("talk.status.thinking"), false, "thinking"]
       : note ? [TriangleAlert, note, false, "warn"]
       : [Mic, t("talk.status.listening"), true, "listening"])
     : ptt ? [Mic, voice.state === "asking" ? t("talk.status.opening") : t("talk.status.recording"), true, "hearing"]
     : voice.state === "wrapping" ? [LoaderCircle, t("talk.status.getting"), false, "getting"]
-    : busy ? [LoaderCircle, t("talk.status.thinking"), false, "thinking"]
+    : busy ? [LoaderCircle, says || t("talk.status.thinking"), false, "thinking"]
     : speaking ? [Volume2, t("talk.status.speaking"), false, "speaking"]
     : note ? [TriangleAlert, note, false, "warn"]
     : [AudioLines, t("talk.status.push"), false, "push"];

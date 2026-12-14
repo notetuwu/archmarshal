@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { gpuInfo } from "./ollama";
 import { readSettings, writeSettings } from "./store";
+import { loadedLocal, roomForStrata } from "./local";
 import { runStates } from "./runs";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -337,10 +338,12 @@ function launch(family: string, model: string, restart: boolean, id?: string, af
   const watch = watchJob(mine);
   // (Strata never restarts a model that already serves these very choices, it only prints its address: started
   // afresh means stopped first.)
-  if (afresh) {
-    mine.line = "Stopping the model that runs…";
-    void strata(["launch", "--stop"], 200_000).then(() => { if (mine.phase === "running" && live.job === mine) begin(); });
-  } else begin();
+  // (And what Ollama or another server has loaded is taken out first: two at once don't fit the graphics card.)
+  void (async () => {
+    try { await roomForStrata(); } catch (e) { if (mine.phase === "running") { mine.phase = "error"; mine.error = errMsg(e); } clearInterval(watch); return; }
+    if (afresh && mine.phase === "running") { mine.line = "Stopping the model that runs…"; await strata(["launch", "--stop"], 200_000); }
+    if (mine.phase === "running" && live.job === mine) begin(); else clearInterval(watch);
+  })();
   function begin() {
   let child: ChildProcess;
   // --yes never restarts a model that is serving other choices; --restart does (asked for by a click on Run).
@@ -379,13 +382,28 @@ function launch(family: string, model: string, restart: boolean, id?: string, af
   }
 }
 
+/** The model Strata has loaded or is starting now (asked without starting anything); empty: none. */
+export async function strataNow(): Promise<string[]> {
+  const job = live.job?.phase === "running" ? live.job : null;
+  return job ? [job.id || job.model] : serving();
+}
+/** Why Strata's model can't be taken out now; "" when it can. */
+export async function strataInUse(): Promise<string> {
+  if (live.job?.phase === "running") return "is just being started";
+  return (await strataUse())?.busy || chatsAtWork() ? "is answering something" : "";
+}
+/** Stops the model Strata serves, and waits until it's out of memory. */
+export async function stopStrata(): Promise<void> {
+  const r = await strata(["launch", "--stop"], 200_000);
+  if (r.code !== 0 || await up()) throw new Error((r.err || r.out).trim().slice(-300) || "Strata couldn't stop its model, so no other was loaded.");
+}
 /** Strata is answering right now (asked without starting anything). */
 export const strataRunning = () => up();
 
 /** Starts the model last run here, if Strata is installed and serves nothing. For the start of Archmarshal. */
 export async function ensureStrata() {
   const [family, model] = readSettings().ai.strataModel.split("/");
-  if (!model || !localPort() || !strataBin() || live.job?.phase === "running" || await up()) return;
+  if (!model || !localPort() || !strataBin() || live.job?.phase === "running" || await up() || (await loadedLocal()).length) return;
   console.log(`Strata is installed but serves nothing; starting ${model}.`);
   launch(family, model, false);
 }

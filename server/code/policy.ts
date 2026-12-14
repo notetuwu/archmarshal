@@ -1070,10 +1070,11 @@ function judgeText(src: string, st: St): Verdict {
   return OK;
 }
 
-/** A shell command, as the Bash tool ("bash") or the PowerShell tool ("ps") would run it. */
-export function judgeCommand(command: string, shellKind: "bash" | "ps", ctx: PolicyCtx): Verdict {
+/** A shell command, as the Bash tool ("bash") or the PowerShell tool ("ps") would run it. `start`: the folder it starts
+ *  in, when that isn't the chat's own (own/terminals.ts). */
+export function judgeCommand(command: string, shellKind: "bash" | "ps", ctx: PolicyCtx, start = ctx.cwd): Verdict {
   if (!command.trim()) return OK;
-  return judgeText(command, { ctx, cwd: path.resolve(ctx.cwd), shell: shellKind, depth: 0 });
+  return judgeText(command, { ctx, cwd: path.resolve(start), shell: shellKind, depth: 0 });
 }
 
 /** The harness's tools that touch nothing outside the conversation. */

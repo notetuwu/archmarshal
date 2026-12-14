@@ -94,6 +94,12 @@
       "patientHint": "Sends after about two seconds."
     },
     "tidy": "Remove filler words",
+    "think": "Let it think before answering",
+    "thinkHint": "Off, it answers sooner and its thinking is left out of the chat. A server that can't switch it off keeps thinking, but it isn't shown.",
+    "keeps": "Conversation memory",
+    "keepsSize": "{{size}}k",
+    "keepsAll": "Like any chat",
+    "keepsHint": "In tokens. When it's full, the older part is summed up. Less means shorter waits when the model has to read the conversation again.",
     "modelAria": "Model for conversation: {{model}}",
     "modelAriaNone": "Model for conversation: the chat's own"
   },

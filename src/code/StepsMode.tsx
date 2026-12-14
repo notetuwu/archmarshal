@@ -211,11 +211,19 @@ function useAway(open: boolean, wrap: RefObject<HTMLElement | null>, close: () =
   }, [open]);
 }
 
+const CHAT_ALLOW = "portal-chat-allow", ORDER_CHAT: CodeAllow[] = ["ask", "edits", "all"];
+/** A plain chat's mode (Agent on, or a conversation): what it may do in the terminals without asking. Kept in the
+ *  browser, apart from code mode's. `now` reads it when a message is sent. */
+export function useChatMode() {
+  const [allow, set] = useState<CodeAllow>(() => { const a = localStorage.getItem(CHAT_ALLOW) as CodeAllow; return ORDER_CHAT.includes(a) ? a : "ask"; });
+  return { allow, button: <ModeMenu small allow={allow} order={ORDER_CHAT} onAllow={(a) => { set(a); localStorage.setItem(CHAT_ALLOW, a); }} /> };
+}
+
 /** The mode button (icon and name) and, while open, the menu beside it: each mode with its icon, name and what it
  *  does, a tick on the one that's on. The trip planner's (companion.ts there). It opens to whichever side has more
  *  room (as the model's menu does, ModelMenu.tsx) and never leaves the window: capped to the room it has, scrolling
  *  inside when it's still too tall (a project's Overview stands its message box high, with little room above). */
-function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void; order: CodeAllow[]; /** The mode can't be changed (a chat that keeps going). */ fixed?: boolean }) {
+function ModeMenu({ allow, onAllow, order, fixed, small }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void; order: CodeAllow[]; /** A plain chat's (ChatMode): the icon alone, and what the modes mean for its terminals. */ small?: boolean; /** The mode can't be changed (a chat that keeps going). */ fixed?: boolean }) {
   const { t } = useTranslation("code");
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(true);
@@ -237,20 +245,21 @@ function ModeMenu({ allow, onAllow, order, fixed }: { allow: CodeAllow; onAllow:
     return () => window.removeEventListener("resize", fit);
   }, [open]);
   const m = MODES[allow], Icon = m.icon;
+  const words = (k: CodeAllow, what: "label" | "tip") => t(small ? `stepsMode.chatModes.${k as "ask" | "edits" | "all"}.${what}` : MODES[k][what]);
   if (fixed) return <span className="cp-tool cp-mode steps-mode fixed" data-mode={allow} title={t("stepsMode.fixedTip")}><Icon /><span className="cp-label">{t(m.label)}</span></span>;
   return (
     <div className="steps-mode-wrap" ref={wrap}>
-      <button type="button" className="cp-tool cp-mode steps-mode" data-mode={allow} aria-haspopup="menu" aria-expanded={open} title={t("stepsMode.modeTip")} onClick={() => setOpen((o) => !o)}>
-        <Icon /><span className="cp-label">{t(m.label)}</span>
+      <button type="button" className={`cp-tool cp-mode steps-mode${small ? " small" : ""}`} data-mode={allow} aria-haspopup="menu" aria-expanded={open} aria-label={small ? words(allow, "label") : undefined} title={small ? `${words(allow, "label")}: ${words(allow, "tip")}` : t("stepsMode.modeTip")} onClick={() => setOpen((o) => !o)}>
+        <Icon />{!small && <span className="cp-label">{t(m.label)}</span>}
       </button>
       {open && (
         <div className={`cp-mode-menu${up ? " up" : " down"}`} role="menu">
-          <div className="cp-mode-head">{t("stepsMode.modeHead")} <span className="muted">{t("stepsMode.modeHeadKey")}</span></div>
+          <div className="cp-mode-head">{t(small ? "stepsMode.chatModes.head" : "stepsMode.modeHead")} {!small && <span className="muted">{t("stepsMode.modeHeadKey")}</span>}</div>
           {order.map((k) => {
             const I = MODES[k].icon;
             return (
               <button type="button" key={k} role="menuitemradio" aria-checked={k === allow} className={`cp-mode-item${k === allow ? " on" : ""}`} data-mode={k} onClick={() => { onAllow(k); setOpen(false); }}>
-                <I /><span><b>{t(MODES[k].label)}</b><small>{t(MODES[k].tip)}</small></span>{k === allow && <Check className="cp-mode-on" />}
+                <I /><span><b>{words(k, "label")}</b><small>{words(k, "tip")}</small></span>{k === allow && <Check className="cp-mode-on" />}
               </button>
             );
           })}

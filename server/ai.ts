@@ -10,6 +10,7 @@ import { askClaude, claudeModels, findClaude } from "./claude";
 import { canCode } from "./code/harness";
 import { countGemini } from "./usage";
 import { readSettings } from "./store";
+import { roomFor } from "./local";
 import { strataInstalled, strataReady } from "./strata";
 
 export interface ToolDef { name: string; description: string; parameters: object }
@@ -17,7 +18,15 @@ export interface Answer { text: string; toolCalls: { id: string; name: string; a
 interface Ask {
   provider: Provider; model: string; messages: ModelMessage[]; tools: ToolDef[]; signal: AbortSignal;
   onText: (delta: string) => void; onThinking: (delta: string) => void;
+  /** The model is told not to think (conversation mode's "Let it think" off). A server that can't switch it off is
+   *  left as it is; the caller then leaves the thinking out of the answer. */
+  noThink?: boolean;
+  /** At most this many tokens written (reading a conversation in ahead of time writes one). */
+  most?: number;
 }
+
+/** Ollama models that can't have their thinking switched off (found by asking once, as in code/complete.ts). */
+const noThinkOff = new Set<string>();
 
 /** The model can't call tools: the caller asks again without them. */
 export class NoToolsError extends Error {}
@@ -211,13 +220,21 @@ async function askOllama(a: Ask): Promise<Answer> {
     ? { role: "assistant", content: m.content, tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.args } })) }
     : m.role === "tool" ? { role: "tool", content: m.content, tool_name: m.toolName }
     : { role: m.role, content: m.content, ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}) });
-  const res = await fetch(`${a.provider.baseUrl}/api/chat`, {
+  await roomFor(a.provider, a.model);
+  const send = (noThink: boolean) => fetch(`${a.provider.baseUrl}/api/chat`, {
     method: "POST", signal: a.signal, headers: { "Content-Type": "application/json", ...auth(a.provider) },
     body: JSON.stringify({
       model: a.model, messages, stream: true, options: { num_ctx: readSettings().ai.numCtx },
       ...(a.tools.length ? { tools: a.tools.map((t) => ({ type: "function", function: t })) } : {}),
+      ...(noThink ? { think: false } : {}),
     }),
   });
+  let res = await send(!!a.noThink && !noThinkOff.has(a.model));
+  if (!res.ok && a.noThink && !noThinkOff.has(a.model)) {
+    // (A model that can't have its thinking switched off says so: left as it is from then on.)
+    const why = await res.clone().text().catch(() => "");
+    if (/think/i.test(why)) { noThinkOff.add(a.model); res = await send(false); }
+  }
   if (!res.ok) await failure(res);
   const out: Answer = { text: "", toolCalls: [] };
   for await (const line of lines(res)) {
@@ -254,6 +271,10 @@ async function askOpenAi(a: Ask): Promise<Answer> {
       // (Strata answers a request without sampling settings at the model card's temperature of 1.0, and its release
       // notes say a reply then sometimes skips a tool call: with tools, a lower one is asked for.)
       ...(a.provider.id === "strata" && a.tools.length ? { temperature: 0.6 } : {}),
+      // (Local servers are llama.cpp's kind: this keeps a thinking model from thinking when it was told not to,
+      // as for code completion, code/complete.ts. Online services have no such switch.)
+      ...(a.most ? { max_tokens: a.most } : {}),
+      ...(a.noThink && a.provider.place !== "online" ? { chat_template_kwargs: { enable_thinking: false } } : {}),
     }),
   });
   // (A Gemini key's requests a day are limited per model, and Google doesn't say how many were made: counted here.)

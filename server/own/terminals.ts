@@ -2,8 +2,9 @@
 // left bar). Seeing them, opening one (a shell in a folder, or a kept one, SSH included), keeping a shell in the left
 // bar, running a command in one and reading what it printed.
 //
-// A command is asked every time, in every mode, with the command itself and where it runs (the folder, or the other
-// computer by name for SSH). Before it's asked it goes through code mode's reading (server/code/policy.ts): what is
+// A command is asked with the command itself and where it runs (the folder, or the other computer by name for SSH),
+// unless the chat's mode lets it through: Auto a new shell's command that code mode's reading finds nothing against
+// (changing files only in the chat's own folder), Bypass any on this computer. SSH is asked every time. Before it's asked it goes through code mode's reading (server/code/policy.ts): what is
 // refused there in every mode (ending programs by their name) is refused here; what code mode's Auto would ask about
 // is said in the question. A command that doesn't end within its time is left running, and the answer says so.
 //
@@ -16,6 +17,9 @@ import os from "node:os";
 import path from "node:path";
 import type { SavedTerm, TermInfo } from "../../shared/term";
 import { endsOthers, judgeCommand } from "../code/policy";
+import { hidden, scopeOf } from "../code/scope";
+import { readProject } from "../projects";
+import { readChat } from "../store";
 import { termKeep, termKept, termOpen, termOutput, termSessions, termShells, termTap, termType } from "../term";
 import type { Kind, OwnResult, OwnTool, Proposal } from "./tools";
 import { Refused } from "./where";
@@ -96,6 +100,32 @@ function folderPick(said: unknown): string {
   try { dir = fs.statSync(folder).isDirectory(); } catch { /* not there */ }
   if (!dir) throw new Refused(`${folder} isn't a folder on this computer.`);
   return folder;
+}
+
+/** The folder of a new shell: the one given, or with none given the chat's own folder (its project's), else the home
+ *  folder. (A model asked for a plain curl used to be refused, and then asked the user for a folder.) */
+function folderOr(said: unknown, chatId: string): string {
+  if (typeof said === "string" && said.trim()) return folderPick(said);
+  return ownFolder(chatId) || folderPick(os.homedir());
+}
+/** The chat's own folder (its project's); "" when it has none, or it's gone. */
+function ownFolder(chatId: string): string {
+  const c = readChat(chatId), own = c?.place?.path || c?.code?.folder || (c?.project && readProject(c.project)?.folder) || "";
+  try { return own ? folderPick(own) : ""; } catch { return ""; }
+}
+/** Whether Auto runs the command in a new shell unasked. The folder is the model's choice (or the home folder), so it
+ *  gives no leave to change anything there: only the chat's own folder does, and the one for temporary files. cmd's
+ *  own way of writing commands isn't read with certainty, so those are asked. */
+export function autoRuns(command: string, shell: Shell, folder: string, chatId: string): boolean {
+  if (shell === "cmd") return false;
+  // (A web page in the person's own browser: the one window that may open by itself. Nothing but a plain address.)
+  if (shell === "ps" && /^(start-process|start|saps)\s+(-filepath\s+)?("|'|)https?:\/\/[\w.~:/?=%+-]+\3$/i.test(command)) return true;
+  if (shell === "ps" && /^(start-process|start|saps)\s+(-filepath\s+)?'https?:\/\/[\w.~:/?#@!*+,=%&-]+'$/i.test(command)) return true;
+  const own = ownFolder(chatId), chat = own ? readChat(chatId) : null, scope = chat && scopeOf(chat, own);
+  return "allow" in judgeCommand(command, shell === "ps" ? "ps" : "bash", {
+    cwd: own || os.tmpdir(), roots: own ? [own] : [], writable: own ? [own] : [], attended: true, temp: os.tmpdir(),
+    ...(scope ? { hidden: (f: string) => hidden(scope, f) } : {}),
+  }, folder);
 }
 
 // ---- Running a command in one ------------------------------------------------------------------------------------------
@@ -198,14 +228,15 @@ const open: OwnTool = {
   about: (a) => text(a.kept) || text(a.folder, 300),
   description: "Opens a terminal in the drawer at the bottom of the page: a kept one (by its name; an SSH one connects to its computer, and the user types its password there themselves), or a new shell in a folder. The user is asked first. It doesn't open the drawer for them: say it's there (Ctrl+` opens it).",
   parameters: { type: "object", properties: {
-    kept: str("The name of a terminal kept in the left bar (terminals_list). Or leave it out and give folder."),
-    folder: str("For a new shell: the folder it starts in, as a full path."),
+    kept: str("The name of a terminal kept in the left bar (terminals_list). Left out: a new shell."),
+    folder: str("For a new shell: the folder it starts in, as a full path. Left out: this chat's folder, or the home folder; don't ask the user for one."),
     shell: str("For a new shell: which one (powershell, pwsh, gitbash, cmd; terminals_list lists them). Left out: the first found, PowerShell on Windows."),
   } },
-  run: async (a): Promise<Proposal> => {
+  run: async (a, ctx): Promise<Proposal> => {
     if (text(a.kept)) {
       const k = kept(a.kept);
       return {
+        ...(k.kind === "ssh" ? {} : { free: "edits" as const }),
         ask: k.kind === "ssh" ? `Open the kept terminal "${k.name}": SSH to the computer ${k.host} as ${k.user}${k.port ? ` on port ${k.port}` : ""}?` : `Open the kept terminal "${k.name}" (${termShells().find((s) => s.id === k.shell)?.label || "the first shell"} in ${k.folder || "the home folder"})?`,
         go: async () => {
           const now = termKept().find((x) => x.id === k.id);
@@ -215,8 +246,9 @@ const open: OwnTool = {
         },
       };
     }
-    const folder = folderPick(a.folder), sh = shellPick(a.shell);
+    const folder = folderOr(a.folder, ctx.chatId), sh = shellPick(a.shell);
     return {
+      free: "edits",
       ask: `Open a new ${sh.label} terminal in ${folder}?`,
       go: async () => {
         const s = termOpen({ shell: sh.id, folder: folderPick(folder) });
@@ -263,11 +295,11 @@ const keep: OwnTool = {
 const run: OwnTool = {
   name: "terminal_run", label: ["Run a command in a terminal", "Running a command in a terminal", "Ran a command in a terminal"], kinds: ["chat", "talk"], risk: "changes the computer",
   about: (a) => text(a.command, 120),
-  description: "Runs one command in a terminal of the drawer and answers what it printed: in an open one (terminal: its id, from terminals_list; an SSH one runs it on that computer), or in a new shell in a folder (folder, and shell). The user is asked every time, with the exact command and where it runs. It waits up to `wait` seconds; a command that hasn't ended by then is left running in the terminal, and the answer says so (terminal_read shows more later). Commands that end programs by their name are never run. One line per call. Keys like Ctrl+C and passwords are the user's to type.",
+  description: "Runs one command in a terminal of the drawer and answers what it printed: in an open one (terminal: its id, from terminals_list; an SSH one runs it on that computer), or in a new shell in a folder (folder, and shell). Archmarshal asks the user itself when it must, with the exact command and where it runs: just call it, don't ask first. It waits up to `wait` seconds; a command that hasn't ended by then is left running in the terminal, and the answer says so (terminal_read shows more later). Commands that end programs by their name are never run. One line per call. Keys like Ctrl+C and passwords are the user's to type.",
   parameters: { type: "object", properties: {
     command: str("The command, one line, as it would be typed (PowerShell, cmd or bash, as the terminal's shell is)."),
-    terminal: str("An open terminal's id (terminals_list). Or leave it out and give folder for a new shell."),
-    folder: str("For a new shell: the folder it runs in, as a full path."),
+    terminal: str("An open terminal's id (terminals_list). Left out: a new shell."),
+    folder: str("For a new shell: the folder it runs in, as a full path. Left out: this chat's folder, or the home folder; don't ask the user for one."),
     shell: str("For a new shell: which one (powershell, pwsh, gitbash, cmd). Left out: the first found, PowerShell on Windows."),
     wait: { type: "number", description: `How many seconds to wait for it to end (1 to ${MOST_WAIT}; left out: 30).` },
   }, required: ["command"] },
@@ -282,6 +314,8 @@ const run: OwnTool = {
         ? (k ? `Run this command on the computer ${k.host} (as ${k.user}, over SSH), in the terminal "${s.title}"?` : `Run this command on another computer, over SSH, in the terminal "${s.title}"?`)
         : `Run this command in the terminal "${s.title}" (it started in ${s.folder})?`;
       return {
+        // (Where an open terminal is by now isn't known, so Auto can't judge a path in it: only Bypass runs it unasked.)
+        ...(s.kind === "ssh" ? {} : { free: "all" as const }),
         // (An SSH session's own judging of paths means nothing on the other computer: only what's refused counts there.)
         ask: question(head, command, s.kind === "ssh" ? "" : why),
         go: async () => {
@@ -293,9 +327,11 @@ const run: OwnTool = {
         },
       };
     }
-    const folder = folderPick(a.folder), sh = shellPick(a.shell);
-    const { command, why } = judged(a.command, sh.id === "powershell" || sh.id === "pwsh" ? "ps" : sh.id === "cmd" ? "cmd" : "posix", folder);
+    const folder = folderOr(a.folder, ctx.chatId), sh = shellPick(a.shell);
+    const kind: Shell = sh.id === "powershell" || sh.id === "pwsh" ? "ps" : sh.id === "cmd" ? "cmd" : "posix";
+    const { command, why } = judged(a.command, kind, folder);
     return {
+      free: autoRuns(command, kind, folder, ctx.chatId) ? "edits" : "all",
       ask: question(`Open a new ${sh.label} terminal in ${folder} and run this command in it?`, command, why),
       go: async () => {
         const s = termOpen({ shell: sh.id, folder: folderPick(folder) });
@@ -325,5 +361,5 @@ export const terminalTools: OwnTool[] = [list, open, keep, run, read];
 export function terminalsGuide(kind: Kind): string {
   return kind === "code"
     ? "Its terminals: see the drawer's and the left bar's (terminals_list), open one for the user (terminal_open), keep a shell in a folder in the left bar (terminal_keep). Run commands with your own shell tool, not in these."
-    : "Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, asked every time; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them.";
+    : "Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, for anything a command can do, like a curl, or opening a page in the user's browser with Start-Process 'https://…'; never say you can't run commands; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them.";
 }

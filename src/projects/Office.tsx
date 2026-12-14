@@ -97,11 +97,10 @@ export function Office({ project, runs, office, isNew, model, modelName, onSave,
   const seated = new Map<string, PChat[]>([...kept.rooms.map((r) => [r.id, []] as [string, PChat[]]), ["", []], [BOARD, []]]);
   for (const c of chats) seated.get(onBoard(c) ? BOARD : seatOf(c, kept, byId))!.push(c);
   let away = 0;
-  // (The board is as big as what's going on: a seat for each chat that does something or has just finished, and with
-  // nothing going on, one, the latest's. An agents' room keeps its idle ones a while.)
+  // (The board has a seat for every chat the person started, idle or not. An agents' room keeps its idle ones a while.)
   const people = (room: string): PChat[] => {
     const all = seated.get(room)!, busy = all.filter((c) => stateOf(c) !== "idle"), top = room === BOARD;
-    const rest = all.filter((c) => !busy.includes(c)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, top ? (busy.length ? 0 : 1) : Math.max(0, AT_MOST - busy.length));
+    const rest = all.filter((c) => !busy.includes(c)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, top ? undefined : Math.max(0, AT_MOST - busy.length));
     const here = [...busy, ...rest.filter((c, i) => top || now - c.updatedAt < RECENT || busy.length + i < AT_LEAST)], ids = new Set(here.map((c) => c.id));
     away += all.length - here.length;
     const was = (desks.current.get(room) || []).filter((id) => ids.has(id));

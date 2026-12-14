@@ -23,16 +23,16 @@ const SCENES: Record<string, { name: string; say: string; rooms: Room[] }> = {
     room("Server", "server", "teal", c("Strata idle stop", "working", "Running npx tsc", "", RELEASE), c("Faster start", "error", "The model stopped answering", "", RELEASE)),
     room("Docs", "writing", "amber", c("Release notes", "working", "Writing docs/release-notes/0.5.0.md", "", RELEASE)),
   ] },
-  swarm: { name: "A swarm", say: "One chat sent out subagents. They sit with the agents while its turn runs, then leave.", rooms: [
-    board(c(CHECK, "working", "Waiting for eight helpers")),
+  swarm: { name: "A swarm", say: "Four chats of yours, one at work: it sent out subagents. They sit with the agents while its turn runs, then leave.", rooms: [
+    board(c(CHECK, "working", "Waiting for eight helpers"), c(THEME, "idle"), c(RELEASE, "idle"), c(MAIL, "idle")),
     room("Sweatshop", "general", "slate", ...["left bar", "mail", "voice", "theme", "docs", "server", "terminal", "search"].map((x, i) => c(`Check ${x}`, (["working", "working", "done", "working", "working", "waiting", "working", "error"] as SeatState[])[i], ["Reading src/Sidebar.tsx", "Reading server/mail-ai.ts", "", "Searching for --accent", "Read docs/ui.md", "Waiting for your OK: npx tsx tests/runs.test.ts", "Reporting back", "Stopped"][i], "", CHECK, true))),
   ] },
   states: { name: "Every state", say: "Typing, hand up and a question, hands on the head, a tick on the screen, and a dark desk.", rooms: [
-    board(...(Object.keys(STATE) as SeatState[]).filter((s) => s !== "idle").map((s) => c(`A director who is ${STATE[s]}`, s))),
+    board(...(Object.keys(STATE) as SeatState[]).map((s) => c(`A director who is ${STATE[s]}`, s))),
     room("Agents", "code", "green", ...(Object.keys(STATE) as SeatState[]).map((s) => c(`An agent who is ${STATE[s]}`, s))),
   ] },
   people: { name: "The people", say: "Everyone gets their looks from their chat, and keeps them.", rooms: [room("People", "general", "teal", ...Array.from({ length: 24 }, (_, i) => c(`Person ${i + 1}`, "working")))] },
-  night: { name: "Nobody in", say: "All chats idle: one seat stays on the board, for the latest.", rooms: [board(c(THEME, "idle")), room("Sweatshop", "general", "slate", c("Wallpaper picker", "idle"), c("Release notes", "idle"))] },
+  night: { name: "Nobody in", say: "All chats idle. The board keeps a seat for every chat you started.", rooms: [board(c(THEME, "idle"), c(RELEASE, "idle"), c(MAIL, "idle")), room("Sweatshop", "general", "slate", c("Wallpaper picker", "idle"), c("Release notes", "idle"))] },
 };
 const LOOKS: Record<RoomKind, string> = { general: "Office", code: "Code", design: "Design studio", writing: "Writing", data: "Charts", test: "Test lab", server: "Server room", mail: "Mail room", maps: "Maps", sound: "Sound studio" };
 

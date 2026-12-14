@@ -1,0 +1,1090 @@
+<!doctype html>
+<!-- Made by build.ts from examples.ts and the app's own office code: change those and run it again, not this file. -->
+<html lang="en" data-scheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office examples</title>
+<link rel="stylesheet" href="../../kit/kit.css">
+<style>
+/* A project's office, a tab of the code view's side bar (Office.tsx, its pictures: office-art.ts), and the dialog that
+   divides it into rooms (OfficeSetup.tsx). The picture keeps its own night colours in every theme, like a photo; the
+   line above it, the card and the dialog are the theme's. */
+:root { --of-working: #4fb57a; --of-waiting: #e0a030; --of-error: #e5565a; --of-idle: #7c879a; }
+:root[data-scheme="dark"] { --of-working: #6cc890; --of-waiting: #ffc14d; --of-error: #ff6b6b; }
+
+.of { container: of / inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.of-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 3px 5px 3px 10px; color: var(--muted); font-size: .84em; }
+.of-head .fill { flex: 1; }
+.of-key { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.of-key b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.of-key i, .of-card-state i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--of-c); }
+:is(.of-key, .of-card-state).working { --of-c: var(--of-working); }
+:is(.of-key, .of-card-state).waiting { --of-c: var(--of-waiting); }
+:is(.of-key, .of-card-state).error { --of-c: var(--of-error); }
+:is(.of-key, .of-card-state).done { --of-c: var(--of-working); }
+:is(.of-key, .of-card-state).idle { --of-c: var(--of-idle); }
+:is(.of-key, .of-card-state).done i { background: none; box-shadow: inset 0 0 0 2px var(--of-c); }
+/* (In a narrow bar the numbers alone; the words are their tooltips.) */
+.of-key-word { display: none; }
+@container of (min-width: 460px) { .of-key-word { display: inline; } }
+
+.of-floor { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; padding: 8px 0 8px 8px; background: radial-gradient(circle, #26303c 1px, transparent 1.4px) 0 0 / 16px 16px, #10161f; }
+.of-rooms { display: grid; gap: 8px; }
+.of-frame { min-width: 0; }
+.of-room { display: block; width: 100%; height: auto; overflow: visible; }
+.of-room text { font-family: var(--font); font-weight: 700; fill: #fff; }
+.of-away { margin: 2px 4px 4px; color: #a9b8d4; font-size: .8em; }
+.of-desk { cursor: pointer; outline: none; }
+.of-ring { opacity: 0; transition: opacity .12s; }
+.of-desk:hover .of-ring { opacity: .55; }
+.of-desk:focus-visible .of-ring, .of-desk.on .of-ring { opacity: 1; }
+
+/* The pixel art (office-pixel.ts): on the bar's own colour, each cell a whole number of screen pixels. Two frames of a
+   thing take turns. */
+.of.pixel .of-floor { background: var(--sidebar); }
+.of.pixel .of-away { color: var(--muted); }
+.ox-room { max-width: 100%; margin: 0 auto; }
+.of-room.ox-room .ox-text { font-weight: 600; fill: #efe6d2; }
+.ox-f1 { animation: ox-first .7s steps(1) infinite; }
+.ox-f2 { animation: ox-second .7s steps(1) infinite; }
+.ox-hop { animation: ox-hop 2s steps(1) infinite; }
+@keyframes ox-first { 50% { visibility: hidden; } }
+@keyframes ox-second { 0% { visibility: hidden; } 50% { visibility: visible; } }
+@keyframes ox-hop { 70% { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .ox-f2 { visibility: hidden; } }
+
+/* What moves in the neon look, in steps. */
+.of-typeL { animation: of-type .42s steps(1) infinite; }
+.of-typeR { animation: of-type .42s steps(1) -.21s infinite; }
+.of-nod { animation: of-nod 3.4s steps(1) infinite; }
+.of-draw { transform-box: fill-box; transform-origin: left; animation: of-draw 4.8s steps(8) infinite; }
+.of-grow { transform-box: fill-box; transform-origin: bottom; animation: of-grow 4.8s steps(6) infinite; }
+.of-wave { transform-box: fill-box; transform-origin: center; animation: of-wave 1s steps(4) infinite alternate; }
+.of-float { animation: of-float 2.4s steps(2) infinite alternate; }
+.of-led { animation: of-led 2.2s steps(1) infinite; }
+.of-hop { animation: of-hop 1.2s steps(1) infinite; }
+@keyframes of-type { 50% { transform: translateY(1.5px); } }
+@keyframes of-nod { 46% { transform: translateY(1px); } 58% { transform: none; } }
+@keyframes of-draw { 0% { transform: scaleX(.12); } 60%, 100% { transform: none; } }
+@keyframes of-grow { 0% { transform: scaleY(.3); } 50%, 100% { transform: none; } }
+@keyframes of-wave { from { transform: scaleY(.35); } }
+@keyframes of-float { to { transform: translateY(-1.5px); } }
+@keyframes of-led { 55% { opacity: .25; } 70% { opacity: 1; } }
+@keyframes of-hop { 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .of-room * { animation: none !important; } }
+
+/* An employee's name under the pointer, and the card beside the desk. */
+.of-tip, .of-card { position: fixed; z-index: 60; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+.of-tip { max-width: 260px; padding: 6px 10px; border-radius: var(--radius); font-size: .86em; line-height: 1.4; pointer-events: none; }
+.of-tip b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.of-tip span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.of-card { width: min(310px, calc(100vw - 16px)); border-radius: var(--radius-lg); }
+.of-card header { display: flex; align-items: flex-start; gap: 8px; padding: 12px 10px 0 14px; }
+.of-card h3 { flex: 1; min-width: 0; margin: 2px 0 0; font-size: 1em; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.of-card-state { display: flex; align-items: center; gap: 7px; padding: 2px 14px 0; color: var(--muted); font-size: .86em; }
+.of-card-state b { display: inline-block; color: var(--ink); font-weight: 600; }
+.of-card-state b::first-letter { text-transform: uppercase; }
+.of-doing { margin: 10px 14px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); font-size: .9em; overflow-wrap: anywhere; }
+.of-last { max-height: 6em; margin: 10px 14px 0; overflow: auto; color: var(--muted); font-size: .9em; overflow-wrap: anywhere; }
+.of-boss { max-width: calc(100% - 28px); margin: 10px 14px 0; text-align: left; }
+.of-role { color: var(--muted); font-size: .86em; }
+.of-move { max-height: 190px; margin: 10px 8px 0; padding-top: 6px; border-top: 1px solid var(--line); overflow: auto; }
+.of-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.of-room-btn { min-width: 0; }
+.of-room-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The rooms' settings. */
+.of-style { display: flex; align-items: center; gap: 12px; font-size: .92em; }
+.of-say { margin: 0; }
+.of-rows { display: grid; gap: 14px; }
+.of-row { display: grid; gap: 6px; }
+.of-row-line { display: flex; align-items: center; gap: 8px; }
+.of-row-line > input, .of-row-name { flex: 1 1 0; min-width: 90px; }
+.of-row-line > input { font-weight: 600; }
+.of-look { flex: none; width: 150px; padding: 0 10px; justify-content: flex-start; }
+.of-look i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.of-look span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.of-count { flex: none; width: 5.2em; color: var(--muted); font-size: .84em; text-align: right; font-variant-numeric: tabular-nums; }
+.of-row-gap { flex: none; width: 28px; }
+.of-choice { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); }
+.of-choice .of-frame { width: min(389px, 100%); }
+.of-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.of-chips .chip { cursor: pointer; }
+.of-chips .chip:hover { color: var(--ink); }
+.of-chips .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.of-dot { width: 24px; height: 24px; padding: 0; border: 2px solid var(--field); border-radius: 999px; box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; }
+.of-dot.on { box-shadow: 0 0 0 2px var(--ink); }
+.of-setup-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .of-row-line { flex-wrap: wrap; } .of-row-line > input, .of-row-name { flex-basis: 100%; } .of-look { flex: 1; } }
+
+/* ---- Only this page's own ---- */
+#root { display: flex; flex-direction: column; }
+.ex-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
+.ex-bar .seg { flex-wrap: wrap; }
+.ex-width { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .9em; }
+.ex-width input { width: 150px; }
+.ex-width span { width: 4em; font-variant-numeric: tabular-nums; }
+.ex-say { flex: none; margin: 0; padding: 10px 16px; color: var(--muted); }
+.ex-stage { flex: 1; min-height: 0; display: flex; padding: 0 16px 16px; }
+#pane { flex: none; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sidebar); overflow: hidden; }
+#pane.all { flex: 1; }
+#pane.all .of-rooms { grid-template-columns: repeat(auto-fill, 300px); gap: 12px; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="ex-bar">
+    <div class="seg" id="scenes"></div>
+    <div class="seg"><button type="button" data-style="pixel">Pixel art</button><button type="button" data-style="neon">Neon</button></div>
+    <label class="ex-width" id="width-box">Side bar <input type="range" id="width" min="170" max="520" value="300"><span id="width-say">300 px</span></label>
+  </div>
+  <p class="ex-say" id="say"></p>
+  <div class="ex-stage"><div class="of pixel" id="pane"><div class="of-head" id="head"></div><div class="of-floor"><div class="of-rooms" id="floor"></div></div></div></div>
+</div>
+<div class="of-tip" id="tip" hidden></div>
+<div class="of-card" id="card" role="dialog" aria-label="Chat" hidden></div>
+<script>
+"use strict";
+(() => {
+  // src/projects/office-art.ts
+  var WOOD = ["#a46c4c", "#e0a06c", "#6e4434"];
+  var shades = (h, s, accent, desk = WOOD) => {
+    const c2 = (sat, l) => `hsl(${h} ${Math.round(sat * s)}% ${l}%)`;
+    return { accent, wall: [c2(42, 34), c2(42, 21)], floor: [c2(26, 22), c2(26, 19), c2(26, 26)], seam: c2(30, 13), rug: c2(46, 23), rugLine: c2(44, 35), box: c2(54, 29), desk, screen: c2(54, 18), sleeve: c2(62, 65), sleeveDark: c2(42, 46) };
+  };
+  var COLOURS = {
+    gold: { accent: "#f0cd7a", wall: ["#5a3d2c", "#3a261d"], floor: ["#3a2c2a", "#332624", "#423230"], seam: "#231918", rug: "#5c2430", rugLine: "#c29a52", box: "#8a6528", desk: ["#6b3f2a", "#b97a4c", "#42251b"], screen: "#3d3120", sleeve: "#46536e", sleeveDark: "#323c52" },
+    green: { accent: "#63dfb4", wall: ["#31786a", "#1c4a43"], floor: ["#28483f", "#22403a", "#2d4f46"], seam: "#18302c", rug: "#1e594b", rugLine: "#2f8069", box: "#1f6f58", desk: WOOD, screen: "#12483f", sleeve: "#5fd0a6", sleeveDark: "#3f9a7c" },
+    violet: { accent: "#b998ff", wall: ["#63519a", "#43366f"], floor: ["#4c3550", "#432f49", "#573d58"], seam: "#33243c", rug: "#4d3673", rugLine: "#6d4fa3", box: "#573c8c", desk: ["#b0714f", "#e8a779", "#70443a"], screen: "#4a3484", sleeve: "#b48cf2", sleeveDark: "#8f69cf" },
+    amber: { accent: "#e8b45f", wall: ["#8f5f45", "#5d4030"], floor: ["#553d31", "#4b352b", "#5f4536"], seam: "#35251f", rug: "#6a402c", rugLine: "#93603c", box: "#a35c34", desk: ["#8d4a37", "#dc945c", "#5a2f2a"], screen: "#4d3020", sleeve: "#e8a552", sleeveDark: "#b87c38" },
+    blue: { accent: "#72b7fb", wall: ["#3c6d99", "#294d72"], floor: ["#303f58", "#2a3850", "#384a66"], seam: "#1d2a40", rug: "#1e4a70", rugLine: "#2f6c9c", box: "#285c8c", desk: ["#4c5c78", "#9dc1da", "#26334a"], screen: "#1f4f80", sleeve: "#7ba2ff", sleeveDark: "#5b7cc8" },
+    rose: shades(342, 1, "#ff9ab5"),
+    teal: shades(188, 1.1, "#6fdbe8", ["#47626e", "#9fd0d8", "#263c48"]),
+    lime: shades(84, 0.9, "#c3dd6e"),
+    slate: shades(220, 0.5, "#a9bbd8")
+  };
+  var HAIR = [["#151a2c", "#2c3450"], ["#45262c", "#69403a"], ["#a54d31", "#f58d4b"], ["#b98032", "#edc069"], ["#3d1f34", "#643350"], ["#7d8798", "#b9c3d1"]];
+  var SKIN = ["#d98d66", "#a8664a", "#efb48c", "#7d4a38"];
+  var SHIRTS = [null, null, null, ["#f08a48", "#bd6232"], ["#f0c455", "#bb9238"], ["#dfe5ee", "#a3adbd"]];
+  function looks(id) {
+    let n = 7;
+    for (const ch of id) n = Math.imul(n, 31) + ch.charCodeAt(0) >>> 0;
+    n = Math.imul(n ^ n >>> 15, 2654435761) >>> 0;
+    return { hair: HAIR[n % HAIR.length], skin: SKIN[(n >>> 4) % SKIN.length], shirt: SHIRTS[(n >>> 8) % SHIRTS.length], long: (n >>> 12) % 3 === 0, beat: (n >>> 16) % 7 };
+  }
+  var r = (x, y, w, h, fill, more = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${more}/>`;
+  var p = (pts, fill) => `<polygon points="${pts}" fill="${fill}"/>`;
+  var g = (x, y, s, inner, more = "") => `<g transform="translate(${x} ${y}) scale(${s})" ${more}>${inner}</g>`;
+  var soft = (inner) => `<g shape-rendering="auto">${inner}</g>`;
+  var each = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+  var esc = (s) => s.replace(/[&<>"]/g, (c2) => `&#${c2.charCodeAt(0)};`);
+  var moves = (kind, after, more = "") => `class="of-${kind}" style="animation-delay:${-after}s;${more}"`;
+  var lines = (list) => list.map(([x, w, c2], i) => r(-18 + x, 5 + i * 4, w, 2.2, c2, moves("draw", i * 0.7))).join("");
+  var SCREEN = {
+    board: (a) => `<path d="M-18 21 L-9 15 L-2 18 L7 9 L16 6" fill="none" stroke="${a}" stroke-width="2.4" shape-rendering="auto"/>` + each(3, (i) => r(-18, 5 + i * 3.6, [15, 11, 13][i], 1.8, "#d5c9ae", moves("draw", i * 0.9))),
+    general: (a) => r(-18, 5, 20, 2.6, a) + each(3, (i) => r(-18, 10.5 + i * 4.2, [34, 28, 32][i], 2, "#d5deec", moves("draw", i * 0.9))),
+    code: (a) => lines([[0, 12, a], [4, 20, "#dbe7f5"], [4, 11, "#e8b45f"], [8, 18, a], [4, 8, "#7fb6f0"]]),
+    design: () => `<g class="of-float">${p("-11,5 -4,8.5 -11,12 -18,8.5", "#e3e6ff")}${p("-18,8.5 -11,12 -11,21 -18,17.5", "#bd98ff")}${p("-4,8.5 -11,12 -11,21 -4,17.5", "#8f68dc")}</g>` + ["#b998ff", "#f2b56b", "#5fb3a0", "#6f90d8", "#e0708c"].map((c2, i) => r(7, 5 + i * 3.6, 8, 2.8, c2)).join(""),
+    writing: (a) => r(-13, 3.5, 26, 24, "#eef0f4") + r(-10, 6.5, 12, 2.4, a) + each(4, (i) => r(-10, 11.5 + i * 3.6, [20, 17, 20, 11][i], 1.6, "#8590a5", moves("draw", i * 0.8))),
+    data: (a) => each(6, (i) => {
+      const h = [7, 12, 9, 16, 13, 19][i];
+      return r(-17 + i * 6, 25 - h, 4, h, i === 5 ? "#f0c67e" : a, moves("grow", i * 0.5));
+    }),
+    test: (a) => r(-18, 5, 34, 2.6, a, 'opacity=".7"') + each(3, (i) => r(-17, 10.2 + i * 5.2, 3.2, 3.2, "#e6f3ff") + r(-11, 10.7 + i * 5.2, [13, 17, 21][i], 2.4, a, moves("draw", i * 1.1))),
+    server: (a) => r(-18, 5, 2.4, 2.4, a) + r(-14, 5, 17, 2.2, "#dbe7f5", moves("draw", 0)) + each(3, (i) => r(-18, 10 + i * 4, [26, 32, 14][i], 2, i === 2 ? a : "#74849c", moves("draw", 1 + i * 0.8))) + r(-2, 18, 4, 2.4, a, moves("led", 0)),
+    mail: (a) => r(-14, 5, 28, 18, "#eef0f4") + `<path d="M-14 5 L0 16 L14 5" fill="none" stroke="${a}" stroke-width="2.4" shape-rendering="auto"/>`,
+    maps: (a) => p("-22,8 -12,3 -4,8 4,4 4,14 -6,20 -14,16 -22,20", "#5d9c74") + p("8,14 16,9 22,12 22,27 12,27 6,21", "#5d9c74") + `<path d="M-14 12 L-4 13 L3 19 L13 16" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="2.4 1.8" shape-rendering="auto"/><g class="of-float">${r(10, 7, 6, 6, "#ff7a6b") + r(12, 13, 2, 3, "#ff7a6b")}</g>` + r(-16, 10.5, 4, 4, a),
+    sound: (a) => [5, 11, 17, 9, 4, 13, 19, 12, 6, 10, 15, 7].map((h, i) => r(-18 + i * 3, 14 - h / 2, 2, h, a, moves("wave", i * 0.23))).join("")
+  };
+  var ERROR_SCREEN = p("-6,7 -3.5,7 0,11 3.5,7 6,7 6,9 2.5,14 6,19 6,21 3.5,21 0,17 -3.5,21 -6,21 -6,19 -2.5,14 -6,9", "#ffd0d0");
+  var WAIT_SCREEN = r(-15, 5, 30, 12, "#0a1120", 'opacity=".55"') + r(-12, 8, 18, 2.2, "#ffe0a0") + r(-12, 12, 11, 2.2, "#ffe0a0", 'opacity=".6"') + r(-11, 20, 10, 4, "#ffc14d") + r(2, 20, 10, 4, "#8a7550");
+  var DONE_SCREEN = p("-8,14 -5,11 -1.5,14.5 6,7 9,10 -1.5,20.5", "#6cc890");
+  function station(kind, d, seat2, ids) {
+    const st = seat2?.state, here = st === "working" || st === "waiting" || st === "error", lit = here || st === "done";
+    const screen2 = st === "error" ? "#7d2532" : st === "waiting" ? "#6b4f22" : st === "done" ? "#163a2e" : d.screen;
+    const glow = st === "error" ? "#ff6b6b" : st === "waiting" ? "#ffc14d" : d.accent;
+    let s = "";
+    if (here) s += soft(`<ellipse cx="0" cy="38" rx="64" ry="52" fill="url(#${ids}-${st})"/>`);
+    s += soft(`<ellipse cx="0" cy="86" rx="40" ry="16" fill="#070b16" opacity=".28"/>`);
+    const bare = s.length;
+    s += r(-39, 70, 7, 12, "#0a0f1d") + r(33, 70, 7, 12, "#0a0f1d") + r(-45, 61, 90, 11, "#0a0f1d");
+    s += r(-46, 23, 92, 35, d.desk[0]) + r(-46, 23, 92, 3, d.desk[1]) + r(-46, 54, 92, 3.5, d.desk[1]) + r(-46, 57.5, 92, 4.5, d.desk[2]);
+    s += r(-28, 33, 57, 21, "#27354a") + r(-23, 31, 46, 8, "#172235") + r(-11, 35, 22, 2.6, "#4b5b72");
+    if (kind === "board") s = s.slice(0, bare) + r(-28, 33, 57, 21, "#2a1a16") + r(-23, 31, 46, 8, "#1b1114") + r(-11, 35, 22, 2.6, "#8a6a3c");
+    if (kind === "sound") {
+      for (const x of [-44, 27]) s += r(x, 14, 16, 27, "#141d2f") + r(x, 12, 16, 3, "#40506a") + soft([21, 32].map((y) => `<circle cx="${x + 8}" cy="${y}" r="4.6" fill="#0a0f1a"/><circle cx="${x + 8}" cy="${y}" r="2.7" fill="none" stroke="#d9a653" stroke-width="1.5"/>`).join(""));
+      s += r(-44, 43.5, 27, 10, "#d9f0f4") + each(8, (i) => r(-41.5 + i * 3.1, 43.5, 1, i % 3 === 2 ? 10 : 6.5, "#5c7d90"));
+    } else if (seat2) {
+      s += r(-43, 29.5, 13.5, 17, "#f3d7a2") + r(-41, 33.5, 9, 1.6, "#a98255") + r(-41, 38, 6.5, 1.6, "#a98255");
+      s += r(39, 35.5, 3.5, 6, "#f7cf9b") + r(31, 33, 9.5, 10, "#ef9a62") + r(31, 33, 2, 10, "#f7cf9b") + r(32, 33.5, 7.5, 3, "#632a22");
+    }
+    s += r(-18, 41, 36, 11, "#0f1728") + each(3, (i) => r(-15.5, 42.8 + i * 2.8, 31, 1.7, "#58677d")) + r(21, 42, 6, 7.5, "#93a1b5");
+    s += r(-24.5, -1, 49, 33, "#0b1222") + r(-24.5, -1.5, 49, 1.5, "#3b4960") + r(-22.5, 1.5, 45, 26, lit ? screen2 : "#15203a");
+    if (lit) s += r(-22.5, 1.5, 45, 1, glow, 'opacity=".55"') + r(-22.5, 1.5, 1, 26, glow, 'opacity=".35"') + (st === "error" ? ERROR_SCREEN : st === "waiting" ? WAIT_SCREEN : st === "done" ? DONE_SCREEN : SCREEN[kind](d.accent));
+    else s += p("3,1.5 8,1.5 -10,27.5 -15,27.5", "#24314c") + p("11,1.5 13,1.5 -5,27.5 -7,27.5", "#24314c");
+    s += r(-19, 29, 2, 1.6, lit ? glow : "#33415a");
+    s += r(-4, 90, 8, 6, "#070c17") + r(-18, 94, 36, 4, "#070c17") + r(-18, 98, 5, 4.5, "#151c2b") + r(13, 98, 5, 4.5, "#151c2b");
+    const leather = kind === "board";
+    if (leather && !here) {
+      s += r(-18, 54, 36, 5, "#1a0f10") + r(-21, 58, 42, 33, "#1a0f10") + r(-16, 56, 32, 4, "#7d3b36") + r(-18, 60, 36, 28, "#63292a") + r(-18, 60, 36, 2.4, "#94504a") + [-9, 0, 9].map((x) => r(x - 1, 68, 2, 2, "#d9b36a") + r(x - 1, 77, 2, 2, "#d9b36a")).join("");
+    } else if (!here || !seat2) {
+      s += r(-17, 58, 34, 12, "#2d394c") + r(-20, 68, 40, 22, "#0a101d") + r(-17, 60, 34, 27, "#2f3c50") + r(-14, 67, 28, 2.4, "#53637a") + r(-17, 84, 34, 3, "#232e40");
+    } else {
+      const { hair: [hair, shine], skin, shirt, long, beat } = looks(seat2.id), sl = shirt?.[0] || d.sleeve, sd = shirt?.[1] || d.sleeveDark;
+      const arm = (m, how) => {
+        const X = (x, w) => m < 0 ? x : -x - w;
+        const q = (pts) => p(m < 0 ? pts : pts.split(" ").map((a) => {
+          const [x, y] = a.split(",");
+          return `${-Number(x)},${y}`;
+        }).join(" "), sl);
+        if (how === "up") return r(X(-24, 6), 30, 6, 36, sl) + r(X(-24, 6), 22, 6, 9, skin) + r(X(-23, 4), 19, 4, 3, skin) + q("-18,60 -10,62 -10,70 -24,66");
+        if (how === "head") return q("-14,60 -26,52 -26,45 -20,45 -12,55") + q("-26,45 -17,33 -12,36 -19,47") + r(X(-16, 7), 31, 7, 6, skin);
+        return `<g class="${st === "working" ? m < 0 ? "of-typeL" : "of-typeR" : ""}">${r(X(-23.5, 5.5), 43, 5.5, 8, skin)}</g>` + q("-23.5,50 -18,50 -14,62 -14,68 -17,68 -17,76 -20,76 -20,67 -23.5,67");
+      };
+      const hands = st === "error" ? arm(-1, "head") + arm(1, "head") : arm(-1, "type") + arm(1, st === "waiting" ? "up" : "type");
+      s += p("-17,61 -9,58 9,58 17,61 18,71 -18,71", sd) + (st === "error" ? "" : hands);
+      let h = r(-10, 30, 20, 4, shine) + r(-13, 33, 26, 6, shine) + r(-13, 37, 26, 20, hair) + r(-10, 56, 20, 4, hair) + r(-11, 41, 6, 1.8, shine) + r(5, 41, 6, 1.8, shine);
+      h += long ? r(-11, 58, 22, 10, hair) + r(-7, 67, 14, 2.5, hair) : r(-6.5, 59, 13, 8.5, hair) + r(-5.5, 57.2, 11, 2.8, sl);
+      h += r(-15.5, 36.6, 31, 3, "#0d1220") + r(-16.5, 41, 5.5, 13.5, "#0d1220") + r(11, 41, 5.5, 13.5, "#0d1220") + r(-17, 43, 4, 9, d.accent) + r(13, 43, 4, 9, d.accent);
+      s += `<g ${st === "working" ? moves("nod", beat * 0.6) : ""}>${h}</g>` + (st === "error" ? hands : "");
+      s += r(-19.5, 71, 39, 21, "#0a101d") + r(-17, 69, 34, 3, "#0a101d") + (leather ? r(-16, 69, 32, 20, "#63292a") + r(-16, 69, 32, 2.4, "#94504a") + [-9, 0, 9].map((x) => r(x - 1, 75, 2, 2, "#d9b36a") + r(x - 1, 82, 2, 2, "#d9b36a")).join("") : r(-14, 70, 28, 18, "#2c3a4d") + r(-14, 69.5, 28, 2.4, d.accent, 'opacity=".75"') + r(-7, 76, 14, 2.6, "#0e1524") + r(-3, 82.5, 6, 2.2, "#60718a"));
+    }
+    if (st === "waiting" || st === "error") {
+      s += `<g class="of-hop">${r(19, -17, 22, 20, "#0a101d") + r(20.5, -19, 19, 24, "#0a101d") + p("22,3 30,3 22,10", "#0a101d") + r(21, -15, 18, 16, glow) + r(22.5, -17, 15, 20, glow)}` + (st === "waiting" ? r(26, -14, 8, 2.8, "#33200a") + r(31.6, -12, 2.8, 5, "#33200a") + r(28.6, -8.4, 4, 2.8, "#33200a") + r(28.6, -7, 2.8, 3.4, "#33200a") + r(28.6, -2.2, 2.8, 2.8, "#33200a") : r(28.4, -14, 3.4, 9.4, "#3a0d12") + r(28.4, -2.8, 3.4, 3.2, "#3a0d12")) + `</g>`;
+    }
+    return s;
+  }
+  var picture = (w, h) => r(0, 0, w, h, "#3a2638") + r(1, 1, w - 2, h - 2, "#d9a878") + r(3, 3, w - 6, h - 6, "#8f74c8") + r(w * 0.27, h * 0.22, w * 0.17, h * 0.24, "#ffcf7d") + `<svg x="3" y="3" width="${w - 6}" height="${h - 6}" viewBox="0 0 32 20" preserveAspectRatio="none" shape-rendering="auto">${p("9,20 20,6 32,18 32,20", "#594590") + p("0,20 0,15 7,10 16,18 25,11 32,16 32,20", "#3d2e5e")}</svg>`;
+  var swatches = (cols, w, h, list, pin = false) => list.map((c2, i) => {
+    const x = i % cols * (w + 3), y = Math.floor(i / cols) * (h + 2.5);
+    return r(x, y, w, h, c2) + (pin ? r(x + w / 2 - 1, y + 1.5, 2, 2, "#fff") : "");
+  }).join("");
+  var frames = (d, inner) => each(4, (i) => g(i * 36, 1.5, 1, r(0, 0, 34, 28.5, "#101c30") + r(2, 2, 30, 23.5, d.screen) + r(2, 2, 30, 1, d.accent, 'opacity=".4"') + inner(i)));
+  var board = (d, inner) => r(0, 1, 142, 29, "#0e1a2a") + r(2, 3, 138, 25, d.screen) + inner;
+  var WALL = {
+    // wood panels, the founders in gold frames, and the company's line going up
+    board: (d) => each(6, (i) => r(i * 24, 0, 22, 31, "#4a3022") + r(i * 24 + 2, 2, 18, 27, "#5f402d")) + [[4, 0], [112, 4]].map(([x, k]) => g(x, 1, 1, r(0, 0, 26, 29, "#c29a52") + r(2, 2, 22, 25, "#2c2230") + r(5, 19, 16, 8, k ? "#5b3a52" : "#34465f") + r(9, 8, 8, 10, SKIN[k ? 1 : 2]) + r(8, 5, 10, 5, HAIR[k ? 0 : 5][0]) + r(12, 19, 2, 6, "#e9e2d0"))).join("") + g(37, 1, 1, r(0, 0, 68, 29, "#c29a52") + r(2, 2, 64, 25, "#241a1c") + each(3, (i) => r(6, 8 + i * 6, 56, 0.8, "#6a5234")) + `<path d="M6 23 L17 18 L27 20 L39 12 L48 14 L61 6" fill="none" stroke="${d.accent}" stroke-width="2.4" shape-rendering="auto"/>`),
+    // a window on the night, and a clock
+    general: (d) => r(0, 0, 96, 30, "#0b1120") + r(2, 2, 92, 26, "#16233f") + r(74, 6, 8, 8, "#f2e6b8") + [[12, 7], [27, 12], [40, 5], [58, 9], [66, 17]].map(([x, y], i) => r(x, y, 1.6, 1.6, "#dfe8ff", moves("led", i * 0.6))).join("") + each(9, (i) => {
+      const h = [8, 13, 6, 16, 10, 14, 7, 12, 9][i];
+      return r(2 + i * 10.2, 28 - h, 10.2, h, "#0c1426") + r(5 + i * 10.2, 31 - h, 1.8, 1.8, i % 3 ? "#f0c67e" : d.accent);
+    }) + r(47, 2, 2, 26, "#0b1120") + soft(`<circle cx="120" cy="15" r="13" fill="#0b1120"/><circle cx="120" cy="15" r="10.5" fill="#e9edf5"/><path d="M120 8.5V15L125 18" fill="none" stroke="#22304a" stroke-width="2"/>`),
+    // the branches of a repository
+    code: (d) => board(d, r(9, 9, 92, 2, d.accent) + r(27, 11, 2, 9, "#e8b45f") + r(27, 19, 40, 2, "#e8b45f") + r(65, 11, 2, 9, "#e8b45f") + r(75, 11, 2, 12, "#7fb6f0") + r(75, 22, 26, 2, "#7fb6f0") + [[9, 7, d.accent], [25, 7, d.accent], [43, 17, "#e8b45f"], [63, 7, d.accent], [87, 20, "#7fb6f0"], [97, 7, "#e6f3ff"]].map(([x, y, c2]) => r(x, y, 6, 6, "#0e1a2a") + r(x + 1, y + 1, 4, 4, c2)).join("") + each(4, (i) => r(111, 7 + i * 5, [18, 24, 12, 20][i], 2.4, i === 2 ? "#e8b45f" : d.accent, 'opacity=".75"'))),
+    // a pin board
+    design: () => r(0, 2, 142, 27, "#7d5058") + r(0, 1, 142, 3, "#c98a66") + g(5, 2, 1, picture(35, 24)) + g(44, 4, 1, swatches(2, 12, 10, ["#c96f58", "#4f83a4", "#f0c67e", "#79ab8c"], true)) + g(77, 4, 1, r(0, 0, 29, 22, "#f3cfa2") + p("2,20 9,9 15,16 20,10 27,17 27,20", "#b25a60")) + g(111, 4, 1, swatches(2, 9.5, 5.6, ["#c96f58", "#4f83a4", "#f0c67e", "#79ab8c", "#8c72a6", "#bd98ff"])),
+    // a white board with notes
+    writing: (d) => r(0, 0, 142, 30, "#8b97aa") + r(2, 2, 138, 26, "#e8ecf2") + each(3, (i) => r(8, 7 + i * 6, [40, 32, 37][i], 2, "#7d8aa0")) + r(8, 7, 22, 2, d.box) + each(4, (i) => r(60 + i * 19, 6 + i % 2 * 4, 14, 14, ["#f7d774", "#f2a7a0", "#a5d8b4", "#a9c8f5"][i]) + r(62.5 + i * 19, 10 + i % 2 * 4, 9, 1.4, "#5a5648") + r(62.5 + i * 19, 13 + i % 2 * 4, 6, 1.4, "#5a5648")) + r(50, 28, 26, 2.5, "#5d697d"),
+    // a chart
+    data: (d) => board(d, each(4, (i) => r(8, 7 + i * 5.5, 84, 0.8, d.accent, 'opacity=".2"')) + `<path d="M8 22 L20 17 L32 19 L44 11 L56 14 L68 8 L80 10 L92 5" fill="none" stroke="${d.accent}" stroke-width="2.2" shape-rendering="auto"/>` + each(7, (i) => {
+      const h = [6, 10, 8, 14, 11, 17, 13][i];
+      return r(100 + i * 5.4, 25 - h, 3.8, h, i === 5 ? "#f0c67e" : d.accent, moves("grow", i * 0.8, "animation-duration:7s"));
+    })),
+    // screens of results
+    test: (d) => frames(d, (i) => [[5, 11, 17, 6], [21, 10, 16, 5], [20, 9, 15, 21], [18, 7, 13, 20]][i].map((w, j) => r(4, 4.5 + j * 5, w, 2.4, (i * 2 + j) % 4 === 3 ? "#e6f3ff" : d.accent, moves("draw", i * 1.3 + j * 0.5, "animation-duration:9s"))).join("")),
+    // machines, blinking
+    server: (d) => each(4, (i) => g(i * 36, 0, 1, r(0, 0, 34, 31, "#0c1426") + r(1.5, 1.5, 31, 28, "#2a374c") + each(4, (j) => r(4, 4 + j * 6.4, 26, 4.8, "#0c1426") + r(6, 5.6 + j * 6.4, 10, 1.4, "#3d4d68") + each(3, (k) => r(19 + k * 3.6, 5.2 + j * 6.4, 2.2, 2.2, (i + j + k) % 4 ? d.accent : "#f5c173", moves("led", (i * 5 + j * 3 + k) * 0.37)))))),
+    // pigeonholes with letters
+    mail: (d) => r(0, 0, 142, 31, "#8a5a41") + each(21, (i) => {
+      const x = 2.5 + i % 7 * 19.8, y = 2.5 + Math.floor(i / 7) * 9, full = i * 7 % 5;
+      return r(x, y, 18, 7.6, "#2b1d22") + (full > 1 ? r(x + 2, y + 2, 14, 5.6, full === 2 ? d.accent : "#eee7da") + r(x + 2, y + 3.6, 14, 1, "#b9ad98") : "");
+    }),
+    // a map of the world
+    maps: (d) => board(d, p("10,8 22,5 34,7 38,12 28,14 26,19 20,16 12,13", "#6fb389") + p("28,19 36,19 38,23 32,27 28,24", "#6fb389") + p("58,7 70,5 74,10 66,13 58,11", "#6fb389") + p("60,14 72,14 76,19 70,26 64,22", "#6fb389") + p("76,6 98,4 114,7 118,13 104,16 98,20 88,15 78,13", "#6fb389") + p("110,20 122,19 126,24 114,26", "#6fb389") + `<path d="M31 10 Q48 -1 66 9 T108 11" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="3 2" shape-rendering="auto"/>` + r(29, 8, 4, 4, "#ff7a6b") + r(106, 9, 4, 4, "#ff7a6b")),
+    // foam, and a recording
+    sound: (d) => r(0, 0, 142, 31, "#4a3029") + each(15, (i) => r(1 + i * 9.5, 0, 5.5, 31, i % 2 ? "#65443a" : "#5a3b33")) + r(24, 3, 95, 25, "#1b1a27") + [3, 8, 14, 18, 12, 6, 3, 10, 17, 20, 14, 8, 4, 7, 5, 9, 16, 21, 18, 11, 5, 8, 13, 17, 12, 7, 10, 14, 9, 4].map((h, i) => r(27 + i * 3, 15.5 - h / 2, 1.9, h, d.accent, moves("wave", i * 0.31, "animation-duration:1.6s"))).join("")
+  };
+  var shelf = r(1.5, 0, 77, 24, "#1a1d36", 'opacity=".9"') + [[10, "#b9606c"], [13, "#6fa98c"], [15, "#5580b4"], [18, "#8d70ba"], [12, "#d9b679"], [14, "#b9606c"], [17, "#6fa98c"], [10, "#3f7fa4"], [13, "#8d70ba"], [16, "#e0b868"], [18, "#b5644c"], [12, "#6fa070"], [14, "#3f7f90"]].map(([h, c2], i) => r(4.5 + i * 4.85, 23 - h, 3.8, h, c2) + r(4.5 + i * 4.85, 24.5 - h, 3.8, 1.6, "#fff", 'opacity=".28"')).join("") + r(0, 23, 80, 3.5, "#c98a60") + r(2.5, 26.5, 76, 2, "#0a0f1c", 'opacity=".4"');
+  var plant = { h: 43, art: r(3, 36, 31, 7, "#0b1120", 'opacity=".6"') + soft(p("0,13 11,17 18,29 5,26", "#1d6b5c") + p("1,22 12,23 19,30 6,30", "#4f9f68") + p("15,0 21,8 20,20 17,28 9,10", "#3c9270") + p("9,8 15,13 18,27 12,22", "#6cc988") + p("32,7 31,18 18,28 22,14", "#43b783") + p("22,14 32,7 20,24", "#5bcf94") + p("34,20 30,28 19,30 25,21", "#2a7a56")) + r(5, 29, 23, 3, "#f2ab6b") + r(7, 32, 19, 9, "#d5824f") + r(20, 32, 6, 9, "#97492f") + r(7, 32, 2, 9, "#b76843") };
+  var coffee = { h: 20, art: r(3, 2, 28, 18, "#0a1120") + r(5.5, 3, 23, 11.5, "#a06c50") + r(21, 4, 3, 4, "#f7cf9b") + r(14, 0, 8, 8.5, "#ef9a62") + r(14.5, 0.5, 7, 2.4, "#632a22") };
+  var easel = { h: 55, art: g(-1, 0, 1, r(17, 0, 4, 12, "#cf9a66") + r(6, 38, 4, 17, "#b97c50") + r(29, 38, 4, 17, "#b97c50") + g(0, 8, 1, picture(38, 27)) + r(0, 35, 39, 4, "#e6b170")) };
+  var palette = { h: 55, art: g(3, 0, 1, r(0, 44, 30, 11, "#5e3c3c") + r(0, 0, 30, 44, "#9a6348") + g(2.5, 3.5, 1, swatches(2, 10, 7.4, ["#ffc88a", "#c795c2", "#ffd35f", "#d05c73", "#78a9d4", "#7cb494", "#ecdccb", "#46303f"]))) };
+  var rack = { h: 62, art: g(3, 0, 1, r(0, 0, 29, 62, "#0c1426") + r(1.5, 1.5, 26, 7, "#4c5a72") + r(1.5, 8.5, 26, 51, "#2a374c") + each(6, (i) => r(3.5, 12 + i * 7.2, 21, 5, "#0c1426") + r(5, 13.7 + i * 7.2, 11, 1.5, "#33415a") + r(19, 13 + i * 7.2, 3.4, 3, i % 3 === 0 ? "#f5c173" : "#72b7fb", moves("led", i * 0.47))) + r(3.5, 55.5, 21, 2, "#40506a")) };
+  var speaker = { h: 41, art: g(6, 0, 1, r(0, 0, 23, 41, "#1b273c") + r(0, 0, 23, 4, "#40506a") + r(0, 38, 23, 3, "#0e1627") + soft(`<circle cx="11.5" cy="12" r="6.6" fill="#0a0f1a"/><circle cx="11.5" cy="12" r="4" fill="none" stroke="#d9a653" stroke-width="2"/><circle cx="11.5" cy="27" r="8" fill="#0a0f1a"/><circle cx="11.5" cy="27" r="5" fill="none" stroke="#d9a653" stroke-width="2"/>`)) };
+  var books = { h: 58, art: g(3, 0, 1, r(0, 0, 30, 58, "#70452f") + each(3, (i) => r(2.5, 3 + i * 18, 25, 15, "#22161a") + each(5, (j) => {
+    const h = [12, 10, 13, 9, 12][(i * 2 + j) % 5];
+    return r(3.5 + j * 4.6, 18 + i * 18 - h, 3.8, h, ["#b9606c", "#6fa98c", "#5580b4", "#d9b679", "#8d70ba"][(i + j) % 5]);
+  }))) };
+  var cabinet = { h: 50, art: g(4, 0, 1, r(0, 0, 27, 50, "#1a2436") + each(3, (i) => r(2, 3 + i * 15.6, 23, 13.6, "#5c6c86") + r(2, 3 + i * 15.6, 23, 1.5, "#7d8da8") + r(9, 8.5 + i * 15.6, 9, 2.4, "#222e44"))) };
+  var letterbox = { h: 48, art: g(5, 0, 1, r(10, 28, 6, 20, "#3a2a2e") + r(0, 4, 26, 25, "#b5473f") + r(2, 0, 22, 5, "#cf5d50") + r(5, 11, 16, 3, "#3b1316") + r(9, 7, 11, 6, "#eee7da") + r(6, 19, 14, 5, "#e9c46a")) };
+  var globe = { h: 46, art: g(2, 0, 1, soft(`<circle cx="16" cy="16" r="15" fill="none" stroke="#c98a60" stroke-width="2"/><circle cx="16" cy="16" r="12" fill="#3f7fb0"/>` + p("8,9 15,6 18,11 13,15 9,14", "#6fb389") + p("17,15 25,13 26,20 20,25 16,20", "#6fb389")) + r(14, 31, 4, 8, "#a06c50") + r(6, 39, 20, 4, "#7d4f39") + r(4, 43, 24, 3, "#5a3a2c")) };
+  var trophies = { h: 56, art: g(3, 0, 1, r(0, 0, 30, 56, "#4a3022") + each(2, (i) => r(2.5, 3 + i * 19, 25, 16, "#1b1114") + r(10, 6 + i * 19, 10, 6, "#f0cd7a") + r(8, 7 + i * 19, 14, 2, "#c29a52") + r(14, 12 + i * 19, 2, 3, "#c29a52") + r(11, 15 + i * 19, 8, 3, "#8a6528")) + r(2.5, 41, 25, 12, "#5f402d") + r(13, 46, 4, 2, "#d9b36a")) };
+  var SIDES = {
+    board: [trophies, globe],
+    general: [plant, cabinet],
+    code: [plant, rack],
+    design: [easel, palette],
+    writing: [books, cabinet],
+    data: [cabinet, books],
+    test: [rack, plant],
+    server: [rack, rack],
+    mail: [letterbox, cabinet],
+    maps: [globe, books],
+    sound: [speaker, speaker]
+  };
+  function column(x, first, across, floor) {
+    const top = 50, end = floor - 5 - plant.h, more = [across, coffee, first, plant, coffee], between = [];
+    let left = end - top - first.h - 8;
+    for (let i = 0; left >= more[i % more.length].h + 22; i++) {
+      between.push(more[i % more.length]);
+      left -= more[i % more.length].h + 22;
+    }
+    const gap = between.length ? 22 + left / (between.length + 1) : 0;
+    let o = first.h + top <= end + 4 ? g(x, top, 1, first.art) : "", y = top + first.h + gap;
+    for (const piece of between) {
+      o += g(x, Math.round(y), 1, piece.art);
+      y += piece.h + gap;
+    }
+    return o + g(x, end, 1, plant.art);
+  }
+  var unitsFor = (px) => Math.round(Math.max(296, Math.min(389, px / 0.82)));
+  var SIZES = [1, 0.8, 0.62, 0.54];
+  function sizeFor(counts, width2, height, gap) {
+    return SIZES.find((s) => counts.reduce((sum, n) => sum + layout(n, width2, s).height + gap, 0) <= height) ?? 0.62;
+  }
+  function layout(n, width2, size, exact = false) {
+    const inner = width2 - 99, fits = (s2) => Math.max(1, Math.floor((inner + 5) / (97 * s2)));
+    const s = n <= fits(1) ? 1 : size;
+    const cols = fits(s), rows = Math.max(1, Math.ceil(n / cols)), pitch = inner / cols, wall = s > 0.7 ? 53 : 49;
+    const need = Math.round(wall + rows * 106 * s + 15), height = Math.max(174, need), top = wall + (height - need) * 0.45;
+    const places = exact ? Math.max(1, n) : cols * rows, inRow = (i) => Math.min(cols, places - Math.floor(i / cols) * cols);
+    const at = Array.from({ length: places }, (_, i) => [width2 / 2 + (i % cols - (inRow(i) - 1) / 2) * pitch, top + Math.floor(i / cols) * 106 * s]);
+    return { at, s, height };
+  }
+  function roomSvg(look, seats, W, size, ids, text2) {
+    const d = COLOURS[look.colour], { at, s, height: H } = layout(seats.length, W, size, look.kind === "board"), floor = H - 9.5;
+    const present = seats.filter((c2) => c2.state !== "idle" && c2.state !== "done").length;
+    const fade = (id, c2, o2) => `<radialGradient id="${ids}-${id}"><stop stop-color="${c2}" stop-opacity="${o2}"/><stop offset="1" stop-color="${c2}" stop-opacity="0"/></radialGradient>`;
+    let o = `<defs><linearGradient id="${ids}-wall" x2="0" y2="1"><stop stop-color="${d.wall[0]}"/><stop offset="1" stop-color="${d.wall[1]}"/></linearGradient><linearGradient id="${ids}-shade" x2="0" y2="1"><stop stop-color="#050914" stop-opacity=".85"/><stop offset="1" stop-color="#050914" stop-opacity="0"/></linearGradient>` + fade("working", d.accent, 0.34) + fade("waiting", "#ffc14d", 0.34) + fade("error", "#ff6b6b", 0.34) + fade("lamp", d.accent, 0.32) + `<clipPath id="${ids}-in"><rect x="6" y="4" width="${W - 12}" height="${floor - 3.5}"/></clipPath></defs>`;
+    o += r(0, 4, W, H - 4, "#111a27") + `<g clip-path="url(#${ids}-in)">`;
+    for (let row = 0, y = 43; y < floor; row++, y += 14.4) {
+      o += r(6, y, W - 12, 14.6, d.floor[row % 3]);
+      for (let k = 0; k < 5; k++) {
+        const x = 6 + (k * 87 + row * 53) % W;
+        o += r(x, y, 40, 14.4, d.floor[(row + k + 1) % 3], 'opacity=".6"') + r(x, y, 1, 14.4, d.seam);
+      }
+      o += r(6, y, W - 12, 1, d.seam);
+    }
+    const rugH = floor - 93.5;
+    o += r(46, 69, W - 91, rugH + 7, "#080c18", 'opacity=".3"') + r(50, 72, W - 99, rugH, d.rugLine) + r(51.2, 73.2, W - 101.4, rugH - 2.4, d.rug) + each(Math.floor((rugH - 8) / 14.4), (i) => r(51.2, 87 + i * 14.4, W - 101.4, 0.8, d.seam, 'opacity=".35"'));
+    o += r(6, 4, W - 12, 39, `url(#${ids}-wall)`) + soft([0.22, 0.78].map((x) => `<ellipse cx="${W * x}" cy="4" rx="80" ry="30" fill="url(#${ids}-lamp)"/>`).join(""));
+    const boxW = Math.max(26, text2(String(present), 19) + 15), most = W - 50 - boxW;
+    let name = look.name;
+    if (text2(name, 19) > most) {
+      while (name.length > 1 && text2(`${name}…`, 19) > most) name = name.slice(0, -1);
+      name = `${name.trimEnd()}…`;
+    }
+    const plate = Math.max(76, text2(name, 19) + boxW + 24), from = 11 + plate + 9, free = W - 14 - from;
+    if (free >= 142 + 88) o += g(from, 9, 1, WALL[look.kind](d)) + g(W - 95.5, 12, 1, shelf);
+    else if (free >= 78) {
+      const k = Math.min(1, free / 142);
+      o += g(from + (free - 142 * k) / 2, 9 + 15.5 * (1 - k), k, WALL[look.kind](d));
+    }
+    const [left, right] = SIDES[look.kind];
+    o += r(6, 42, W - 12, 1.2, d.accent, 'opacity=".6"') + r(6, 43.2, W - 12, 13, `url(#${ids}-shade)`) + column(9, left, right, floor) + column(W - 45, right, left, floor) + `</g>`;
+    const mark = Math.round(W * 0.165), foot = Math.round(W * 0.13);
+    o += r(0, 1, W, 3, "#5a687d") + r(0, 4, W, 1, "#2b3749") + r(W * 0.136, 1, mark, 3, d.accent) + r(W * 0.864 - mark, 1, mark, 3, d.accent) + r(0, 5, 2.5, floor - 4, "#0d1420") + r(2.5, 5, 3.5, floor - 4, "#3e4d62") + r(W - 6, 5, 3.5, floor - 4, "#3e4d62") + r(W - 2.5, 5, 2.5, floor - 4, "#0d1420") + r(0, floor, W, 8.5, "#2a374a") + r(0, floor, W, 2.5, "#4b596e") + r(13, floor, foot, 1.8, d.accent) + r(W - 13 - foot, floor, foot, 1.8, d.accent) + r(0, H - 1.5, W, 1.5, "#070b14");
+    o += r(15, 7, plate - 4, 33, "#050b18") + r(11, 7, 4, 33, d.accent) + r(7.5 + plate - boxW, 10.5, boxW, 26, d.box) + `<text x="21" y="30.3" font-size="19">${esc(name)}</text><text x="${7.5 + plate - boxW / 2}" y="30.3" font-size="19" text-anchor="middle">${present}</text>`;
+    if (look.kind === "board") for (const y of new Set(at.map((a) => a[1]))) {
+      const xs = at.filter((a) => a[1] === y).map((a) => a[0]), x = xs[0] - 46 * s, w = xs[xs.length - 1] - xs[0] + 92 * s, t = (dy, h, c2, inset = 0) => r(x + inset, y + dy * s, w - inset * 2, h * s, c2);
+      o += soft(`<ellipse cx="${W / 2}" cy="${y + 78 * s}" rx="${w / 2}" ry="${12 * s}" fill="#070b16" opacity=".35"/>`) + t(61, 11, "#140b0c", 3) + r(x + 8 * s, y + 70 * s, 12 * s, 12 * s, "#140b0c") + r(x + w - 20 * s, y + 70 * s, 12 * s, 12 * s, "#140b0c") + t(23, 35, d.desk[0]) + t(23, 3, d.desk[1]) + t(54, 3.5, d.desk[1]) + t(57.5, 4.5, d.desk[2]) + t(60.5, 1.5, "#c29a52");
+    }
+    o += at.map(([x, y], i) => {
+      const c2 = seats[i], art = station(look.kind, d, c2, ids);
+      if (!c2) return g(x, y, s, art);
+      return g(
+        x,
+        y,
+        s,
+        `${r(-48, -4, 96, 108, "transparent")}${art}<g class="of-ring" fill="none" stroke="#fff" stroke-width="${(2 / Math.sqrt(s)).toFixed(2)}"><path d="M-48 4V-5H-39M39 -5H48V4M48 95V104H39M-39 104H-48V95"/></g>`,
+        `class="of-desk" data-chat="${esc(c2.id)}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${esc(c2.label)}"`
+      );
+    }).join("");
+    return `<svg class="of-room" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges">${o}</svg>`;
+  }
+
+  // src/projects/office-pixel.ts
+  var INK = "#2a2228";
+  var WHITE = "#efe6d2";
+  var PAPER = "#e2d4b4";
+  var RED = "#b4493f";
+  var YELLOW = "#d9a441";
+  var GREEN = "#5f8a4e";
+  var LEAF = "#47703f";
+  var LEAF2 = "#7ba35a";
+  var BLUE = "#4f7396";
+  var SKY = "#9dbcc4";
+  var WOOD2 = "#9a6a45";
+  var WOOD_L = "#b98558";
+  var WOOD_D = "#74492f";
+  var GREY = "#8b8a8c";
+  var GREY_L = "#aeaca8";
+  var GREY_D = "#5c5b63";
+  var DARK = "#3b3840";
+  var POT = "#b0643f";
+  var Grid = class {
+    cells = /* @__PURE__ */ new Map();
+    /** A corner of the grid may lie left of or above 0. */
+    rect(x, y, w, h, c2) {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.cells.set((j + 500) * 4096 + i + 500, c2);
+      return this;
+    }
+    dot(x, y, c2) {
+      return this.rect(x, y, 1, 1, c2);
+    }
+    /** A box with an outline, its corners left out. */
+    box(x, y, w, h, c2, line = INK) {
+      return this.rect(x + 1, y, w - 2, h, line).rect(x, y + 1, w, h - 2, line).rect(x + 1, y + 1, w - 2, h - 2, c2);
+    }
+    /** A picture written as rows of letters, each a colour of `pal`; "." and letters that aren't in it: nothing. */
+    map(x, y, rows, pal) {
+      rows.forEach((row, j) => [...row].forEach((ch, i) => {
+        if (pal[ch]) this.dot(x + i, y + j, pal[ch]);
+      }));
+      return this;
+    }
+    /** As SVG: one path a colour, its cells joined into the biggest boxes. */
+    out() {
+      const left = new Map([...this.cells].sort((a, b) => a[0] - b[0])), paths = /* @__PURE__ */ new Map();
+      for (const [at, c2] of left) {
+        if (!left.has(at)) continue;
+        let w = 1, h = 1;
+        while (left.get(at + w) === c2) w++;
+        for (; ; ) {
+          let whole = true;
+          for (let i = 0; i < w && whole; i++) whole = left.get(at + h * 4096 + i) === c2;
+          if (!whole) break;
+          h++;
+        }
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) left.delete(at + j * 4096 + i);
+        paths.set(c2, `${paths.get(c2) || ""}M${at % 4096 - 500} ${Math.floor(at / 4096) - 500}h${w}v${h}h-${w}z`);
+      }
+      return [...paths].map(([c2, d]) => `<path fill="${c2}" d="${d}"/>`).join("");
+    }
+  };
+  function dice(words) {
+    let n = 2166136261;
+    for (const ch of words) n = Math.imul(n ^ ch.charCodeAt(0), 16777619);
+    return (sides) => {
+      n = Math.imul(n ^ n >>> 15, 2246822507) + 2654435769 | 0;
+      const v = (n ^ n >>> 13) >>> 0;
+      return v % sides;
+    };
+  }
+  var esc2 = (s) => s.replace(/[&<>"]/g, (c2) => `&#${c2.charCodeAt(0)};`);
+  var LETTERS = {
+    A: ".XX.|X..X|X..X|XXXX|X..X|X..X",
+    B: "XXX.|X..X|XXX.|X..X|X..X|XXX.",
+    C: ".XXX|X...|X...|X...|X...|.XXX",
+    D: "XXX.|X..X|X..X|X..X|X..X|XXX.",
+    E: "XXXX|X...|XXX.|X...|X...|XXXX",
+    F: "XXXX|X...|XXX.|X...|X...|X...",
+    G: ".XXX|X...|X.XX|X..X|X..X|.XXX",
+    H: "X..X|X..X|XXXX|X..X|X..X|X..X",
+    I: "XXX|.X.|.X.|.X.|.X.|XXX",
+    J: "..XX|...X|...X|...X|X..X|.XX.",
+    K: "X..X|X.X.|XX..|XX..|X.X.|X..X",
+    L: "X...|X...|X...|X...|X...|XXXX",
+    M: "X...X|XX.XX|X.X.X|X...X|X...X|X...X",
+    N: "X..X|XX.X|XX.X|X.XX|X.XX|X..X",
+    O: ".XX.|X..X|X..X|X..X|X..X|.XX.",
+    P: "XXX.|X..X|X..X|XXX.|X...|X...",
+    Q: ".XX.|X..X|X..X|X..X|X.X.|.X.X",
+    R: "XXX.|X..X|X..X|XXX.|X.X.|X..X",
+    S: ".XXX|X...|.XX.|...X|...X|XXX.",
+    T: "XXXXX|..X..|..X..|..X..|..X..|..X..",
+    U: "X..X|X..X|X..X|X..X|X..X|.XX.",
+    V: "X...X|X...X|X...X|.X.X.|.X.X.|..X..",
+    W: "X...X|X...X|X...X|X.X.X|XX.XX|X...X",
+    X: "X..X|X..X|.XX.|.XX.|X..X|X..X",
+    Y: "X...X|.X.X.|..X..|..X..|..X..|..X..",
+    Z: "XXXX|...X|..X.|.X..|X...|XXXX",
+    0: ".XX.|X..X|X.XX|XX.X|X..X|.XX.",
+    1: ".X.|XX.|.X.|.X.|.X.|XXX",
+    2: "XXX.|...X|..X.|.X..|X...|XXXX",
+    3: "XXX.|...X|.XX.|...X|...X|XXX.",
+    4: "X..X|X..X|XXXX|...X|...X|...X",
+    5: "XXXX|X...|XXX.|...X|...X|XXX.",
+    6: ".XX.|X...|XXX.|X..X|X..X|.XX.",
+    7: "XXXX|...X|..X.|..X.|.X..|.X..",
+    8: ".XX.|X..X|.XX.|X..X|X..X|.XX.",
+    9: ".XX.|X..X|X..X|.XXX|...X|.XX.",
+    " ": "..|..|..|..|..|..",
+    "-": "...|...|XXX|...|...|...",
+    "&": ".X..|X.X.|.X..|X.XX|X.X.|.X.X",
+    ".": ".|.|.|.|.|X",
+    "'": "X|X|.|.|.|.",
+    "!": "X|X|X|X|.|X",
+    "?": "XXX.|...X|.XX.|.X..|....|.X..",
+    "/": "..X|..X|.X.|.X.|X..|X..",
+    ":": ".|X|.|.|X|.",
+    "+": "...|.X.|XXX|.X.|...|...",
+    "#": ".X.X.|XXXXX|.X.X.|.X.X.|XXXXX|.X.X.",
+    ",": "..|..|..|..|.X|X.",
+    "(": ".X|X.|X.|X.|X.|.X",
+    ")": "X.|.X|.X|.X|.X|X."
+  };
+  var DOTS = "̈";
+  var spell = (words) => [...words.toUpperCase().normalize("NFD")].filter((c2) => c2 === DOTS || !/\p{M}/u.test(c2));
+  var spelled = (words) => spell(words).every((c2) => c2 === DOTS || LETTERS[c2]);
+  var widthOf = (words) => spell(words).reduce((w, c2) => w + (c2 === DOTS ? 0 : LETTERS[c2].indexOf("|") + 1), -1);
+  function write(g2, x, y, words, c2) {
+    let last = x;
+    for (const ch of spell(words)) {
+      if (ch === DOTS) {
+        g2.dot(last, y - 2, c2).dot(last + 3, y - 2, c2);
+        continue;
+      }
+      const rows = LETTERS[ch].split("|");
+      g2.map(x, y, rows, { X: c2 });
+      last = x;
+      x += rows[0].length + 1;
+    }
+  }
+  var PAINT = {
+    green: { wall: "#7f9272", light: "#93a584", dark: "#647659", rug: "#596e58", rugD: "#4d604d", cloth: "#6d8f5f", like: "#5d7a55" },
+    violet: { wall: "#8c7b8e", light: "#a08ea1", dark: "#6f6073", rug: "#6b566d", rugD: "#5d4a60", cloth: "#8a6b93", like: "#8b6a8e" },
+    blue: { wall: "#748a99", light: "#889eab", dark: "#5a6f7e", rug: "#4d6273", rugD: "#425565", cloth: "#56789a", like: "#54708a" },
+    amber: { wall: "#b8935c", light: "#c9a670", dark: "#967546", rug: "#8d5f3c", rugD: "#7b5132", cloth: "#bd8a3f", like: "#b5764a" },
+    rose: { wall: "#ad7f79", light: "#be948d", dark: "#8d645f", rug: "#87504f", rugD: "#754344", cloth: "#ad5f60", like: "#a8503f" },
+    teal: { wall: "#698d89", light: "#7ea19c", dark: "#52736f", rug: "#416664", rugD: "#375857", cloth: "#4a8581", like: "#3f6f6c" },
+    lime: { wall: "#9a9a62", light: "#acac75", dark: "#7d7d4c", rug: "#71703f", rugD: "#626135", cloth: "#8b8c48" },
+    slate: { wall: "#85858b", light: "#98989d", dark: "#69696f", rug: "#595a63", rugD: "#4d4e57", cloth: "#6c7482", like: "#4a4a55" },
+    gold: { wall: "#51654f", light: "#627761", dark: "#3f503f", rug: "#7a2f34", rugD: "#68272d", cloth: "#39424f" }
+  };
+  var HEADS = [
+    // short
+    ["...ooooo...", "..ohhHHHo..", ".ohhHHHHHo.", ".ohHHHHHHo.", ".oHHHHHHdo.", ".oHHHHHHdo.", ".oHHHHHddo.", ".oodHHddoo.", "...osseo...", "...osseo..."],
+    // long, over the shoulders
+    ["...ooooo...", "..ohhHHHo..", ".ohhHHHHHo.", ".ohHHHHHHo.", "ohhHHHHHHdo", "ohHHHHHHHdo", "ohHHHdHHHdo", "ohHHHdHHHdo", "oHHHHdHHddo", "oHHHdHHHddo", ".oHHdHHddo.", "..oodoodo.."],
+    // a bun
+    ["....ooo....", "...ohHHo...", "...oHHdo...", "..oodddoo..", ".ohhHHHHHo.", ".ohHHHHHHo.", ".oHHHHHHdo.", ".oHHHHHddo.", ".oodHdddoo.", "...osseo...", "...osseo..."],
+    // curls
+    ["...oo.oo...", "..ohhoHHoo.", ".ohhHHhHHHo", "ohHHHHHHHdo", "oHhHHdHHHHo", "ohHHHHHhHdo", "oHHdHHHHddo", ".oHHHdHHdo.", "..oodoodo..", "...osseo..."],
+    // going bald
+    ["...ooooo...", "..osssseo..", ".ossssssso.", ".osssssseo.", ".oHssssedo.", ".oHHsseHdo.", ".oHHHHHddo.", ".oodHHddoo.", "...osseo...", "...osseo..."],
+    // a ponytail
+    ["...ooooo...", "..ohhHHHo..", ".ohhHHHHHo.", ".ohHHHHHHo.", ".oHHcccHdo.", ".oHHohoHdo.", ".oHoHHdodo.", ".ooohHdooo.", "...oHHdo...", "...oHHdo...", "....oHdo...", ".....oo...."],
+    // a cap, worn the right way round
+    ["...ooooo...", "..occcccko.", ".occccccko.", ".occccccko.", ".occkkkcko.", ".okHHHHHko.", ".oHHHHHddo.", ".oodHHddoo.", "...osseo...", "...osseo..."],
+    // a beanie
+    ["....ooo....", "...occko...", "..occccko..", ".occccccko.", ".occccccko.", ".oWWWWWWWo.", ".oHHHHHddo.", ".oodHHddoo.", "...osseo...", "...osseo..."]
+  ];
+  var HAIR2 = [["#3a2c2a", "#54403a", "#2b2022"], ["#6b452f", "#885c3e", "#523322"], ["#a5693a", "#c2854c", "#82502c"], ["#c4a05a", "#dabb77", "#a08042"], ["#2e2b33", "#45414d", "#211f26"], ["#97928c", "#b4afa7", "#77736f"], ["#8a3f2e", "#a9543c", "#6b2f24"]];
+  var SKINS = [["#d9a27c", "#b98262"], ["#b57a55", "#956143"], ["#84553b", "#6a422e"], ["#e6bc99", "#c79a78"], ["#5f3d2d", "#4b2f23"]];
+  var CLOTHES = ["#a8503f", "#54708a", "#c39a45", "#5d7a55", "#8b6a8e", "#c7bda6", "#4a4a55", "#b5764a", "#3f6f6c"];
+  var darker = { "#a8503f": "#86402f", "#54708a": "#42596f", "#c39a45": "#9c7a34", "#5d7a55": "#4a6344", "#8b6a8e": "#6f5472", "#c7bda6": "#a0977f", "#4a4a55": "#393943", "#b5764a": "#915c38", "#3f6f6c": "#325856" };
+  var SHOULDERS = ["....ooooooooo....", "....ccccccccc....", "...ccccccccccc...", "...ccccccccccc...", ".occccccccccccko.", "..occccccccccko.."];
+  var SLEEVE = ["occo", "occc", "occc", "occc", ".occ"];
+  var HAND = [".oo.", "osso", "osso"];
+  var ATHEAD = ["..ooo", ".osso", "occo.", "occo.", "occo.", "occco", ".occc", ".occc", "..occ"];
+  var RAISED = ["...ooo", "..osso", "..osso", "..occo", "..occo", ".occo.", ".occo.", ".occo.", ".ccko.", ".ccko.", ".cko.."];
+  var mirror = (rows) => rows.map((r2) => [...r2].reverse().join(""));
+  var CLUTTER = [
+    { rows: ["wwww.", "wrrwk", "wwww.", ".ww.."], pal: { w: WHITE, r: RED, k: WHITE } },
+    { rows: [".aaaa", ".aaaa", "bbbbb", "ccccb"], pal: { a: PAPER, b: "#c3b48f", c: WHITE } },
+    { rows: ["..l..", "l.L.l", ".lLl.", ".ppp.", ".ppq."], pal: { l: LEAF2, L: LEAF, p: POT, q: "#8c4d30" } },
+    { rows: [".rrrrr", ".RRRRR", "bbbbb.", "BBBBB.", ".yyyyy"], pal: { r: RED, R: "#8c382f", b: BLUE, B: "#3d5b78", y: YELLOW } },
+    { rows: ["yyyy.", "yyyyy", "...kk", "...k.", ".kkkk"], pal: { y: YELLOW, k: DARK } },
+    { rows: [".yy..", ".ykr.", "yyyy.", "yyyy."], pal: { y: "#e0b84f", k: INK, r: "#c96f35" } },
+    { rows: [".g.", ".g.", "ggg", "gGg", "gGg"], pal: { g: GREEN, G: WHITE } },
+    { rows: ["kkkkk", "kssgk", "kgggk", "kkkkk"], pal: { k: WOOD_D, s: SKY, g: GREEN } },
+    { rows: ["yyyy", "yyyy", "yoyy", "yyyy"], pal: { y: "#e3cf74", o: "#a08f45" } },
+    { rows: [".rr..", "crrrc", "ccccc"], pal: { r: "#c98d4a", c: WHITE } }
+  ];
+  var FRAME = (n, inner, beat) => `<g class="ox-f${n}" style="${beat}">${inner}</g>`;
+  function place(kind, paint, seat2, at, pitch) {
+    const st = seat2?.state, here = st === "working" || st === "waiting" || st === "error", roll = dice(seat2?.id || at);
+    const g2 = new Grid(), board3 = kind === "board", [top, topL, topD] = board3 ? ["#7a4630", "#965a3c", "#593021"] : [WOOD2, WOOD_L, WOOD_D];
+    const x0 = board3 ? Math.floor(14.5 - pitch / 2) : 0, w = board3 ? Math.ceil(pitch) + 1 : 29;
+    g2.rect(2, 28, 25, 2, paint.rugD);
+    g2.rect(2, 22, 3, 7, INK).rect(3, 22, 1, 6, topD).rect(24, 22, 3, 7, INK).rect(25, 22, 1, 6, topD);
+    g2.rect(x0, 11, w, 12, INK).rect(x0 + (board3 ? 0 : 1), 12, w - (board3 ? 0 : 2), 7, top).rect(x0 + (board3 ? 0 : 1), 12, w - (board3 ? 0 : 2), 1, topL).rect(x0 + (board3 ? 0 : 1), 19, w - (board3 ? 0 : 2), 3, topD);
+    g2.rect(2 + roll(5), 15, 4, 1, topD).rect(19 + roll(4), 17, 5, 1, topD);
+    if (seat2) {
+      const a = roll(CLUTTER.length), b2 = (a + 1 + roll(CLUTTER.length - 1)) % CLUTTER.length, many = roll(4);
+      for (const [i, c3] of [a, b2].entries()) {
+        if (many === 0 && i) continue;
+        const it = CLUTTER[c3];
+        g2.map(i ? 22 + roll(2) : 1 + roll(2), 17 - it.rows.length + roll(2), it.rows, it.pal);
+      }
+    }
+    const lit = here || st === "done", glass = st === "error" ? "#7e3a35" : st === "waiting" ? "#8a6a34" : st === "done" ? "#4b6b48" : lit ? "#34444c" : "#2f2d34";
+    const frame = roll(3) ? GREY_D : "#cfc6b0";
+    g2.box(6, 0, 17, 12, frame).rect(8, 2, 13, 8, glass).rect(12, 12, 5, 1, INK);
+    if (!lit) g2.rect(9, 3, 2, 1, "#45424b").dot(9, 4, "#45424b");
+    let s = "", late = "";
+    const beat = `animation-duration:${(5 + roll(5)) / 10}s;animation-delay:-${roll(10) / 10}s`, slow = `animation-duration:${14 + roll(16)}00ms;animation-delay:-${roll(20)}00ms`;
+    if (st === "done") g2.map(10, 3, ["......w", ".....ww", "w...ww.", "ww.ww..", ".www...", "..w...."], { w: WHITE });
+    else if (st === "error") g2.map(11, 3, ["w...w", ".w.w.", "..w..", ".w.w.", "w...w"], { w: WHITE });
+    else if (st === "waiting") g2.rect(10, 4, 9, 1, WHITE).rect(10, 6, 6, 1, WHITE).rect(10, 8, 3, 1, YELLOW);
+    else if (lit) {
+      const a = new Grid(), b2 = new Grid();
+      screen(kind, a, b2, roll);
+      s += g2.out() + FRAME(1, a.out(), slow) + FRAME(2, b2.out(), slow);
+    }
+    if (!s) s = g2.out();
+    const c2 = new Grid(), seatC = board3 ? "#7b3a35" : ["#5b5a63", "#6e5a4a", paint.cloth, "#4d5a66"][roll(4)], seatD = board3 ? "#5e2b29" : INK, cx = 14;
+    if (!here) {
+      const off = seat2 ? roll(5) - 2 : 0;
+      c2.rect(cx - 5 + off, 34, 11, 1, INK).dot(cx - 5 + off, 35, INK).dot(cx + 5 + off, 35, INK).rect(cx + off, 31, 1, 3, INK).box(cx - 6 + off, 22, 13, 9, seatC).rect(cx - 4 + off, 23, 9, 1, board3 ? "#95504a" : GREY).rect(cx - 5 + off, 29, 11, 1, seatD);
+      if (board3) c2.dot(cx - 3 + off, 26, YELLOW).dot(cx + off, 26, YELLOW).dot(cx + 3 + off, 26, YELLOW);
+      return s + c2.out();
+    }
+    const wear = CLOTHES.filter((x) => x !== paint.like);
+    const hair = HAIR2[roll(HAIR2.length)], skin = SKINS[roll(SKINS.length)], cloth = board3 ? ["#39424f", "#4a3d45", "#5a5348", "#2f3a3a"][roll(4)] : wear[roll(wear.length)], clothD = darker[cloth] || INK, cap = CLOTHES[roll(CLOTHES.length)];
+    const head = HEADS[board3 ? [0, 1, 2, 4, 5, 3][roll(6)] : roll(HEADS.length)];
+    const pal = { o: INK, H: hair[0], h: hair[1], d: hair[2], s: skin[0], e: skin[1], c: cap, k: darker[cap], W: WHITE }, body = { o: INK, c: cloth, k: clothD };
+    const back = { ...body, s: skin[0] }, heads = new Grid().map(9, 10, head, pal);
+    c2.map(6, 17, SHOULDERS, back);
+    if (st === "error") s += c2.map(5, 13, ATHEAD, back).map(19, 13, mirror(ATHEAD), back).out() + heads.out();
+    else if (st === "waiting") s += c2.map(6, 17, SLEEVE, back).map(6, 15, HAND, back).map(18, 11, RAISED, back).out() + heads.out();
+    else {
+      const hands = (left, right) => new Grid().map(6, 15 - left, HAND, back).map(19, 15 - right, mirror(HAND), back).out();
+      s += c2.map(6, 17, SLEEVE, back).map(19, 17, mirror(SLEEVE), back).out() + FRAME(1, hands(1, 0), beat) + FRAME(2, hands(0, 1), beat) + heads.out();
+    }
+    const b = new Grid();
+    b.rect(cx - 5, 35, 11, 1, INK).dot(cx - 5, 36, INK).dot(cx + 5, 36, INK).rect(cx, 33, 1, 2, INK).box(cx - 6, 23, 13, 10, seatC).rect(cx - 4, 24, 9, 1, board3 ? "#95504a" : GREY).rect(cx - 5, 31, 11, 1, seatD);
+    if (board3) b.dot(cx - 3, 28, YELLOW).dot(cx, 28, YELLOW).dot(cx + 3, 28, YELLOW);
+    s += b.out();
+    if (st === "waiting" || st === "error") {
+      const t = new Grid(), c22 = st === "waiting" ? INK : RED;
+      t.box(24, -5, 10, 11, WHITE).map(25, 5, ["wwo", "wo.", "o.."], { w: WHITE, o: INK }).map(27, -3, st === "waiting" ? ["XXX.", "...X", ".XX.", ".X..", "....", ".X.."] : [".XX", ".XX", ".XX", ".XX", "...", ".XX"], { X: c22 });
+      late = `<g class="ox-hop" style="${slow}">${t.out()}</g>`;
+    }
+    return s + late;
+  }
+  function screen(kind, a, b, roll) {
+    const both = (f) => {
+      f(a);
+      f(b);
+    }, line = (g2, y, x, w, c2) => g2.rect(9 + x, y, w, 1, c2);
+    if (kind === "design") {
+      both((g2) => g2.rect(9, 3, 8, 6, "#c9a98a").rect(9, 7, 8, 2, "#6f8a6a").rect(14, 4, 2, 2, YELLOW).rect(18, 3, 2, 1, RED).rect(18, 5, 2, 1, BLUE).rect(18, 7, 2, 1, YELLOW));
+      a.dot(12, 6, INK);
+      b.dot(13, 5, INK);
+    } else if (kind === "data" || kind === "board") {
+      const t = [2, 4, 3, 5, 6];
+      both((g2) => t.forEach((h, i) => g2.rect(9 + i * 2, 10 - h - 1, 1, h, i % 2 ? YELLOW : "#86a58a")));
+      b.rect(19, 3, 1, 6, WHITE);
+      a.rect(19, 5, 1, 4, WHITE);
+    } else if (kind === "mail") {
+      both((g2) => g2.rect(10, 3, 9, 6, WHITE).map(10, 3, ["k.......k", ".kk...kk.", "...kkk..."], { k: GREY }));
+      b.rect(18, 2, 2, 2, RED);
+    } else if (kind === "maps") {
+      both((g2) => g2.rect(8, 2, 13, 8, "#7f9fa5").rect(8, 4, 6, 4, "#93a06c").rect(15, 6, 6, 4, "#93a06c").rect(13, 5, 1, 1, "#93a06c"));
+      a.rect(16, 4, 2, 2, RED);
+      b.rect(16, 3, 2, 2, RED).dot(16, 5, INK);
+    } else if (kind === "sound") {
+      [2, 4, 6, 3, 5, 2].forEach((h, i) => {
+        a.rect(9 + i * 2, 6 - (h >> 1), 1, h, "#c9a25a");
+        const k = [4, 2, 4, 6, 2, 5][i];
+        b.rect(9 + i * 2, 6 - (k >> 1), 1, k, "#c9a25a");
+      });
+    } else if (kind === "writing") {
+      both((g2) => {
+        g2.rect(10, 2, 9, 8, WHITE);
+        for (const [i, w] of [5, 7, 6].entries()) g2.rect(11, 3 + i * 2, w, 1, GREY);
+      });
+      b.rect(11, 9, 3, 1, GREY);
+    } else {
+      const tint = kind === "server" ? ["#8fae86", "#8fae86", "#b9c9a8"] : kind === "test" ? ["#9fb7a0", "#c98d7a", "#9fb7a0"] : ["#c9b98f", "#93abb8", "#b98f86"];
+      for (let i = 0; i < 4; i++) {
+        const x = kind === "server" ? 0 : roll(4), w = 3 + roll(7 - x);
+        both((g2) => {
+          if (i < 3) line(g2, 3 + i * 2, x, w, tint[i % 3]);
+        });
+        if (i === 3) line(b, 9, x, Math.min(w, 4), tint[0]);
+      }
+    }
+  }
+  var bookRow = (g2, x, y, w, h, roll) => {
+    for (let i = 0; i < w; ) {
+      const t = Math.min(1 + roll(2), w - i), k = h - roll(3);
+      if (roll(7)) g2.rect(x + i, y + h - k, t, k, [RED, BLUE, GREEN, YELLOW, "#8b6a8e", "#c7bda6", "#a0683f"][roll(7)]).dot(x + i, y + h - k + 1, WHITE);
+      i += t;
+    }
+  };
+  var windowOf = { w: 22, h: 16, art: (g2, x, y, roll) => {
+    g2.rect(x, y, 22, 15, INK).rect(x + 1, y + 1, 20, 13, WHITE).rect(x + 2, y + 2, 18, 11, SKY).rect(x + 3 + roll(6), y + 4, 6, 1, WHITE).rect(x + 5 + roll(6), y + 5, 5, 1, WHITE);
+    for (let i = 0, at = x + 2; at < x + 20; i++) {
+      const w = Math.min(3 + roll(3), x + 20 - at), h = 3 + roll(4);
+      g2.rect(at, y + 13 - h, w, h, i % 2 ? "#70898c" : "#82999a");
+      at += w;
+    }
+    g2.rect(x + 10, y + 1, 2, 13, WHITE).rect(x - 1, y + 14, 24, 1, WHITE).rect(x - 1, y + 15, 24, 1, INK);
+  } };
+  var clock = { w: 9, h: 9, art: (g2, x, y, roll) => {
+    g2.map(x, y, ["..ooooo..", ".owwwwwo.", "owwwwwwwo", "owwwwwwwo", "owwwwwwwo", "owwwwwwwo", "owwwwwwwo", ".owwwwwo.", "..ooooo.."], { o: INK, w: WHITE }).rect(x + 4, y + 2, 1, 3, INK);
+    if (roll(2)) g2.rect(x + 4, y + 4, 3, 1, RED);
+    else g2.rect(x + 2, y + 4, 3, 1, RED);
+  } };
+  var WALL2 = {
+    general: windowOf,
+    code: { w: 28, h: 15, art: (g2, x, y) => {
+      g2.rect(x, y, 28, 14, INK).rect(x + 1, y + 1, 26, 12, WHITE).rect(x + 3, y + 3, 6, 3, BLUE).rect(x + 12, y + 7, 6, 3, RED).rect(x + 19, y + 2, 5, 3, GREEN).rect(x + 5, y + 6, 1, 3, INK).rect(x + 5, y + 8, 7, 1, INK).rect(x + 15, y + 3, 4, 1, INK).rect(x + 15, y + 4, 1, 3, INK).rect(x + 20, y + 10, 5, 1, GREY).rect(x + 3, y + 11, 6, 1, GREY).rect(x + 18, y + 14, 6, 1, GREY_D);
+    } },
+    design: { w: 28, h: 14, art: (g2, x, y) => {
+      g2.rect(x, y, 16, 14, INK).rect(x + 1, y + 1, 14, 12, "#b98d4d").rect(x + 2, y + 2, 12, 10, SKY).rect(x + 2, y + 9, 12, 3, "#7f8f62").map(x + 2, y + 5, ["...kk.......", "..kkkk..kk..", ".kkkkkkkkkk.", "kkkkkkkkkkkk"], { k: "#8a7b86" }).rect(x + 10, y + 3, 2, 2, YELLOW).rect(x + 19, y, 9, 14, INK).rect(x + 20, y + 1, 7, 12, WHITE).rect(x + 21, y + 3, 4, 4, BLUE).rect(x + 23, y + 6, 3, 5, RED);
+    } },
+    writing: { w: 28, h: 16, art: (g2, x, y, roll) => {
+      g2.rect(x, y, 28, 16, INK).rect(x + 1, y + 1, 26, 6, "#4b3327").rect(x + 1, y + 9, 26, 6, "#4b3327").rect(x + 1, y + 7, 26, 1, WOOD_L);
+      bookRow(g2, x + 1, y + 1, 26, 6, roll);
+      bookRow(g2, x + 1, y + 9, 26, 6, roll);
+    } },
+    data: { w: 28, h: 15, art: (g2, x, y) => {
+      g2.rect(x, y, 28, 14, INK).rect(x + 1, y + 1, 26, 12, PAPER).rect(x + 3, y + 2, 1, 10, INK).rect(x + 3, y + 11, 13, 1, INK);
+      [3, 5, 4, 7].forEach((h, i) => g2.rect(x + 5 + i * 3, y + 11 - h, 2, h, i === 3 ? RED : BLUE));
+      g2.map(x + 18, y + 3, [".rrb..", "rrrbb.", "rrrbbb", "yyybbb", "yyybb.", ".yyb.."], { r: RED, b: BLUE, y: YELLOW }).rect(x + 18, y + 11, 7, 1, GREY);
+    } },
+    test: { w: 28, h: 16, art: (g2, x, y) => {
+      g2.rect(x, y + 13, 28, 2, WOOD2).rect(x, y + 15, 28, 1, INK).rect(x, y + 12, 28, 1, INK);
+      for (const [i, c2] of [RED, GREEN, BLUE, YELLOW].entries()) g2.map(x + 1 + i * 7, y + 4 + i % 2, i % 2 ? [".ooo.", ".owo.", ".owo.", ".oco.", ".oco.", ".oco.", ".ooo."] : ["..oo..", "..wo..", "..wo..", ".owco.", ".occo.", "occcco", "occcco", "oooooo"], { o: INK, w: WHITE, c: c2 });
+    } },
+    server: { w: 28, h: 16, art: (g2, x, y, roll) => {
+      g2.rect(x, y, 28, 5, INK).rect(x + 1, y + 1, 26, 3, GREY_D);
+      for (let i = 0; i < 12; i++) g2.dot(x + 2 + i * 2, y + 2, roll(3) ? INK : "#93b07e");
+      for (const [i, c2] of [RED, BLUE, YELLOW, INK].entries()) {
+        const at = x + 3 + i * 6;
+        g2.rect(at, y + 4, 1, 6 + i, c2).rect(at, y + 9 + i, 4 + i, 1, c2).rect(at + 3 + i, y + 9 + i, 1, 7 - i, c2);
+      }
+    } },
+    mail: { w: 29, h: 16, art: (g2, x, y, roll) => {
+      g2.rect(x, y, 29, 16, INK);
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) {
+        const a = x + 1 + i * 7, b = y + 1 + j * 5;
+        g2.rect(a, b, 6, 4, "#573a2b");
+        if (roll(3)) g2.rect(a + 1, b + 1 + roll(2), 4, 3 - 1, roll(3) ? WHITE : "#c99a86");
+        g2.rect(a, b + 4, 6, 1, WOOD2);
+      }
+    } },
+    maps: { w: 30, h: 16, art: (g2, x, y) => {
+      g2.rect(x, y, 30, 15, INK).rect(x + 1, y + 1, 28, 13, "#a9bfb4").map(x + 2, y + 2, ["..gggg......ggg.gggggg..", ".gggggg....gggggggggggg.", "..gggg.....gg.ggggggggg.", "...gg......gggg.gggggg..", "....gg....ggggg..gg.g...", "....ggg...gggg....g.....", "....gg.....gg........gg.", "....g......g........ggg.", "....g...............gg.."], { g: "#8f9a62" }).dot(x + 6, y + 4, RED).dot(x + 15, y + 4, RED).dot(x + 23, y + 5, RED).rect(x + 9, y + 3, 1, 1, INK).dot(x + 11, y + 3, INK).dot(x + 13, y + 3, INK).rect(x + 2, y + 15, 1, 1, INK);
+    } },
+    sound: { w: 27, h: 13, art: (g2, x, y) => {
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+        const a = x + i * 6, b = y + 1 + j * 6;
+        g2.rect(a, b, 5, 5, DARK).rect(a + 1, b + 1, 1, 3, GREY_D).rect(a + 3, b + 1, 1, 3, GREY_D);
+      }
+      g2.rect(x + 14, y, 13, 13, INK).rect(x + 15, y + 1, 11, 11, "#b98d4d").rect(x + 16, y + 2, 9, 9, PAPER).map(x + 16, y + 2, ["..kkkkk..", ".kkkkkkk.", "kkgkkkkkk", "kgkrrrkkk", "kkkrwrkkk", "kkkrrrkgk", "kkkkkkgkk", ".kkkkkkk.", "..kkkkk.."], { k: INK, g: GREY, r: RED, w: WHITE });
+    } },
+    board: { w: 24, h: 14, art: (g2, x, y) => {
+      for (const [i, p2] of [["#6b452f", "#d9a27c", "#39424f"], ["#97928c", "#84553b", "#7b3a35"]].entries()) {
+        const a = x + i * 13;
+        g2.rect(a, y, 11, 14, INK).rect(a + 1, y + 1, 9, 12, "#b98d4d").rect(a + 2, y + 2, 7, 10, "#54473f").rect(a + 4, y + 3, 3, 2, p2[0]).rect(a + 4, y + 5, 3, 2, p2[1]).dot(a + 5, y + 7, p2[1]).rect(a + 3, y + 8, 5, 4, p2[2]).rect(a + 5, y + 8, 1, 2, WHITE);
+      }
+    } }
+  };
+  var plant2 = { w: 14, h: 17, art: (g2, x, y) => {
+    g2.map(x, y, ["......l.......", ".....lLl..l...", "..l..lLl.lLl..", ".lLl.lLlLLl...", "..lLLlLLLl.l..", "l..LLLLLl.lLl.", "lLl.LLLLLLLl..", ".lLLlLLLLLl...", "...LLLLLLL...."], { l: LEAF2, L: LEAF }).rect(x + 2, y + 9, 10, 4, INK).rect(x + 3, y + 10, 8, 2, "#c97f55").rect(x + 3, y + 12, 8, 5, INK).rect(x + 4, y + 13, 6, 3, POT).rect(x + 8, y + 13, 2, 3, "#8c4d30");
+  } };
+  var drawers = { w: 13, h: 20, art: (g2, x, y) => {
+    g2.rect(x, y + 1, 13, 19, INK);
+    for (let i = 0; i < 3; i++) g2.rect(x + 1, y + 2 + i * 6, 11, 5, GREY).rect(x + 1, y + 2 + i * 6, 11, 1, GREY_L).rect(x + 5, y + 4 + i * 6, 3, 1, INK);
+  } };
+  var shelf2 = { w: 15, h: 21, art: (g2, x, y, roll) => {
+    g2.rect(x, y, 15, 21, INK).rect(x + 1, y + 1, 13, 19, "#4b3327").rect(x + 1, y + 1, 13, 1, WOOD_L);
+    for (let i = 0; i < 2; i++) {
+      bookRow(g2, x + 2, y + 3 + i * 9, 11, 7, roll);
+      g2.rect(x + 1, y + 10 + i * 9, 13, 1, WOOD2);
+    }
+  } };
+  var cabinet2 = { w: 14, h: 22, art: (g2, x, y, roll) => {
+    g2.rect(x, y, 14, 22, INK).rect(x + 1, y + 1, 12, 20, DARK).rect(x + 1, y + 1, 12, 1, GREY_D);
+    for (let i = 0; i < 4; i++) g2.rect(x + 2, y + 3 + i * 4, 10, 3, "#55535d").rect(x + 3, y + 4 + i * 4, 4, 1, INK).dot(x + 9, y + 4 + i * 4, roll(4) ? "#93b07e" : YELLOW).dot(x + 11, y + 4 + i * 4, roll(3) ? "#93b07e" : RED);
+  } };
+  var easel2 = { w: 16, h: 22, art: (g2, x, y) => {
+    g2.rect(x + 7, y, 2, 3, WOOD2).rect(x + 2, y + 15, 2, 7, WOOD_D).rect(x + 12, y + 15, 2, 7, WOOD_D).rect(x, y + 2, 16, 12, INK).rect(x + 1, y + 3, 14, 10, "#b98d4d").rect(x + 2, y + 4, 12, 8, SKY).rect(x + 2, y + 9, 12, 3, "#7f8f62").map(x + 3, y + 6, ["...k......", "..kkk..k..", ".kkkkkkkk."], { k: "#8a7b86" }).rect(x + 10, y + 5, 2, 2, YELLOW).rect(x, y + 14, 16, 1, WOOD_L);
+  } };
+  var samples = { w: 13, h: 20, art: (g2, x, y) => {
+    g2.rect(x, y, 13, 20, INK).rect(x + 1, y + 1, 11, 18, WOOD2).rect(x + 1, y + 1, 11, 1, WOOD_L);
+    for (const [i, c2] of ["#d8a06f", "#8b6a8e", YELLOW, RED, BLUE, GREEN, WHITE, DARK].entries()) g2.rect(x + 2 + i % 2 * 5, y + 3 + (i >> 1) * 4, 4, 3, c2);
+  } };
+  var amp = { w: 14, h: 21, art: (g2, x, y) => {
+    g2.rect(x, y, 14, 21, INK).rect(x + 1, y + 1, 12, 19, DARK).rect(x + 1, y + 1, 12, 1, GREY_D);
+    for (const [cy, r2] of [[6, 3], [14, 4]]) g2.rect(x + 7 - r2, y + cy - r2 + 1, r2 * 2, r2 * 2 - 2, INK).rect(x + 8 - r2, y + cy - r2, r2 * 2 - 2, r2 * 2, INK).rect(x + 8 - r2, y + cy - r2 + 1, r2 * 2 - 2, r2 * 2 - 2, "#b98d4d").rect(x + 6, y + cy - 1, 2, 2, INK);
+  } };
+  var globe2 = { w: 13, h: 19, art: (g2, x, y) => {
+    g2.map(x, y, ["....ooooo....", "..oobbbbboo..", ".obbggbbbbbo.", ".obgggbbggbo.", "obbggbbbgggbo", "obbbgbbbbggbo", "obbbbggbbbgbo", "obbbbgggbbbbo", ".obbbggbbbbo.", ".obbbgbbbbbo.", "..oobbbbboo..", "....ooooo....", ".....oyo.....", ".....oyo.....", ".....oyo.....", ".....oyo.....", "...ooyyyoo...", "..oyyyyyyyo..", "..ooooooooo.."], { o: INK, b: "#6f93a0", g: "#8f9a62", y: WOOD2 });
+  } };
+  var post = { w: 14, h: 21, art: (g2, x, y) => {
+    g2.rect(x + 5, y + 12, 4, 9, INK).rect(x + 6, y + 12, 2, 8, WOOD2).box(x, y, 14, 13, RED).rect(x + 1, y + 1, 12, 2, "#cb6557").rect(x + 3, y + 5, 8, 2, INK).rect(x + 5, y + 3, 5, 3, WHITE).rect(x + 4, y + 9, 6, 2, YELLOW);
+  } };
+  var cups = { w: 15, h: 22, art: (g2, x, y) => {
+    g2.rect(x, y, 15, 22, INK).rect(x + 1, y + 1, 13, 20, "#7a4630").rect(x + 1, y + 1, 13, 1, "#965a3c").rect(x + 2, y + 3, 11, 10, "#33231f").map(x + 3, y + 4, ["..yyyyY..", ".yyyyyYy.", ".y.yyY.y.", "..yyyYy..", "...yyY...", "....y....", "...yyy...", "..kkkkk.."], { y: YELLOW, Y: "#f0d590", k: "#965a3c" }).rect(x + 7, y + 14, 1, 7, INK).dot(x + 5, y + 17, YELLOW).dot(x + 9, y + 17, YELLOW);
+  } };
+  var sideTable = { w: 14, h: 13, art: (g2, x, y) => {
+    g2.map(x + 5, y, ["wwww.", "wrrwk", "wwwwk", ".ww.."], { w: WHITE, r: "#7a4630", k: WHITE }).rect(x, y + 4, 14, 5, INK).rect(x + 1, y + 5, 12, 2, WOOD_L).rect(x + 1, y + 7, 12, 1, WOOD_D).rect(x + 1, y + 9, 2, 4, INK).rect(x + 11, y + 9, 2, 4, INK);
+  } };
+  var SIDES2 = {
+    general: [plant2, drawers],
+    code: [plant2, cabinet2],
+    design: [easel2, samples],
+    writing: [shelf2, drawers],
+    data: [drawers, shelf2],
+    test: [cabinet2, plant2],
+    server: [cabinet2, cabinet2],
+    mail: [post, drawers],
+    maps: [globe2, shelf2],
+    sound: [amp, amp],
+    board: [cups, globe2]
+  };
+  var wallBooks = { w: 24, h: 13, art: (g2, x, y, roll) => {
+    g2.rect(x + 1, y, 22, 11, "#3a2b28");
+    bookRow(g2, x + 2, y + 2, 20, 9, roll);
+    g2.rect(x, y + 11, 24, 1, WOOD_L).rect(x, y + 12, 24, 1, INK);
+  } };
+  var CELL = 31;
+  var ROW = 39;
+  var TOP = 22;
+  var SIDE = 18;
+  function cellFor(px, ratio, counts = [], high = Infinity) {
+    const of = (n) => Math.max(1, Math.round(n * ratio)) / ratio, big = of(3), W = Math.floor(px / big);
+    return W >= CELL * 2 + SIDE * 2 + 5 && counts.reduce((sum, n) => sum + pixelLayout(n, W).height * big + 8, 0) <= high ? big : of(2);
+  }
+  function pixelLayout(n, W, exact = false) {
+    const inner = W - 6, sided = inner - SIDE * 2 + 1 >= CELL * 2, area = sided ? inner - SIDE * 2 : inner;
+    const cols = Math.max(1, Math.floor((area + 1) / CELL)), rows = Math.max(1, Math.ceil(n / cols)), pitch = area / cols, need = TOP + 1 + rows * ROW + 3;
+    const height = sided ? Math.max(TOP + 50, need) : need, top = TOP + 1 + Math.floor((height - need) / 2), from = sided ? 3 + SIDE : 3;
+    const places = exact ? Math.max(1, n) : cols * rows, inRow = (i) => Math.min(cols, places - Math.floor(i / cols) * cols);
+    return { at: Array.from({ length: places }, (_, i) => [Math.round(from + pitch * (i % cols + 0.5 + (cols - inRow(i)) / 2) - 14.5), top + Math.floor(i / cols) * ROW]), sided, pitch, height };
+  }
+  function column2(g2, left, first, across, bottom, shade, roll) {
+    const put = (t, y2) => {
+      const x = left + (SIDE - t.w >> 1);
+      g2.rect(x + 1, y2 + t.h, t.w - 1, 1, shade);
+      t.art(g2, x, y2, roll);
+    };
+    const top = TOP + 4, end = bottom - 2 - plant2.h, more = [across, sideTable, first, plant2, sideTable], between = [];
+    let room2 = end - top - first.h;
+    for (let i = 0; room2 >= more[i % more.length].h + 14; i++) {
+      between.push(more[i % more.length]);
+      room2 -= more[i % more.length].h;
+    }
+    const gap = room2 / (between.length + 1);
+    let y = top + first.h + gap;
+    put(first, top);
+    for (const t of between) {
+      put(t, Math.round(y));
+      y += t.h + gap;
+    }
+    put(plant2, end);
+  }
+  function pixelRoom(look, seats, W, cell) {
+    const paint = PAINT[look.colour], roll = dice(`${look.name}${look.kind}${look.colour}`), g2 = new Grid(), { at, sided, pitch, height: H } = pixelLayout(seats.length, W, look.kind === "board");
+    const present = String(seats.filter((c2) => c2.state !== "idle" && c2.state !== "done").length);
+    g2.rect(0, 0, W, H, INK).rect(2, 2, W - 4, TOP - 2, paint.wall);
+    const pattern = look.kind === "board" ? 0 : 1 + roll(3);
+    if (pattern === 1) for (let x2 = 4 + roll(3); x2 < W - 2; x2 += 6) g2.rect(x2, 2, 1, TOP - 4, paint.light);
+    else if (pattern === 2) for (let y = 4; y < TOP - 2; y += 5) for (let x2 = 4 + y % 2 * 4; x2 < W - 3; x2 += 8) g2.dot(x2, y, paint.light);
+    else if (pattern === 0) for (let x2 = 2; x2 < W - 2; x2 += 14) g2.rect(x2, 2, 1, TOP - 2, paint.dark).rect(x2 + 1, 2, 1, TOP - 2, paint.light);
+    g2.rect(2, TOP - 2, W - 4, 2, paint.dark).rect(2, TOP, W - 4, 1, INK);
+    const bottom = H - 2, tiled = look.kind === "server" || look.kind === "test";
+    if (tiled) {
+      g2.rect(2, TOP + 1, W - 4, bottom - TOP - 1, "#8f8b84");
+      for (let y = TOP + 1; y < bottom; y += 8) for (let x2 = 2; x2 < W - 2; x2 += 8) if (((x2 - 2) / 8 + (y - TOP - 1) / 8) % 2) g2.rect(x2, y, Math.min(8, W - 2 - x2), Math.min(8, bottom - y), "#7f7b76");
+    } else {
+      const tones = ["#8a6a4b", "#866646", "#8f6f50", "#836345"];
+      for (let y = TOP + 1, row = 0; y < bottom; y += 6, row++) for (let x2 = 2 - roll(40); x2 < W - 2; ) {
+        const w = 40 + roll(44), a = Math.max(2, x2), b = Math.min(W - 2, x2 + w), h = Math.min(6, bottom - y);
+        if (b > a) {
+          g2.rect(a, y, b - a, h, tones[roll(4)]).rect(a, y + h - 1, b - a, 1, "#775940").rect(b - 1, y, 1, h, "#775940");
+          if (h === 6 && b - a > 14 && !roll(3)) g2.rect(a + 4 + roll(5), y + 2, 4, 1, "#795a3e");
+        }
+        x2 += w;
+      }
+    }
+    const cx = sided ? 2 + SIDE : 3, cw = W - cx * 2, cy = TOP + 12, ch = bottom - 3 - cy, gold = look.kind === "board";
+    g2.rect(cx, cy, cw, ch, paint.rugD).rect(cx + 1, cy + 1, cw - 2, ch - 2, gold ? YELLOW : paint.dark).rect(cx + 2, cy + 2, cw - 4, ch - 4, paint.rug);
+    for (let i = 0; i < cw * ch / 190; i++) g2.rect(cx + 4 + roll(cw - 10), cy + 4 + roll(ch - 8), 2, 1, paint.rugD);
+    g2.rect(2, TOP + 1, W - 4, 2, tiled ? "#6c6964" : "#64492f");
+    const fits = (n) => spelled(n) && widthOf(n) + widthOf(present) + 24 + (look.short && n !== look.short ? WALL2[look.kind].w : 0) <= W - 4;
+    let name = fits(look.name) || !look.short ? look.name : look.short, text2 = "";
+    const own = spelled(name);
+    if (own) {
+      if (!fits(name)) {
+        while (name.length > 1 && !fits(`${name}.`)) name = name.slice(0, -1);
+        name = `${name.trim()}.`;
+      }
+    }
+    const signW = own ? widthOf(name) + 8 : Math.min(W - 36, 8 + [...name].length * 8), slip = widthOf(present) + 6;
+    g2.rect(8, 2, 1, 2, INK).rect(5 + signW - 5, 2, 1, 2, INK).box(5, 4, signW, 13, look.kind === "board" ? "#7a4630" : "#6d4b35").rect(6, 5, signW - 2, 1, look.kind === "board" ? "#b98d4d" : "#8c6548");
+    if (own) write(g2, 9, 8, name, WHITE);
+    else text2 = `<text class="ox-text" x="9" y="14" font-size="8">${esc2(name)}</text>`;
+    g2.rect(5 + signW + 2, 6, slip, 11, INK).rect(5 + signW + 3, 7, slip - 2, 9, PAPER).rect(5 + signW + 2 + (slip >> 1), 5, 1, 2, RED);
+    write(g2, 5 + signW + 5, 8, present, INK);
+    const x = 5 + signW + slip + 3;
+    const free = W - 5 - x, pieces = [WALL2[look.kind], ...look.kind === "general" ? [clock] : []], wide = (list) => list.reduce((w, t) => w + t.w + 3, 0);
+    let hung = pieces;
+    while (hung.length && wide(hung) > free) hung = hung.slice(0, -1);
+    if (!hung.length && clock.w + 3 <= free) hung = [clock];
+    const books2 = wide(hung) + wallBooks.w + 5 <= free;
+    if (books2) wallBooks.art(g2, W - 5 - wallBooks.w, 4, roll);
+    const span = free - (books2 ? wallBooks.w + 3 : 0), gap = (span - hung.reduce((w, t) => w + t.w, 0)) / (hung.length + 1);
+    let hang = x + gap;
+    for (const t of hung) {
+      t.art(g2, Math.round(hang), Math.round(10.5 - t.h / 2), roll);
+      hang += t.w + gap;
+    }
+    if (gold) for (const y of new Set(at.map((p2) => p2[1]))) {
+      const xs = at.filter((p2) => p2[1] === y).map((p2) => p2[0]), off = Math.floor(14.5 - pitch / 2), end = xs[xs.length - 1] + off + Math.ceil(pitch) + 1;
+      g2.rect(xs[0] + off - 1, y + 11, end - xs[0] - off + 2, 12, INK);
+    }
+    if (sided) {
+      const [left, right] = SIDES2[look.kind], shade = tiled ? "#6c6964" : "#64492f";
+      column2(g2, 2, left, right, bottom, shade, roll);
+      column2(g2, W - 2 - SIDE, right, left, bottom, shade, roll);
+    }
+    const ring = (() => {
+      const c2 = new Grid();
+      for (const [a, b, dx, dy] of [[-1, -2, 1, 1], [29, -2, -1, 1], [-1, 36, 1, -1], [29, 36, -1, -1]]) c2.rect(dx > 0 ? a : a - 3, b, 4, 1, WHITE).rect(a, dy > 0 ? b : b - 3, 1, 4, WHITE);
+      return c2.out();
+    })();
+    const desks = at.map(([sx, sy], i) => {
+      const c2 = seats[i], art = place(look.kind, paint, c2, `${look.name}${i}`, pitch), where = `transform="translate(${sx} ${sy})"`;
+      return c2 ? `<g ${where} class="of-desk" data-chat="${esc2(c2.id)}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${esc2(c2.label)}"><rect x="-1" y="-2" width="31" height="39" fill="transparent"/>${art}<g class="of-ring">${ring}</g></g>` : `<g ${where}>${art}</g>`;
+    }).join("");
+    return `<svg class="of-room ox-room" style="width:${W * cell}px" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges">${g2.out()}${text2}${desks}</svg>`;
+  }
+
+  // shared/office.ts
+  var ROOM_KINDS = ["general", "code", "design", "writing", "data", "test", "server", "mail", "maps", "sound"];
+  var ROOM_COLOURS = ["green", "violet", "blue", "amber", "rose", "teal", "lime", "slate"];
+
+  // design/office-view-claude/examples.ts
+  var STATE = { working: "working", waiting: "waiting for you", error: "hit an error", done: "finished", idle: "out of the office" };
+  var c = (title, state, doing = "", last = "", by = "", sub = false) => ({ id: title.toLowerCase().replace(/\W+/g, "-"), title, state, doing, last, by, sub });
+  var board2 = (...chats) => ({ look: { name: "Board of directors", short: "Board", kind: "board", colour: "gold" }, chats });
+  var room = (name, kind, colour, ...chats) => ({ look: { name, kind, colour }, chats });
+  var THEME = "Redo the theme settings";
+  var RELEASE = "Get 0.5 ready";
+  var MAIL = "Mail overhaul";
+  var CHECK = "Check everything before 0.5";
+  var SCENES = {
+    start: { name: "Without departments", say: "How every project starts: the chats you opened on the board, the agents they started in the sweatshop.", rooms: [
+      board2(c(THEME, "working", "Reading the plan", "Two agents are on it: one does the wallpaper picker, one the left bar."), c(RELEASE, "waiting", "Has a question", "Should the release notes mention the office?")),
+      room("Sweatshop", "general", "slate", c("Wallpaper picker", "working", "Editing src/WallpaperPicker.tsx", "The picker shows the picture at its real size now.", THEME), c("Left bar jumps when it folds", "waiting", "Waiting for your OK: npx vite build", "Fixed. I'd like to build it and look.", THEME), c("Release notes", "working", "Writing docs/release-notes/0.5.0.md", "", RELEASE), c("Find the flaky test", "idle", "", "It was a clock that ran backwards.", RELEASE))
+    ] },
+    rooms: { name: "With departments", say: "The same project divided into rooms. A chat sits where the words in its title belong.", rooms: [
+      board2(c(THEME, "working", "Reading the plan"), c(RELEASE, "waiting", "Has a question"), c(MAIL, "done", "", "Sorting and the summaries are in.")),
+      room("Interface", "design", "violet", c("Wallpaper picker", "working", "Editing src/WallpaperPicker.tsx", "", THEME), c("Left bar jumps when it folds", "waiting", "Waiting for your OK: npx vite build", "", THEME), c("Icons for the skills page", "idle", "", "Nine icons, all on one grid.", THEME)),
+      room("Mail", "mail", "blue", c("Mail summary in German", "working", "Writing server/mail-ai.ts", "", MAIL), c("Sort mail by sender", "done", "", "Done, and kept per account.", MAIL)),
+      room("Server", "server", "teal", c("Strata idle stop", "working", "Running npx tsc", "", RELEASE), c("Faster start", "error", "The model stopped answering", "", RELEASE)),
+      room("Docs", "writing", "amber", c("Release notes", "working", "Writing docs/release-notes/0.5.0.md", "", RELEASE))
+    ] },
+    swarm: { name: "A swarm", say: "One chat sent out subagents. They sit with the agents while its turn runs, then leave.", rooms: [
+      board2(c(CHECK, "working", "Waiting for eight helpers")),
+      room("Sweatshop", "general", "slate", ...["left bar", "mail", "voice", "theme", "docs", "server", "terminal", "search"].map((x, i) => c(`Check ${x}`, ["working", "working", "done", "working", "working", "waiting", "working", "error"][i], ["Reading src/Sidebar.tsx", "Reading server/mail-ai.ts", "", "Searching for --accent", "Read docs/ui.md", "Waiting for your OK: npx tsx tests/runs.test.ts", "Reporting back", "Stopped"][i], "", CHECK, true)))
+    ] },
+    states: { name: "Every state", say: "Typing, hand up and a question, hands on the head, a tick on the screen, and a dark desk.", rooms: [
+      board2(...Object.keys(STATE).filter((s) => s !== "idle").map((s) => c(`A director who is ${STATE[s]}`, s))),
+      room("Agents", "code", "green", ...Object.keys(STATE).map((s) => c(`An agent who is ${STATE[s]}`, s)))
+    ] },
+    people: { name: "The people", say: "Everyone gets their looks from their chat, and keeps them.", rooms: [room("People", "general", "teal", ...Array.from({ length: 24 }, (_, i) => c(`Person ${i + 1}`, "working")))] },
+    night: { name: "Nobody in", say: "All chats idle: one seat stays on the board, for the latest.", rooms: [board2(c(THEME, "idle")), room("Sweatshop", "general", "slate", c("Wallpaper picker", "idle"), c("Release notes", "idle"))] }
+  };
+  var LOOKS = { general: "Office", code: "Code", design: "Design studio", writing: "Writing", data: "Charts", test: "Test lab", server: "Server room", mail: "Mail room", maps: "Maps", sound: "Sound studio" };
+  var $ = (id) => document.getElementById(id);
+  var esc3 = (s) => s.replace(/[&<>"]/g, (x) => `&#${x.charCodeAt(0)};`);
+  var pen = document.createElement("canvas").getContext("2d");
+  var text = (w, size) => {
+    pen.font = `700 ${size}px ${getComputedStyle(document.body).fontFamily}`;
+    return pen.measureText(w).width;
+  };
+  var scene = "rooms";
+  var neon = false;
+  var width = 300;
+  var open = "";
+  var seat = (x) => ({ id: x.id, state: x.state, label: `${x.title}, ${STATE[x.state]}` });
+  function draw() {
+    close();
+    const all = scene === "looks", list = all ? ROOM_KINDS.map((k, i) => room(LOOKS[k], k, ROOM_COLOURS[i % ROOM_COLOURS.length], c(`${k} one`, "working"), c(`${k} two`, "working"))) : SCENES[scene].rooms;
+    const pane = $("pane"), floor = $("floor");
+    pane.className = `of${neon ? "" : " pixel"}${all ? " all" : ""}`;
+    pane.style.width = all ? "" : `${width}px`;
+    const px = all ? 300 : floor.clientWidth, high = floor.parentElement.clientHeight - 16, units = unitsFor(px), unit = px / units, counts = list.map((r2) => r2.chats.length);
+    const size = all ? 1 : sizeFor(counts, units, high / unit, 8 / unit), cell = cellFor(px, devicePixelRatio || 1, all ? [99] : counts, all ? 0 : high);
+    floor.innerHTML = list.map((r2, i) => {
+      const seats = r2.chats.map(seat), look = neon && units < 360 && r2.look.short ? { ...r2.look, name: r2.look.short } : r2.look;
+      return `<div class="of-frame">${neon ? roomSvg(look, seats, units, size, `x${i}`, text) : pixelRoom(look, seats, Math.floor(px / cell), cell)}</div>`;
+    }).join("");
+    const chats = list.flatMap((r2) => r2.chats);
+    $("head").innerHTML = Object.keys(STATE).map((s) => [s, chats.filter((x) => x.state === s).length]).filter(([, n]) => n).map(([s, n]) => `<span class="of-key ${s}"><i></i><b>${n}</b><span class="of-key-word">${STATE[s]}</span></span>`).join("");
+    $("say").textContent = all ? "The ten looks a department can have, in the eight colours." : SCENES[scene].say;
+    $("width-box").hidden = all;
+    for (const b of document.querySelectorAll("[data-scene]")) b.classList.toggle("on", b.dataset.scene === scene);
+    for (const b of document.querySelectorAll("[data-style]")) b.classList.toggle("on", b.dataset.style === "neon" === neon);
+  }
+  var chatOf = (id) => Object.hasOwn(SCENES, scene) ? SCENES[scene].rooms.flatMap((r2) => r2.chats.map((x) => ({ x, r: r2 }))).find((e) => e.x.id === id) : void 0;
+  var deskAt = (e) => e.target.closest?.(".of-desk") || null;
+  function close() {
+    open = "";
+    $("card").hidden = true;
+    $("tip").hidden = true;
+    document.querySelectorAll(".of-desk.on").forEach((d) => d.classList.remove("on"));
+  }
+  function show(id) {
+    const at = chatOf(id), desk = document.querySelector(`.of-desk[data-chat="${CSS.escape(id)}"]`), card = $("card");
+    close();
+    if (!at || !desk) return;
+    const { x, r: r2 } = at, boss = x.by ? `<button type="button" class="link-btn of-boss" data-go="${esc3(x.by.toLowerCase().replace(/\W+/g, "-"))}">Started by ${esc3(x.by)}</button>` : "";
+    open = id;
+    desk.classList.add("on");
+    card.hidden = false;
+    card.innerHTML = `<header><h3>${esc3(x.title)}</h3><button type="button" class="icon-btn" aria-label="Close" data-close>✕</button></header><div class="of-card-state ${x.state}"><i></i><b>${STATE[x.state]}</b></div>${x.doing ? `<div class="of-doing">${esc3(x.doing)}</div>` : ""}${x.last ? `<p class="of-last">${esc3(x.last)}</p>` : ""}${boss}<footer><span class="of-role">${r2.look.kind === "board" ? "On the board" : x.sub ? "Subagent" : esc3(r2.look.name)}</span><button type="button" class="btn small primary">Open chat</button></footer>`;
+    const b = desk.getBoundingClientRect(), p2 = $("pane").getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = `${p2.right + 8 + w < innerWidth ? p2.right + 8 : Math.max(8, b.left - w - 10)}px`;
+    card.style.top = `${Math.max(8, Math.min(b.top, innerHeight - h - 8))}px`;
+  }
+  $("floor").addEventListener("click", (e) => {
+    const id = deskAt(e)?.dataset.chat;
+    if (id && id !== open) show(id);
+    else close();
+  });
+  $("floor").addEventListener("keydown", (e) => {
+    const id = deskAt(e)?.dataset.chat;
+    if (id && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      show(id);
+    }
+  });
+  $("floor").addEventListener("pointermove", (e) => {
+    const at = chatOf(deskAt(e)?.dataset.chat || ""), tip = $("tip");
+    tip.hidden = !at || at.x.id === open;
+    if (!at || tip.hidden) return;
+    tip.innerHTML = `<b>${esc3(at.x.title)}</b><span>${esc3(at.x.doing || STATE[at.x.state])}</span>`;
+    tip.style.left = `${Math.min(e.clientX + 14, innerWidth - 270)}px`;
+    tip.style.top = `${e.clientY > innerHeight - 90 ? e.clientY - 62 : e.clientY + 18}px`;
+  });
+  $("floor").addEventListener("pointerleave", () => {
+    $("tip").hidden = true;
+  });
+  $("card").addEventListener("click", (e) => {
+    const el = e.target;
+    if (el.closest("[data-close]")) close();
+    const go = el.closest("[data-go]")?.dataset.go;
+    if (go) show(go);
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
+  });
+  $("scenes").innerHTML = [...Object.entries(SCENES).map(([id, s]) => [id, s.name]), ["looks", "Every room"]].map(([id, name]) => `<button type="button" data-scene="${id}">${name}</button>`).join("");
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-scene], [data-style]");
+    if (!b) return;
+    if (b.dataset.scene) scene = b.dataset.scene;
+    if (b.dataset.style) neon = b.dataset.style === "neon";
+    draw();
+  });
+  $("width").addEventListener("input", (e) => {
+    width = Number(e.target.value);
+    $("width-say").textContent = `${width} px`;
+    draw();
+  });
+  addEventListener("resize", draw);
+  draw();
+})();
+</script>
+</body>
+</html>

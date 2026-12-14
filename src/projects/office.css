@@ -1,0 +1,110 @@
+/* A project's office, a tab of the code view's side bar (Office.tsx, its pictures: office-art.ts), and the dialog that
+   divides it into rooms (OfficeSetup.tsx). The picture keeps its own night colours in every theme, like a photo; the
+   line above it, the card and the dialog are the theme's. */
+:root { --of-working: #4fb57a; --of-waiting: #e0a030; --of-error: #e5565a; --of-idle: #7c879a; }
+:root[data-scheme="dark"] { --of-working: #6cc890; --of-waiting: #ffc14d; --of-error: #ff6b6b; }
+
+.of { container: of / inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.of-head { flex: none; display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 3px 5px 3px 10px; color: var(--muted); font-size: .84em; }
+.of-head .fill { flex: 1; }
+.of-key { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.of-key b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.of-key i, .of-card-state i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--of-c); }
+:is(.of-key, .of-card-state).working { --of-c: var(--of-working); }
+:is(.of-key, .of-card-state).waiting { --of-c: var(--of-waiting); }
+:is(.of-key, .of-card-state).error { --of-c: var(--of-error); }
+:is(.of-key, .of-card-state).done { --of-c: var(--of-working); }
+:is(.of-key, .of-card-state).idle { --of-c: var(--of-idle); }
+:is(.of-key, .of-card-state).done i { background: none; box-shadow: inset 0 0 0 2px var(--of-c); }
+/* (In a narrow bar the numbers alone; the words are their tooltips.) */
+.of-key-word { display: none; }
+@container of (min-width: 460px) { .of-key-word { display: inline; } }
+
+.of-floor { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-gutter: stable; padding: 8px 0 8px 8px; background: radial-gradient(circle, #26303c 1px, transparent 1.4px) 0 0 / 16px 16px, #10161f; }
+.of-rooms { display: grid; gap: 8px; }
+.of-frame { min-width: 0; }
+.of-room { display: block; width: 100%; height: auto; overflow: visible; }
+.of-room text { font-family: var(--font); font-weight: 700; fill: #fff; }
+.of-away { margin: 2px 4px 4px; color: #a9b8d4; font-size: .8em; }
+.of-desk { cursor: pointer; outline: none; }
+.of-ring { opacity: 0; transition: opacity .12s; }
+.of-desk:hover .of-ring { opacity: .55; }
+.of-desk:focus-visible .of-ring, .of-desk.on .of-ring { opacity: 1; }
+
+/* The pixel art (office-pixel.ts): on the bar's own colour, each cell a whole number of screen pixels. Two frames of a
+   thing take turns. */
+.of.pixel .of-floor { background: var(--sidebar); }
+.of.pixel .of-away { color: var(--muted); }
+.ox-room { max-width: 100%; margin: 0 auto; }
+.of-room.ox-room .ox-text { font-weight: 600; fill: #efe6d2; }
+.ox-f1 { animation: ox-first .7s steps(1) infinite; }
+.ox-f2 { animation: ox-second .7s steps(1) infinite; }
+.ox-hop { animation: ox-hop 2s steps(1) infinite; }
+@keyframes ox-first { 50% { visibility: hidden; } }
+@keyframes ox-second { 0% { visibility: hidden; } 50% { visibility: visible; } }
+@keyframes ox-hop { 70% { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .ox-f2 { visibility: hidden; } }
+
+/* What moves in the neon look, in steps. */
+.of-typeL { animation: of-type .42s steps(1) infinite; }
+.of-typeR { animation: of-type .42s steps(1) -.21s infinite; }
+.of-nod { animation: of-nod 3.4s steps(1) infinite; }
+.of-draw { transform-box: fill-box; transform-origin: left; animation: of-draw 4.8s steps(8) infinite; }
+.of-grow { transform-box: fill-box; transform-origin: bottom; animation: of-grow 4.8s steps(6) infinite; }
+.of-wave { transform-box: fill-box; transform-origin: center; animation: of-wave 1s steps(4) infinite alternate; }
+.of-float { animation: of-float 2.4s steps(2) infinite alternate; }
+.of-led { animation: of-led 2.2s steps(1) infinite; }
+.of-hop { animation: of-hop 1.2s steps(1) infinite; }
+@keyframes of-type { 50% { transform: translateY(1.5px); } }
+@keyframes of-nod { 46% { transform: translateY(1px); } 58% { transform: none; } }
+@keyframes of-draw { 0% { transform: scaleX(.12); } 60%, 100% { transform: none; } }
+@keyframes of-grow { 0% { transform: scaleY(.3); } 50%, 100% { transform: none; } }
+@keyframes of-wave { from { transform: scaleY(.35); } }
+@keyframes of-float { to { transform: translateY(-1.5px); } }
+@keyframes of-led { 55% { opacity: .25; } 70% { opacity: 1; } }
+@keyframes of-hop { 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .of-room * { animation: none !important; } }
+
+/* An employee's name under the pointer, and the card beside the desk. */
+.of-tip, .of-card { position: fixed; z-index: 60; border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); }
+.of-tip { max-width: 260px; padding: 6px 10px; border-radius: var(--radius); font-size: .86em; line-height: 1.4; pointer-events: none; }
+.of-tip b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.of-tip span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.of-card { width: min(310px, calc(100vw - 16px)); border-radius: var(--radius-lg); }
+.of-card header { display: flex; align-items: flex-start; gap: 8px; padding: 12px 10px 0 14px; }
+.of-card h3 { flex: 1; min-width: 0; margin: 2px 0 0; font-size: 1em; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.of-card-state { display: flex; align-items: center; gap: 7px; padding: 2px 14px 0; color: var(--muted); font-size: .86em; }
+.of-card-state b { display: inline-block; color: var(--ink); font-weight: 600; }
+.of-card-state b::first-letter { text-transform: uppercase; }
+.of-doing { margin: 10px 14px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); font-size: .9em; overflow-wrap: anywhere; }
+.of-last { max-height: 6em; margin: 10px 14px 0; overflow: auto; color: var(--muted); font-size: .9em; overflow-wrap: anywhere; }
+.of-boss { max-width: calc(100% - 28px); margin: 10px 14px 0; text-align: left; }
+.of-role { color: var(--muted); font-size: .86em; }
+.of-move { max-height: 190px; margin: 10px 8px 0; padding-top: 6px; border-top: 1px solid var(--line); overflow: auto; }
+.of-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.of-room-btn { min-width: 0; }
+.of-room-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The rooms' settings. */
+.of-style { display: flex; align-items: center; gap: 12px; font-size: .92em; }
+.of-say { margin: 0; }
+.of-rows { display: grid; gap: 14px; }
+.of-row { display: grid; gap: 6px; }
+.of-row-line { display: flex; align-items: center; gap: 8px; }
+.of-row-line > input, .of-row-name { flex: 1 1 0; min-width: 90px; }
+.of-row-line > input { font-weight: 600; }
+.of-look { flex: none; width: 150px; padding: 0 10px; justify-content: flex-start; }
+.of-look i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.of-look span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.of-count { flex: none; width: 5.2em; color: var(--muted); font-size: .84em; text-align: right; font-variant-numeric: tabular-nums; }
+.of-row-gap { flex: none; width: 28px; }
+.of-choice { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); }
+.of-choice .of-frame { width: min(389px, 100%); }
+.of-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.of-chips .chip { cursor: pointer; }
+.of-chips .chip:hover { color: var(--ink); }
+.of-chips .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.of-dot { width: 24px; height: 24px; padding: 0; border: 2px solid var(--field); border-radius: 999px; box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; }
+.of-dot.on { box-shadow: 0 0 0 2px var(--ink); }
+.of-setup-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .of-row-line { flex-wrap: wrap; } .of-row-line > input, .of-row-name { flex-basis: 100%; } .of-look { flex: 1; } }

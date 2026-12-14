@@ -248,7 +248,8 @@
       "problems": "Show problems",
       "todos": "Show to-dos",
       "stats": "Show code stats",
-      "types": "Generate types"
+      "types": "Generate types",
+      "office": "Show the office"
     },
     "code": {
       "goToFile": "Go to file…",

@@ -7,7 +7,7 @@ import { type Events, sharedEvents } from "../sharedEvents";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatList } from "../i18n/format";
-import { ChartColumn, Check, ChevronRight, ChevronDown, CircleX, Download, Files, FileType, Folder, ListTodo, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, RotateCw, Search, TriangleAlert, X } from "lucide-react";
+import { Building2, ChartColumn, Check, ChevronRight, ChevronDown, CircleX, Download, Files, FileType, Folder, ListTodo, FolderOpen, GitBranch, LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftClose, PanelLeftOpen, RotateCw, Search, TriangleAlert, X } from "lucide-react";
 import type { CodeInfo, CodeStep, GitCommit, GitState, WatchEvent } from "../../shared/code";
 import type { EditorHooks, Editors } from "./cm";
 import type { LspInfo } from "./lsp";
@@ -50,6 +50,8 @@ const SIDE_TABS: { id: string; name: string; icon: typeof Files; command: string
   { id: "todos", name: "codeSpace.side.todos", icon: ListTodo, command: "side.todos", Panel: TodoPanel },
   { id: "stats", name: "codeSpace.side.stats", icon: ChartColumn, command: "side.stats", Panel: StatsPanel },
   { id: "types", name: "codeSpace.side.types", icon: FileType, command: "side.types", Panel: TypesPanel },
+  // (Only in a project: the project's page draws it, CodeSpaceProps.office.)
+  { id: "office", name: "codeSpace.side.office", icon: Building2, command: "side.office" },
 ];
 
 export interface CodeSpaceProps {
@@ -72,6 +74,8 @@ export interface CodeSpaceProps {
    *  in the side bar, under the main one. And the files kept from the model (patterns, like a .gitignore's): they
    *  have a small lock in the trees. */
   folders?: { path: string; name?: string }[]; hide?: string[];
+  /** A project's office (projects/Office.tsx), a tab of the side bar: what it shows, and the count on its icon. */
+  office?: { view: (shown: boolean) => ReactNode; badge: number };
   /** The chat. */
   children: ReactNode;
 }
@@ -85,7 +89,7 @@ const LIVE: Partial<Record<CodeStep["kind"], string>> = { edit: "codeSpace.live.
 const NOT_TEXT = /\.(png|jpe?g|gif|webp|ico|bmp|avif|pdf|zip|gz|tgz|7z|rar|exe|dll|so|dylib|woff2?|ttf|otf|mp[34]|mov|webm|wav|ogg|bin|db|sqlite3?|lockb|node|wasm)$/i;
 const NEW_DOC: Doc = { state: "loading", mtime: 0, size: 0, lang: "", dirty: false };
 
-export function CodeSpace({ folder, onFolder, locked, named, activity, open, busy, folders, hide, children }: CodeSpaceProps) {
+export function CodeSpace({ folder, onFolder, locked, named, activity, open, busy, folders, hide, office, children }: CodeSpaceProps) {
   const { t } = useTranslation("code");
   /** A tooltip with the command's key, when it has one. */
   const withKey = (tip: string, command: string) => { const k = keysOf(command)[0]; return k ? t("codeSpace.withKey", { tip, key: label(k) }) : tip; };
@@ -181,8 +185,11 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
   const patch = useCallback((path: string, p: Partial<Doc>) => setDocs((d) => (d[path] ? { ...d, [path]: { ...d[path], ...p } } : d)), []);
   const fn = useRef({ took: () => {}, display: (_path: string) => {}, say: (_text: string, _ok?: boolean) => {}, typed: (_path: string) => {}, openAt: (_path: string, _at?: { line: number; col?: number; endCol?: number }) => {}, jumped: (_path: string, _from: { line: number; col: number }) => {} });
   // ---- The side bar's tabs: the one shown (remembered), those opened so far (they keep what's in them), their counts ----
-  const [sideTab, setSideTab] = useState(() => { const t = kept.get("code-side-tab", "files"); return SIDE_TABS.some((x) => x.id === t) ? t : "files"; });
+  // (The office is a project's: a code view without one shows the files instead.)
+  const sideTabs = office ? SIDE_TABS : SIDE_TABS.filter((x) => x.id !== "office");
+  const [pickedTab, setSideTab] = useState(() => { const t = kept.get("code-side-tab", "files"); return SIDE_TABS.some((x) => x.id === t) ? t : "files"; });
   // (Problems is there from the start, so the count on its tab is.)
+  const sideTab = sideTabs.some((x) => x.id === pickedTab) ? pickedTab : "files";
   const [sideSeen, setSideSeen] = useState<string[]>(["problems"]);
   const [badges, setBadges] = useState<Record<string, number>>({});
   useEffect(() => { setSideSeen((s) => (s.includes(sideTab) ? s : [...s, sideTab])); }, [sideTab]);
@@ -637,7 +644,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     "code.follow": has(toggleFollow),
     "code.revert": withFile((p) => { if (docs[p]?.dirty && !confirm(t("codeSpace.revert.confirm", { file: baseName(p) }))) return; disk(p, true); }),
     "lsp.restart": has(() => { ed.current?.lspRestart(active || undefined); say(t("codeSpace.lsp.restartToast")); }),
-    ...Object.fromEntries(SIDE_TABS.map((t) => [t.command, has(() => showSide(t.id))])),
+    ...Object.fromEntries(sideTabs.map((t) => [t.command, has(() => showSide(t.id))])),
     // Ctrl+B: the files at the left fold away, or come back.
     "view.sidebar": has(() => setRailed(!railed)),
   });
@@ -729,8 +736,8 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
               )}
               <div className="cs-side-strip">
                 <div className="cs-side-tabs" role="tablist" aria-label={t("codeSpace.sideAria")}>
-                  {SIDE_TABS.map((x) => {
-                    const n = x.id === "git" ? changes : badges[x.id] || 0;
+                  {sideTabs.map((x) => {
+                    const n = x.id === "git" ? changes : x.id === "office" ? office!.badge : badges[x.id] || 0;
                     return (
                       <button type="button" key={x.id} role="tab" aria-selected={sideTab === x.id} className={`cs-side-tab${sideTab === x.id ? " on" : ""}`} title={withKey(t(x.name), x.command)} onClick={() => showSide(x.id)}>
                         <x.icon />{n > 0 && <b>{n > 99 ? "99+" : n}</b>}
@@ -740,7 +747,6 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
                 </div>
                 <div className="cs-side-acts">
                   {busy && <span className="cs-working" title={t("codeSpace.workingTip")}><LoaderCircle className="spin" /></span>}
-                  {followBtn}
                   <button type="button" className="icon-btn" title={t("codeSpace.collapseTip")} onClick={() => setRailed(true)}><PanelLeftClose /></button>
                 </div>
               </div>
@@ -778,6 +784,7 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
                     badge: (n) => setBadges((b) => ((b[t.id] || 0) === (n || 0) ? b : { ...b, [t.id]: n || 0 })) })}
                 </div>
               ))}
+              {office && sideSeen.includes("office") && <div className="cs-pane" data-tab="office" hidden={sideTab !== "office"}>{office.view(sideTab === "office" && !railed)}</div>}
               <div className="cs-side-foot">
                 {git?.repo ? <span className="cs-branch" title={changes ? t("codeSpace.branch.changedTip", { branch: git.branch, count: changes }) : t("codeSpace.branch.cleanTip", { branch: git.branch })}><GitBranch /><span>{git.branch || t("codeSpace.branch.none")}</span>{changes > 0 && <b>{changes}</b>}</span> : <span className="cs-branch" />}
                 {link === "off" && <span className="cs-offline" title={t("codeSpace.offline.tip")}><TriangleAlert /> {t("codeSpace.offline.label")}</span>}

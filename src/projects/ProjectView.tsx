@@ -25,6 +25,7 @@ import { CodeSpace, type CodeSpaceProps } from "../code/CodeSpace";
 import { baseName, callFolder, folderName } from "../code/files";
 import { activate, activeOf, addTab, canSplit, evenOut, focusedOf, fromKept, groupOf, groupsOf, keptOf, mapGroups, moveTab, pane, removeTab, resize, tabsOf, type Space } from "../code/space";
 import { ChatTiles, type TilesCtx } from "./ChatTiles";
+import { Office } from "./Office";
 import { RenameField } from "./Rename";
 import { helpersOf, RunMark, shortAgo } from "./parts";
 import { ChatMenu, type ChatEntry, type ChatGroup } from "./ChatMenu";
@@ -166,7 +167,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const defaults = detail?.defaults || null, folders = detail?.folders || project.folders || [], hide = detail ? detail.hide ?? DEFAULT_HIDE : DEFAULT_HIDE;
   const [note, setNote] = useState("");
   /** Changes the project (its other folders, what's kept from the model). */
-  const change = async (what: { folders?: Project["folders"]; hide?: string[] | null; tests?: ProjectTests | null }) => {
+  const change = async (what: { folders?: Project["folders"]; hide?: string[] | null; tests?: ProjectTests | null; office?: Project["office"] }) => {
     setNote("");
     try { setDetail(await api<Project>(`/api/projects/${project.id}`, { method: "PATCH", body: JSON.stringify(what) })); refresh(); return true; }
     catch (e) { setNote((e as Error).message); window.setTimeout(() => setNote(""), 9000); return false; }
@@ -399,6 +400,15 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
     move: (key, to) => { if (key !== HOME) setSpace((s) => moveTab(s, key, to)); },
     resize: (split, i, where) => setSpace((s) => resize(s, split, i, where)), evenOut: (split, i) => setSpace((s) => evenOut(s, split, i)),
   };
+  // Its office, a tab of the side bar: who finished unseen is told as the Overview tells it; the tab's count is who
+  // needs the person.
+  const isNew = (c: PChat) => { const r = runs[c.id], seen = seenAt[c.id] ?? leftAt; return !!r && r.state === "idle" && !!seen && r.since > seen && !sight.includes(c.id); };
+  const officeModel = [defaults?.model, model].find(able) || model;
+  const office = {
+    badge: chats.filter((c) => runs[c.id]?.state === "waiting" || runs[c.id]?.state === "error").length,
+    view: (shown: boolean) => <Office project={project} runs={runs} office={detail?.office} isNew={isNew} model={officeModel} modelName={models.models.find((m) => m.id === officeModel)?.name || officeModel}
+      onSave={(o) => change({ office: o })} onOpen={openChat} shown={shown && !hidden} />,
+  };
   const group = focusedOf(space), canTile = !!group && at !== HOME && canSplit(space, at, group.id);
 
   return (
@@ -440,7 +450,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
         </div>
       </div>
       <div className="steps-space pj-space">
-        <CodeSpace folder={folder} onFolder={() => {}} locked named={project.name} activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))} folders={folders} hide={hide}>
+        <CodeSpace folder={folder} onFolder={() => {}} locked named={project.name} activity={acts[atKey] || null} open={opened} busy={working(chatOf(atKey))} folders={folders} hide={hide} office={office}>
           <ChatTiles ctx={ctx} />
         </CodeSpace>
       </div>

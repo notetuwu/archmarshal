@@ -57,6 +57,8 @@ const RAW: CommandRaw[] = [
   { id: "side.todos", titleKey: "commands.side.todos", categoryKey: "commandCategories.view", also: "todo tree fixme checkboxes problems", when: "code" },
   { id: "side.stats", titleKey: "commands.side.stats", categoryKey: "commandCategories.view", also: "statistics cloc loc", when: "code" },
   { id: "side.types", titleKey: "commands.side.types", categoryKey: "commandCategories.view", also: "json to typescript interface convert", when: "code" },
+  // (Only in a project.)
+  { id: "side.office", titleKey: "commands.side.office", categoryKey: "commandCategories.view", also: "agents employees desks rooms departments hq who is working", when: "code" },
   // ---- The files of a code view ----
   { id: "code.goToFile", titleKey: "commands.code.goToFile", categoryKey: "commandCategories.files", also: "quick open find search", when: "code", keys: ["Ctrl+P", "Ctrl+E"] },
   // (Where the cursor was, across files, as VS Code's Go Back and Go Forward: code/navHistory.ts. The mouse's back and forward buttons run them too.)

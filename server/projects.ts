@@ -4,7 +4,7 @@
 //
 //   GET    /api/projects                   every project with its chats, as the left bar lists them
 //   GET    /api/projects/:id               one, with what it keeps
-//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?, folders?, hide?}
+//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?, folders?, hide?, office?}
 //   DELETE /api/projects/:id               (its chats stay; worktrees are left as they are)
 //   POST   /api/projects/:id/chats {model?, allow?, place?, title?, text?}   a new chat; with `text` its first turn starts
 //   GET    /api/projects/:id/chats/:chatId/diff          what a worktree chat changed since it started
@@ -12,6 +12,7 @@
 //   POST   /api/projects/:id/chats/:chatId/discard       the worktree and its work go
 //   GET    /api/projects/:id/view   PUT (ProjectLayout)  how the person left the project's page
 //   /api/projects/:id/tests…                             the project's tests (code/tests.ts, shared/tests.ts)
+//   POST   /api/projects/:id/office/suggest {model}      rooms for its office, as a model would divide it (office.ts)
 //
 // Git is only ever run in the project's folder and in data/worktrees, and nothing outside those is changed.
 import fs from "node:fs";
@@ -22,6 +23,8 @@ import { DATA, deleteChat, newChat, readChat, readSettings, writeChat } from "./
 import { runStates, startRun } from "./runs";
 import { usedFolder } from "./code/workspace";
 import { handleTests, testsOf } from "./code/tests";
+import { suggestRooms } from "./office";
+import { officeOf } from "../shared/office";
 import type { ChatPlace, ChatRun, Project, ProjectLayout, ProjectSummary } from "../shared/projects";
 import type { CodeAllow } from "../shared/code";
 import type { Chat } from "../shared/types";
@@ -441,6 +444,9 @@ function patch(id: string, b: any, page = false): Project {
     if (!Array.isArray(b.hide) || b.hide.length > 60 || b.hide.some((h: unknown) => typeof h !== "string" || !h.trim() || h.length > 200 || h.includes("\0") || /[()]/.test(h))) throw new Bad(400, "What's kept from the model is a list of up to 60 patterns like **/.env or data/backups/** (no brackets).");
     p.hide = [...new Set((b.hide as string[]).map((h) => h.trim().replace(/\\/g, "/")))];
   }
+  // Its office: the rooms, their looks, who sits where (null: one open office again).
+  if (b?.office === null) delete p.office;
+  else if (b?.office !== undefined) p.office = officeOf(b.office, p.chats);
   if (typeof b?.instructions === "string") { if (b.instructions.trim()) p.instructions = b.instructions.slice(0, 20_000); else delete p.instructions; }
   p.updatedAt = Date.now();
   writeProject(p);
@@ -482,7 +488,12 @@ export async function handleProjects(method: string, p: string, body: any, reply
       else if (method === "PUT") reply(200, writeLayout(need(id), body));
       else return false;
     } else if (sub === "tests") { if (!handleTests(method, need(id), parts.slice(2), from.query || null, reply)) return false; }
-    else if (sub !== "chats") return false;
+    else if (sub === "office") {
+      if (parts.length !== 3 || chatId !== "suggest" || method !== "POST") return false;
+      const r = await suggestRooms(need(id), String(body?.model || ""));
+      if ("error" in r) throw new Bad(r.status, r.error);
+      reply(200, r);
+    } else if (sub !== "chats") return false;
     else if (parts.length === 2 && method === "POST") reply(200, await postChat(id, body));
     else if (parts.length === 4 && what === "diff" && method === "GET") reply(200, await diff(need(id), chatId));
     else if (parts.length === 4 && what === "merge" && method === "POST") reply(200, await merge(need(id), chatId));

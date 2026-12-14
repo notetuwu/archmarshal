@@ -3,6 +3,7 @@
 // server and the page say to each other about them, and about turns that run on the server by themselves ("runs").
 
 import type { CodeAllow } from "./code";
+import type { ProjectOffice } from "./office";
 import type { ProjectTests } from "./tests";
 
 /** A project: its folder, its chats (newest first), and what a new chat in it starts with. Kept in data/projects/. */
@@ -23,6 +24,8 @@ export interface Project {
   /** The project's tests (server/code/tests.ts). Set only from the project's page (PATCH with `tests`, which the
    *  server takes from a page of this computer only), never by a model's tool or an app. Unset: off, and not shown. */
   tests?: ProjectTests;
+  /** The project's office: its rooms, their looks, who sits where (shared/office.ts). Unset: one open office. */
+  office?: ProjectOffice;
 }
 
 /** What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases
@@ -43,6 +46,7 @@ export interface ChatPlace {
 
 /** What a chat is doing, for the dots in the left bar and the project's list (Claude desktop's session states). */
 export type RunState = "idle" | "working" | "waiting" | "error";
+export interface HelperRun { id: string; name: string; state: "working" | "waiting" | "done" | "error"; doing?: string; since: number }
 export interface ChatRun {
   chatId: string; state: RunState;
   /** In a few words, while working ("Editing src/app.ts", "Writing a Grep call"); why, when "error"; what it waits
@@ -51,6 +55,8 @@ export interface ChatRun {
   /** When the turn started (working, waiting) or ended. */
   since: number;
   model?: string;
+  /** The helpers the model has in this turn (Claude's subagents: the harness's Task tool), while the turn runs. */
+  helpers?: HelperRun[];
   /** Chats this one was started by (a master), or that it started. */
   startedBy?: string;
   /** What the person sent while it works, not picked up yet (see Queued below). */

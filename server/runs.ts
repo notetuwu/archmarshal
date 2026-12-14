@@ -12,7 +12,7 @@
 import type http from "node:http";
 import path from "node:path";
 import crypto from "node:crypto";
-import type { ChatRun, Queued } from "../shared/projects";
+import type { ChatRun, HelperRun, Queued } from "../shared/projects";
 import type { ChatEvent } from "../shared/types";
 import type { CodeAllow } from "../shared/code";
 import { runTurn, screenOf, type TurnRequest } from "./chat";
@@ -86,9 +86,22 @@ function tell(chatId: string, patch: Partial<ChatRun>) {
   const had = states.get(chatId), now: ChatRun = { ...(had || { chatId, state: "idle", since: Date.now() }), ...patch };
   if (patch.doing === undefined && "doing" in patch) delete now.doing;
   if (!now.queue?.length) delete now.queue;
-  if (had && had.state === now.state && had.doing === now.doing && had.since === now.since && JSON.stringify(had.queue || []) === JSON.stringify(now.queue || [])) return;
+  if (!now.helpers?.length) delete now.helpers;
+  if (had && had.state === now.state && had.doing === now.doing && had.since === now.since && JSON.stringify(had.queue || []) === JSON.stringify(now.queue || []) && JSON.stringify(had.helpers || []) === JSON.stringify(now.helpers || [])) return;
   states.set(chatId, now);
   for (const res of pages) { try { res.write(`data: ${JSON.stringify(now)}\n\n`); } catch { pages.delete(res); } }
+}
+
+/** A turn's helpers as they stand, from its events: what each is called, whether it works, waits, is through or
+ *  failed, and the step it's on (its steps say whose they are with `parent`). `was`: as they were told last. */
+export function helpersIn(events: ChatEvent[], was: HelperRun[] = []): HelperRun[] {
+  const steps = events.flatMap((e) => (e.type === "code" ? [e.part] : []));
+  return steps.filter((s) => s.kind === "agent" && (s.tool === "Task" || s.tool === "Agent") && s.status !== "asking").map((s) => {
+    const own = steps.filter((x) => x.parent === s.id), asks = own.find((x) => x.status === "asking"), on = asks || own.findLast((x) => x.status === "running") || own.at(-1);
+    const state = s.status === "running" ? (asks ? "waiting" : "working") : s.status === "done" ? "done" : "error", had = was.find((x) => x.id === s.id);
+    const doing = state === "error" ? s.note : state === "done" ? undefined : on?.tool === "SubagentHandback" ? "Reporting back" : on?.label;
+    return { id: s.id, name: (s.name || s.label).slice(0, 100), state, ...(doing ? { doing: doing.slice(0, 200) } : {}), since: had?.state === state ? had.since : Date.now() };
+  });
 }
 
 /** What an event says the chat is doing. */
@@ -97,6 +110,7 @@ function doingOf(run: Live, ev: ChatEvent) {
   if (!s || (s.state !== "working" && s.state !== "waiting")) return;
   if (ev.type === "code") {
     const p = ev.part;
+    if (p.kind === "agent" || p.parent) tell(run.chatId, { helpers: helpersIn(run.events, s.helpers) });
     if (p.status === "asking") tell(run.chatId, { state: "waiting", doing: p.kind === "question" ? "Waiting for your answer" : p.kind === "plan" ? "Waiting for you to look at its plan" : `Waiting for your OK: ${p.label}` });
     else if (p.status === "running") { if (s.state !== "waiting") tell(run.chatId, { doing: p.label }); }
     // (Answered, or done: it works on, unless another step still asks.)
@@ -165,10 +179,10 @@ export async function startRun(req: Request, waiting: Queued[] = []): Promise<st
   }
   const id = run.chatId;
   run.over = turn.then(
-    () => { tell(id, { state: "idle", since: Date.now(), doing: undefined }); },
+    () => { tell(id, { state: "idle", since: Date.now(), doing: undefined, helpers: undefined }); },
     (e) => {
       const stopped = run.cancel.signal.aborted;
-      tell(id, stopped ? { state: "idle", since: Date.now(), doing: undefined } : { state: "error", since: Date.now(), doing: String((e as Error).message || e).slice(0, 300) });
+      tell(id, stopped ? { state: "idle", since: Date.now(), doing: undefined, helpers: undefined } : { state: "error", since: Date.now(), doing: String((e as Error).message || e).slice(0, 300), helpers: undefined });
       // (A turn that was stopped just ends, as it always did for the page that stopped it.)
       send(stopped ? { type: "done" } : { type: "error", error: (e as Error).message });
     },

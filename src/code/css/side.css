@@ -2,7 +2,7 @@
    (VS Code's): square cells side by side with a thin line between them, as tall as the editor's tab bar so the two
    strips are one line across. The chosen one is the front of the pane under it: the pane's own colour, no line under
    it, a line in --accent along its top. A count is a small square badge inside its cell. At the strip's right end the
-   side bar's own actions: that it's working, follow, and fold the files away. */
+   side bar's own actions: that it's working, and fold the files away. */
 .cs-side-strip { flex: none; position: relative; display: flex; height: 36px; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
 .cs-side-tabs { flex: 1 1 auto; min-width: 0; display: flex; gap: 1px; padding: 4px 1px 0 4px; overflow: hidden; }
 .cs-side-tab { position: relative; flex: 0 1 40px; min-width: 0; height: 100%; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; background: none; color: var(--muted); cursor: pointer; }

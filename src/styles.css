@@ -641,7 +641,7 @@ pre.log { margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid
    compose window, the games island, the activity island and the floating toolbars. Apps never get --glass (no
    picture behind their pages), so this is the portal's alone. */
 dialog.dialog, .menu, .toast, .games, .compose, .island, .mail-suggest, .mail-menu, .mail-toast, .addr-menu,
-.pic-bar, .cs-canvas-tools, .cp-mode-menu { backdrop-filter: var(--glass, none); }
+.pic-bar, .cs-canvas-tools, .cp-mode-menu, .of-tip, .of-card { backdrop-filter: var(--glass, none); }
 
 /* Settings: a window over the page (Settings.tsx). Its places are down the left, as in an app; the place shown
    scrolls by itself under its title. */

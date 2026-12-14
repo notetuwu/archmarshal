@@ -7,6 +7,7 @@ import { Check, ChevronDown, Eye, Settings, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ModelInfo, ModelList } from "../shared/types";
 import { api } from "./api";
+import { shortModel } from "./modelName";
 import { strataLook, type StrataNow } from "./StrataStart";
 
 interface Props { models: ModelList; value: string; onChange: (id: string) => void; onOpenSettings: () => void }
@@ -81,8 +82,8 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
 
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={t("models.tip")} aria-haspopup="listbox" aria-expanded={open}>
-        <span>{picked?.name || t("models.pick")}</span><ChevronDown />
+      <button type="button" className={`cp-tool model-btn${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} title={picked ? t("models.tipNow", { model: picked.name, provider: picked.provider }) : t("models.tip")} aria-haspopup="listbox" aria-expanded={open}>
+        <span>{picked ? shortModel(picked.name, models.models.map((m) => m.name)) : t("models.pick")}</span><ChevronDown />
       </button>
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">

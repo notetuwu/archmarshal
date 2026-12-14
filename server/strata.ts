@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { gpuInfo } from "./ollama";
 import { readSettings, writeSettings } from "./store";
+import { cardHeld, gameMode, heldWords } from "./gamestate";
 import { loadedLocal, roomForStrata } from "./local";
 import { runStates } from "./runs";
 
@@ -181,7 +182,7 @@ async function strataModelsDir(): Promise<string> { const d = await strataDataDi
 /** The file being downloaded now, and how much of it is here. Strata prints its progress only every tenth, and a
  *  download in pieces reserves the file's room ahead, so neither its lines nor the file's size say this: the list
  *  of finished pieces beside the file does (<name>.part.chunks: { total, chunk, done: [[from, to), …] }). */
-function downloadNow(dir: string): { file: string; done: number; total: number; /** Bytes of the model's files got before this one, and which file this is (1, 2…). */ before: number; nth: number } | null {
+export function downloadNow(dir: string, since: number): { file: string; done: number; total: number; /** Bytes of the model's files got before this one, and which file this is (1, 2…). */ before: number; nth: number } | null {
   let newest: { file: string; done: number; total: number; at: number; folder: string } | null = null;
   const look = (folder: string, depth: number) => {
     let names: fs.Dirent[] = [];
@@ -200,8 +201,9 @@ function downloadNow(dir: string): { file: string; done: number; total: number; 
   };
   if (dir) look(dir, 0);
   const now = newest as { file: string; done: number; total: number; at: number; folder: string } | null;
-  // (One not touched for two minutes is a download that was given up, not this one.)
-  if (!now || Date.now() - now.at > 120_000) return null;
+  // (One not touched for two minutes is a download that was given up, not this one; nor is one last touched before this
+  // start: a model that was only being loaded was said to be downloading what a cancelled one had left, 2026-12-14.)
+  if (!now || Date.now() - now.at > 120_000 || now.at < since) return null;
   // A model in several files ("…-00002-of-00003.gguf") gets them one after the other: the earlier parts of this same
   // model that are whole beside it are what came before. Only those: the folder also holds other models of the family
   // (Balanced beside UD-IQ4_XS), which aren't part of this download.
@@ -277,7 +279,7 @@ function watchJob(mine: Job) {
   let forFile = "", whole = 0;
   const watch = live.watch = setInterval(async () => {
     if (mine.phase !== "running") return clearInterval(watch);
-    const now = downloadNow(await strataModelsDir());
+    const now = downloadNow(await strataModelsDir(), mine.started);
     if (!now) { if (mine.file) Object.assign(mine, { file: "", done: 0, total: 0, rate: 0, pct: null, nth: 0, allDone: 0, allTotal: 0 }); seen.length = 0; return; }
     if (now.file !== mine.file) seen.length = 0;
     seen.push([Date.now(), now.done]);
@@ -400,10 +402,17 @@ export async function stopStrata(): Promise<void> {
 /** Strata is answering right now (asked without starting anything). */
 export const strataRunning = () => up();
 
+/** The model is installed: starting it downloads nothing. */
+async function isHere(family: string, model: string): Promise<boolean> {
+  for (const m of await installedModels()) { if (m.problem) continue; const s = await specOf(m.id); if (sameName(s.model, model) && (!family || sameName(s.family, family))) return true; }
+  return false;
+}
 /** Starts the model last run here, if Strata is installed and serves nothing. For the start of Archmarshal. */
 export async function ensureStrata() {
   const [family, model] = readSettings().ai.strataModel.split("/");
-  if (!model || !localPort() || !strataBin() || live.job?.phase === "running" || await up() || (await loadedLocal()).length) return;
+  // (One that was taken away since would be downloaded again, gigabytes nobody asked for.)
+  if (!model || !(await isHere(family, model)) || !localPort() || !strataBin() || live.job?.phase === "running" || await up() || (await loadedLocal()).length) return;
+  if (cardHeld()) return;
   console.log(`Strata is installed but serves nothing; starting ${model}.`);
   launch(family, model, false);
 }
@@ -446,13 +455,18 @@ export async function strataReady(model: string, signal?: AbortSignal): Promise<
     let names = await serving();
     if (!names.length && await up()) names = await serving(6000);
     if (names.some((n: string) => sameName(n, model))) return;
+    // (A game has the card: nothing is loaded beside it unless the person says so.)
+    if (cardHeld() && !names.length) throw new Error(heldWords(model));
+    // (Something else, another copy of Archmarshal say, is starting a model this very moment: it's waited for, and asked
+    // if it's this one. Before, the chat failed with "A model is already running", 2026-12-14.)
+    if (started && !names.length && started.error !== "Cancelled" && /already running/i.test(`${started.error} ${started.log.join(" ")}`) && Date.now() - started.started < 5 * 60_000) { await pause(2000); continue; }
     if (started && !(anyModel && names.length)) throw new Error(started.error === "Cancelled" ? `Starting ${model} was cancelled.` : `Strata couldn't start ${model}: ${started.error || "it stopped again"}. Look at Settings → Local models → Strata.`);
     const known = (await installedModels()).find((m) => sameName(m.id, model) && !m.problem);
     // (A name from before, or a model started outside these settings: whatever is served answers.)
     if (names.length && !known) return;
     if (!known) {
       const [family, last] = readSettings().ai.strataModel.split("/");
-      if (!last) throw new Error("Strata serves no model. Start one under Settings → Local models → Strata.");
+      if (!last || !(await isHere(family, last))) throw new Error("Strata serves no model. Start one under Settings → Local models → Strata.");
       launch(family, last, false);
       anyModel = true;
     } else {
@@ -587,6 +601,7 @@ export async function handleStrata(method: string, p: string, body: any, send: S
     const [names, at, use] = await Promise.all([serving(), stopsAt(), strataUse()]), job = live.job;
     return send(200, {
       running: names.length > 0 || !!use, serving: names, busy: !!use?.busy || (names.length > 0 && chatsAtWork()), stopsAt: at, managed: !!localPort() && !!strataBin(),
+      ...(cardHeld() ? { game: { name: gameMode.name } } : {}),
       job: job && { family: job.family, model: job.model, id: job.id || "", phase: job.phase, line: job.line, pct: job.pct, downloading: !!job.file, error: job.error, started: job.started,
         // (The same figures the Settings page shows: the whole download where the catalog knows its size, else this file.)
         done: job.file ? (job.allTotal ? job.allDone || 0 : job.done) : 0, total: job.file ? job.allTotal || job.total : 0, rate: job.rate || 0 },
@@ -694,10 +709,13 @@ export async function handleStrata(method: string, p: string, body: any, send: S
   // The model that runs now, started again (the "it may be stuck" hint of a chat, and the button in the settings): it
   // lays itself out anew on the memory that's free now. (Before the model's name is checked: this one is sent none.)
   if (p === "/api/strata/restart") {
-    const [f, m] = readSettings().ai.strataModel.split("/");
-    if (!f || !m) return send(400, { error: "No Strata model was run here yet." });
     if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });
-    launch(f, m, true, (await serving())[0], true);
+    // (The one that runs, which another copy of Archmarshal or a terminal may have started; else the one last run here.)
+    const runs = (await serving())[0], known = runs && (await installedModels()).find((x) => sameName(x.id, runs) && !x.problem);
+    const [f, m] = known ? await specOf(known.id).then((x) => [x.family, x.model]) : readSettings().ai.strataModel.split("/");
+    if (!f || !m) return send(400, { error: "No Strata model was run here yet." });
+    if (!known && !(await isHere(f, m))) return send(409, { error: `${m} isn't installed any more. Pick another model under Settings → Local models → Strata.` });
+    launch(f, m, true, runs, true);
     return send(202, { ok: true, model: m });
   }
   const family = String(body?.family || "").trim(), model = String(body?.model || "").trim();
@@ -715,6 +733,8 @@ export async function handleStrata(method: string, p: string, body: any, send: S
   }
   if (p === "/api/strata/run") {
     if (live.job?.phase === "running") return send(409, { error: `Strata is busy with ${live.job.model}. Wait for it, or cancel it.` });
+    // (Run was pressed while a game has the card: that is "Load anyway".)
+    gameMode.anyway = true;
     launch(family, model, true);
     return send(202, { ok: true });
   }

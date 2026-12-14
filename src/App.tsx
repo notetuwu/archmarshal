@@ -15,6 +15,7 @@ import { listenDesk } from "./mailDesk";
 import { ActivityIsland, useActivity } from "./Activity";
 import { ChatIsland } from "./ChatIsland";
 import { api, post, put } from "./api";
+import { thinkingIs } from "./Thinking";
 import { ChatView } from "./ChatView";
 import { CommandPalette } from "./CommandPalette";
 import { useCommands } from "./commands";
@@ -300,6 +301,7 @@ export function App() {
   }, [view, waiting, chats, pj.projects, apps]);
 
   // A chat changed a setting kept on the server, as the person allowed (src/ownSettings.ts): read again, the look too.
+  useEffect(() => { if (settings) thinkingIs(settings, (s) => setSettings((was) => (was ? { ...s, theme: was.theme } : s))); }, [settings]);
   useEffect(() => onServerSettings(() => { api<SettingsView>("/api/settings").then(setSettings).catch(() => {}); refreshModels(); }), [refreshModels]);
   useEffect(() => {
     api<SettingsView>("/api/settings").then((s) => { setSettings(s); if (!begun.current) arriveRef.current(opening(s.start)); });
@@ -429,6 +431,7 @@ export function App() {
     "view.sidebar": toggleNarrow, "view.leftBar": toggleNarrow,
     "view.terminal": toggleTerm,
     "chat.new": () => go({ kind: "chat", id: null }),
+    "games.toggle": () => { void api<{ on: boolean }>("/api/games").then((g) => post("/api/games/now", { on: !g.on })).catch(() => {}); },
     "settings.open": () => openSettings(),
     "settings.usage": () => openSettings({ place: "usage" }),
     "settings.keys": () => openSettings({ place: "keys" }),
@@ -481,15 +484,15 @@ export function App() {
         {waiting && <div className="empty frame-wait"><LoaderCircle className="spin" /> {waiting.view.kind === "chat" ? t("app.openingChat") : ((name) => (name ? t("app.openingApp", { name }) : t("app.openingAnApp")))(apps.find((a) => a.id === (waiting.view.kind === "app" ? waiting.view.id : "mail"))?.name)}</div>}
         {startNote && <div className="toasts"><div className="toast"><span>{goneNote(startNote.view, startNote.from)}</span></div></div>}
         {parked && <ChatView key={parked.key} hidden chatId={parked.id} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
-          onChat={() => refreshChats()} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={pj.runs[parked.id]}
+          onChat={() => refreshChats()} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={pj.runs[parked.id]}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}{/* the chat talked with, out of sight */}
         <ChatView key={chatKey} hidden={view.kind !== "chat" || !!waiting} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
-          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
+          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
           onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(id, was || undefined); }}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
         {[pj.projects.find((p) => p.id === parkedProject && p.id !== projectId), shownProject].map((p) => p && <ProjectView key={p.id} onChatsChanged={refreshChats} hidden={view.kind !== "project" || p !== shownProject} project={p} theme={settings.theme} models={models} model={activeModel} apps={apps}
-          show={p === shownProject ? projectShow : null} onOpenApp={openApp} onOpenSettings={() => openSettings()}
+          show={p === shownProject ? projectShow : null} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />)}
         {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> {t("app.openingProject")}</div>}
         {pickingFolder && <FolderPicker recent={pickingFolder} onPick={makeProject} onClose={() => setPickingFolder(null)} />}
@@ -497,7 +500,7 @@ export function App() {
         {mailOpened && hasMail && <MailView hidden={view.kind !== "mail"} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
           onView={(view) => setAppView("mail", view)}
           chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
-            onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={() => openSettings()} onAppChanged={() => {}} />} />}
+            onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} onAppChanged={() => {}} />} />}
         {view.kind === "search" && <SearchView query={searchQuery} onOpen={(id) => go({ kind: "chat", id })} />}
         {settingsAt && <Settings at={settingsAt} settings={settings} models={models} apps={apps} onModels={refreshModels} onTheme={setTheme} onClose={() => setSettingsAt(null)}
           onRestarted={(id) => { refreshApps(); if (frames[id]) reload(id); }}

@@ -8,6 +8,7 @@
 // The page is left as it was found: the tiles, their tabs, the one in front and the tile that had the focus, when each
 // chat was last in sight and the files opened last are kept with the project (keep.ts), so opening it again (after a
 // reload, a restart, from another address) lands exactly there.
+import type { SettingsAt } from "../Settings";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import i18n from "i18next";
@@ -50,7 +51,7 @@ interface Props {
   hidden: boolean; project: ProjectSummary; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
   /** A chat to open (a click on a message from it, a step that names it), or a file (a chat's go_to); a new `n` each time. */
   show?: { chat?: string; file?: string; n: number } | null;
-  onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: () => void; onAppChanged: (id: string) => void;
+  onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: (at?: SettingsAt) => void; onAppChanged: (id: string) => void;
   /** A chat was deleted: the sidebar's list of chats is fetched again. */
   onChatsChanged?: () => void;
 }

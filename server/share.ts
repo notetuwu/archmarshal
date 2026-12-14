@@ -28,6 +28,9 @@ export function appOf(authorization: string | undefined): AppEntry | null {
   return (url && readSettings().apps.find((a) => a.url === url && a.enabled)) || null;
 }
 
+/** The levels as apps know them (docs/apps.md): the highest is "most". */
+export const APP_LEVEL = { off: "off", low: "low", high: "high", xhigh: "most" } as const;
+
 /** GET /api/share/ai, for an app's server: what this app was granted, nothing more. Local servers go as [name,
  *  address without /v1]. */
 export function sharedAi(app: AppEntry) {
@@ -48,7 +51,7 @@ export function sharedAi(app: AppEntry) {
     // app that only reads that list finds it.
     strataUrl: models ? s.ai.strataUrl : "",
     // How much Strata's model thinks (Settings → Local models): apps ask it for the same.
-    strataThinking: models ? s.ai.strataEffort : "",
+    strataThinking: models ? APP_LEVEL[s.ai.strataEffort] : "",
     localServers: models ? [
       ["Strata", s.ai.strataUrl],
       ...(s.ai.findLocal ? KNOWN_LOCAL.filter(([, , base]) => base !== s.ai.strataUrl).map(([, name, base]) => [name, base]) : []),

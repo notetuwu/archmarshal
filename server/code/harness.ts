@@ -44,6 +44,8 @@ export interface CodeRun {
   inbox?: Inbox;
   chat: Chat; text: string; folder: string; allow: CodeAllow; found: { provider: Provider; model: string }; signal: AbortSignal;
   send: (ev: ChatEvent) => void; save: () => void; parts: Part[]; grow: (type: "text" | "thinking", delta: string) => void;
+  /** Deep research is on for this message: the model looks at the folder, then has it researched on the web (research.ts). */
+  research?: (question: string, context: string) => Promise<string>;
 }
 
 /** What's kept of a command's output or an edit's text. */
@@ -180,7 +182,9 @@ function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args: strin
   // tokens of every request, read again and again by a model that is slow to read, and it rarely wrote one. Measured
   // on 2026-12-12, code/circles.ts. The tools it never used were left in: taking them out saved only 200 more.)
   if (how === "strata" || how === "ollama") env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
-  if (how === "strata") Object.assign(env, names, { ANTHROPIC_BASE_URL: ai.strataUrl, ANTHROPIC_AUTH_TOKEN: "strata-local", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.strataCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
+  if (how === "strata") Object.assign(env, names, { ANTHROPIC_BASE_URL: ai.strataUrl, ANTHROPIC_AUTH_TOKEN: "strata-local", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.strataCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192",
+    // (It names a level in every request, "high" unless told otherwise, and that wins over the one Strata was started with.)
+    CLAUDE_CODE_EFFORT_LEVEL: ai.codeEffort === "xhigh" ? "max" : ai.codeEffort === "off" ? "low" : ai.codeEffort });
   // (Any Ollama: this computer's, or one on another computer of the person's, which speaks the same Anthropic API.)
   if (how === "ollama") Object.assign(env, names, { ANTHROPIC_BASE_URL: found.provider.baseUrl, ANTHROPIC_AUTH_TOKEN: found.provider.apiKey || "ollama", CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.numCtx), CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192" });
   return { env, args: [] };
@@ -223,6 +227,10 @@ const scopeAt = (folder: string) => scopes.get(path.resolve(folder).toLowerCase(
 
 /** The tools of code/mcp.ts as the harness names them (the server is given to it as "archmarshal"). */
 const OURS = "mcp__archmarshal__";
+/** Added to a message sent with deep research on. */
+const RESEARCH = `
+
+(From the app: the user switched on deep research for this message. Work like this. 1. Look at the files in the folder that bear on the question, only as far as needed to know what matters here: what the project is, the versions and tools it uses, how it does this now. 2. Call deep_research once, with the question and, as context, those facts in a few sentences. It searches the web and takes minutes. 3. Answer from its notes and from the project: what was found, and what it means for this project, naming the files it concerns. Put the number of the source in square brackets after each statement from the web, like [2]. No list of sources at the end: the app shows it. Change no files unless the message asks for it.)`;
 /** Archmarshal's own chat tools that keep the look they had as the project's chat tools (an agent's step, the message shown). */
 const CHATTING = ["chat_start", "chat_send", "chat_read", "chats_list"];
 
@@ -357,6 +365,8 @@ function describe(step: CodeStep, folder: string, input: any, tense: Tense) {
     };
     step.label = words[name]?.[tense] || name;
     if (typeof i.url === "string" && i.url) step.command = i.url;
+  } else if (tool === `${OURS}deep_research`) {
+    step.label = ["Research on the web", "Researching on the web", "Researched on the web"][tense];
   } else if (tool.startsWith(`${OURS}loop_`)) {
     // Keep going (shared/loop.ts): what the builder tells the loop.
     step.kind = "other";
@@ -596,7 +606,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // (Only Anthropic's own servers are known to pass a picture on that stands in a tool's answer: Strata drops it
     // there, while its model reads pictures in a message. For the others the browser's pictures are given to the
     // model as a message of the app's own, queued just before the tool answers so that it arrives with the answer.)
-    const mcp = mcpFor(r.chat.id, first ? undefined : (p) => { if (!closing && !settled) say([{ type: "image", source: { type: "base64", media_type: p.type, data: p.data } }, { type: "text", text: `(From the app, not from the person: this is the picture browser_screenshot just took, ${p.name}. Look at it and go on with what you were doing.)` }], null); });
+    const mcp = mcpFor(r.chat.id, r.research, first ? undefined : (p) => { if (!closing && !settled) say([{ type: "image", source: { type: "base64", media_type: p.type, data: p.data } }, { type: "text", text: `(From the app, not from the person: this is the picture browser_screenshot just took, ${p.name}. Look at it and go on with what you were doing.)` }], null); });
     let mcpFile = "";
     if (mcp) { mcpFile = path.join(os.tmpdir(), `archmarshal-mcp-${crypto.randomUUID()}.json`); fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { archmarshal: { type: "http", url: mcp.url } } })); }
     // A project's other folders are the harness's too, and what's kept from the model is refused by its own rules.
@@ -1053,7 +1063,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     const mine = r.chat.history.at(-1), images = mine?.role === "user" ? mine.images || [] : [];
     // (A model on this computer, in a session that starts: the folder's files go before it, folderMap.)
     const fresh = !resume && !/^\/[\w:.-]+(\s|$)/.test(r.text);
-    const begin = () => say([...pictures(images), { type: "text", text: (fresh && local ? folderMap(r.folder) : "") + (fresh ? earlier(r.chat) : "") + r.text }], null);
+    const begin = () => say([...pictures(images), { type: "text", text: (fresh && local ? folderMap(r.folder) : "") + (fresh ? earlier(r.chat) : "") + r.text + (r.research ? RESEARCH : "") }], null);
     // (A model on this computer: the hooks that watch it are set up first, as the editor extensions set theirs up. A
     // harness that doesn't answer gets the message all the same, unwatched.)
     if (watch) {

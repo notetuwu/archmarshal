@@ -19,6 +19,7 @@ import { BreadcrumbsSetting } from "./code/Breadcrumbs";
 import { LspTab } from "./LspTab";
 import { LimitsPanel } from "./LimitsPanel";
 import { OllamaPanel } from "./OllamaPanel";
+import { GamesPanel } from "./GamesPanel";
 import { NetworkPanel, onNetwork } from "./NetworkPanel";
 import { keyInTheOpen } from "../shared/network";
 import { SearxngPanel } from "./SearxngPanel";
@@ -39,7 +40,7 @@ import { i18n } from "./i18n";
 import { formatList, formatNumber } from "./i18n/format";
 
 export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "language" | "theme" | "updates";
-type Local = "" | "ollama" | "strata" | "other" | "network";
+type Local = "" | "ollama" | "strata" | "other" | "network" | "games";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
 
@@ -78,6 +79,7 @@ const INDEX: { id: string; at: SettingsAt; title: string; label: string; words: 
   { id: "strata", at: { place: "local", local: "strata" }, label: "index.strata.title", words: "index.strata.words", title: "Strata" },
   { id: "otherLocal", at: { place: "local", local: "other" }, label: "index.otherLocal.title", words: "index.otherLocal.words", title: "Other local servers" },
   { id: "otherComputers", at: { place: "local", local: "network" }, label: "index.otherComputers.title", words: "index.otherComputers.words", title: "Other computers" },
+  { id: "games", at: { place: "local", local: "games" }, label: "index.games.title", words: "index.games.words", title: "Game mode" },
   { id: "claudeCode", at: { place: "cloud" }, label: "index.claudeCode.title", words: "index.claudeCode.words", title: "Claude Code" },
   { id: "apiKeys", at: { place: "cloud" }, label: "index.apiKeys.title", words: "index.apiKeys.words", title: "API keys" },
   { id: "otherServers", at: { place: "cloud" }, label: "index.otherServers.title", words: "index.otherServers.words", title: "Other servers" },
@@ -170,7 +172,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
-  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, localHelpers: settings.ai.localHelpers, instructions: settings.ai.instructions });
+  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, codeEffort: settings.ai.codeEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, localHelpers: settings.ai.localHelpers, instructions: settings.ai.instructions });
   const [suggesting, setSuggesting] = useState(suggestOn);
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
@@ -219,7 +221,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
     });
   }, [find, t]);
   const here = PLACES.find((p) => p.id === place)!;
-  const LOCAL_NAMES: Record<Exclude<Local, "">, string> = { ollama: "Ollama", strata: "Strata", other: t("local.other.name"), network: t("network.name") };
+  const LOCAL_NAMES: Record<Exclude<Local, "">, string> = { ollama: "Ollama", strata: "Strata", other: t("local.other.name"), network: t("network.name"), games: t("gameMode.name") };
   const machines = servers.filter(onNetwork), answering = machines.filter((m) => source(m.id)?.models);
   const noteText = note === SAVED ? t("common:actions.saved") : note === SAVING ? t("head.saving") : note;
   const strataModel = settings.ai.strataModel ? settings.ai.strataModel.split("/")[1] : "";
@@ -262,6 +264,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                   <span className="state">{ai.findLocal ? t("local.other.found", { count: found.filter((s) => s.models).length }) : t("local.other.off")}</span><small>{t("local.other.about")}</small><ChevronRight /></button>
                 <button className="set-link" onClick={() => go({ place: "local", local: "network" })}><b>{t("network.name")}</b>
                   <span className={`state${machines.length && answering.length === machines.length ? " up" : ""}`}>{machines.length ? t("network.answering", { count: machines.length, n: formatNumber(answering.length) }) : t("network.noneYet")}</span><small>{t("network.about")}</small><ChevronRight /></button>
+                <button className="set-link" onClick={() => go({ place: "local", local: "games" })}><b>{t("gameMode.name")}</b>
+                  <span className={`state${settings.games.on ? " up" : ""}`}>{settings.games.on ? t("gameMode.isOn") : t("gameMode.isOff")}</span><small>{t("gameMode.about")}</small><ChevronRight /></button>
               </div>
             </>}
 
@@ -291,7 +295,14 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
                 <div className="seg">
                   {([["off", "local.strata.thinkingOptions.off"], ["low", "local.strata.thinkingOptions.low"], ["high", "local.strata.thinkingOptions.high"], ["xhigh", "local.strata.thinkingOptions.xhigh"]] as const).map(([v, label]) => <button key={v} className={ai.strataEffort === v ? "on" : ""} onClick={() => change({ strataEffort: v })}>{t(label)}</button>)}
                 </div>
-                <span className="muted small">{t("local.strata.nextStart")}</span>
+                <span className="muted small">{t("local.strata.thinkingNow")}</span>
+              </div>
+              <div className="row">
+                <span>{t("local.strata.thinkingCode")}</span>
+                <div className="seg">
+                  {([["low", "local.strata.thinkingOptions.low"], ["high", "local.strata.thinkingOptions.high"], ["xhigh", "local.strata.thinkingOptions.xhigh"]] as const).map(([v, label]) => <button key={v} className={ai.codeEffort === v ? "on" : ""} onClick={() => change({ codeEffort: v })}>{t(label)}</button>)}
+                </div>
+                <span className="muted small">{t("local.strata.thinkingNow")}</span>
               </div>
               <div className="row">
                 <span title={t("local.strata.keepTip")}>{t("local.strata.keep")}</span>
@@ -308,6 +319,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             </StrataPanel>}
 
             {place === "local" && local === "network" && <NetworkPanel servers={servers} sources={models.sources} save={async (list) => { const ok = !!(await send({ servers: list })); if (ok) onModels(); return ok; }} />}
+
+            {place === "local" && local === "games" && <GamesPanel games={settings.games} onSaved={onSaved} onNote={setNote} />}
 
             {place === "local" && local === "other" && <>
               <p className="lead">{t("local.other.lead")}</p>

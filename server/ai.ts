@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import { placeOfServer, type ModelPlace } from "../shared/network";
 export { placeOfServer };
-import type { CloudId, ModelInfo, ModelList, ModelMessage, Provider, Source } from "../shared/types";
+import type { CloudId, ModelInfo, ModelList, ModelMessage, Provider, Source, StrataEffort } from "../shared/types";
 import { askClaude, claudeModels, findClaude } from "./claude";
 import { canCode } from "./code/harness";
 import { countGemini } from "./usage";
@@ -21,6 +21,8 @@ interface Ask {
   /** The model is told not to think (conversation mode's "Let it think" off). A server that can't switch it off is
    *  left as it is; the caller then leaves the thinking out of the answer. */
   noThink?: boolean;
+  /** How much it thinks, when that isn't the settings' level (a conversation that has thinking on while it's off for chats). */
+  level?: StrataEffort;
   /** At most this many tokens written (reading a conversation in ahead of time writes one). */
   most?: number;
 }
@@ -96,14 +98,14 @@ async function modelsOf(p: Provider): Promise<ModelInfo[]> {
   if (p.kind === "ollama") {
     const d = await getJson(`${p.baseUrl}/api/tags`, auth(p), wait(p, 1500));
     return (d.models || []).filter((m: any) => !/embed/i.test(m.name))
-      .map((m: any) => info(m.name, m.name, Array.isArray(m.capabilities) ? { tools: m.capabilities.includes("tools"), vision: m.capabilities.includes("vision") } : {}));
+      .map((m: any) => info(m.name, m.name, Array.isArray(m.capabilities) ? { tools: m.capabilities.includes("tools"), vision: m.capabilities.includes("vision"), ...(m.capabilities.includes("thinking") ? { thinking: "onoff" as const } : {}) } : {}));
   }
   if (p.id === "strata") {
     // What it serves now, and every other model it has installed: picking one of those starts Strata with it.
     const served: string[] | null = await getJson(`${p.baseUrl}/models`, auth(p), 1200).then((d) => (Array.isArray(d?.data) ? d.data : []).map((m: any) => String(m?.id || "")).filter(Boolean), () => null);
     const rest = (await strataInstalled()).filter((id) => !(served || []).some((s) => s.toLowerCase() === id.toLowerCase()));
     if (!served && !rest.length) throw new Error("fetch failed");
-    return [...(served || []).map((id) => info(id, id, { running: true })), ...rest.map((id) => info(id, id, { starts: true }))];
+    return [...(served || []).map((id) => info(id, id, { running: true, thinking: "levels" })), ...rest.map((id) => info(id, id, { starts: true, thinking: "levels" }))];
   }
   if (p.cloud === "anthropic") {
     // (Its model list wants Anthropic's own headers; chatting goes through its OpenAI-compatible endpoint.)
@@ -186,7 +188,9 @@ export async function listModels(): Promise<ModelList> {
   }));
   // Services without a key are listed too, so the page can say what's there to set up.
   for (const id of Object.keys(CLOUD) as CloudId[]) if (!ai.keys[id]) out.sources.push({ id, name: CLOUD[id].name, group: "cloud", url: CLOUD[id].baseUrl, models: 0, note: "no key" });
-  const order = providers().map((p) => p.id);
+  // The person's own come first (this computer, then their other ones), then Claude's, then the other services, Google last.
+  const rank = (p: Provider) => (p.place === "here" ? 0 : p.place === "network" ? 1 : p.kind === "claude" ? 2 : p.cloud === "anthropic" ? 3 : p.cloud === "gemini" ? 5 : 4);
+  const order = providers().sort((a, b) => rank(a) - rank(b)).map((p) => p.id);
   // (Claude Code's models stay in the order it lists them: its default and newest first.)
   out.models.sort((a, b) => order.indexOf(a.providerId) - order.indexOf(b.providerId) || (a.providerId === "claude-code" ? 0 : a.name.localeCompare(b.name)));
   out.sources.sort((a, b) => [...order, ...Object.keys(CLOUD)].indexOf(a.id) - [...order, ...Object.keys(CLOUD)].indexOf(b.id));
@@ -229,8 +233,9 @@ async function askOllama(a: Ask): Promise<Answer> {
       ...(noThink ? { think: false } : {}),
     }),
   });
-  let res = await send(!!a.noThink && !noThinkOff.has(a.model));
-  if (!res.ok && a.noThink && !noThinkOff.has(a.model)) {
+  const quiet = a.noThink || (a.level || readSettings().ai.strataEffort) === "off";
+  let res = await send(quiet && !noThinkOff.has(a.model));
+  if (!res.ok && quiet && !noThinkOff.has(a.model)) {
     // (A model that can't have its thinking switched off says so: left as it is from then on.)
     const why = await res.clone().text().catch(() => "");
     if (/think/i.test(why)) { noThinkOff.add(a.model); res = await send(false); }
@@ -257,6 +262,7 @@ async function askOllama(a: Ask): Promise<Answer> {
 }
 
 async function askOpenAi(a: Ask): Promise<Answer> {
+  const effort = a.level || readSettings().ai.strataEffort;
   const messages = a.messages.map((m) => m.role === "assistant" && m.toolCalls?.length
     ? { role: "assistant", content: m.content || null, tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }
     : m.role === "tool" ? { role: "tool", tool_call_id: m.toolCallId, content: m.content }
@@ -274,7 +280,8 @@ async function askOpenAi(a: Ask): Promise<Answer> {
       // (Local servers are llama.cpp's kind: this keeps a thinking model from thinking when it was told not to,
       // as for code completion, code/complete.ts. Online services have no such switch.)
       ...(a.most ? { max_tokens: a.most } : {}),
-      ...(a.noThink && a.provider.place !== "online" ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+      // (Strata is told the level with every request, so a change counts from the next message, without a new start.)
+      ...((a.noThink || (a.provider.id === "strata" && effort === "off")) && a.provider.place !== "online" ? { chat_template_kwargs: { enable_thinking: false } } : a.provider.id === "strata" ? { reasoning_effort: effort } : {}),
     }),
   });
   // (A Gemini key's requests a day are limited per model, and Google doesn't say how many were made: counted here.)

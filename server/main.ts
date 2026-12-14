@@ -28,6 +28,8 @@ import { sharpen } from "./sharpen";
 import { suggestNext } from "./suggest";
 import { handleRuns, runStates, startRun, turnOf, watchRun } from "./runs";
 import { handleTalk, talkLogged } from "./talk";
+import { afterGame, firstLook, handleGames, startGames } from "./games";
+import { cardHeld } from "./gamestate";
 import { handleMcp } from "./code/mcp";
 import { handleSpeech } from "./speech";
 import { handleVoice } from "./voice";
@@ -40,7 +42,7 @@ import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
 import { LocalBusy, chatForApp, modelsForApp, readyRequest } from "./local";
-import { appOf, ports, sharedAi } from "./share";
+import { APP_LEVEL, appOf, ports, sharedAi } from "./share";
 import { activityEvents, report } from "./activity";
 import { DATA, listChats, readChat, readSettings, settingsView, writeChat, writeSettings } from "./store";
 
@@ -110,10 +112,17 @@ async function api(req: Req, res: Res, url: URL) {
   }
   // The models for an app that was granted them (local.ts): the list the chat's own menu has, asking before it uses one
   // on this computer (a second is never loaded beside the one that is: 409), and an answer asked through here.
-  if (p === "/api/share/models" || p === "/api/share/ready" || p === "/api/share/chat") {
+  if (p === "/api/share/models" || p === "/api/share/ready" || p === "/api/share/chat" || p === "/api/share/thinking") {
     const app = req.headers.origin ? null : appOf(req.headers.authorization);
     if (!app?.grants.models) return json(res, 403, { error: "This app wasn't given the AI models (Settings → Apps)." });
     if (p === "/api/share/models" && method === "GET") return json(res, 200, await modelsForApp());
+    // How much the models think, picked in an app's own chat: the one setting, for every chat and app.
+    if (p === "/api/share/thinking" && method === "PUT") {
+      const want = (await body(req))?.level, level = Object.entries(APP_LEVEL).find(([, v]) => v === want)?.[0];
+      if (!level) return json(res, 400, { error: "Give a level: off, low, high or most." });
+      writeSettings({ ai: { strataEffort: level } });
+      return json(res, 200, { thinking: want });
+    }
     if (method !== "POST") return json(res, 404, { error: "Not found" });
     const gone = new AbortController();
     res.on("close", () => { if (!res.writableEnded) gone.abort(); });
@@ -319,6 +328,7 @@ async function api(req: Req, res: Res, url: URL) {
   if (p.startsWith("/api/desktop/")) { if (handleDesktop(method || "GET", p, (status, b) => json(res, status, b))) return; }
   if (method === "POST" && p === "/api/talk/log") { talkLogged(await body(req)); return json(res, 200, { ok: true }); }
   if (p === "/api/talk/warm" && method === "POST") return json(res, 200, await readAhead(await body(req)));
+  if (await handleGames(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return;
   if (p.startsWith("/api/talk/") && handleTalk(method || "GET", p, (status, b) => json(res, status, b))) return;
   if (p === "/api/runs" || p.startsWith("/api/runs/")) { if (await handleRuns(method || "GET", p, method === "POST" ? await body(req) : null, req, res)) return; }
   // Code mode: whether it can be used, an answer to a step that asks, and the folder it works in.
@@ -541,7 +551,9 @@ async function main() {
   // Apps marked to start with the portal, if they aren't running.
   startAppsMarked();
   // The local model programs Settings says start by themselves (Ollama; Strata with the model it ran last).
-  setTimeout(() => { const auto = readSettings().ai.autoStart; if (auto.ollama) void ensureOllama(); if (auto.strata) void ensureStrata(); }, 2500);
+  // (Not onto the card while a game runs: Strata's comes after it, games.ts.)
+  startGames();
+  setTimeout(async () => { const auto = readSettings().ai.autoStart; if (auto.ollama) void ensureOllama(); if (auto.strata) { await firstLook(); if (cardHeld()) afterGame(); else void ensureStrata(); } }, 2500);
   // SearXNG set up here: have Docker and it running by the time an app searches.
   setTimeout(startSearxngIfSetUp, 4000);
   console.log(`${PROD ? `Running at http://localhost:${ports.api}` : `API on port ${ports.api}`} (data in ${DATA})`);

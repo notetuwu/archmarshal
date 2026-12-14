@@ -27,7 +27,8 @@ import { isOwnMcp, ownGuide, ownMcpCall, ownMcpTools, OwnRefused } from "../own/
 import { unaskedChatTools } from "../own/chats";
 
 /** One run of a chat. */
-interface Token { chatId: string; stop: AbortController; /** Pictures can't go to this run's model inside a tool's answer: they're handed to this instead (see `mcpFor`). */ apart?: (p: Picture) => void }
+interface Token { chatId: string; stop: AbortController; /** Pictures can't go to this run's model inside a tool's answer: they're handed to this instead (see `mcpFor`). */ apart?: (p: Picture) => void; /** Deep research is on for this run's message (research.ts). */ research?: Research }
+type Research = (question: string, context: string) => Promise<string>;
 /** A picture the browser took, as it is given to a model. */
 export interface Picture { name: string; data: string; type: string }
 const tokens = new Map<string, Token>();
@@ -38,11 +39,11 @@ const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 /** `apart`: for a model whose server doesn't pass on a picture that stands in a tool's answer (Strata drops it
  *  there, though its model reads pictures in a message): the browser's pictures are handed to this instead, just
  *  before the tool answers, so the harness can give each to the model as a message that arrives with the answer. */
-export function mcpFor(chatId: string, apart?: (p: Picture) => void): { url: string; done: () => void } | null {
+export function mcpFor(chatId: string, research?: Research, apart?: (p: Picture) => void): { url: string; done: () => void } | null {
   const chat = readChat(chatId);
   if (!chat || !ports.api) return null;
   const token = crypto.randomBytes(24).toString("hex");
-  const t: Token = { chatId, stop: new AbortController(), ...(apart ? { apart } : {}) };
+  const t: Token = { chatId, stop: new AbortController(), ...(apart ? { apart } : {}), ...(research ? { research } : {}) };
   tokens.set(token, t);
   return { url: `http://127.0.0.1:${ports.api}/mcp/${token}`, done: () => { tokens.delete(token); t.stop.abort(); } };
 }
@@ -54,6 +55,9 @@ const str = (description: string) => ({ type: "string", description });
 const TOOLS = [
   { name: "models_list", description: "The models a new chat can be started with: id, name, whether it runs on this computer (free, private, slower) and whether it can code (only those can be used for chat_start in a project).", inputSchema: { type: "object", properties: {} } },
 ];
+
+const RESEARCH_TOOL = { name: "deep_research", description: "Has a question researched on the web: several searches, the best pages read, notes taken from each. Takes minutes and answers with the notes, numbered by source. Only for this message, and once. Look at the project first, so that the context says what matters.",
+  inputSchema: { type: "object", properties: { question: str("The question to research, complete: it's all the researcher knows besides the context."), context: str("What of the project bears on it, in a few sentences: what it is, languages, libraries and their versions, how it does this now, what the limits are. No secrets, keys, or names of people or customers.") }, required: ["question", "context"] } };
 
 // The browser (code/browser.ts). Written for a small local model: when to use it, and one call as an example.
 const BROWSER_TOOLS = [
@@ -162,6 +166,13 @@ async function call(t: Token, name: string, a: any, useId = ""): Promise<string 
     try { return await ownMcpCall(t.chatId, name, a && typeof a === "object" ? a : {}, loop ? undefined : (question) => askStep(t.chatId, name, useId, question), t.stop.signal); }
     catch (e) { throw new Refused(e instanceof OwnRefused ? e.message : `That didn't work: ${(e as Error).message}`); }
   }
+  if (name === "deep_research" && t.research) {
+    const question = String(a?.question || "").trim(), research = t.research;
+    if (!question) throw new Refused("Say what to research (question).");
+    t.research = undefined;
+    try { return await research(question.slice(0, 6000), String(a?.context || "").trim().slice(0, 6000)); }
+    catch (e) { throw new Refused(`The research came to nothing: ${(e as Error).message} Don't try it again: tell the user, and answer what you can from the project, saying what is from memory.`); }
+  }
   const own = await ownCall(t, name, a);
   if (own !== null) return own;
   if (!readChat(t.chatId)?.project) throw new Refused("This chat isn't part of a project (any more).");
@@ -208,7 +219,7 @@ export async function handleMcp(req: http.IncomingMessage, res: http.ServerRespo
         instructions: `A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click and type (browser_click, browser_type), read it (browser_text) and its console (browser_console), ask how something looks exactly (browser_inspect).${readChat(t.chatId)?.project ? " The other chats of the user's project: see them (chats_list), message one (chat_send), start a new one as a worker (chat_start, with a model from models_list), read one's answer (chat_read)." : ""}${readChat(t.chatId)?.loop ? " Keep going: note what you assumed (loop_note), say which items are met (loop_item), and when all are (loop_done)." : ""} ${ownGuide("code")} The user sees every such call live.` });
     }
     if (m.method === "ping") return result(m, {});
-    if (m.method === "tools/list") return result(m, { tools: toolsOf(readChat(t.chatId)) });
+    if (m.method === "tools/list") return result(m, { tools: [...toolsOf(readChat(t.chatId)), ...(t.research ? [RESEARCH_TOOL] : [])] });
     if (m.method === "tools/call") {
       try { const said = await call(t, String(m.params?.name || ""), m.params?.arguments || {}, String(m.params?._meta?.["claudecode/toolUseId"] || "")); return result(m, { content: typeof said === "string" ? [{ type: "text", text: said }] : said }); }
       catch (e) { return result(m, { content: [{ type: "text", text: e instanceof Refused ? e.message : `That didn't work: ${(e as Error).message}` }], isError: true }); }

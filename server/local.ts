@@ -5,8 +5,10 @@
 // loaded, once that one is out and only when a person asked for an answer. Work that starts by itself changes nothing.
 import { askModel, findModel, isLocalUrl, listModels, providers, type Answer } from "./ai";
 import { ensureOllama } from "./ollama";
+import { cardHeld, heldWords } from "./gamestate";
 import { readSettings } from "./store";
 import { runStates } from "./runs";
+import { APP_LEVEL } from "./share";
 import { stopStrata, strataInUse, strataNow, strataReady } from "./strata";
 import type { ModelInfo, ModelMessage, Provider } from "../shared/types";
 import type { ToolDef } from "./ai";
@@ -41,14 +43,15 @@ export async function loadedLocal(): Promise<Loaded[]> {
 }
 
 /** Why the model that's loaded can't be taken out now; "" when it can. */
-async function inUse(l: Loaded): Promise<string> {
+export async function inUse(l: Loaded): Promise<string> {
   if ([...letIn.values()].some(({ it }) => it.providerId === l.providerId && same(it.model, l.model))) return "is just being loaded for something else";
   if (l.providerId === "strata") return strataInUse();
   return runStates().some((r) => (r.state === "working" || r.state === "waiting") && r.model?.startsWith(`${l.providerId}::`)) ? "is answering one of your chats" : "";
 }
 
 /** Takes a model out of memory, and waits until it's out. */
-async function unload(l: Loaded) {
+export async function unload(l: Loaded) {
+  letIn.delete(`${l.providerId}::${l.model}`);
   if (l.providerId === "strata") return stopStrata();
   const p = providers().find((x) => x.id === l.providerId);
   if (p?.kind !== "ollama") throw new LocalBusy(`${l.model} is loaded in ${l.provider}. Unload it there first: two models at once don't fit the graphics card.`);
@@ -72,6 +75,7 @@ export async function roomFor(provider: Provider, model: string, auto = false): 
     const isMine = (l: Loaded) => l.providerId === provider.id && same(l.model, model);
     if (provider.kind === "ollama" && ((await getJson(`${provider.baseUrl}/api/ps`))?.models || []).some((m: any) => same(String(m?.name || ""), model))) return;
     const loaded = await loadedLocal(), others = loaded.filter((l) => !isMine(l));
+    if (cardHeld() && !loaded.some(isMine)) throw new LocalBusy(heldWords(model));
     for (const l of others) {
       const why = auto ? "is loaded, and only one model at a time is" : await inUse(l);
       if (why) throw new LocalBusy(`${l.model} (${l.provider}) ${why}, so ${model} wasn't loaded.${auto ? "" : " Try again when it's done, or pick that one."}`);
@@ -117,11 +121,11 @@ export async function modelsForApp() {
   const isLoaded = (m: ModelInfo) => loaded.some((l) => m.id.startsWith(`${l.providerId}::`) && same(l.model, m.id.slice(l.providerId.length + 2)));
   const list = models.map((m) => {
     const p = known.get(m.providerId);
-    return { id: m.id, name: m.name, provider: m.provider, providerId: m.providerId, place: m.place, local: m.local, loaded: isLoaded(m), tools: m.tools, vision: m.vision,
+    return { id: m.id, name: m.name, provider: m.provider, providerId: m.providerId, place: m.place, local: m.local, loaded: isLoaded(m), tools: m.tools, vision: m.vision, ...(m.thinking ? { thinking: m.thinking } : {}),
       ...(p && p.place !== "online" && !p.apiKey ? { kind: p.kind, url: p.baseUrl.replace(/\/v1$/, "") } : {}) };
   });
   const wanted = readSettings().ai.defaultModel;
-  return { models: list, current: (list.find((m) => m.loaded) || list.find((m) => m.id === wanted))?.id || "" };
+  return { thinking: APP_LEVEL[readSettings().ai.strataEffort], models: list, current: (list.find((m) => m.loaded) || list.find((m) => m.id === wanted))?.id || "" };
 }
 
 /** POST /api/share/ready: an app is about to ask a model itself ({ model } as the list names it, or { url, name }). */

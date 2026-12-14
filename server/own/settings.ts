@@ -274,7 +274,7 @@ const change: OwnTool = {
       ask: `Change "${s.title}" (Settings → ${s.place}) from ${was === undefined ? "what it is now" : say(s, was)} to ${say(s, v)}?`,
       go: async () => {
         await writeOne(s, v, ctx);
-        return { text: `"${s.title}" is ${say(s, v)} now.${desktop}${s.id.startsWith("strata.") && s.id !== "strata.autostart" && s.id !== "strata.keepLoaded" ? " It applies when Strata's model next starts (strata_restart starts it again now, if the user wants)." : ""}` };
+        return { text: `"${s.title}" is ${say(s, v)} now.${desktop}${s.id.startsWith("strata.") && !/hinking$/.test(s.id) && s.id !== "strata.autostart" && s.id !== "strata.keepLoaded" ? " It applies when Strata's model next starts (strata_restart starts it again now, if the user wants)." : ""}` };
       },
     };
   },

@@ -4,14 +4,17 @@
 // stopped for being unused. A message sent meanwhile waits on the server and is answered once the model is there.
 // One look at Strata is shared by every chat on the page (the wide one, the small one beside an app, a project's).
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { Joystick, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, post } from "./api";
+import { shortModel } from "./modelName";
 import { formatNumber } from "./i18n/format";
 
 /** GET /api/strata/now. `job`: the model being got or started (or the last one that was). */
 export interface StrataNow {
   running: boolean; serving: string[]; busy: boolean; stopsAt: number; managed: boolean;
+  /** A game has the graphics card, so no model is loaded (server/games.ts). */
+  game?: { name: string };
   job: { family: string; model: string; id: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; downloading: boolean; error: string; started: number; /** Bytes of the download here and in all, and a second. */ done?: number; total?: number; rate?: number } | null;
 }
 
@@ -38,12 +41,12 @@ export function useStrataNow(on: boolean): StrataNow | null {
 }
 
 /** A model's name as the line says it: "qwen4-35b-a3b-balanced" stays; from the settings it's the size ("Balanced"). */
-const nameOf = (job: NonNullable<StrataNow["job"]>) => job.id || job.model;
+const nameOf = (job: NonNullable<StrataNow["job"]>) => shortModel(job.id || job.model);
 /** Strata's own last line, without the marks and paths that mean nothing here; "" when it says nothing worth showing. */
 function said(line: string): string {
   // ("Loading the model… 15 s": the seconds are counted here, from the start.)
   const s = line.replace(/\s+/g, " ").replace(/[.…\s]*\d+ s$/, "").trim();
-  return !s || s === "Starting…" || s.length > 110 ? "" : s.replace(/[.…]+$/, "");
+  return !s || s === "Starting…" || /^loading the model/i.test(s) || s.length > 110 ? "" : s.replace(/[.…]+$/, "");
 }
 
 /** `model`: the chat's model ("strata::…" for one of Strata's; nothing shows for any other). */
@@ -62,6 +65,13 @@ export function StrataStart({ model }: { model: string }) {
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, [starting, job?.started]);
+  if (mine && strata?.game && !strata.serving.length && !starting) return (
+    <div className="cp-usage" role="status">
+      <Joystick />
+      <span><b>{strata.game.name ? t("strataStart.game", { name: strata.game.name }) : t("strataStart.gameByHand")}</b> {t("strataStart.gameMore")}</span>
+      <button type="button" className="link-btn" onClick={() => post("/api/games/anyway", {}).catch(() => {}).finally(strataLook)}>{t("strataStart.anyway")}</button>
+    </div>
+  );
   if (!mine || !job) return null;
 
   if (starting) {

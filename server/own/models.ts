@@ -19,7 +19,7 @@ const yes = (v: unknown) => v === true || v === "true";
 const n = (v: number) => v.toLocaleString("en");
 const kTokens = (t: number) => (t >= 1048576 && t % 1048576 === 0 ? `${t / 1048576}M` : `${Math.round(t / 1024)}k`);
 const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
-const THINKING: Record<string, string> = { off: "Off", low: "Low", high: "High", xhigh: "Most" };
+const THINKING: Record<string, string> = { off: "Off", low: "Low", high: "High", xhigh: "Max" };
 
 /** The model a chat answers with now: its running turn's, else its last answer's. */
 export function chatModel(chatId: string): string {
@@ -86,7 +86,7 @@ function contextOf(v: unknown): number | undefined {
 function thinkingOf(v: unknown): string | undefined {
   const s = text(v, 20).toLowerCase();
   if (!s) return undefined;
-  const hit = Object.entries(THINKING).find(([k, label]) => k === s || label.toLowerCase() === s);
+  const hit = Object.entries(THINKING).find(([k, label]) => k === s || label.toLowerCase() === s || (k === "xhigh" && s === "most"));
   if (!hit) throw new Refused(`Strata's thinking is one of Off, Low, High or Most, not "${text(v, 20)}".`);
   return hit[0];
 }

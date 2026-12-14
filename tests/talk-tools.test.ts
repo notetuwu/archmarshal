@@ -12,6 +12,8 @@ import { test } from "node:test";
 test("the conversation's tools", async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "talk-tools-"));
   process.env.PORTAL_DATA = data;
+  // (Strata's own commands act on whatever model runs on this computer, the person's too: with no Strata here there are none.)
+  process.env.STRATA_DATA_DIR = path.join(data, "no-strata");
   const asked: any[] = [];
   let calls: { name: string; args: unknown }[] = [], request = 0;
   const srv = http.createServer((req, res) => {

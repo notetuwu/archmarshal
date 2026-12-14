@@ -28,6 +28,7 @@ import type { ChatMessage, ModelList } from "../../shared/types";
 import { ADDRESS_MOST, MANNERS, NAME_MOST, OWN_COUNT, OWN_MOST, sampleOf, type MannerPreset, type MannerTurn } from "../../shared/manner";
 import type { ChatRun } from "../../shared/projects";
 import { api, post } from "../api";
+import { shortModel } from "../modelName";
 import { Projects } from "../projects/runs";
 import { ModelPick } from "../code/settings/AiSettings";
 import { isSpeaking, onSpeaking, pauseSpeaking, resumeSpeaking, speak, speakable, speakLines, stopSpeaking, voiceIsReal, voiceReady } from "./talkSpeech";
@@ -827,7 +828,7 @@ export function useTalk({ agent, chatId, paceKey, model, models, busy, messages,
     : speaking ? [Volume2, t("talk.status.speaking"), false, "speaking"]
     : note ? [TriangleAlert, note, false, "warn"]
     : [AudioLines, t("talk.status.push"), false, "push"];
-  const nameOf = (id: string) => models.models.find((m) => m.id === id)?.name || id.slice(id.indexOf("::") + 2) || t("talk.noModel");
+  const nameOf = (id: string) => shortModel(models.models.find((m) => m.id === id)?.name || id.slice(id.indexOf("::") + 2), models.models.map((m) => m.name)) || t("talk.noModel");
   const shownTasks = tasks.filter((t) => t.state !== "idle" || touched.current.has(t.chatId)).slice(-4);
   const device = lis.current?.device;
   // The model that talks, said in the bar and picked there: it's easy to take the chat's own model (in the message box,
@@ -915,5 +916,5 @@ export function useTalk({ agent, chatId, paceKey, model, models, busy, messages,
       changed();
     }, 2000);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return { on, leads: on && active, toggle, button, bar, turn, heard, level, whole: on, mic, keys, note: (n: string) => setNote(n) };
+  return { on, by: models.models.find((m) => m.id === talker), thinking: { on: p.think, set: (think: boolean) => setTalkPrefs({ think }) }, leads: on && active, toggle, button, bar, turn, heard, level, whole: on, mic, keys, note: (n: string) => setNote(n) };
 }

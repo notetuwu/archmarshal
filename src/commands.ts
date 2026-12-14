@@ -44,6 +44,7 @@ const RAW: CommandRaw[] = [
   { id: "project.goToChat", titleKey: "commands.project.goToChat", categoryKey: "commandCategories.chat", also: "switch open chats tabs sessions quick open editors", when: "global", keys: ["Alt+C"] },
   // (Only while a project with a test command is shown: projects/ProjectView.tsx.)
   { id: "project.tests", titleKey: "commands.project.tests", categoryKey: "commandCategories.project", also: "test npm jest vitest pytest check", when: "global" },
+  { id: "games.toggle", titleKey: "commands.games.toggle", categoryKey: "commandCategories.view", also: "game mode gaming unload model free graphics card vram", when: "global" },
   { id: "settings.open", titleKey: "commands.settings.open", categoryKey: "commandCategories.preferences", when: "global", keys: ["Ctrl+,"] },
   { id: "settings.usage", titleKey: "commands.settings.usage", categoryKey: "commandCategories.preferences", also: "plan limit quota credit left cost", when: "global" },
   { id: "settings.keys", titleKey: "commands.settings.keys", categoryKey: "commandCategories.preferences", also: "keybindings hotkeys keys", when: "global", keys: ["Ctrl+K Ctrl+S"] },

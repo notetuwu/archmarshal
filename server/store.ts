@@ -18,9 +18,10 @@ const CHATS = path.join(DATA, "chats");
 export const STRATA_CTX = [32768, 65536, 131072, 262144, 524288, 1048576];
 const STRATA_CTX_MIN = 4096, STRATA_CTX_MAX = 8388608;
 const DEFAULTS: Settings = {
-  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, localHelpers: 1, instructions: "", geminiProject: "" },
+  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", codeEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, localHelpers: 1, instructions: "", geminiProject: "" },
   // The trip planner at its usual address, with what it had before apps were a list. Others are added in Settings.
   apps: [{ url: "http://127.0.0.1:5173", enabled: true, grants: { models: true, gmail: true, drive: true, cloud: true } }],
+  games: { on: false, stop: false, extra: [], not: [] },
   mail: { cloud: false, signatures: {} },
   theme: DEFAULT_THEME,
   // (A new chat, as it always opened.)
@@ -60,6 +61,12 @@ function cleanApps(a: any): AppEntry[] {
   }).filter((x: AppEntry | null): x is AppEntry => !!x).slice(0, 30);
 }
 
+/** Programs by full path or name ("blender.exe"; "steam:123" for one of Steam's), each once. */
+function cleanPrograms(v: unknown): string[] {
+  const seen = new Set<string>();
+  return (Array.isArray(v) ? v : []).map((x) => str(x, 500).replace(/^"|"$/g, "")).filter((x) => x && !/[|\u0000-\u001f]/.test(x) && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 100);
+}
+
 function clean(s: any): Settings {
   const ai = s?.ai || {}, ctx = Number(ai.numCtx);
   // (The first version kept a list of "providers": its Ollama address and other servers carry over.)
@@ -73,6 +80,8 @@ function clean(s: any): Settings {
       strataModel: /^[\w.\-]{0,60}\/[\w.\-]{1,60}$/.test(str(ai.strataModel)) ? str(ai.strataModel) : "",
       strataCtx: Number(ai.strataCtx) >= STRATA_CTX_MIN && Number(ai.strataCtx) <= STRATA_CTX_MAX ? Math.round(Number(ai.strataCtx)) : DEFAULTS.ai.strataCtx,
       strataEffort: STRATA_EFFORTS.includes(ai.strataEffort) ? ai.strataEffort : DEFAULTS.ai.strataEffort,
+      // (Code chats were always asked with "high", whatever the setting said: Claude Code says so in every request.)
+      codeEffort: ai.codeEffort === "off" ? "low" : STRATA_EFFORTS.includes(ai.codeEffort) ? ai.codeEffort : DEFAULTS.ai.codeEffort,
       // (Whole minutes, a day at most. Settings offers a few; any number is kept, which is how it's tried out with 1.)
       strataIdle: Math.max(0, Math.min(1440, Math.round(Number(ai.strataIdle)) || 0)),
       // (Ollama was always started when it wasn't running, so that stays on until it's switched off.)
@@ -87,6 +96,7 @@ function clean(s: any): Settings {
       geminiProject: /^[\w:.-]{4,60}$/.test(str(ai.geminiProject, 60)) ? str(ai.geminiProject, 60) : "",
     },
     apps: cleanApps(s?.apps),
+    games: { on: s?.games?.on === true, stop: s?.games?.stop === true, extra: cleanPrograms(s?.games?.extra), not: cleanPrograms(s?.games?.not) },
     mail: {
       cloud: s?.mail?.cloud === true,
       // What goes under every new email, by the account it's sent from.
@@ -117,7 +127,7 @@ export function writeSettings(patch: any): Settings {
   }
   ai.keys = { ...now.ai.keys };
   for (const id of CLOUD_IDS) if (typeof patch?.ai?.keys?.[id] === "string") ai.keys[id] = patch.ai.keys[id];
-  cache = clean({ ai, apps: Array.isArray(patch?.apps) ? patch.apps : now.apps, mail: { ...now.mail, ...(patch?.mail || {}), signatures: { ...now.mail.signatures, ...(patch?.mail?.signatures || {}) } }, theme: patch?.theme || now.theme, start: { ...now.start, ...(patch?.start || {}) } });
+  cache = clean({ ai, apps: Array.isArray(patch?.apps) ? patch.apps : now.apps, games: { ...now.games, ...(patch?.games || {}) }, mail: { ...now.mail, ...(patch?.mail || {}), signatures: { ...now.mail.signatures, ...(patch?.mail?.signatures || {}) } }, theme: patch?.theme || now.theme, start: { ...now.start, ...(patch?.start || {}) } });
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(cache, null, 2), { mode: 0o600 });
   return cache;

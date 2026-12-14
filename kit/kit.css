@@ -272,6 +272,44 @@ dialog.dialog:focus { outline: none; }
 .cp-mode.on { color: var(--ink); }
 .cp-mode.on .lucide { color: var(--accent); }
 .cp-deep.on { border-color: var(--accent); background: var(--accent-soft); }
+/* Buttons that belong together share one quiet frame: the model and how much it thinks, what the chat does and what it
+   may do unasked. Inside it they have no frames of their own, only a line between them. */
+.cp-group { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; border: 1px solid var(--line); border-radius: 10px; }
+.cp-group .cp-tool, .cp-group .cp-mode { height: 28px; border: 0; border-radius: 9px; }
+.cp-group .model-btn { color: var(--ink); font-weight: 600; }
+.cp-group .model-btn .lucide { color: var(--muted); }
+.cp-group > * + * { position: relative; }
+.cp-group > * + *::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: var(--line); pointer-events: none; }
+/* A button with a menu of a few choices: what's picked, and a chevron. */
+.cp-pick-wrap { position: relative; display: flex; flex: none; }
+.cp-pick { color: var(--ink); font-weight: 600; }
+.cp-pick .lucide { color: var(--muted); }
+.cp-pick .cp-chev { width: 13px; height: 13px; opacity: .8; transition: rotate .15s; }
+.cp-pick.open { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.cp-pick.open .cp-chev { rotate: 180deg; }
+.cp-pick.small { width: 30px; padding: 0; }
+.cp-think { font-weight: 600; }
+/* The menu: each choice with its icon, its name and what it means. --menu-room is the room on the side it opens to,
+   --menu-shift brings it back from the window's edge. */
+.cp-mode-menu { position: absolute; right: calc(0px - var(--menu-shift, 0px)); z-index: 40; width: 290px; max-width: calc(100vw - 32px); max-height: var(--menu-room, none); overflow-y: auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-pop); display: grid; gap: 2px; cursor: default; }
+.cp-mode-menu.up { bottom: calc(100% + 8px); }
+.cp-mode-menu.down { top: calc(100% + 8px); }
+.cp-mode-head { font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 8px 6px; display: flex; justify-content: space-between; }
+.cp-mode-head .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.cp-mode-item { display: grid; grid-template-columns: 18px 1fr 16px; gap: 9px; align-items: start; text-align: left; padding: 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.cp-mode-item:hover, .cp-mode-item.on { background: var(--hover); }
+.cp-mode-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cp-mode-item > .lucide { width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+.cp-mode-item.on > .lucide:first-child { color: var(--accent); }
+.cp-mode-item[data-mode="all"] > .lucide:first-child { color: var(--warn); }
+.cp-mode-item b { display: block; font-size: .93em; }
+.cp-mode-item small { display: block; font-size: .82em; color: var(--muted); line-height: 1.35; margin-top: 1px; }
+.cp-mode-item > .cp-mode-on { color: var(--ink); margin-top: 3px; }
+.cp-mode-menu.left { right: auto; left: calc(0px - var(--menu-shift, 0px)); }
+.cp-mode-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.cp-mode-item[aria-disabled="true"] { opacity: .5; cursor: default; }
+.cp-mode-item[aria-disabled="true"]:hover { background: transparent; }
+.cp-mode-foot { padding: 7px 8px 4px; border-top: 1px solid var(--line); margin-top: 2px; font-size: .78em; color: var(--muted); line-height: 1.35; }
 .cp-box.over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 /* What's attached to the message being written, above the text. */
 .cp-attach { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 2px 0 4px; }
@@ -351,6 +389,10 @@ dialog.dialog:focus { outline: none; }
 /* Beside Mail there's little room: the mode buttons show only their icons (the tooltip says the rest). */
 .chat.side .cp-label { display: none; }
 .chat.side .cp-mode { width: 30px; padding: 0; }
+.chat.side .cp-chev { display: none; }
+/* (How much it thinks stays readable: a word of four letters at most.) */
+.chat.side .cp-keep { width: auto; padding: 0 7px; }
+.chat.side .cp-keep .cp-label { display: inline; }
 .chat.side .cp-tools { gap: 2px; }
 .chat.side .model-btn { min-width: 0; flex: 0 1 auto; }
 .chat.side .cp-box { box-shadow: none; border-radius: 16px; padding: 8px 8px 6px 12px; }

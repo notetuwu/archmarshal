@@ -499,6 +499,8 @@ html[data-scheme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180de
 .row .fill { flex: 1; }
 /* Settings → AI models: one row per place models come from, and per API key. */
 .rows { display: grid; }
+.games-add input { flex: 1; min-width: 180px; }
+.games-menu { right: 0; left: auto; max-height: 260px; overflow-y: auto; }
 .box > hr { border: 0; border-top: 1px solid var(--line); margin: 2px 0; width: 100%; }
 .rows > * + * { border-top: 1px solid var(--line); }
 .src { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: calc(9px * var(--pad)) 0; }
@@ -1371,6 +1373,7 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
   .chat-foot { padding-left: 12px; padding-right: 12px; }
   .cp-label { display: none; }
   .cp-mode { width: 30px; padding: 0; }
+  .cp-chev { display: none; }
   .cp-tools { gap: 2px; }
   .cp-ring span { display: none; }
   .welcome { padding: 14px; }
@@ -1380,37 +1383,23 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
 
 /* A plain chat in a narrow window: its switches show only their icons too, before they run into each other. */
 .chat:not(.coding):not(.side) { container: plainchat / inline-size; }
-@container plainchat (max-width: 780px) {
+@container plainchat (max-width: 520px) {
   .cp-label { display: none; }
   .cp-mode { width: 30px; padding: 0; }
+  .cp-chev { display: none; }
 }
 
-/* ---- The Code switch, the mode button with its menu, and the row above the text with the folder ---- */
-.cp-code.on { border-color: var(--accent); background: var(--accent-soft); }
-.cp-code.cant { opacity: .45; cursor: default; }
-.cp-code.cant:hover { color: var(--muted); background: transparent; }
-.steps-mode-wrap { position: relative; display: flex; flex: none; }
+/* (A tile hardly wider than a phone: two rows rather than buttons on top of each other.) */
+@container plainchat (max-width: 330px) { .cp-tools { flex-wrap: wrap; } }
+@container codechat (max-width: 330px) { .cp-tools { flex-wrap: wrap; } }
+.cp-research { margin-left: -5px; }
+.cp-research .muted { font-weight: 400; }
+
+/* ---- The mode button with its menu, and the row above the text with the folder ---- */
 .steps-mode { color: var(--ink); }
-.steps-mode.small { width: 30px; padding: 0; }
 .steps-mode .cp-label { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
 .steps-mode[data-mode="all"] { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); color: color-mix(in srgb, var(--warn) 65%, var(--ink)); }
 .steps-mode[data-mode="all"] .lucide { color: var(--warn); }
-/* (The trip planner's mode menu. It opens above or below its button, as the room allows (StepsMode.tsx measures which):
-   --menu-room is the room on the side it opens to, so it never leaves the window and scrolls inside when too tall.) */
-.cp-mode-menu { position: absolute; right: 0; z-index: 40; width: 290px; max-width: calc(100vw - 32px); max-height: var(--menu-room, none); overflow-y: auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-pop); display: grid; gap: 2px; cursor: default; }
-.cp-mode-menu.up { bottom: calc(100% + 8px); }
-.cp-mode-menu.down { top: calc(100% + 8px); }
-.cp-mode-head { font-size: .76em; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 8px 6px; display: flex; justify-content: space-between; }
-.cp-mode-head .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
-.cp-mode-item { display: grid; grid-template-columns: 18px 1fr 16px; gap: 9px; align-items: start; text-align: left; padding: 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
-.cp-mode-item:hover, .cp-mode-item.on { background: var(--hover); }
-.cp-mode-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cp-mode-item > .lucide { width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
-.cp-mode-item.on > .lucide:first-child { color: var(--accent); }
-.cp-mode-item[data-mode="all"] > .lucide:first-child { color: var(--warn); }
-.cp-mode-item b { display: block; font-size: .93em; }
-.cp-mode-item small { display: block; font-size: .82em; color: var(--muted); line-height: 1.35; margin-top: 1px; }
-.cp-mode-item > .cp-mode-on { color: var(--ink); margin-top: 3px; }
 .steps-row { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 2px -4px; cursor: default; }
 .steps-fill { flex: 1; min-width: 0; }
 .steps-folder { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 5.5em; max-width: 100%; height: 26px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font: inherit; font-size: .84em; white-space: nowrap; }
@@ -1906,7 +1895,7 @@ dialog.dialog.pj-kept { width: min(560px, calc(100vw - 32px)); }
 .pj-head-chat .pj-rename { width: 280px; }
 
 /* Strata: the line at the top of the message box while a model starts (StrataStart), and its sleeping models in the model menu. */
-.cp-usage.cp-starting { align-items: center; background: color-mix(in srgb, var(--accent) 7%, var(--field)); color: var(--muted); border-bottom-color: var(--line); }
+.cp-usage.cp-starting { align-items: center; padding: 7px 10px 7px 14px; background: transparent; color: var(--muted); border-bottom-color: var(--line); }
 .cp-starting > svg { margin-top: 0; color: var(--accent); }
 .cp-starting b { color: var(--ink); font-weight: 600; }
 .cp-starting > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

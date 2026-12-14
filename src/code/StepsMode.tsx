@@ -14,6 +14,7 @@ import { useStepsAsk } from "./StepsAsk";
 import { StepsChecklist } from "./StepsCode";
 import { nameOf } from "./StepsDiff";
 import { folderName } from "./files";
+import { PickMenu } from "../PickMenu";
 import { StepsHost, type StepsHostValue } from "./StepsHost";
 
 const ALLOW = "portal-code-allow", ON = "portal-code";
@@ -146,12 +147,6 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
   const name = folder ? folderName(folder) : "";
   // (A model on another computer behind an OpenAI-compatible server: said why, as Ollama there would do.)
   const cantWhy = picked?.place === "network" ? t("stepsMode.cantNetwork", { model: picked.name, machine: picked.provider }) : picked?.name ? t("stepsMode.cantModel", { model: picked.name }) : t("stepsMode.cant");
-  const button = available && !embed && (
-    <button type="button" className={`cp-tool cp-mode cp-code${on ? " on" : ""}${can || on ? "" : " cant"}`} aria-pressed={on} aria-disabled={!can && !on} onClick={toggle}
-      title={!can && !on ? cantWhy : t("stepsMode.codeTip")}>
-      <SquareTerminal /><span className="cp-label">{t("stepsMode.code")}</span>
-    </button>
-  );
   const row = on && (
     <div className="steps-row">
       <FolderPick folder={folder} locked={locked} recent={info?.recent || []} onFolder={setFolder} />
@@ -162,7 +157,9 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
 
   return {
     /** Code is on for this chat; and whether a message can be sent with it (a folder is picked, the model can). */
-    on, ready: !on || (!!folder && can), folder, name, button, row, ask, submit, locked,
+    on, ready: !on || (!!folder && can), folder, name, row,
+    /** Code can be picked for this chat (not in a project, whose chats always work in its folder), and why not now. */
+    offered: available && !embed, cant: can || on ? "" : cantWhy, turn: (to: boolean) => { if (to !== on) toggle(); }, ask, submit, locked,
     /** Something waits that the message box answers (a question, a plan): Send is there for it, and what it says. */
     answering: ask.open || !!plan, canAnswer: ask.open ? ask.canSend : !!text.trim(),
     answerHint: ask.open ? t("stepsMode.answerPlaceholder") : t("stepsMode.planPlaceholder"),
@@ -219,54 +216,14 @@ export function useChatMode() {
   return { allow, button: <ModeMenu small allow={allow} order={ORDER_CHAT} onAllow={(a) => { set(a); localStorage.setItem(CHAT_ALLOW, a); }} /> };
 }
 
-/** The mode button (icon and name) and, while open, the menu beside it: each mode with its icon, name and what it
- *  does, a tick on the one that's on. The trip planner's (companion.ts there). It opens to whichever side has more
- *  room (as the model's menu does, ModelMenu.tsx) and never leaves the window: capped to the room it has, scrolling
- *  inside when it's still too tall (a project's Overview stands its message box high, with little room above). */
+/** The mode button (icon and name) with its menu (PickMenu.tsx): each mode with its icon, name and what it does. */
 function ModeMenu({ allow, onAllow, order, fixed, small }: { allow: CodeAllow; onAllow: (a: CodeAllow) => void; order: CodeAllow[]; /** A plain chat's (ChatMode): the icon alone, and what the modes mean for its terminals. */ small?: boolean; /** The mode can't be changed (a chat that keeps going). */ fixed?: boolean }) {
   const { t } = useTranslation("code");
-  const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(true);
-  const wrap = useRef<HTMLDivElement>(null);
-  useAway(open, wrap, () => setOpen(false));
-  // Which side has more room, and the room it has (the menu's cap): measured when it opens, and on a resize.
-  useLayoutEffect(() => {
-    if (!open || !wrap.current) return;
-    const fit = () => {
-      const menu = wrap.current?.querySelector<HTMLElement>(".cp-mode-menu");
-      if (!menu) return;
-      const r = wrap.current!.getBoundingClientRect();
-      const upward = r.top > window.innerHeight - r.bottom;
-      setUp(upward);
-      menu.style.setProperty("--menu-room", `${Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120)}px`);
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [open]);
   const m = MODES[allow], Icon = m.icon;
   const words = (k: CodeAllow, what: "label" | "tip") => t(small ? `stepsMode.chatModes.${k as "ask" | "edits" | "all"}.${what}` : MODES[k][what]);
   if (fixed) return <span className="cp-tool cp-mode steps-mode fixed" data-mode={allow} title={t("stepsMode.fixedTip")}><Icon /><span className="cp-label">{t(m.label)}</span></span>;
-  return (
-    <div className="steps-mode-wrap" ref={wrap}>
-      <button type="button" className={`cp-tool cp-mode steps-mode${small ? " small" : ""}`} data-mode={allow} aria-haspopup="menu" aria-expanded={open} aria-label={small ? words(allow, "label") : undefined} title={small ? `${words(allow, "label")}: ${words(allow, "tip")}` : t("stepsMode.modeTip")} onClick={() => setOpen((o) => !o)}>
-        <Icon />{!small && <span className="cp-label">{t(m.label)}</span>}
-      </button>
-      {open && (
-        <div className={`cp-mode-menu${up ? " up" : " down"}`} role="menu">
-          <div className="cp-mode-head">{t(small ? "stepsMode.chatModes.head" : "stepsMode.modeHead")} {!small && <span className="muted">{t("stepsMode.modeHeadKey")}</span>}</div>
-          {order.map((k) => {
-            const I = MODES[k].icon;
-            return (
-              <button type="button" key={k} role="menuitemradio" aria-checked={k === allow} className={`cp-mode-item${k === allow ? " on" : ""}`} data-mode={k} onClick={() => { onAllow(k); setOpen(false); }}>
-                <I /><span><b>{words(k, "label")}</b><small>{words(k, "tip")}</small></span>{k === allow && <Check className="cp-mode-on" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+  return <PickMenu className="steps-mode" small={small} value={allow} onPick={onAllow} head={t(small ? "stepsMode.chatModes.head" : "stepsMode.modeHead")} headMore={small ? undefined : t("stepsMode.modeHeadKey")}
+    title={small ? `${words(allow, "label")}: ${words(allow, "tip")}` : t("stepsMode.modeTip")} choices={order.map((k) => ({ id: k, icon: MODES[k].icon, label: words(k, "label"), tip: words(k, "tip") }))} />;
 }
 
 /** The working folder in the message box: its name, and (until the chat has worked in it) a menu to change it. */

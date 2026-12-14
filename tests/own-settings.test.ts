@@ -108,7 +108,7 @@ async function main() {
   await callOwn("setting_change", { setting: "Strata's thinking", value: "Low" }, ctx(), yes);
   ok("yes: changed", store.readSettings().ai.strataEffort === "low");
   ok("the page is told to read the settings again", told.some((e) => e.type === "setting" && e.id === "strata.thinking" && e.server === true), JSON.stringify(told));
-  await refused("a value that isn't one", "setting_change", { setting: "strata.thinking", value: "turbo" }, /one of Off, Low, High, Most \(xhigh\)/);
+  await refused("a value that isn't one", "setting_change", { setting: "strata.thinking", value: "turbo" }, /one of Off, Low, High, Max \(xhigh\)/);
   await callOwn("setting_change", { setting: "strata.context", value: "256k" }, ctx(), yes);
   ok("a context in k", store.readSettings().ai.strataCtx === 262144, String(store.readSettings().ai.strataCtx));
   await refused("a context too big", "setting_change", { setting: "strata.context", value: "99999k" }, /4096 to 8388608/);

@@ -318,6 +318,9 @@ const systemFor = (chat: Chat, talk: TalkTurn | undefined, o: { apps: LiveApp[];
   + (chat.summary ? `\n\nEarlier in this conversation (summarized, the messages themselves are no longer shown to you):\n${chat.summary}` : "");
 const historyFor = (chat: Chat): ModelMessage[] => chat.history.slice(chat.summarized || 0).map(({ note, ...m }) => (note ? { ...m, content: `${m.content}\n\n${note}` } : m));
 
+/** A conversation has its own switch: on, it thinks a little even where chats don't. */
+const talkLevel = (talk?: TalkTurn) => (talk && talk.think !== false && readSettings().ai.strataEffort === "off" ? { level: "low" as const } : {});
+
 // ---- Reading a conversation in ahead of time ----
 // Strata keeps one conversation in mind. The first answer of a conversation, and the first after anything else used the
 // model, would wait until all of it is read: so while conversation mode is on and nobody needs the model, it's read in
@@ -352,13 +355,13 @@ export async function readAhead(b: any): Promise<{ did: "read" | "summed" | "" }
       writeChat(disk);
       return { did: "summed" };
     }
-    const system = systemFor(chat, talk, o, ""), key = `${system.length}:${JSON.stringify(tools).length}:${talk.think === false}:${!!talk.just}`;
+    const system = systemFor(chat, talk, o, ""), key = `${system.length}:${JSON.stringify(tools).length}:${talk.think === false}:${!!talk.just}:${readSettings().ai.strataEffort}`;
     if (ahead.chatId === id && ahead.request && ahead.request === String(now.requests?.[0]?.id || "") && (!ahead.system || ahead.system === key)) return { did: "" };
     if (!free()) return { did: "" };
     ahead.chatId = id;
     // (It ends where the person's next message begins: Strata goes back to the end of the last message it read, so a
     // made-up message here would cost thousands of tokens again.)
-    await askModel({ ...found, tools, most: 1, noThink: talk.think === false, signal: AbortSignal.timeout(120_000), onText: () => {}, onThinking: () => {},
+    await askModel({ ...found, tools, most: 1, noThink: talk.think === false, ...talkLevel(talk), signal: AbortSignal.timeout(120_000), onText: () => {}, onThinking: () => {},
       messages: [{ role: "system", content: system }, ...historyFor(chat)] });
     await aheadIs(id, key);
     return { did: "read" };
@@ -476,7 +479,9 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     // Deep research: the question is researched on the web and answered with a report (research.ts), not by the
     // model and its tools.
     // Code mode: the harness works in the chat's folder with this model behind it (code/harness.ts), its steps as parts.
-    if (req.code) await runCode({ inbox, chat, text, folder: chat.code?.folder && fs.existsSync(chat.code.folder) ? chat.code.folder : req.code.folder, allow: req.code.allow, found, signal, send, save, parts, grow });
+    if (req.code) await runCode({ inbox, chat, text, folder: chat.code?.folder && fs.existsSync(chat.code.folder) ? chat.code.folder : req.code.folder, allow: req.code.allow, found, signal, send, save, parts, grow,
+      // (Deep research in a folder: the model looks at the project first, then has it researched.)
+      ...(req.research && !chat.loop ? { research: (question: string, project: string) => runResearch({ chat, question, project, found, signal, send, save, parts, grow }) } : {}) });
     else if (req.research) await runResearch({ chat, question: req.text, found, signal, send, save, parts, grow });
     else for (let round = 0; round < MAX_ROUNDS; round++) {
       const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
@@ -514,7 +519,7 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
         let ok = false;
         try {
           const got = await askModel({
-            ...found, messages, signal, noThink,
+            ...found, messages, signal, noThink, ...talkLevel(talk),
             tools: defs.map(({ name, description, parameters }) => ({ name, description, parameters })),
             onText: (d) => { loaded(); grow("text", d); }, onThinking: (d) => { loaded(); if (!noThink) grow("thinking", d); },
           });

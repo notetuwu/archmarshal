@@ -37,15 +37,10 @@
   },
   "deep": {
     "label": "Deep research",
-    "tip": "Deep research",
-    "onTip": "Deep research on. Takes a few minutes.",
-    "needsWebTip": "Deep research needs web search. Set it up in Settings."
-  },
-  "mode": {
-    "agent": "Agent",
-    "chat": "Chat",
-    "agentTip": "The model can use your apps and tools. Off, it only talks, which is faster.",
-    "chatTip": "Let the model use your apps"
+    "next": "for your next message",
+    "tip": "Searches the web and cites its sources. Takes a few minutes.",
+    "onTip": "Your next message is researched on the web.",
+    "needsWebTip": "Needs web search. Set it up in Settings."
   },
   "place": {
     "separate": "In a separate copy",
@@ -237,7 +232,8 @@
     "switchTip": "Stops the current answer and starts {{model}}",
     "noMatch": "No matching models",
     "none": "No models found",
-    "settings": "Models and API keys…"
+    "settings": "Models and API keys…",
+    "tipNow": "{{model}} ({{provider}})"
   },
   "context": {
     "tip": "Summarize context ({{percent}} full)",
@@ -270,5 +266,49 @@
   "usage": {
     "resets": "resets {{time}}",
     "view": "View usage"
+  },
+  "does": {
+    "head": "Mode",
+    "tip": "Mode: {{mode}}",
+    "chat": {
+      "label": "Chat",
+      "tip": "Only talks. The fastest."
+    },
+    "agent": {
+      "label": "Agent",
+      "tip": "Uses your apps, files and tools."
+    },
+    "code": {
+      "label": "Code",
+      "tip": "Works in a folder on your computer."
+    }
+  },
+  "thinking": {
+    "head": "Thinking",
+    "tip": "Thinking: {{level}}",
+    "foot": "For all chats and apps. Starts with the next message.",
+    "footCode": "For all code chats. Starts with the next message.",
+    "on": "Thinking",
+    "off": "Quick",
+    "onTip": "Thinks before answering. Click for quicker answers.",
+    "offTip": "Answers right away. Click to let it think first.",
+    "levels": {
+      "off": {
+        "label": "Off",
+        "tip": "Answers right away."
+      },
+      "low": {
+        "label": "Low",
+        "tip": "Thinks briefly. Good for quick questions."
+      },
+      "high": {
+        "label": "High",
+        "tip": "Thinks it through. Good for most work."
+      },
+      "xhigh": {
+        "label": "Max",
+        "tip": "Thinks as long as it needs. The slowest."
+      }
+    }
   }
 }

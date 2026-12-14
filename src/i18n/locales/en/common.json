@@ -230,6 +230,9 @@
       "talk": "Toggle conversation mode",
       "addRef": "Add file or selection to chat"
     },
+    "games": {
+      "toggle": "Toggle game mode"
+    },
     "project": {
       "goToChat": "Go to chat…",
       "tests": "Run tests"

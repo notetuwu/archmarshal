@@ -1,6 +1,7 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
+import type { SettingsAt } from "./Settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Pencil, RotateCcw, Shrink, Split, Square, Sparkles, Telescope, TriangleAlert, VolumeX, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Pencil, RotateCcw, Shrink, Split, Square, Sparkles, Telescope, SquareTerminal, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
 import { Trans, useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
@@ -14,6 +15,8 @@ import { isSkillNotice, noticeDone, noticesDone, SkillNotice } from "./SkillNoti
 import { linesIn, sizeOf, TextReader } from "./TextReader";
 import { isStep, Trail, type Step } from "./Trail";
 import { StepsFiles } from "./code/StepsCode";
+import { PickMenu } from "./PickMenu";
+import { ThinkingPick } from "./Thinking";
 import { useChatMode, useStepsMode } from "./code/StepsMode";
 import type { CodeSpaceProps } from "./code/CodeSpace";
 import type { ChatRun } from "../shared/projects";
@@ -49,7 +52,7 @@ import { SentRefs, splitRefs, useChatRefs } from "./code/chatRef";
 interface Props {
   hidden: boolean; chatId: string | null; theme: Theme; models: ModelList; model: string; apps: AppInfo[];
   onModel: (id: string) => void; onChat: (id: string) => void; onChanged: () => void;
-  onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: () => void; onAppChanged: (id: string) => void;
+  onOpenApp: (id: string, target?: unknown) => void; onOpenSettings: (at?: SettingsAt) => void; onAppChanged: (id: string) => void;
   /** Something picked elsewhere in the portal to talk about (an email in Mail): pinned above the message box. */
   ask?: { focus: Focus; n: number } | null;
   /** As a panel beside something else (the conversation open in Mail): a new chat that starts out about `focus`, with
@@ -84,6 +87,7 @@ interface Props {
 type Shown = ChatMessage & { error?: string; live?: boolean; /** What the model's server says it's at before it writes ("Reading the conversation (40%)"). */ says?: string };
 /** Something attached to the message being written: a picture (made small enough to send), or a text file's contents
  *  (`pasted`: a long text that was pasted into the box, kept out of it as a file). */
+type Does = "chat" | "agent" | "code" | "research";
 type Attached = { name: string } & ({ picture: Picture } | { text: string; pasted?: boolean });
 /** A picture as the data URL an `<img>` takes. */
 const picSrc = (p: Picture) => `data:${p.type};base64,${p.data}`;
@@ -277,7 +281,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
    *  In code mode they sit on the folder's row, after the folder; otherwise with the attachments. */
   const refs = useChatRefs({ form: formEl, box, on: !side, onNote: setFileNote });
   const chatMode = useChatMode();
-  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => setDeep(false), onStop: stopTurn, embed: inProject ? { ...inProject, loopable: !!inProject.create && !!inProject.started && !id.current } : undefined,
+  const code = useStepsMode({ side: !!side, picked, messages, busy, chatId: id.current, text, setText, box, log, onOn: () => {}, onStop: stopTurn, embed: inProject ? { ...inProject, loopable: !!inProject.create && !!inProject.started && !id.current } : undefined,
     rowEnd: (looping) => <>{looping ? (
       <span className="steps-place on fixed" title={t("place.loopTip")}><Files /> <span>{t("place.separate")}</span></span>
     ) : inProject?.create && !id.current ? (
@@ -313,7 +317,13 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const could = !inProject && !ofProject && code.on && code.locked && id.current ? id.current : null;
   useEffect(() => { onCanBeProject?.(could); }, [could]); // eslint-disable-line react-hooks/exhaustive-deps
   coding.current = code.on;
-  const toggleAgent = () => setAgent((a) => { localStorage.setItem("portal-agent", a ? "off" : "on"); return !a; });
+  /** What the chat does: only talks, uses the apps and tools, or works in a folder. And deep research, for the next message. */
+  const does: Does = code.on ? "code" : agent ? "agent" : "chat";
+  const pickDoes = (d: Does) => {
+    if (d === "research") { if (web) setDeep((on) => !on); else onOpenSettings({ place: "search" }); return; }
+    code.turn(d === "code");
+    if (d !== "code") { localStorage.setItem("portal-agent", d === "agent" ? "on" : "off"); setAgent(d === "agent"); }
+  };
   /** Web search is set up (Settings → Web search): what deep research, and looking things up, go through. */
   const web = !!apps.find((a) => a.id === "web" && a.builtIn)?.running;
 
@@ -418,7 +428,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
       loopSay(id.current, q).then(() => setFileNote(t("loop.told")), (e) => { setText((now) => now || what); setFileNote(t("loop.tellError", { error: (e as Error).message })); });
       return;
     }
-    const research = deep && web && !code.on;
+    const research = deep && web && !talk.on;
     if (code.on && !talk.on) code.sent();
     busyNow.current = true;
     // (The first message of a new chat of a project: the chat is made now, where it was said to work.)
@@ -733,12 +743,18 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         </span>
       )}
       {code.row}
+      {deep && web && !talk.on && (
+        <span className="cp-focus cp-research" title={t("deep.onTip")}>
+          <Telescope /> <b>{t("deep.label")}</b> <span className="muted">{t("deep.next")}</span>
+          <button type="button" title={t("common:actions.remove")} onClick={() => setDeep(false)}><X /></button>
+        </span>
+      )}
       {voice.preview && (
         <div className={`cp-voice-layer${voice.preview.final ? " final" : ""}`} aria-live="polite" title={voice.preview.final ? t("voicePreview.finalTip") : t("voicePreview.tip")}>
           {text.slice(0, voice.preview.from)}<em>{text.slice(0, voice.preview.from) && !/\s$/.test(text.slice(0, voice.preview.from)) ? " " : ""}{voice.preview.text || (voice.preview.final ? "" : t("voicePreview.listening"))}</em>{text.slice(voice.preview.to)}
         </div>
       )}
-      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={suggest.placeholder ? suggest.placeholder : code.answering ? code.answerHint : code.loop ? t("box.loopPlaceholder") : loopOpen(loop) ? t("box.notePlaceholder") : busy && viaRun.current ? t("box.placeholder") : inProject?.create && !id.current ? t("box.taskPlaceholder") : !code.on && deep && web ? t("box.researchPlaceholder") : t("box.placeholder")}
+      <textarea ref={box} rows={1} maxLength={20000} value={text} className={voice.preview ? "cp-ghost" : undefined} readOnly={!!voice.preview || sharp.busy} placeholder={suggest.placeholder ? suggest.placeholder : code.answering ? code.answerHint : code.loop ? t("box.loopPlaceholder") : loopOpen(loop) ? t("box.notePlaceholder") : busy && viaRun.current ? t("box.placeholder") : inProject?.create && !id.current ? t("box.taskPlaceholder") : deep && web && !talk.on ? t("box.researchPlaceholder") : t("box.placeholder")}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = [...e.clipboardData.files], pasted = files.length ? "" : e.clipboardData.getData("text/plain");
@@ -752,26 +768,30 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
           <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
         {talk.mic || voice.button}
         {!side && talk.button}
-        {sharp.button}
-        {models.models.length
-          ? <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
-          : <button type="button" className="cp-tool" onClick={onOpenSettings}><TriangleAlert /> {t("box.noModels")}</button>}
+        {/* Who answers: the model and, beside it, how much it thinks. */}
+        {models.models.length ? (
+          <div className="cp-group">
+            <ModelMenu models={models} value={model} onChange={onModel} onOpenSettings={onOpenSettings} />
+            <ThinkingPick model={talk.on ? talk.by : picked} code={code.on && !talk.on} talk={talk.on ? talk.thinking : undefined} />
+          </div>
+        ) : <button type="button" className="cp-tool" onClick={() => onOpenSettings()}><TriangleAlert /> {t("box.noModels")}</button>}
         {ring && ring.used > 0 && <ContextRing context={ring} busy={busy} squeezing={squeezing} open={ringOpen} onOpen={setRingOpen} onCompact={() => void squeeze()} />}
         <HelpersPill helpers={helpers} title={title.current} model={model} context={ring} modelName={(id) => models.models.find((x) => x.id === id)?.name || ""} />
+        {text.trim() && sharp.button}
         <span className="cp-tools-fill" />
-        {/* With Code on there is one mode control (two in an ordinary chat: the Code switch and its mode): a turn in
-            a folder uses neither the apps' tools nor deep research, so those two switches come back with Code off. */}
-        {!code.on && <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} onClick={() => { if (!web) return onOpenSettings(); if (!deep) code.off(); setDeep((d) => !d); }}
-          title={!web ? t("deep.needsWebTip") : deep ? t("deep.onTip") : t("deep.tip")}>
-          <Telescope /><span className="cp-label">{t("deep.label")}</span>
-        </button>}
-        {code.button}
-        {code.mode}
-        {!code.on && <button type="button" className={`cp-tool cp-mode${agent ? " on" : ""}`} onClick={toggleAgent}
-          title={agent ? t("mode.agentTip") : t("mode.chatTip")}>
-          {agent ? <><Bot /><span className="cp-label">{t("mode.agent")}</span></> : <><MessageCircle /><span className="cp-label">{t("mode.chat")}</span></>}
-        </button>}
-        {!code.on && agent && chatMode.button}
+        {/* What it does, and what it may do unasked. Deep research goes with the next message, whatever it does. */}
+        {(code.offered || !code.on || code.mode) && (
+          <div className="cp-group">
+            {!inProject && <PickMenu<Does> value={does} head={t("does.head")} title={t("does.tip", { mode: t(`does.${does}.label`) })} onPick={pickDoes} choices={[
+              { id: "chat", icon: MessageCircle, label: t("does.chat.label"), tip: t("does.chat.tip") },
+              { id: "agent", icon: Bot, label: t("does.agent.label"), tip: t("does.agent.tip") },
+              ...(code.offered ? [{ id: "code" as const, icon: SquareTerminal, label: t("does.code.label"), tip: code.cant || t("does.code.tip"), off: !!code.cant }] : []),
+              ...(talk.on ? [] : [{ id: "research" as const, icon: Telescope, label: t("deep.label"), tip: web ? t("deep.tip") : t("deep.needsWebTip"), extra: true, on: deep && web }]),
+            ]} />}
+            {code.on ? code.mode : agent && chatMode.button}
+          </div>
+        )}
+        {inProject && !talk.on && <button type="button" className={`cp-tool cp-mode cp-deep${deep && web ? " on" : ""}`} aria-pressed={deep && web} title={web ? t("deep.tip") : t("deep.needsWebTip")} onClick={() => pickDoes("research")}><Telescope /></button>}
         {/* One button: while it works and there's nothing to send, it stops; as soon as something is written (or an
             answer picked), it sends that. */}
         {code.answering && code.canAnswer ? <button type="submit" className="rc-send" title={t("send.answerTip")}><ArrowUp /></button>

@@ -58,6 +58,8 @@ export interface Settings {
     /** How hard Strata's model thinks before it answers (strata launch --effort; Qwen4-35B-A3B's own levels). Less
      *  thinking makes a code chat go round fewer times on each step. Used when a model is next started. */
     strataEffort: StrataEffort;
+    /** The same for chats in code mode, which do longer work ("off" isn't one of theirs: it counts as "low"). */
+    codeEffort: StrataEffort;
     /** Strata's model is stopped after this many minutes in which nobody asked it anything (0: never; it stays
      *  loaded until it's stopped by hand). Settings offers 15, 60 and 240. */
     strataIdle: number;
@@ -81,6 +83,10 @@ export interface Settings {
     geminiProject: string;
   };
   apps: AppEntry[];
+  /** Game mode (server/games.ts): models leave the graphics card while a game runs. `extra`: programs that count as
+   *  games (a full path, or a program's name); `not`: ones that never do; `stop`: an answer being written is stopped
+   *  for a game, not let finish. */
+  games: { on: boolean; stop: boolean; extra: string[]; not: string[] };
   /** Mail in the chat: only models on this computer get to read it, unless this says otherwise. */
   mail: { cloud: boolean; /** The signature under new emails, by the account they're sent from. */ signatures: Record<string, string> };
   theme: Theme;
@@ -109,6 +115,8 @@ export interface ModelInfo {
   tools?: boolean;
   /** Says it can look at pictures (Ollama tells; unknown elsewhere). */
   vision?: boolean;
+  /** How its thinking can be set: to a level (Strata's), or only on and off (Ollama's that think). Unset: it can't be. */
+  thinking?: "levels" | "onoff";
   /** It can drive code mode (the Claude Code harness is on this computer and can be pointed at this model). */
   code?: boolean;
   /** A Strata model: the one it serves now (`running`), or one that's installed and isn't running (`starts`: picking

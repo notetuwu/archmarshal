@@ -108,6 +108,10 @@
       "title": "Other computers",
       "words": "network raspberry pi lan remote another machine ollama llama.cpp lm studio tailscale"
     },
+    "games": {
+      "title": "Game mode",
+      "words": "gaming steam unload model free graphics card vram memory program fortnite"
+    },
     "claudeCode": {
       "title": "Claude Code",
       "words": "claude plan pro max team subscription"
@@ -287,12 +291,12 @@
       "ownContextAria": "Other context size, in thousands of tokens",
       "nextStart": "Applies the next time a model starts.",
       "thinking": "Thinking",
-      "thinkingTip": "How long Qwen4 thinks before answering. Applies to all Strata chats.",
+      "thinkingTip": "How much Strata's model thinks before answering, in chats and apps.",
       "thinkingOptions": {
         "off": "Off",
         "low": "Low",
         "high": "High",
-        "xhigh": "Most"
+        "xhigh": "Max"
       },
       "keep": "Keep the model loaded",
       "keepTip": "Unloading frees graphics memory. Starting again takes about 20 seconds.",
@@ -304,7 +308,9 @@
       },
       "keepIdle": "After the last use",
       "keepAlways": "Until you stop it",
-      "address": "Strata address"
+      "address": "Strata address",
+      "thinkingCode": "Thinking in code chats",
+      "thinkingNow": "Starts with the next message."
     },
     "other": {
       "name": "Other local servers",
@@ -476,14 +482,18 @@
   "strataStart": {
     "tip": "Messages you send now wait until the model is ready.",
     "downloading": "Downloading {{model}}…",
-    "starting": "Starting {{model}}…",
+    "starting": "Loading {{model}}…",
     "progress": "{{done}} of {{total}} GB",
     "progressRate": "{{done}} of {{total}} GB · {{rate}} MB/s",
     "seconds_one": "{{count}} s",
     "seconds_other": "{{count}} s",
     "cancelTip": "No Strata model runs until you start one.",
     "failed": "{{model}} didn't start.",
-    "failedMore": "Details are in Settings."
+    "failedMore": "Details are in Settings.",
+    "game": "{{name}} is running.",
+    "gameByHand": "Game mode is on.",
+    "gameMore": "The model isn't loaded.",
+    "anyway": "Load anyway"
   },
   "ollama": {
     "loading": "Checking Ollama…",
@@ -1184,6 +1194,35 @@
       "hint": "←→ / AD or mouse · Space",
       "wall": "Wall {{n}}"
     }
+  },
+  "gameMode": {
+    "name": "Game mode",
+    "about": "Frees the graphics card while you play.",
+    "isOn": "Automatic",
+    "isOff": "By hand",
+    "lead": "Local models leave the graphics card while a game runs. Strata's model loads again 30 seconds after the game closes.",
+    "none": "No game running",
+    "byHand": "Started by hand",
+    "off": "Off",
+    "held": "Graphics card is free",
+    "waiting": "Waiting for an answer to finish",
+    "ending": "Game closed",
+    "loaded": "Model loaded anyway",
+    "start": "Start game mode",
+    "end": "End game mode",
+    "notGame": "Not a game",
+    "notGameTip": "Never count {{name}} as a game",
+    "auto": "Detect games automatically",
+    "stop": "Stop answers when a game starts",
+    "windowsOnly": "Games are only detected on Windows.",
+    "programs": "Other programs",
+    "programsAbout": "Games from Steam and games Windows knows are detected. Add other programs here.",
+    "pathAria": "Path or name of a program",
+    "add": "Add",
+    "pick": "Running programs",
+    "pickNone": "Nothing to add",
+    "never": "Not games",
+    "removeTip": "Remove {{name}}"
   },
   "removeNameTip": "Remove {{name}}",
   "searching": "Searching…",

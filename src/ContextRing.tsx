@@ -63,7 +63,7 @@ export function ContextRing({ context, busy, squeezing, open, onOpen, onCompact 
         {squeezing ? <LoaderCircle className="spin" /> : (
           <svg viewBox="0 0 20 20" className="ring"><circle cx="10" cy="10" r="7.5" className="track" /><circle cx="10" cy="10" r="7.5" className="used" strokeDasharray={`${fill * 47.1} 47.1`} transform="rotate(-90 10 10)" /></svg>
         )}
-        <span>{Math.round(fill * 100)}%</span>
+        {fill >= 0.6 && <span>{Math.round(fill * 100)}%</span>}
       </button>
       {open && (
         <div className="menu up cx-pop" role="dialog" aria-label={t("context.aria")}>

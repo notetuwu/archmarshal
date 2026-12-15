@@ -210,6 +210,7 @@ export const NEVER: NeverDef[] = [
   { id: "apps.grants", title: "What each app may have", index: "Apps the chat can use", place: "Apps", why: "it decides what apps may use (keys, mail, Drive)", words: ["grant", "grants", "app permissions", "what apps may", "apps may use"] },
   { id: "skills", title: "Skills", index: "Skills", place: "Skills", why: "a skill is instructions every chat may follow, from the internet", words: ["skill", "skills"] },
   { id: "approvals", title: "How much a code chat may do without asking", place: "the message box of a code chat (Ask before edits, Auto, Plan mode, Bypass permissions)", why: "it weakens the asking itself", words: ["approval", "approvals", "approve", "permission", "permissions", "bypass", "allow all", "without asking", "ask mode"] },
+  { id: "phone", title: "Phone access", index: "Phone", place: "Phone", why: "it decides which devices get into Archmarshal from outside", words: ["phone", "phones", "mobile", "remote", "remote access", "tailscale", "pair", "paired"] },
   { id: "kept", title: "What a project keeps from the model", place: "the project's settings (Private files)", why: "it is a safety rule", words: ["private files", "private file", "kept from the model", "keep from the model", "hidden files", "exclude", "excluded", "keptaway", "kept away"] },
 ];
 

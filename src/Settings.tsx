@@ -3,7 +3,7 @@
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Smartphone, Trash2, TriangleAlert, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -30,6 +30,7 @@ import { UpdatesPage } from "./UpdatesPage";
 import { VoiceSettings } from "./VoiceSettings";
 import { SpeechSettings } from "./SpeechSettings";
 import { TalkSettings } from "./voice/Talk";
+import { PhoneSettings } from "./PhoneSettings";
 import { StartSetting } from "./StartSetting";
 import { LanguageSetting } from "./LanguageSetting";
 import { LANGUAGES } from "../shared/languages";
@@ -39,7 +40,7 @@ import { setOverlays } from "./appViews";
 import { i18n } from "./i18n";
 import { formatList, formatNumber } from "./i18n/format";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "language" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "phone" | "language" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other" | "network" | "games";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -60,6 +61,7 @@ const PLACES: { group: string; id: Place; name: string; label: string; about: st
   { group: "groups.code", id: "editor", name: "Code editor", label: "places.editor.name", about: "places.editor.about", icon: CodeXml },
   { group: "groups.code", id: "keys", name: "Keyboard shortcuts", label: "places.keys.name", about: "places.keys.about", icon: Keyboard },
   { group: "groups.code", id: "lsp", name: "Language servers", label: "places.lsp.name", about: "places.lsp.about", icon: Braces },
+  { group: "groups.general", id: "phone", name: "Phone", label: "places.phone.name", about: "places.phone.about", icon: Smartphone },
   { group: "groups.general", id: "start", name: "Start page", label: "places.start.name", about: "places.start.about", icon: DoorOpen },
   { group: "groups.general", id: "language", name: "Language", label: "places.language.name", about: "places.language.about", icon: Languages },
   { group: "groups.look", id: "theme", name: "Theme", label: "places.theme.name", about: "places.theme.about", icon: Palette },
@@ -108,6 +110,7 @@ const INDEX: { id: string; at: SettingsAt; title: string; label: string; words: 
   { id: "snippets", at: { place: "editor" }, label: "index.snippets.title", words: "index.snippets.words", title: "Snippets" },
   { id: "keys", at: { place: "keys" }, label: "index.keys.title", words: "index.keys.words", title: "Keyboard shortcuts" },
   { id: "lsp", at: { place: "lsp" }, label: "index.lsp.title", words: "index.lsp.words", title: "Language servers" },
+  { id: "phone", at: { place: "phone" }, label: "index.phone.title", words: "index.phone.words", title: "Phone" },
   { id: "start", at: { place: "start" }, label: "index.start.title", words: "index.start.words", title: "When it opens, show" },
   { id: "language", at: { place: "language" }, label: "index.language.title", words: "index.language.words", title: "Language" },
   { id: "colours", at: { place: "theme" }, label: "index.colours.title", words: "index.colours.words", title: "Colours" },
@@ -466,6 +469,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             </>}
             {place === "keys" && <KeysTab />}
             {place === "lsp" && <LspTab />}
+            {place === "phone" && <PhoneSettings onNote={setNote} />}
             {place === "start" && <StartSetting brand={brand} start={settings.start} apps={apps} onSaved={onSaved} onNote={setNote} />}
             {place === "language" && <LanguageSetting />}
             {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}

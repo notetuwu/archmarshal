@@ -24,7 +24,10 @@
     "skipped": "Couldn't attach {{files}}. Only pictures and text files up to 300 KB work.",
     "pasteTooLong": "Text too long to paste. The limit is {{max}} characters.",
     "tooMany": "You can attach up to {{count}} files. Remove one first.",
-    "noVision": "{{model}} may not support pictures."
+    "noVision": "{{model}} may not support pictures.",
+    "camera": "Camera",
+    "photos": "Photos",
+    "files": "Files"
   },
   "focus": {
     "label": "About <b>{{item}}</b>",

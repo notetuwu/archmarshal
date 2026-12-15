@@ -81,6 +81,10 @@
     "updates": {
       "name": "Updates",
       "about": "Your version, newer ones and what changed."
+    },
+    "phone": {
+      "name": "Phone",
+      "about": "Use Archmarshal on your phone."
     }
   },
   "index": {
@@ -247,6 +251,10 @@
     "updates": {
       "title": "Updates",
       "words": "version new install changelog what's new release github"
+    },
+    "phone": {
+      "title": "Phone",
+      "words": "phone mobile iphone android remote tailscale pair qr on the go away from home"
     }
   },
   "find": {
@@ -1274,5 +1282,46 @@
     },
     "howTitle": "How to set up the other computer",
     "how": "Ollama: set OLLAMA_HOST=0.0.0.0 there and restart it. llama.cpp: start llama-server with --host 0.0.0.0. LM Studio: turn on Serve on Local Network. Then allow its port in that computer's firewall."
+  },
+  "phone": {
+    "lead": "Use your chats and models from your phone, at home or away. Only phones you pair get in, through Tailscale, your own private network.",
+    "on": "Allow paired phones",
+    "onHint": "Off, no phone gets in, paired or not.",
+    "steps": "Setup",
+    "step1": "Tailscale on this computer",
+    "step1Hint": "Installs Tailscale if needed, and sets it up so only your own devices reach Archmarshal. Free; you sign in once in your browser.",
+    "step2": "Tailscale on your phone",
+    "step2Hint": "Install the app, sign in with the same account and switch it on.",
+    "step3": "Pair your phone",
+    "step3Hint": "Shows a code for 10 minutes.",
+    "step3Off": "Allow paired phones first.",
+    "pair": "Show code",
+    "scan": "Scan with your phone's camera",
+    "until": "Valid until {{time}}, once.",
+    "devices": "Paired phones",
+    "none": "None yet",
+    "seen": "Last used {{time}}",
+    "removeTip": "Remove {{name}}",
+    "removeHint": "A removed phone has to be paired again.",
+    "step3NoHost": "Set up Tailscale on this computer first.",
+    "step1Done": "Ready: your devices reach Archmarshal here.",
+    "setup": "Set up",
+    "openAgain": "Open the page again",
+    "at": {
+      "check": "Looking…",
+      "install": "Installing Tailscale…",
+      "signin": "Waiting for you to sign in…",
+      "enable": "Waiting for HTTPS to be switched on…",
+      "verify": "Checking the address…"
+    },
+    "atHint": {
+      "check": "",
+      "install": "Windows asks whether to allow it: choose Yes.",
+      "signin": "Sign in on the page that opened. No account yet? You make one there.",
+      "enable": "On Tailscale's DNS page that opened, scroll down to HTTPS Certificates and click Enable HTTPS. Tailscale asks this once.",
+      "verify": "The first time, Tailscale gets a certificate for it. This can take a minute or two."
+    },
+    "checkAgain": "Check again",
+    "onComputer": "Phone access is set up on the computer itself: open Settings → Phone there."
   }
 }

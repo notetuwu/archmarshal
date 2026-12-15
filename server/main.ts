@@ -30,6 +30,7 @@ import { handleRuns, runStates, startRun, turnOf, watchRun } from "./runs";
 import { handleTalk, talkLogged } from "./talk";
 import { afterGame, firstLook, handleGames, startGames } from "./games";
 import { cardHeld } from "./gamestate";
+import { deviceOf, handleRemote, isLocalHost } from "./remote";
 import { handleMcp } from "./code/mcp";
 import { handleSpeech } from "./speech";
 import { handleVoice } from "./voice";
@@ -62,7 +63,8 @@ async function body(req: Req): Promise<any> {
 /** The API can spend money (API keys) and reads private chats: it only answers this computer's own pages. */
 function refused(req: Req) {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-  if (!local.test(req.headers.host || "")) return true;
+  // (Another address: a paired phone, through Tailscale, while phone access is on (remote.ts). Nothing else.)
+  if (!local.test(req.headers.host || "")) return !deviceOf(req);
   const origin = req.headers.origin;
   // (A previewed page is sandboxed, so what it loads itself (module scripts, fetch, fonts) comes with the origin
   // "null": that may read the files of the previewed folder, and nothing else.)
@@ -517,6 +519,8 @@ async function main() {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname.startsWith("/api/")) {
+      // (Pairing a phone is answered before it's paired: remote.ts says what of it may come from where.)
+      if (url.pathname.startsWith("/api/remote") && !(isLocalHost(req) && refused(req))) { try { if (await handleRemote(req, res, url.pathname, isLocalHost(req) && !refused(req), () => body(req))) return; } catch (e) { return json(res, 400, { error: (e as Error).message }); } }
       if (refused(req)) return json(res, 403, { error: "This only answers on this computer." });
       try { await api(req, res, url); }
       catch (e) { if (!res.headersSent) json(res, 500, { error: (e as Error).message }); else res.end(); }
@@ -525,7 +529,7 @@ async function main() {
     // The MCP server a project's code chat talks to the other chats through (server/code/mcp.ts): only the harness on
     // this computer, with its run's token.
     if (url.pathname.startsWith("/mcp/")) {
-      if (refused(req) || req.headers.origin) return json(res, 403, { error: "Not for you." });
+      if (refused(req) || !isLocalHost(req) || req.headers.origin) return json(res, 403, { error: "Not for you." });
       try { if (await handleMcp(req, res, url.pathname)) return; } catch (e) { if (!res.headersSent) json(res, 500, { error: (e as Error).message }); else res.end(); return; }
       return json(res, 404, { error: "No such token." });
     }
@@ -537,7 +541,9 @@ async function main() {
   // (server/code/editor.ts): this computer only, as the API is.
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url || "/", "http://localhost");
-    if (url.pathname.startsWith("/api/term/ws") && !refused(req)) termUpgrade(req, socket, head, url);
+    // (Never from a phone: a terminal is this computer's whole shell.)
+    if (!isLocalHost(req)) socket.destroy();
+    else if (url.pathname.startsWith("/api/term/ws") && !refused(req)) termUpgrade(req, socket, head, url);
     else if (url.pathname === "/api/code/lsp/ws" && !refused(req)) lspUpgrade(req, socket, head, url);
     else socket.destroy();
   });

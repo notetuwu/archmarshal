@@ -19,6 +19,8 @@ export default defineConfig({
   build: { outDir: "dist", emptyOutDir: true },
   server: {
     open: true,
+    // (A phone opens it through Tailscale's address for this computer: Settings → Phone.)
+    allowedHosts: ['.ts.net'],
     // In development the API runs as a separate Node process.
     proxy: {
       '/api': {

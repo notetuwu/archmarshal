@@ -16,6 +16,9 @@ import { linesIn, sizeOf, TextReader } from "./TextReader";
 import { isStep, Trail, type Step } from "./Trail";
 import { StepsFiles } from "./code/StepsCode";
 import { PickMenu } from "./PickMenu";
+import { PlusMenu } from "./phone/Plus";
+import { usePhone } from "./phone/Phone";
+import type { Ring } from "./phone/Meter";
 import { ThinkingPick } from "./Thinking";
 import { useChatMode, useStepsMode } from "./code/StepsMode";
 import type { CodeSpaceProps } from "./code/CodeSpace";
@@ -83,6 +86,8 @@ interface Props {
   onProject?: (projectId: string) => void;
   /** Whether this chat could become a project (it works in a folder and isn't in one): its id, or null. */
   onCanBeProject?: (chatId: string | null) => void;
+  /** How full the context is, and summarizing it: for the phone's top bar (phone/Meter.tsx), which shows it there. */
+  onRing?: (r: Ring | null) => void;
 }
 type Shown = ChatMessage & { error?: string; live?: boolean; /** What the model's server says it's at before it writes ("Reading the conversation (40%)"). */ says?: string };
 /** Something attached to the message being written: a picture (made small enough to send), or a text file's contents
@@ -123,7 +128,7 @@ async function shrink(file: File): Promise<Picture> {
   return { type: "image/jpeg", data: canvas.toDataURL("image/jpeg", 0.85).split(",")[1] };
 }
 
-export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, onChat, onChanged, onOpenApp, onOpenSettings, onAppChanged, ask, side, project: inProject, run: runSaid, onProject, onCanBeProject }: Props) {
+export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, onChat, onChanged, onOpenApp, onOpenSettings, onAppChanged, ask, side, project: inProject, run: runSaid, onProject, onCanBeProject, onRing }: Props) {
   const { t } = useTranslation("chat");
   const [messages, setMessages] = useState<Shown[]>([]);
   const [text, setText] = useState(inProject?.text || "");
@@ -650,6 +655,10 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   const helperMap = useHelperMap(helpers);
   /** The ring shows Claude Code's own count while Code is on, the estimate otherwise. */
   const ring = code.on ? codeContext : context;
+  const squeezeNow = useRef(squeeze);
+  squeezeNow.current = squeeze;
+  useEffect(() => { if (onRing && !hidden) onRing({ context: ring, squeezing, compact: () => void squeezeNow.current() }); }, [onRing, hidden, ring, squeezing]);
+  const phone = usePhone() && !side;
 
   // The commands of the message box ("/" lists them, slash.tsx).
   const lastAnswer = () => [...messages].reverse().find((m) => m.role === "assistant" && (m.parts || []).some((p) => p.type === "text" && p.text.trim()));
@@ -764,8 +773,8 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         onKeyDown={(e) => { if (talk.keys(e) || voice.keys(e)) return; if (voice.preview) { if (e.key === "Enter") e.preventDefault(); return; } if (slash.keys(e) || code.keys(e) || sharp.keys(e) || suggest.keys(e)) return; if (e.key === "ArrowUp" && !text && queue.length) { e.preventDefault(); unqueue(queue[queue.length - 1]); return; } if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       {code.loop && <LoopStartRow models={models} model={model} opts={loopOpt} onOpts={setLoopOpt} />}
       <div className="cp-tools">
-        <label className="cp-tool" title={t("attach.tip")}><Paperclip />
-          <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>
+        {phone ? <PlusMenu onFiles={attach} /> : <label className="cp-tool" title={t("attach.tip")}><Paperclip />
+          <input type="file" multiple hidden accept="image/*,text/*,.md,.csv,.json,.yaml,.yml,.xml,.ics,.log" onChange={(e) => { attach([...(e.target.files || [])]); e.target.value = ""; }} /></label>}
         {talk.mic || voice.button}
         {!side && talk.button}
         {/* Who answers: the model and, beside it, how much it thinks. */}

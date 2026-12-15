@@ -355,5 +355,38 @@
     "inkOnAccent": "Text on accent",
     "openError": "Couldn't open the picture.",
     "readError": "Couldn't read the picture."
+  },
+  "phone": {
+    "recents": "Recents",
+    "untitled": "New chat",
+    "showMore": "Show more",
+    "nothingFound": "Nothing found",
+    "menu": "Open menu",
+    "chatMenu": "Chat options",
+    "rename": "Rename",
+    "renamePrompt": "New name",
+    "noProjects": "No projects yet. Make one on your computer.",
+    "pair": {
+      "title": "Pair this phone",
+      "how": "This phone isn't paired yet.",
+      "where": "On your computer, open Settings → Phone and scan the code with this phone.",
+      "pairing": "Pairing…",
+      "failed": "Pairing didn't work. Make a new code and try again."
+    },
+    "meter": {
+      "usage": "Usage",
+      "context": "Context",
+      "window": "Context window",
+      "used": "{{percent}}% used",
+      "resets": "Resets at {{time}}",
+      "tokens": "{{used}} of {{budget}} tokens",
+      "free": "Free space",
+      "compact": "Summarize now",
+      "compactHint": "Older messages are summarized automatically when it's full.",
+      "empty": "Nothing counted yet. It shows after the first answer.",
+      "refresh": "Refresh",
+      "usageAria": "Usage: {{percent}}% used",
+      "contextAria": "Context: {{percent}}% full"
+    }
   }
 }

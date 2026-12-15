@@ -7,7 +7,7 @@
    themeVars mixes with transparency when a picture is set for the scheme in use. The body's own background (--bg,
    translucent with a picture set) is the veil over the whole page; the html keeps a solid one (set with the theme)
    behind the layer, for the moment before the page is up. Portal only: an app's page keeps its whole surfaces. */
-.wall { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.wall { position: fixed; inset: 0; z-index: -1; pointer-events: none; min-height: 100lvh; } /* (lvh: also behind a phone browser's bars.) */
 
 /* The frame: sidebar and the page next to it; under the page, the terminal drawer (its own section below). */
 .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
@@ -2277,7 +2277,8 @@ dialog.dialog.palette::backdrop { background: rgba(0, 0, 0, .25); }
 /* The box /context opens above the ring (ContextRing.tsx): what fills the model's context, part by part. The
    parts' colours are data colours: the same in the bar and beside each name. */
 .cx-wrap { flex: none; }
-.cx-pop { --cx-1: #6ea8fe; --cx-2: #63c59a; --cx-3: #e6b450; --cx-4: #b08cf5; --cx-5: #e7798f; --cx-6: #4fc3d9; --cx-7: #9aa3ad; width: 350px; padding: 8px; gap: 8px; backdrop-filter: var(--glass, none); }
+.cx-pop, .ph-sheet { --cx-1: #6ea8fe; --cx-2: #63c59a; --cx-3: #e6b450; --cx-4: #b08cf5; --cx-5: #e7798f; --cx-6: #4fc3d9; --cx-7: #9aa3ad; }
+.cx-pop { width: 350px; padding: 8px; gap: 8px; backdrop-filter: var(--glass, none); }
 .cx-pop .menu-head { padding: 4px 9px 0; }
 .cx-pop .menu-head small { font-variant-numeric: tabular-nums; }
 .cx-bar { position: relative; flex: none; display: flex; height: 8px; margin: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
@@ -2368,3 +2369,150 @@ button.hp-node:hover, button.hp-node:focus-visible { border-color: var(--line-st
 .trail-body .hp-open { flex: none; margin-left: auto; color: var(--accent); font-size: .94em; font-weight: 600; }
 .trail-body .hp-open:hover { color: var(--accent); text-decoration: underline; }
 @media (max-width: 620px) { .hp-map { grid-template-columns: minmax(0, 1fr); row-gap: 14px; } .hp-main::after, .hp-list::before, .hp-list .hp-node::before { display: none; } }
+
+/* ==== On a phone (phone/Phone.tsx): a page of its own, as the Claude app is laid out, in this theme ==== */
+/* (The background picture shows through, if there is one. Buttons and bars aren't selected by a long press, the chat's
+   words are.) */
+.phone { position: fixed; inset: 0; overflow: hidden; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.phone .chat-log, .phone .ph-sheet-body, .phone input, .phone textarea, .phone dialog { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.ph-main { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: transform .34s cubic-bezier(.2, .85, .25, 1), border-radius .34s; z-index: 2; }
+.ph-main::after { content: ""; position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; border-radius: inherit; transition: opacity .34s; z-index: 10; }
+.drawer-open .ph-main { transform: translateX(min(82vw, 340px)); border-radius: 28px; overflow: hidden; box-shadow: -1px 0 0 var(--line), var(--shadow-pop); }
+.drawer-open .ph-main::after { opacity: .28; }
+.drawer-open .ph-main > * { pointer-events: none; }
+.ph-drawer { position: absolute; inset: 0 auto 0 0; width: min(82vw, 340px); display: flex; flex-direction: column; gap: 4px; padding: calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 12px); background: var(--sidebar); z-index: 1; transform: translateX(-28px); opacity: .5; transition: transform .34s cubic-bezier(.2, .85, .25, 1), opacity .34s; }
+.drawer-open .ph-drawer { transform: none; opacity: 1; }
+/* (While a finger moves the drawer, the page is where the finger is: --drag, and --p how far open, 0 to 1.) */
+.phone.dragging .ph-main { transform: translateX(var(--drag)); border-radius: calc(var(--p) * 28px); overflow: hidden; transition: none; }
+.phone.dragging .ph-main::after { opacity: calc(var(--p) * .28); transition: none; }
+.phone.dragging .ph-drawer { visibility: visible; transform: translateX(calc((1 - var(--p)) * -28px)); opacity: calc(.5 + var(--p) * .5); transition: none; }
+/* (Pressed, a round button gives a little.) */
+.ph-round, .ph-pill > button, .ph-meter { transition: transform .12s; }
+.ph-round:active, .ph-pill > button:active { transform: scale(.9); }
+/* (On a phone a text field's writing is at least 16px: smaller, Safari zooms in when it's tapped.) */
+.phone input, .phone textarea, .phone select { font-size: 16px !important; }
+/* (Closed, the drawer isn't there: with a background picture the page is see-through, and it would show under it.) */
+.phone:not(.drawer-open):not(.dragging) .ph-drawer { visibility: hidden; transition: visibility 0s .3s; }
+.ph-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; font-size: 1.5em; font-weight: 700; color: var(--ink); }
+.ph-brand svg { width: 30px; height: 30px; }
+.ph-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 1px; padding-bottom: 8px; }
+.ph-head { padding: 16px 10px 6px; font-size: .86em; color: var(--muted); }
+.ph-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-size: 1.02em; text-align: left; cursor: pointer; }
+.ph-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-row small { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .8em; }
+.ph-row .lucide { width: 19px; height: 19px; color: var(--muted); flex: none; }
+.ph-row.strong { font-weight: 600; } .ph-row.strong .lucide { color: var(--accent); }
+.ph-row.on, .ph-row:active { background: var(--hover); }
+.ph-row.quiet { color: var(--muted); }
+.ph-none { padding: 10px; color: var(--muted); font-size: .92em; }
+.ph-drawer-foot { display: flex; gap: 10px; align-items: center; padding-top: 8px; }
+.ph-find { flex: 1; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); color: var(--muted); }
+.ph-find .lucide { width: 18px; height: 18px; flex: none; }
+.ph-find input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; box-shadow: none; padding: 0; font-size: 16px; }
+.ph-round { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink); cursor: pointer; }
+.ph-round .lucide { width: 20px; height: 20px; }
+/* The top bar lies over the page, frosted, and slides up while the chat is scrolled down (gestures.ts, useBarHides). */
+.ph-top { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 8px) 14px 8px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  transition: transform .3s cubic-bezier(.2, .85, .25, 1), opacity .3s; }
+.ph-top.hide { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+.ph-body .chat-log, .ph-body .welcome, .ph-page { padding-top: calc(env(safe-area-inset-top) + 66px) !important; }
+.ph-body .chat-log { scroll-padding-top: calc(env(safe-area-inset-top) + 66px); }
+.ph-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.06em; }
+.ph-pill { position: relative; flex: none; display: flex; height: 44px; padding: 0 4px; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); }
+.ph-pill > button { width: 40px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink); padding: 0; cursor: pointer; }
+.ph-pill .lucide { width: 19px; height: 19px; }
+.ph-menu { right: 0; left: auto; width: 220px; }
+/* (Menus on the phone are solid: inside the frosted top bar a menu's own background wouldn't show.) */
+.phone .menu { background: var(--panel-solid, var(--panel)); }
+/* (iOS left a band under the page, gestures.ts useShortScreen: the band is the room for the home bar, the page keeps
+   none of its own; the band has the page's colour.) */
+html.short-screen, html.short-screen body { background: var(--bg-solid, var(--bg)); }
+html.short-screen .ph-body .chat-foot, html.short-screen .ph-body .welcome { padding-bottom: 6px !important; }
+html.short-screen .ph-drawer, html.short-screen .ph-sheet { padding-bottom: 8px; }
+.ph-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ph-body.away { display: none; }
+.ph-body .chat-foot { padding: 4px 10px calc(env(safe-area-inset-bottom) + 8px); }
+.ph-body .cp-box { border-radius: 26px; padding: 14px 10px 10px 18px; gap: 8px; }
+.ph-body .cp-box textarea { font-size: 16px; min-height: 48px; line-height: 22px; padding: 2px 0; }
+.ph-body .cp-tools .cp-tool { min-height: 38px; }
+.ph-body .chat-log { padding-left: 14px; padding-right: 14px; }
+.ph-page { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 20px 20px; display: flex; flex-direction: column; }
+.ph-page h1 { font-size: 1.9em; margin: 8px 0 14px; }
+.ph-sub { color: var(--muted); margin: -10px 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-item { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 2px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ph-item-icon { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.ph-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ph-item-main b { font-weight: 500; font-size: 1.05em; display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-item-main small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-when { color: var(--muted); flex: none; }
+.ph-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.ph-back .lucide { width: 16px; height: 16px; }
+/* Settings take the whole screen there. */
+.phone dialog.dialog.settings { width: 100vw; height: 100dvh; max-width: none; margin: 0; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); }
+.phone .set-nav { flex-wrap: nowrap; overflow-x: auto; }
+.phone .set-head { flex-wrap: wrap; row-gap: 2px; }
+.phone .set-head h3 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.phone .set-head h3 .set-crumb { flex: none; }
+.phone .set-note { order: 9; flex-basis: 100%; margin: 0; }
+/* A phone that isn't paired yet. */
+.ph-pair { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 30px; text-align: center; }
+.ph-pair > svg { width: 64px; height: 64px; margin-bottom: 10px; }
+.ph-pair p { color: var(--muted); max-width: 320px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.ph-pair p .lucide { width: 16px; height: 16px; flex: none; }
+/* The pairing code in Settings → Phone. */
+.ph-code { display: flex; gap: 18px; align-items: center; padding: 14px 0 4px; }
+.ph-qr { width: 168px; height: 168px; flex: none; padding: 8px; border-radius: var(--radius-lg); background: #fff; }
+.ph-qr svg { width: 100%; height: 100%; display: block; }
+.ph-code span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ph-code code { overflow: hidden; text-overflow: ellipsis; }
+/* A new chat on a phone: its name in the middle, the box at the bottom under the thumb, the suggestions above it. */
+.ph-body .welcome { justify-content: flex-end; padding: 10px 10px calc(env(safe-area-inset-bottom) + 6px); }
+.ph-body .welcome > .mark { margin-top: auto; font-size: 1.9em; }
+.ph-body .welcome > .tagline { margin-bottom: auto; }
+.ph-body .welcome > .cp-box, .ph-body .welcome > form { width: 100%; }
+.ph-body .welcome .suggest { display: none; }
+.phone .src small, .ph-steps .src small { white-space: normal; }
+/* The circle in the phone's top bar (phone/Meter.tsx), and the sheet it opens. */
+.ph-meter { position: relative; width: 40px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink); padding: 0; cursor: pointer; }
+.ph-meter svg { width: 32px; height: 32px; }
+.ph-meter circle { fill: none; stroke-width: 3; }
+.ph-meter .track { stroke: var(--line-strong); }
+.ph-meter .used { stroke: var(--accent); stroke-linecap: round; }
+.ph-meter.near .used { stroke: var(--warn); } .ph-meter.out .used { stroke: #e5484d; }
+.ph-meter span { position: absolute; font-size: .72em; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A sheet from below: frosted, it rises; pulled down it goes (gestures.ts, useSheetPull). What's under it doesn't scroll. */
+.ph-sheet-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-end; animation: ph-fade .22s ease; touch-action: none; transition: opacity .2s; }
+.ph-sheet-wrap.closing { opacity: 0; }
+.ph-sheet { width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - 30px); display: flex; flex-direction: column; border-radius: 28px 28px 0 0; border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 72%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+  animation: ph-up .34s cubic-bezier(.2, .85, .25, 1); padding-bottom: env(safe-area-inset-bottom); }
+@keyframes ph-up { from { transform: translateY(100%); } } @keyframes ph-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ph-sheet, .ph-sheet-wrap { animation: none; } }
+.ph-grip { width: 44px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 8px auto 0; }
+.ph-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; }
+.ph-sheet-head b { font-size: 1.12em; }
+.ph-sheet-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ph-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 22px; background: var(--panel); }
+.ph-bar-row { display: flex; flex-direction: column; gap: 8px; }
+.ph-bar-row + .ph-bar-row { border-top: 1px solid var(--line); padding-top: 14px; }
+.ph-bar-top { display: flex; justify-content: space-between; gap: 10px; }
+.ph-bar-top b { font-weight: 500; font-size: 1.04em; } .ph-bar-top span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ph-card small { color: var(--muted); }
+.ph-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.ph-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.ph-bar.near i { background: var(--warn); } .ph-bar.out i { background: #e5484d; }
+.ph-bar.parts i { border-radius: 0; }
+.ph-parts { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ph-parts > div { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 54px; gap: 10px; align-items: center; }
+.ph-parts i { width: 10px; height: 10px; border-radius: 3px; } .ph-parts i.free { background: var(--line); }
+.ph-parts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-parts b { font-weight: 500; font-variant-numeric: tabular-nums; } .ph-parts small { text-align: right; font-variant-numeric: tabular-nums; }
+.ph-compact { align-self: flex-start; margin-top: 4px; }
+.ph-note { font-size: .82em; }
+/* The composer's ring is in the top bar there; the + replaces the paperclip. */
+.ph-body .cx-wrap { display: none; }
+.ph-plus-btn .lucide { width: 20px; height: 20px; }
+.ph-plus-menu { width: 220px; left: 0; }
+.ph-plus-menu .menu-item { min-height: 44px; font-size: 1em; }
+.ph-plus-menu .menu-item .lucide { width: 18px; height: 18px; color: var(--muted); }

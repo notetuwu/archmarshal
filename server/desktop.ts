@@ -59,7 +59,7 @@ export function openWindow() {
   openInBrowser(url);
 }
 
-function openInBrowser(url: string) {
+export function openInBrowser(url: string) {
   const [cmd, args] = process.platform === "win32" ? ["explorer.exe", [url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
   spawn(cmd, args as string[], { stdio: "ignore", detached: true }).unref();
 }

@@ -16,6 +16,9 @@ import { ActivityIsland, useActivity } from "./Activity";
 import { ChatIsland } from "./ChatIsland";
 import { api, post, put } from "./api";
 import { thinkingIs } from "./Thinking";
+import { PhoneShell, usePhone, type PhoneTab } from "./phone/Phone";
+import type { Ring } from "./phone/Meter";
+import { Pair } from "./phone/Pair";
 import { ChatView } from "./ChatView";
 import { CommandPalette } from "./CommandPalette";
 import { useCommands } from "./commands";
@@ -52,6 +55,11 @@ function applyTheme(t: Theme) {
 export function App() {
   const { t } = useTranslation("common");
   const [settings, setSettings] = useState<SettingsView | null>(null);
+  /** This page was opened from another device that isn't paired (server/remote.ts): it pairs first. */
+  const [locked, setLocked] = useState(false);
+  const phone = usePhone(), [phoneTab, setPhoneTab] = useState<PhoneTab>("chat");
+  /** How full the main chat's context is: the phone shows it in its top bar. */
+  const [ring, setRing] = useState<Ring | null>(null);
   const [models, setModels] = useState<ModelList>({ models: [], sources: [] });
   const [apps, setApps] = useState<AppInfo[]>([]);
   const [chats, setChats] = useState<ChatSummary[]>([]);
@@ -304,7 +312,7 @@ export function App() {
   useEffect(() => { if (settings) thinkingIs(settings, (s) => setSettings((was) => (was ? { ...s, theme: was.theme } : s))); }, [settings]);
   useEffect(() => onServerSettings(() => { api<SettingsView>("/api/settings").then(setSettings).catch(() => {}); refreshModels(); }), [refreshModels]);
   useEffect(() => {
-    api<SettingsView>("/api/settings").then((s) => { setSettings(s); if (!begun.current) arriveRef.current(opening(s.start)); });
+    api<SettingsView>("/api/settings").then((s) => { setSettings(s); if (!begun.current) arriveRef.current(opening(s.start)); }, () => { if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) setLocked(true); });
     refreshChats(); refreshModels(); refreshApps();
     // Whether an app is running shows in the sidebar: looked at again now and then, and every second while one that
     // starts with the portal isn't up yet (the first minutes after the page opens, or after Start).
@@ -439,22 +447,43 @@ export function App() {
     "settings.editor": () => openSettings({ place: "editor" }),
   });
 
+  if (locked) return <Pair />;
   if (!settings) return null;
+  const mainChat = (hidden: boolean) => <ChatView key={chatKey} onRing={phone ? setRing : undefined} hidden={hidden} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
+          onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
+          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
+          onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(id, was || undefined); }}
+          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />;
+  const settingsDialog = settingsAt && <Settings at={settingsAt} settings={settings} models={models} apps={apps} onModels={refreshModels} onTheme={setTheme} onClose={() => setSettingsAt(null)}
+          onRestarted={(id) => { refreshApps(); if (frames[id]) reload(id); }}
+          onSaved={(s) => { setSettings((was) => (was ? { ...s, theme: was.theme } : s)); refreshModels(); refreshApps(); }} />;
+  // The picture behind the portal (Settings → Theme), the one for the scheme in use.
+  const wp = settings.theme.wallpaper, wallUrl = (settings.theme.scheme === "dark" ? wp.dark : wp.light) || "";
+  const wall = wallUrl && <div className="wall" aria-hidden="true" style={{
+    backgroundImage: `url("${wallUrl}")`,
+    backgroundSize: wp.fit === "tile" ? "auto" : wp.fit,
+    backgroundRepeat: wp.fit === "tile" ? "repeat" : "no-repeat",
+    backgroundPosition: WALL_POS_CSS[wp.pos],
+    ...(wp.blur ? { filter: `blur(${wp.blur}px)`, inset: "-40px" } : {}),
+  }} />;
+  // A phone: its own page (phone/Phone.tsx), with the same chat.
+  if (phone) return (
+    <Projects.Provider value={pj}>
+      {wall}
+      <PhoneShell brand={settings.theme.brand} chats={chats} chatId={chatId} tab={phoneTab} onTab={setPhoneTab}
+        onChat={(id) => { showChat(id); setView({ kind: "chat", id }); }} onSettings={() => openSettings()}
+        onRename={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); pj.refresh(); }}
+        onDelete={async (id) => { await api(`/api/chats/${id}`, { method: "DELETE" }).catch(() => {}); refreshChats(); pj.refresh(); }}
+        chat={mainChat(false)} overlay={settingsDialog} model={models.models.find((m) => m.id === activeModel)} ring={ring} />
+    </Projects.Provider>
+  );
   startable.current = settings.apps.filter((e) => e.enabled && e.start?.command).map((e) => e.url);
   const shownApp = view.kind === "app" ? apps.find((a) => a.id === view.id) : undefined;
   const old = shownApp && shownApp.running && frames[shownApp.id] && silent[shownApp.id] === frames[shownApp.id].key && ready[shownApp.id] !== frames[shownApp.id].key;
-  // The picture behind the portal (Settings → Theme), the one for the scheme in use.
-  const wp = settings.theme.wallpaper, wallUrl = (settings.theme.scheme === "dark" ? wp.dark : wp.light) || "";
 
   return (
     <Projects.Provider value={pj}>
-    {wallUrl && <div className="wall" aria-hidden="true" style={{
-      backgroundImage: `url("${wallUrl}")`,
-      backgroundSize: wp.fit === "tile" ? "auto" : wp.fit,
-      backgroundRepeat: wp.fit === "tile" ? "repeat" : "no-repeat",
-      backgroundPosition: WALL_POS_CSS[wp.pos],
-      ...(wp.blur ? { filter: `blur(${wp.blur}px)`, inset: "-40px" } : {}),
-    }} />}
+    {wall}
     <div className={`shell${narrow ? " narrow" : ""}`}>
       <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
         onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
@@ -486,11 +515,7 @@ export function App() {
         {parked && <ChatView key={parked.key} hidden chatId={parked.id} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={() => refreshChats()} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={pj.runs[parked.id]}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />}{/* the chat talked with, out of sight */}
-        <ChatView key={chatKey} hidden={view.kind !== "chat" || !!waiting} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
-          onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
-          onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
-          onProject={(id) => { const was = chatId; pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(id, was || undefined); }}
-          onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />{/* the chat, kept behind other views */}
+        {mainChat(view.kind !== "chat" || !!waiting)}{/* the chat, kept behind other views */}
         {[pj.projects.find((p) => p.id === parkedProject && p.id !== projectId), shownProject].map((p) => p && <ProjectView key={p.id} onChatsChanged={refreshChats} hidden={view.kind !== "project" || p !== shownProject} project={p} theme={settings.theme} models={models} model={activeModel} apps={apps}
           show={p === shownProject ? projectShow : null} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)}
           onAppChanged={(id) => frameRefs.current[id]?.contentWindow?.postMessage({ type: "portal-refresh" }, "*")} />)}
@@ -502,9 +527,7 @@ export function App() {
           chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
             onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} onAppChanged={() => {}} />} />}
         {view.kind === "search" && <SearchView query={searchQuery} onOpen={(id) => go({ kind: "chat", id })} />}
-        {settingsAt && <Settings at={settingsAt} settings={settings} models={models} apps={apps} onModels={refreshModels} onTheme={setTheme} onClose={() => setSettingsAt(null)}
-          onRestarted={(id) => { refreshApps(); if (frames[id]) reload(id); }}
-          onSaved={(s) => { setSettings((was) => (was ? { ...s, theme: was.theme } : s)); refreshModels(); refreshApps(); }} />}
+        {settingsDialog}
         {shownApp && (
           <div className="frame-bar">
             <b>{shownApp.name}</b>

@@ -16,6 +16,7 @@ import { nameOf } from "./StepsDiff";
 import { folderName } from "./files";
 import { PickMenu } from "../PickMenu";
 import { StepsHost, type StepsHostValue } from "./StepsHost";
+import { usePhone } from "../phone/Phone";
 
 const ALLOW = "portal-code-allow", ON = "portal-code";
 /** The modes (how much it may do without asking), in the order Shift+Tab goes through them: Claude Code's own, by its
@@ -56,6 +57,8 @@ interface Args {
 }
 
 export function useStepsMode({ side, picked, messages, busy, chatId, text, setText, box, log, onOn, onStop, embed, rowEnd }: Args) {
+  // (On a phone the chat is alone: no room for the folder and its files beside it.)
+  const phone = usePhone();
   const { t } = useTranslation("code");
   const [info, setInfo] = useState<CodeInfo | null>(known);
   useEffect(() => { if (!side) codeInfo().then(setInfo, () => {}); }, [side]);
@@ -186,10 +189,10 @@ export function useStepsMode({ side, picked, messages, busy, chatId, text, setTe
     adopt, off: () => { if (on) { localStorage.setItem(ON, "off"); move(false); } },
     /** A message went out with Code on: the chat's folder is settled. */
     sent: () => setLocked(true),
-    /** The chat in its place: beside the folder and its files while Code is on. */
+    /** The chat in its place: beside the folder and its files while Code is on (on a computer). */
     wrap: (chat: ReactNode, hidden: boolean) => (
       <StepsHost.Provider value={host}>
-        {embed ? chat : on ? <div className="steps-space" hidden={hidden}><CodeSpace folder={folder} onFolder={setFolder} locked={locked} activity={activity} open={open} busy={busy}>{chat}</CodeSpace></div> : chat}
+        {embed || phone ? chat : on ? <div className="steps-space" hidden={hidden}><CodeSpace folder={folder} onFolder={setFolder} locked={locked} activity={activity} open={open} busy={busy}>{chat}</CodeSpace></div> : chat}
       </StepsHost.Provider>
     ),
   };

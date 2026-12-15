@@ -34,6 +34,7 @@
     "lowlight": "^3.3.0",
     "lucide-react": "^1.84.0",
     "node-screenshots": "^0.2.8",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",

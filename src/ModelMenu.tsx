@@ -88,7 +88,7 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
       {open && (
         <div className={`menu ${up ? "up" : "down"}`} role="listbox">
           {models.models.length > 8 && (
-            <input className="menu-find" autoFocus placeholder={t("models.findPlaceholder")} value={find} onChange={(e) => setFind(e.target.value)}
+            <input className="menu-find" autoFocus={!matchMedia("(pointer: coarse)").matches} placeholder={t("models.findPlaceholder")} value={find} onChange={(e) => setFind(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) { e.preventDefault(); pick(shown[0].id); } }} />
           )}
           <div className="menu-list">

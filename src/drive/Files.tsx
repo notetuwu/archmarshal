@@ -16,6 +16,7 @@ import { FileGlyph } from "./FileGlyph";
 import { NameDialog } from "./NameDialog";
 import { Properties } from "./Properties";
 import { Viewer, type ViewItem } from "./Viewer";
+import { openPictures } from "../PictureView";
 
 const VIEWABLE = new Set(["image", "video", "pdf", "text"]);
 type Cols = { date: number; type: number; size: number };
@@ -86,8 +87,13 @@ export function Files() {
   const openEntry = (e: DriveEntry) => {
     if (e.dir) return go({ drive: sel.drive, rel: rel(e.name) });
     if (!VIEWABLE.has(e.kind)) return toast(t("act.notViewable", { name: e.name }), true);
-    // (Arrows step through the folder's own pictures, videos and texts, in the list's order.)
-    const items = sorted.filter((x) => !x.dir && VIEWABLE.has(x.kind)).map((x) => ({ path: rel(x.name), name: x.name, kind: x.kind as ViewItem["kind"] }));
+    // (A picture opens in the picture viewer the rest of Archmarshal uses, with the folder's other pictures to click
+    // through; videos, PDFs and texts in Drive's own viewer, the arrows stepping through those of the folder.)
+    if (e.kind === "image") {
+      const pics = sorted.filter((x) => !x.dir && x.kind === "image");
+      return openPictures(pics.map((x) => ({ src: fileUrl(sel.drive, rel(x.name)), title: x.name })), pics.findIndex((x) => x.name === e.name));
+    }
+    const items = sorted.filter((x) => !x.dir && VIEWABLE.has(x.kind) && x.kind !== "image").map((x) => ({ path: rel(x.name), name: x.name, kind: x.kind as ViewItem["kind"] }));
     setPreview({ items, index: Math.max(0, items.findIndex((x) => x.name === e.name)) });
   };
   const download = (e: DriveEntry) => { const a = document.createElement("a"); a.href = fileUrl(sel.drive, rel(e.name), e.name); a.download = e.name; a.click(); };

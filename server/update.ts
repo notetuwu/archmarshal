@@ -179,9 +179,23 @@ async function install(i: UpdateInfo) {
       `Start-Transcript -Append -Path ${q(log)} | Out-Null`,
       // (Not in a folder that's about to be moved: a folder something works in can't be.)
       `Set-Location -LiteralPath ${q(path.dirname(target))}`,
+      // What this one started and left running (its whole tree, taken now, while it still runs): on Windows a child
+      // doesn't end with its parent, and one whose working folder or an open file is in the app folder keeps the folder
+      // from being moved. The window is left alone: it reloads itself into the new version.
+      `$app = ${q(path.join(HOME, "app"))}`,
+      "$all = @(Get-CimInstance Win32_Process)",
+      `$kids = @(); $next = @(${process.pid}); while ($next.Count) { $found = @($all | Where-Object { $next -contains $_.ParentProcessId -and $_.ProcessId -ne $PID }); $kids += $found; $next = @($found | ForEach-Object { $_.ProcessId }) }`,
       `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }`,
-      // (A virus scanner often holds fresh files for a moment: each move is tried for a while.)
-      "function Move-Retrying($from, $to) { for ($i = 0; $i -lt 60; $i++) { try { Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 500 } }; throw \"Couldn't move $from\" }",
+      // First what runs from the app folder (a code chat's Claude Code, a language server); then, if a move still
+      // fails, the rest of what the old version left running. Each is named in this log.
+      "function Stop-One($p, $why) { if (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue) { \"Ending $($p.Name) ($($p.ProcessId)): $why\"; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } }",
+      "function Stop-FromApp { Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and (($_.ExecutablePath -and $_.ExecutablePath.StartsWith($app + '\\', 'OrdinalIgnoreCase')) -or ($_.CommandLine -and $_.CommandLine.IndexOf($app + '\\', [StringComparison]::OrdinalIgnoreCase) -ge 0)) } | ForEach-Object { Stop-One $_ 'it runs from the app folder' }; Start-Sleep -Milliseconds 500 }",
+      "function Stop-LeftBehind { $kids | Where-Object { $_.Name -ne 'msedge.exe' } | ForEach-Object { Stop-One $_ 'the version before started it and left it running' }; Start-Sleep -Milliseconds 500 }",
+      "Stop-FromApp",
+      // (A virus scanner often holds fresh files for a moment: each move is tried for a while. A plain rename, all or
+      // nothing: Move-Item, refused, copies instead and leaves half a copy at the destination, which then makes every
+      // try after it fail as well — what had every update fail after one moment's hold.)
+      "function Move-Retrying($from, $to) { for ($i = 0; $i -lt 120; $i++) { try { if (Test-Path -LiteralPath $from -PathType Container) { [System.IO.Directory]::Move($from, $to) } else { [System.IO.File]::Move($from, $to) }; return } catch { if ($i -eq 9) { Stop-FromApp; Stop-LeftBehind } elseif ($i % 20 -eq 19) { Stop-FromApp }; Start-Sleep -Milliseconds 500 } }; throw \"Couldn't move $from\" }",
       `$from = ${list(0)}; $to = ${list(1)}; $done = 0`,
       "try {",
       "  for ($k = 0; $k -lt $to.Count; $k++) {",
@@ -193,7 +207,7 @@ async function install(i: UpdateInfo) {
       // What was moved goes back, so the version before is whole and starts again; the page is told why.
       "  \"Update failed: $_\"",
       `  \"$_\" | Out-File -Encoding utf8 ${q(FAILED)}`,
-      "  for ($k = $done - 1; $k -ge 0; $k--) { if (Test-Path -LiteralPath ($to[$k] + '.old')) { Remove-Item -LiteralPath $to[$k] -Recurse -Force -ErrorAction SilentlyContinue; Move-Item -LiteralPath ($to[$k] + '.old') -Destination $to[$k] -Force } }",
+      "  for ($k = $done - 1; $k -ge 0; $k--) { if (Test-Path -LiteralPath ($to[$k] + '.old')) { Remove-Item -LiteralPath $to[$k] -Recurse -Force -ErrorAction SilentlyContinue; try { Move-Retrying ($to[$k] + '.old') $to[$k] } catch { \"Couldn't put back $($to[$k]): $_\" } } }",
       "}",
       `Start-Process -FilePath ${q(start)} -ArgumentList '--no-window'`,
       "Start-Sleep -Seconds 5",

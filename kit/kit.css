@@ -175,6 +175,10 @@ input[type="radio"]:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
   .app-brand { padding: 2px 0 12px; }
 }
 
+/* ---- Glass: with a background picture set in Archmarshal, the surfaces are see-through and what floats over the page
+   blurs what's behind it (--glass from the theme; none without a picture, and none on an app's own). ---- */
+dialog.dialog, .menu, .toast { backdrop-filter: var(--glass, none); }
+
 /* ---- A window over the page: the browser's own <dialog class="dialog">, opened with showModal(). ---- */
 dialog.dialog { border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); padding: 0; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: hidden; }
 dialog.dialog.wide { width: min(640px, calc(100vw - 32px)); }
@@ -347,6 +351,15 @@ dialog.dialog:focus { outline: none; }
 .menu-item .cap { color: var(--muted); font-size: 12px; display: inline-flex; }
 .menu-item .tick { width: 14px; height: 14px; color: var(--accent); flex: none; }
 .menu-item.foot { flex: none; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); margin-top: 2px; padding-top: 8px; color: var(--muted); }
+/* The right-click menu (Archmarshal's file tree, Drive; any app's): the menu where the pointer is, with short rows, a
+   muted icon before the words, the key at the right (.cap), and rules (<hr>) between groups. */
+.menu.cs-ctx { position: fixed; width: 216px; gap: 1px; padding: 5px; }
+.cs-ctx .menu-item { min-height: 28px; padding: 3px 9px; font-size: .9em; }
+.cs-ctx .menu-item > .lucide { color: var(--muted); }
+.cs-ctx .menu-item .cap { padding-left: 14px; white-space: nowrap; }
+.cs-ctx hr { width: auto; margin: 3px 4px; border: 0; border-top: 1px solid var(--line); }
+.cs-ctx .menu-item:disabled { opacity: .45; cursor: default; }
+.cs-ctx .menu-item:disabled:hover { background: none; }
 .menu-item.foot:hover { color: var(--ink); }
 .menu-empty { padding: 14px 9px; color: var(--muted); font-size: .9em; text-align: center; }
 .rc-send { flex: none; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; font-size: 16px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); cursor: pointer; transition: opacity .15s, transform .1s; }

@@ -31,6 +31,7 @@ import { handleTalk, talkLogged } from "./talk";
 import { afterGame, firstLook, handleGames, startGames } from "./games";
 import { cardHeld } from "./gamestate";
 import { deviceOf, handleRemote, isLocalHost } from "./remote";
+import { handleDrive } from "./drive/routes";
 import { handleMcp } from "./code/mcp";
 import { handleSpeech } from "./speech";
 import { handleVoice } from "./voice";
@@ -522,6 +523,8 @@ async function main() {
       // (Pairing a phone is answered before it's paired: remote.ts says what of it may come from where.)
       if (url.pathname.startsWith("/api/remote") && !(isLocalHost(req) && refused(req))) { try { if (await handleRemote(req, res, url.pathname, isLocalHost(req) && !refused(req), () => body(req))) return; } catch (e) { return json(res, 400, { error: (e as Error).message }); } }
       if (refused(req)) return json(res, 403, { error: "This only answers on this computer." });
+      // (Drive's files: its uploads are streamed, so it comes before anything reads the body.)
+      if (url.pathname.startsWith("/api/drive/")) { await handleDrive(req, res, url, isLocalHost(req), () => body(req)); return; }
       try { await api(req, res, url); }
       catch (e) { if (!res.headersSent) json(res, 500, { error: (e as Error).message }); else res.end(); }
       return;

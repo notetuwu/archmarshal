@@ -110,7 +110,7 @@ const mix = (a: string, b: string, pct: number) => `color-mix(in srgb, ${a}, ${b
  *  the scheme in use, the four surfaces (--bg, --sidebar, --panel, --field) are mixed with transparency by the
  *  wallpaper's strength, so the picture (a fixed layer behind everything, in the page) shows through; the same
  *  colours stay whole as `--bg-solid` &c, for what must be opaque (the terminal, the page behind the picture). An app's
- *  page never gets the transparency: it keeps its own opaque look (appThemeCss below). */
+ *  page gets the same (appThemeCss below): its frame is see-through, so it looks part of the portal. */
 export function themeVars(t: Theme, portal = true): Record<string, string> {
   const c = t.colors, dark = t.scheme === "dark";
   const wp = t.wallpaper || DEFAULT_WALLPAPER;
@@ -147,12 +147,14 @@ export function themeVars(t: Theme, portal = true): Record<string, string> {
  *  (THEME_VARS) set on :root, strongly enough to win over an app's own light and dark themes, and the font. An app
  *  that styles itself with these names follows the portal's theme without doing anything else. */
 export function appThemeCss(t: Theme): string {
-  // Not `portal`: an app's page keeps whole surfaces (it has no picture of its own behind it) and none of the
-  // wallpaper's variables.
-  const v = themeVars(t, false);
-  const names = ["--bg", "--sidebar", "--panel", "--field", "--ink", "--muted", "--line", "--line-strong", "--hover", "--accent", "--accent-ink", "--accent-soft", "--ok", "--ok-soft", "--warn", "--focus", "--shadow", "--shadow-pop", "--radius", "--radius-lg", "--radius-box", "--control-h", "--pad", "--font", "--font-size"];
+  // The portal's own surfaces, see-through over a picture as its are, and its glass: an app's frame has no background,
+  // so the picture behind the portal shows through the app's page too, and its menus and windows blur it.
+  const v = themeVars(t, true);
+  const names = ["--bg", "--sidebar", "--panel", "--field", "--bg-solid", "--sidebar-solid", "--panel-solid", "--field-solid", "--glass", "--ink", "--muted", "--line", "--line-strong", "--hover", "--accent", "--accent-ink", "--accent-soft", "--ok", "--ok-soft", "--warn", "--focus", "--shadow", "--shadow-pop", "--radius", "--radius-lg", "--radius-box", "--control-h", "--pad", "--font", "--font-size"];
   const chevron = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${encodeURIComponent(t.colors.muted)}' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`;
   return `html:root, html:root[data-theme] { ${names.map((n) => `${n}: ${v[n]};`).join(" ")} --chevron: ${chevron}; color-scheme: ${t.scheme}; }\n`
+    // (Nothing solid under the page's own see-through background, so the picture shows behind it.)
+    + `html { background: transparent; } html body { background: var(--bg); }\n`
     + `html body { font-family: ${v["--font"]}; font-size: ${v["--font-size"]}; }\n`
     + `html button.primary, html .btn { font-family: ${v["--font"]}; }\n`;
 }

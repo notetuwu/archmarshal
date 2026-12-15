@@ -12,7 +12,7 @@ export { LANGUAGES, type LanguageCode };
 export { i18n };
 
 /** One file per area of the page; `common` is the default. An area's texts go only into its own file. */
-export const NAMESPACES = ["common", "chat", "settings", "code", "codeTools", "projects", "mail", "voice"] as const;
+export const NAMESPACES = ["common", "chat", "settings", "code", "codeTools", "projects", "mail", "voice", "drive"] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
 const KEY = "portal-language";

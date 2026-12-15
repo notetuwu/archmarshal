@@ -227,6 +227,18 @@ const scopeAt = (folder: string) => scopes.get(path.resolve(folder).toLowerCase(
 
 /** The tools of code/mcp.ts as the harness names them (the server is given to it as "archmarshal"). */
 const OURS = "mcp__archmarshal__";
+/** The person's words asking for a message's work to be split among helpers: "swarm it", "zerg it", "split it into
+ *  helpers/agents", "use helpers", or "swarm"/"zerg" alone at the start or the end (and German: "teil es auf", "mit
+ *  Helfern"); never the word in passing ("a swarm of bees"). The model is then told so with the message
+ *  itself (SWARM), right where it reads the request, not in the instructions before the conversation (they'd change
+ *  for one message, and a model on this computer would have to read them all again). */
+const SWARM_WORDS = /\b(swarm|zerg)\s+(it|this|that|mode|rush)\b|^\W*(swarm|zerg)\b|\b(swarm|zerg)\W*$|\bsplit\s+(it|this|that|the\s+work)(\s+up)?\s+(into|among|between|across)\s+(several\s+)?(helpers|agents|sub-?agents)\b|\buse\s+(helpers|sub-?agents|several\s+agents)\b|\bteil\s+es\s+auf\b|\bmit\s+helfern\b/i;
+export const asksSwarm = (text: string) => SWARM_WORDS.test(text);
+/** Added to a message that asks for its work to be split among helpers. */
+const swarm = (local: boolean, n: number) => `
+
+(From the app: the user asked for this message's work to be split among helpers ("swarm it"). Do it this way. 1. Before anything else, write the request as a to-do list (TodoWrite): one item for each piece that stands by itself, with every detail the user gave for it, in their words. 2. Hand the pieces to helpers with the Task tool${local ? (n > 1 ? `, at most ${n} at once (start them in one message so they run side by side)` : ", one after another (this computer works on one thing at a time)") : ", several in one message where they don't depend on each other"}. A helper knows nothing of this conversation: give each the files it concerns, the exact names, classes and values to use, what to check before it reports (start the app and look at it, for anything that shows), and to report what it changed and what it couldn't do. 3. Don't do those pieces yourself while helpers have them. 4. When they report, check each against the list, finish or fix what's missing, and answer with what was done and what wasn't.)`;
+
 /** Added to a message sent with deep research on. */
 const RESEARCH = `
 
@@ -1063,7 +1075,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     const mine = r.chat.history.at(-1), images = mine?.role === "user" ? mine.images || [] : [];
     // (A model on this computer, in a session that starts: the folder's files go before it, folderMap.)
     const fresh = !resume && !/^\/[\w:.-]+(\s|$)/.test(r.text);
-    const begin = () => say([...pictures(images), { type: "text", text: (fresh && local ? folderMap(r.folder) : "") + (fresh ? earlier(r.chat) : "") + r.text + (r.research ? RESEARCH : "") }], null);
+    const begin = () => say([...pictures(images), { type: "text", text: (fresh && local ? folderMap(r.folder) : "") + (fresh ? earlier(r.chat) : "") + r.text + (r.research ? RESEARCH : "") + (r.allow !== "plan" && asksSwarm(r.text) ? swarm(local, readSettings().ai.localHelpers) : "") }], null);
     // (A model on this computer: the hooks that watch it are set up first, as the editor extensions set theirs up. A
     // harness that doesn't answer gets the message all the same, unwatched.)
     if (watch) {

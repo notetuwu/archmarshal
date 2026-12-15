@@ -21,7 +21,7 @@ import { Projects } from "./projects/runs";
 import { loopRun, useLoops } from "./loop/loop";
 
 /** An app with a page to show: an added one that has one, or Mail (part of the portal) once a Gmail account is connected. */
-const hasPage = (a: AppInfo) => a.enabled && (!!a.frameUrl || (a.id === "mail" && a.builtIn && a.running));
+const hasPage = (a: AppInfo) => a.enabled && (!!a.frameUrl || (a.id === "mail" && a.builtIn && a.running) || (a.id === "drive" && a.builtIn));
 /** A project lists this many chats, the ones used last; the rest are behind "Show more". */
 const MOST = 5;
 
@@ -173,7 +173,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
         <div className="side-list apps">
           {apps.filter(hasPage).map((a) => {
             return (
-              <button key={a.id} className={`nav${(view.kind === "app" && view.id === a.id) || (view.kind === "mail" && a.id === "mail") ? " on" : ""}`} onClick={() => onOpenApp(a.id)} title={t(a.running ? "sidebar.appRunning" : "sidebar.appNotRunning", { name: a.name })}>
+              <button key={a.id} className={`nav${(view.kind === "app" && view.id === a.id) || (view.kind === "mail" && a.id === "mail") || (view.kind === "drive" && a.id === "drive") ? " on" : ""}`} onClick={() => onOpenApp(a.id)} title={t(a.running ? "sidebar.appRunning" : "sidebar.appNotRunning", { name: a.name })}>
                 <AppIcon name={a.icon} /><span className="grow">{a.name}</span>{activity?.[a.id] ? <ActivityRing a={activity[a.id]} /> : (badges?.[a.id] || 0) > 0 ? <b className="count" title={t("sidebar.unread", { count: badges![a.id] })}>{badges![a.id]}</b> : <span className={`dot${a.running ? " up" : ""}`} />}
               </button>
             );

@@ -1,7 +1,7 @@
 // What Archmarshal shows when it opens, and what it keeps of where the person is.
 //
 // Three things decide, the first that has something winning:
-//   1. The address: "#chat/<id>", "#project/<id>", "#app/<id>", "#mail", "#search" (a link someone opened, or the
+//   1. The address: "#chat/<id>", "#project/<id>", "#app/<id>", "#mail", "#drive", "#search" (a link someone opened, or the
 //      address this tab had). It is kept in step with the place as the person moves (replaceState: no history entries).
 //   2. This tab's own memory (sessionStorage): what it showed last. Only a reload (or a duplicated or restored tab) has
 //      it; a new tab or window starts without. So F5 stays where it was, also on a new chat, which has no address.
@@ -21,7 +21,7 @@ function valid(v: unknown): View | null {
   const x = v as Partial<{ kind: string; id: unknown }> | null;
   if (!x || typeof x !== "object") return null;
   if (x.kind === "chat") return { kind: "chat", id: typeof x.id === "string" && ID.test(x.id) ? x.id : null };
-  if (x.kind === "search" || x.kind === "mail") return { kind: x.kind };
+  if (x.kind === "search" || x.kind === "mail" || x.kind === "drive") return { kind: x.kind };
   if ((x.kind === "project" || x.kind === "app") && typeof x.id === "string" && ID.test(x.id)) return { kind: x.kind, id: x.id };
   return null;
 }
@@ -30,7 +30,7 @@ const write = (store: () => Storage, key: string, v: View) => { try { store().se
 
 /** The place an address names ("" or anything else: none). */
 export function placeOf(hash: string): View | null {
-  const m = /^#(chat|project|app)\/(.+)$/.exec(hash) || /^#(mail|search)$/.exec(hash);
+  const m = /^#(chat|project|app)\/(.+)$/.exec(hash) || /^#(mail|drive|search)$/.exec(hash);
   if (!m) return null;
   let id = "";
   try { id = m[2] ? decodeURIComponent(m[2]) : ""; } catch { return null; }

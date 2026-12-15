@@ -10,6 +10,7 @@ import path from "node:path";
 import { DATA, readSettings } from "../store";
 import type { LiveApp, LiveTool, RunContext } from "./app";
 import { mailApp } from "./mail";
+import { driveApp } from "./drive";
 import { skillsApp } from "./skills";
 import { webApp } from "./web";
 
@@ -116,5 +117,5 @@ export async function liveApps(): Promise<LiveApp[]> {
   const list = await Promise.all(readSettings().apps.map(added));
   // (Two added apps with the same id: the first keeps it, so tool names stay unique.)
   const ids = new Set<string>();
-  return [...list.filter((a) => (ids.has(a.id) ? false : (ids.add(a.id), true))), mailApp(), webApp(), skillsApp()];
+  return [...list.filter((a) => (ids.has(a.id) ? false : (ids.add(a.id), true))), mailApp(), driveApp(), webApp(), skillsApp()];
 }

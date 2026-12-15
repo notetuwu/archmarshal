@@ -11,6 +11,7 @@ import { ExternalLink, LoaderCircle, Play, RefreshCw, RotateCw, TriangleAlert } 
 import { appThemeCss, themeVars, WALL_POS_CSS, type Theme } from "../shared/theme";
 import type { AppInfo, ChatSummary, Focus, GoPlace, ModelList, SettingsView } from "../shared/types";
 import { MailView, type MailTarget } from "./MailView";
+import { DriveView } from "./drive/DriveView";
 import { listenDesk } from "./mailDesk";
 import { ActivityIsland, useActivity } from "./Activity";
 import { ChatIsland } from "./ChatIsland";
@@ -39,7 +40,7 @@ import { setAppView, setFrontApp, setOverlays, setWhere } from "./appViews";
 import { conversationNow, talkingChats, useTalking, whenSaid } from "./voice/Talk";
 import { i18n } from "./i18n";
 
-export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "project"; id: string };
+export type View = { kind: "chat"; id: string | null } | { kind: "search" } | { kind: "app"; id: string } | { kind: "mail" } | { kind: "drive" } | { kind: "project"; id: string };
 
 function applyTheme(t: Theme) {
   const vars = themeVars(t), root = document.documentElement;
@@ -88,6 +89,8 @@ export function App() {
   // Mail, once opened, stays loaded behind the other views; `mailTarget` is an email a card asked to be shown.
   const [mailOpened, setMailOpened] = useState(false);
   const [mailTarget, setMailTarget] = useState<MailTarget | null>(null);
+  // Drive (src/drive/), the same: loaded when first opened, then kept.
+  const [driveOpened, setDriveOpened] = useState(false);
   const [chatKey, setChatKey] = useState(0);
   // The chat stays loaded behind the other views (an answer still being written goes on), so its id is kept on its own.
   const [chatId, setChatId] = useState<string | null>(null);
@@ -235,7 +238,7 @@ export function App() {
       openProject(v.id);
       // (It shows "Opening the project…" until the list has it; one that's gone isn't waited for.)
       fetch(`/api/projects/${encodeURIComponent(v.id)}`).then((r) => { if (r.status === 404) instead(o); }, () => {});
-    } else if ((v.kind === "chat" && v.id) || v.kind === "app" || v.kind === "mail") { setWaiting(o); setView(v); }
+    } else if ((v.kind === "chat" && v.id) || v.kind === "app" || v.kind === "mail" || v.kind === "drive") { setWaiting(o); setView(v); }
     else go(v);
   };
   const arriveRef = useRef(arrive);
@@ -258,8 +261,8 @@ export function App() {
   // An app (Mail too): once the apps are listed.
   useEffect(() => {
     const v = waiting?.view;
-    if (!appsIn || (v?.kind !== "app" && v?.kind !== "mail")) return;
-    const id = v.kind === "mail" ? "mail" : v.id, app = apps.find((a) => a.id === id);
+    if (!appsIn || (v?.kind !== "app" && v?.kind !== "mail" && v?.kind !== "drive")) return;
+    const id = v.kind === "mail" ? "mail" : v.kind === "drive" ? "drive" : v.id, app = apps.find((a) => a.id === id);
     if (!app || !app.enabled || (id === "mail" && !app.running)) return instead(waiting!);
     setWaiting(null);
     openApp(id);
@@ -292,13 +295,14 @@ export function App() {
   // Where the person is: kept by this tab and in the address, and (not a test's chat or project, nor one that isn't
   // known yet) as where this browser left off. Settings isn't a place: it's a window over one.
   // Which app is in front, for what a turn tells the model is on screen (appViews.ts).
-  useEffect(() => { setFrontApp(waiting ? "" : view.kind === "app" ? view.id : view.kind === "mail" ? "mail" : ""); }, [view, waiting]);
+  useEffect(() => { setFrontApp(waiting ? "" : view.kind === "app" ? view.id : view.kind === "mail" ? "mail" : view.kind === "drive" ? "drive" : ""); }, [view, waiting]);
   // And where the person is, by name, for the model of a turn: "which app am I in?" has an answer (appViews.ts).
   useEffect(() => {
     if (waiting) return;
     setWhere(view.kind === "chat" ? { kind: "chat", ...(view.id ? { id: view.id, name: chats.find((c) => c.id === view.id)?.title || "" } : {}) }
       : view.kind === "project" ? { kind: "project", id: view.id, name: pj.projects.find((p) => p.id === view.id)?.name || "" }
       : view.kind === "app" ? { kind: "app", id: view.id, name: apps.find((a) => a.id === view.id)?.name || view.id }
+      : view.kind === "drive" ? { kind: "app", id: "drive", name: "Drive" }
       : { kind: view.kind });
   }, [view, waiting, chats, pj.projects, apps]);
   useEffect(() => { setOverlays({ terminal: termOpen }); }, [termOpen]);
@@ -402,6 +406,7 @@ export function App() {
       setMailOpened(true);
       return setView({ kind: "mail" });
     }
+    if (id === "drive") { setDriveOpened(true); return setView({ kind: "drive" }); }
     const frame = frameRefs.current[id], now = frames[id], app = apps.find((a) => a.id === id);
     // One that isn't running and that the portal knows how to start is started, and shown as soon as it answers.
     if (app && !app.running && !restarting && settings?.apps.some((e) => e.url === app.url && e.start)) { setView({ kind: "app", id }); return void startShown(app); }
@@ -510,7 +515,7 @@ export function App() {
           <ActivityIsland list={activity.list} apps={apps} hiddenApp={view.kind === "app" ? view.id : ""} onOpen={(id) => openApp(id)} />
           <ChatIsland chats={chats} />{/* a chat out of sight that finished, needs you or failed */}
         </div>
-        {waiting && <div className="empty frame-wait"><LoaderCircle className="spin" /> {waiting.view.kind === "chat" ? t("app.openingChat") : ((name) => (name ? t("app.openingApp", { name }) : t("app.openingAnApp")))(apps.find((a) => a.id === (waiting.view.kind === "app" ? waiting.view.id : "mail"))?.name)}</div>}
+        {waiting && <div className="empty frame-wait"><LoaderCircle className="spin" /> {waiting.view.kind === "chat" ? t("app.openingChat") : ((name) => (name ? t("app.openingApp", { name }) : t("app.openingAnApp")))(apps.find((a) => a.id === (waiting.view.kind === "app" ? waiting.view.id : waiting.view.kind === "drive" ? "drive" : "mail"))?.name)}</div>}
         {startNote && <div className="toasts"><div className="toast"><span>{goneNote(startNote.view, startNote.from)}</span></div></div>}
         {parked && <ChatView key={parked.key} hidden chatId={parked.id} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={() => refreshChats()} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={pj.runs[parked.id]}
@@ -526,6 +531,7 @@ export function App() {
           onView={(view) => setAppView("mail", view)}
           chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
             onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} onAppChanged={() => {}} />} />}
+        {driveOpened && <DriveView hidden={view.kind !== "drive"} />}
         {view.kind === "search" && <SearchView query={searchQuery} onOpen={(id) => go({ kind: "chat", id })} />}
         {settingsDialog}
         {shownApp && (
@@ -544,8 +550,9 @@ export function App() {
         {shownApp && !frames[shownApp.id] && <div className="empty frame-wait">{restarting === shownApp.id ? <><LoaderCircle className="spin" /> {t("app.startingApp", { name: shownApp.name })}</> : restartNote || t("app.appNotRunning", { name: shownApp.name })}</div>}
         {apps.filter((a) => frames[a.id] && a.frameUrl).map((a) => {
           const key = frames[a.id].key;
+          // (Its name as aria-label, not title: a title shows as the browser's tooltip wherever the pointer rests on the app.)
           return (
-            <iframe key={`${a.id}-${key}`} className="frame" title={a.name} hidden={!(view.kind === "app" && view.id === a.id)}
+            <iframe key={`${a.id}-${key}`} className="frame" aria-label={a.name} hidden={!(view.kind === "app" && view.id === a.id)}
               ref={(el) => { frameRefs.current[a.id] = el; }} src={a.frameUrl + frames[a.id].go}
               onLoad={(e) => { sendTheme(e.currentTarget); setTimeout(() => setSilent((s) => ({ ...s, [a.id]: key })), 6000); }} />
           );

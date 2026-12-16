@@ -60,8 +60,10 @@ export function openWindow() {
 }
 
 export function openInBrowser(url: string) {
-  const [cmd, args] = process.platform === "win32" ? ["explorer.exe", [url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
-  spawn(cmd, args as string[], { stdio: "ignore", detached: true }).unref();
+  // (Windows: the URL handler, not explorer.exe, which opened a folder window for a long address such as Google's
+  // sign-in, and not cmd's `start`, which reads & as the end of the command. No shell: the address goes as it is.)
+  const [cmd, args] = process.platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+  spawn(cmd, args as string[], { stdio: "ignore", detached: true, windowsHide: true }).unref();
 }
 
 /** Quits once no page has been open for NO_PAGE_MS and no chat is working. Before the first page comes, it waits

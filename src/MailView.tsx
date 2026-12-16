@@ -20,6 +20,7 @@ import { MailSubscriptions } from "./MailSubscriptions";
 import { MailSearchInput } from "./MailSearchInput";
 import { PhoneSheet } from "./phone/Sheet";
 import { formatDateTime, formatList, formatNumber, formatTime, formatWhen, locale } from "./i18n/format";
+import { linksLeave } from "./links";
 
 interface Thread { id: string; account: string; subject: string; from: string; date: string; snippet: string; count: number; unread: boolean; starred: boolean; attachment: boolean; draft: boolean }
 interface Msg { id: string; account: string; subject: string; from: string; name: string; address: string; to: string; cc: string; replyTo: string; date: string; text: string; html: string; files: Kept[]; mine: boolean; draft: boolean; threadId: string }
@@ -74,7 +75,9 @@ function Body({ m, pictures, dark }: { m: Msg; pictures: boolean; dark: boolean 
   const { t } = useTranslation("mail");
   const doc = useMemo(() => (m.html ? page(m, pictures, dark) : ""), [m, pictures, dark]);
   if (!doc) return <pre className="mail-plain">{m.text || t("read.noText")}</pre>;
-  return <iframe key={`${pictures}${dark}`} className={`mail-frame${dark ? " dark" : ""}`} title={m.subject} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={doc} />;
+  // (In the installed app's window the frame is of this page's origin, so that its links can be sent to the default
+  // browser from here (links.ts). Scripts stay off either way: by the sandbox, and by the page's own policy above.)
+  return <iframe key={`${pictures}${dark}`} className={`mail-frame${dark ? " dark" : ""}`} title={m.subject} sandbox={`allow-popups allow-popups-to-escape-sandbox${linksLeave() ? " allow-same-origin" : ""}`} referrerPolicy="no-referrer" srcDoc={doc} />;
 }
 
 interface Props {

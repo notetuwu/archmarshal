@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/format";
 import { ArrowLeft, ArrowRight, ExternalLink, LoaderCircle, Minus, Moon, Plus, RefreshCw, Sun, TriangleAlert } from "lucide-react";
 import { friendly, getSite, rawUrl } from "./files";
+import { linksLeave } from "../links";
 
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16];
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -175,9 +176,12 @@ export function MarkdownSide({ text }: { text: string }) {
 interface SiteNote { type: "code-site"; go?: string; scroll?: number }
 /** A few lines put on top of a previewed page (as the chat's own previews do): links to the folder's other pages are
  *  told to the frame's owner instead of followed, so the address, Back and Forward know where the preview is; links to
- *  the web open in a tab of their own; and the page says how far it's scrolled, and goes back there after a reload. */
+ *  the web open in a tab of their own (from the installed app's window, in the default browser: links.ts); and the page says how far it's scrolled, and goes back there after a reload. */
 const helper = (site: string, page: string) => `<base href="${page.replace(/"/g, "%22")}"><script>(function(){var B=${JSON.stringify(site)};
-addEventListener("click",function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a||a.hasAttribute("download"))return;
+${linksLeave() ? `function away(h){try{var x=new URL(h,document.baseURI);return /^https?:$/.test(x.protocol)&&x.href.indexOf(B)!==0&&(parent.postMessage({type:"portal-link",url:x.href},"*"),true)}catch(x){return false}}
+var o=window.open;window.open=function(u){return u&&away(String(u))?null:o.apply(window,arguments)};
+["click","auxclick"].forEach(function(n){addEventListener(n,function(e){if(e.defaultPrevented||e.button>1)return;var a=e.target&&e.target.closest&&e.target.closest("a[href],area[href]");if(a&&!a.hasAttribute("download")&&away(a.getAttribute("href")))e.preventDefault()},true)});
+` : ""}addEventListener("click",function(e){if(e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey)return;var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a||a.hasAttribute("download"))return;
 var u;try{u=new URL(a.getAttribute("href"),document.baseURI)}catch(x){return}
 if(u.href.indexOf(B)!==0){if(/^https?:/.test(u.protocol)){e.preventDefault();window.open(u.href,"_blank","noopener")}return}
 var h=new URL(document.baseURI);if(u.pathname===h.pathname&&u.search===h.search){e.preventDefault();var t=u.hash?document.getElementById(decodeURIComponent(u.hash.slice(1))):null;if(t)t.scrollIntoView();else scrollTo(0,0);return}

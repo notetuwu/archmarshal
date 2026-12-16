@@ -123,7 +123,7 @@ export function started(at: number) {
 
 /** An address that may go to the default browser: http or https only, written out whole (never a file or a program). */
 export function outsideLink(u: unknown): string | null {
-  if (typeof u !== "string" || u.length > 8000) return null;
+  if (typeof u !== "string" || u.length > 30_000) return null;
   try { const x = new URL(u); return x.protocol === "http:" || x.protocol === "https:" ? x.href : null; } catch { return null; }
 }
 

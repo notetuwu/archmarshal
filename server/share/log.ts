@@ -22,6 +22,7 @@ function write(name: string, line: string) {
 /** What a request did that's worth keeping, in the same words however it was asked; "" for looking around. */
 function deed(method: string, url: URL): string {
   const p = url.pathname, q = url.searchParams, plain = (s: string | null) => String(s || "").split(/[/\\]+/).filter((x) => x && x !== ".").join("/");
+  if (p === "/api/drive/file" && method === "PUT") return `saved a new version of ${q.get("drive")} ${plain(q.get("path"))}`;
   if (p === "/api/drive/file" || (p === "/api/drive/thumb" && q.get("full") === "1")) return `${q.get("download") ? "downloaded" : "opened"} ${q.get("drive")} ${plain(q.get("path"))}`;
   if (p === "/api/drive/upload") return `uploaded ${q.get("drive")} ${plain(`${q.get("dir") || ""}/${q.get("name") || ""}`)}`;
   if (method === "POST" && (p.startsWith("/inv/") || p === "/verify-code")) return p === "/verify-code" ? "signed in with a code" : "signed in with an invite";
@@ -36,7 +37,7 @@ export function logAccess(who: string | null, method: string, url: URL, status: 
     const did = who && status < 400 ? deed(method, url).replace(/[\x00-\x1f\x7f]/g, " ").slice(0, LINE) : "";
     if (!did) return;
     const key = `${who}|${did.toLowerCase()}`;
-    if (!did.startsWith("uploaded") && now - (lately.get(key) || 0) < AGAIN) return;
+    if (!did.startsWith("uploaded") && !did.startsWith("saved") && now - (lately.get(key) || 0) < AGAIN) return;
     if (lately.size > 20_000) lately.clear();
     lately.set(key, now);
     write("drive-shares-files.log", `${at}\t${who}\t${did}\n`);

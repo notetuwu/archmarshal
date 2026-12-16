@@ -7,8 +7,9 @@
 import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatList } from "./i18n/format";
 import { ExternalLink, LoaderCircle, Pause, Play, Trash2, Unplug, Wand2 } from "lucide-react";
-import { fmtSize, shareDel, shareList, sharePause, shareResetUploads, shareSetup, shareStop, type SharesState } from "./drive/api";
+import { appLinkRevoke, fmtSize, fmtWhen, shareDel, shareList, sharePause, shareResetUploads, shareSetup, shareStop, type SharesState } from "./drive/api";
 
 export function SharingSettings({ onNote }: { onNote: (n: string) => void }) {
   const { t } = useTranslation("share");
@@ -23,6 +24,7 @@ export function SharingSettings({ onNote }: { onNote: (n: string) => void }) {
   const setup = () => { setBusy(true); shareSetup().then(look, (e) => onNote((e as Error).message)).finally(() => setBusy(false)); };
   const resetUploads = async (email: string) => { await shareResetUploads(email).catch((e) => onNote((e as Error).message)); look(); };
   const remove = async (id: string) => { await shareDel(id).catch((e) => onNote((e as Error).message)); look(); };
+  const revoke = async (id: string) => { await appLinkRevoke(id).catch((e) => onNote((e as Error).message)); look(); };
   // (Whole keys per step, as docs/i18n.md asks; only a step under way is ever shown.)
   const AT: Record<string, string> = { check: t("settings.at.check"), install: t("settings.at.install"), signin: t("settings.at.signin"), enable: t("settings.at.enable"), verify: t("settings.at.verify") };
   const HINT: Record<string, string> = { check: t("settings.atHint.check"), install: t("settings.atHint.install"), signin: t("settings.atHint.signin"), enable: t("settings.atHint.enable"), verify: t("settings.atHint.verify") };
@@ -56,7 +58,7 @@ export function SharingSettings({ onNote }: { onNote: (n: string) => void }) {
           <div className="src" key={s.id}>
             <b>{s.name}</b>
             <span className="row end"><button type="button" className="icon-btn" title={t("props.removeTip", { email: s.email })} onClick={() => void remove(s.id)}><Trash2 /></button></span>
-            <small>{s.email} · {s.role === "upload" ? t("roleUpload") : t("roleView")}{s.problem ? <> · <span className="warn" title={t("settings.goneTip", { problem: s.problem })}>{t("settings.gone")}</span></> : null}
+            <small>{s.email} · {s.role === "upload" ? t("roleUpload") : t("roleView")}{s.may?.length ? ` + ${formatList(s.may.map((p) => (p === "delete" ? t("people.mayDelete") : p === "rename" ? t("people.mayRename") : p === "move" ? t("people.mayMove") : t("people.mayMkdir"))))}` : ""}{s.problem ? <> · <span className="warn" title={t("settings.goneTip", { problem: s.problem })}>{t("settings.gone")}</span></> : null}
               {/* (What they uploaded over the last day, and a reset of the day's limit.) */}
               {shared.uploads?.[s.email] && <> · {t("settings.uploadedToday", { count: shared.uploads[s.email].files, size: fmtSize(shared.uploads[s.email].bytes) })}{" "}
                 <button type="button" className="link-btn" title={t("settings.resetUploadsTip", { email: s.email })} onClick={() => void resetUploads(s.email)}>{t("settings.resetUploads")}</button></>}
@@ -67,7 +69,24 @@ export function SharingSettings({ onNote }: { onNote: (n: string) => void }) {
       </>}
     </div></div>
 
-    {shared && (shared.shares.length > 0 || shared.funnel.on || shared.damaged) && <>
+    {/* Links for apps (server/share/applinks.ts): the owner's and the guests', each with Revoke. */}
+    {shared && (shared.applinks?.length ?? 0) > 0 && <>
+      <h2>{t("applink.settings")}</h2>
+      <p className="muted small">{t("applink.settingsHint")}</p>
+      <div className="box"><div className="rows">
+        {shared.applinks!.map((l) => (
+          <div className="src" key={l.id}>
+            <b title={l.where}>{l.label || t("applink.unnamed")} · {l.name}</b>
+            <span className="row end"><button type="button" className="btn small" title={t("applink.revokeTip")} onClick={() => void revoke(l.id)}>{t("applink.revoke")}</button></span>
+            <small>{l.by ? t("applink.byGuest", { email: l.by }) : t("applink.byOwner")} · {l.role === "edit" ? t("applink.edit") : l.role === "upload" ? t("applink.upload") : t("applink.view")} · {l.where}
+              {" · "}{l.lastUsed ? t("applink.usedOn", { when: fmtWhen(l.lastUsed) }) : t("applink.neverUsed")}
+              {l.problem ? <> · <span className="warn" title={l.problem}>{t("applink.gone")}</span></> : null}</small>
+          </div>
+        ))}
+      </div></div>
+    </>}
+
+    {shared && (shared.shares.length > 0 || (shared.applinks?.length ?? 0) > 0 || shared.funnel.on || shared.damaged) && <>
       <h2>{t("settings.stop")}</h2>
       <div className="box ph-steps">
         <div className="src">

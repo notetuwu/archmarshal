@@ -4,6 +4,8 @@ What protects a shared Drive folder, for anyone reviewing it. The code is in `se
 `server/drive/safe.ts`, `server/drive/send.ts` and `server/drive/pictures.ts`; the tests that prove each point are named beside it. A review on
 2026-12-15 found a number of holes, and three more the same day others; each is closed and has a test in
 `tests/drive-share-holes.test.ts` (called **holes** below) or `tests/drive-share-locked.test.ts` (**locked**), unless another is named.
+A review on 2026-12-16 of what guests may change and of links for apps closed more: `tests/drive-share-edit-holes.test.ts`
+(**edit-holes**).
 
 ## What's exposed, and to whom
 
@@ -85,6 +87,57 @@ Settings → Sharing; the state is in `data/drive-sharing.json` (`state.ts`). `t
   address's last share is removed, its sessions, links and known devices go too: sharing with it again later starts
   with a new invite.
 
+## Links for apps (`applinks.ts`)
+
+A program (the trip planner, on someone's own computer) can't carry a guest's HttpOnly cookie, so a guest or the owner
+can make a **link for apps** to one folder: `https://<public address>:8443/app#<token>`. `tests/drive-share-applinks.test.ts`.
+
+- **Whoever holds the link gets that access**, from anywhere, without signing in: it's like a password. It's revocable at
+  any time (the guest page's "Copy link for apps…" dialog for a guest's own, Settings → Sharing for every one), and has no
+  expiry of its own.
+- **The token**: 32 random bytes (base64url), only a SHA-256 hash stored, in `data/drive-share-applinks.json` (replaced
+  whole). It sits after the `#`, so a browser never sends it and it's never in a request line or a log; opening the link
+  in a browser shows a page saying it's for an app, and takes the token out of the address bar. A program sends it as
+  `Authorization: Bearer <token>`. Logged as `app:<address>` or `app:owner`, never the token.
+- **One set of routes**: the guest routes in `desk.ts`, with the token as a second credential next to the session cookie.
+  A request with an `Authorization` header is judged by it alone: its cookies are dropped in the front, so the two never
+  mix (a bad token with a good cookie is a 401). It may use only `state`, `list`, `children`, `file` (with `Range`),
+  `thumb`, `preview`, `meta`, `upload` and `PUT file` (below); anything that changes the folder otherwise is a 403, and it can't make links, read
+  `/api/me` or sign in. Programs send no `Origin` or `Sec-Fetch-Site`; a request that does is checked like any other.
+- **Its folder only**: `/state` answers one drive, the link's own id, whose top is the linked folder. Every path is put under
+  that folder (`inLink` in `access.ts`) after `safe.ts`'s `segments` has refused `..` and the like in it, then goes through
+  `placeIn()` as a guest's does. A link is held to the folder it was made for by its number on the disk: renamed in Drive or by a
+  guest it goes along, and another folder that takes the name isn't it. **edit-holes** Another share of the same guest, or the share's own id, is a 404.
+- **A guest's link** acts as that address, every request checked fresh against their current shares and overrides (`placeIn`,
+  `kept`, `mayUpload`): a "none" override on the folder or above closes it at once, a "view" override stops its uploads.
+  Made to only look (`role` "view"), it does no more whatever they may do, now or later (`appVisitor` leaves the rest out).
+  Removing the share removes its links; removing the address's last share removes all of theirs. Made only from a signed-in
+  session, for a folder they reach at that moment.
+- **The owner's link** acts like a share of its folder with no address: "view", "upload", or "edit" (upload and the delete
+  right, which only `PUT file` uses: it still can't delete, rename or move). It's made only for
+  a folder that could be shared (`store.ts` `shareableFolder`: not the system disk, nothing never-shared) and kept with the
+  folder's number on the disk, so another folder under its name isn't it; renaming in Drive takes it along. The front may
+  read its folder (it's one of what's shared, `front.ts`).
+- **Wrong tokens** count as failed tries, the same limit as wrong invite links (8 a minute per visitor, 300 overall), at the
+  first request and at an upload's beginning; a right token works whatever others tried.
+- **Uploads** keep all of `uploads.ts`'s limits; a guest's link counts in that guest's day, the owner's links in one of
+  their own (`app:owner`). Never in another file's place.
+- **Versions** (`etag.ts`): every file a link lists has an `etag`, also in `GET meta` and the file's `ETag` header: a hash
+  of the file's number on the disk, its size and the time it was last written (to the nanosecond). It says nothing of the
+  disk, and no file is read for it.
+- **New versions of files** (`PUT /api/drive/file`, for trips several people edit): the one exception to "never in another
+  file's place". Only through a link for apps (never a browser's session); only where it may **upload and delete** (the
+  user's choice, 2026-12-16: replacing a file needs the delete right; an upload-only link stays add-only; a "view" or
+  "none" override stops it); only `.json` files that are there, at most 25 MB, not in a folder no guest changes. It must
+  name the version it changed (`If-Match`: none is a 428, another a 412, checked when it begins and again, in line with
+  guests' other changes, just before the swap, so of two saves of one version the second gets 412). Whether the link may still do it is
+  asked again then too, and if the new version can't be put in place the old one goes back. **edit-holes** The new version is
+  written in the drive's `.trash` (which no guest sees, on the same disk), whole and marked as come from the internet,
+  then the old one is moved to the trash (**nothing is lost**: each replaced version stays there) and the new one takes its
+  place by a link that never goes over a file (one that took the name meanwhile keeps it; the new version gets a free name).
+  Recorded in Drive's activity as "update" by `app:…`. Counts in the same day of uploads.
+- **Pause** stops them with everything else; **Stop sharing** removes them all.
+
 ## Limits (`limits.ts`, all in memory)
 
 | What | Limit |
@@ -124,10 +177,11 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
   on disk** (`canonicalRel`), and case-insensitively on Windows, so `BETA`, `Beta.` or the 8.3 short name can't slip past
   one on `Beta`.
 - An override **stays with its folder**: it's kept with the folder's number on the disk (`fid`), so renaming or moving it,
-  in Archmarshal or in Explorer, doesn't open it. The old path stays closed as well. An "upload" override never passes to
-  another folder that takes the old name. **holes**
+  in Archmarshal or in Explorer, doesn't open it. The old path stays closed as well. An override that grants anything (an
+  upload, a power) never passes to another folder that takes the old name. **holes**, **guest-edit**
 - An override holds **whichever drive the folder is reached through** (a disk, and a folder of it added as a drive as well),
-  also when the closed folder lies above the other drive. An "upload" override counts only in its own drive. **holes**
+  also when the closed folder lies above the other drive. An override that grants anything counts only in its own drive.
+  **holes**, **guest-edit**
 - **A closed folder closes everything in it**: no override further down, whatever it says, opens a part of it, and the owner
   is told to open the closed one first. Otherwise the nearest override above a path holds. **holes**,
   `tests/drive-share-overrides.test.ts`
@@ -144,15 +198,30 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
 - An "upload" share counts only while its own folder is there: another that takes the name gets none of it, through a share
   of the folder above either. **holes**
 - The owner's **descriptions** of shared items are shown to guests (read only). Activity and who else has access aren't.
-- **Changes**: only uploads, only where the share or an override says "upload", always a new file (`wx`), size announced
-  up front (`Content-Length`, else 411) and enforced while streaming; a truncated upload is deleted. Everything else that
-  changes the folder is refused (403).
+- **Uploads**: only where the share or an override says "upload", always a new file (`wx`, a taken name gets " (2)"; the one
+  exception is a link for apps saving a new `.json` version where it may also delete, see Links for apps), size
+  announced up front (`Content-Length`, else 411) and enforced while streaming; a truncated upload is deleted.
+- **Other changes** (`edits.ts`): delete, rename, move and make folders are each a power of its own (`may` on a folder share
+  or an override), none by default, an "upload" share included (shares from before 2026-12-16 have none). Each is checked
+  on Archmarshal's side for every request: a guest granted it nowhere is refused before their request is read; every path
+  goes through `placeIn`; the share's own folder is never changed; the power must hold in the folder a thing lies in as well
+  (granted on a folder, it's about what's in it, also when the guest reaches that folder through a share of the one above);
+  a folder that is one of the owner's drives, or holds one, is never changed; a folder is changed whole only when the power holds for
+  everything in it and nothing in it is kept from the guest (never shared, or closed), at most 5,000 entries for all the folders of one request together; nothing in
+  `node_modules` (dot names are never shared at all); a new name goes through the same rules as an upload's; a taken name
+  is refused (a file is moved by a hard link, which fails at once on a taken name); delete goes to the drive's `.trash`,
+  which no guest reaches; nothing is moved into a folder where they may delete or rename from one where they may not
+  (**edit-holes**). One change at a time, 120 a minute per guest, 200 things per request; a folder
+  made counts in the guest's files for the day. Who asks is looked up anew when their turn comes (`guestNow`), so a right taken
+  away, or Pause, also stops what was waiting. **edit-holes**, **guest-edit**
+  (`tests/drive-share-guest-edit.test.ts`)
 
 ## What a guest may add (`upload-names.ts`)
 
 - Refused: files that act by lying in a folder (`desktop.ini`, `.lnk`, `.url`, `.scf`, `.library-ms`, `.theme`…, which make
   Explorer contact another computer), names starting with a dot, an AI's instruction files (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`…),
-  names with characters that turn the reading direction, and anything into a dot folder (`.git`, `.vscode`…) or
+  the files Archmarshal's data folder is known by (`remote.json`, `google.json`…: beside a `settings.json` one closed the folder
+  to everyone, **edit-holes**), names with characters that turn the reading direction, and anything into a dot folder (`.git`, `.vscode`…) or
   `node_modules`.
 - Refused as well: **programs and code** (`.exe`, `.dll`, `.exe.config`, `.bat`, `.ps1`, `.py`, `.js`, `package.json`, `Makefile`…),
   as an installer loads a DLL beside it and Python a `json.py` without a warning. In a zip they're let in. Names with a
@@ -199,8 +268,8 @@ Guests can upload files that are later previewed or thumbnailed.
 
 Guest requests in `data/drive-shares.log`, strangers' in `data/drive-shares-visitors.log` (time, address, method and
 path, status). What was opened, downloaded or uploaded, and sign-ins, are also in `data/drive-shares-files.log`, the same thing
-by the same guest once in ten minutes, so asking over and over doesn't push it out; and guests' uploads keep at most half
-of Drive's activity list. **holes** Each is kept to 5 MB and one older file; a line to about 400 characters; requests past the limit aren't
+by the same guest once in ten minutes, so asking over and over doesn't push it out; and what guests and links for apps did keeps at most half
+of Drive's activity list, written once per request (**edit-holes**). **holes** Each is kept to 5 MB and one older file; a line to about 400 characters; requests past the limit aren't
 written.
 
 ## Known residual risks
@@ -222,5 +291,8 @@ written.
    guest and Archmarshal's own data folder included if they lie in it; only the desk keeps those back. Archmarshal says so when sharing, but doesn't stop it. Share the folders meant for it.
 9. What guests upload may be read by an AI working with it later, and may hold text written to mislead it.
 10. Node itself answers the internet here: keep it up to date.
-11. The guest address and the phone's address are the same host on different ports, and browsers send cookies to both.
+11. A guest's link for apps can do all they can there (within reading, uploads and new `.json` versions), also what they're granted
+   later, unless they made it to only look (the user's choice, 2026-12-16). The trip planner keeps a photo folder's link in the
+   trip, so everyone the trip is shared with has it: such a link should only look.
+12. The guest address and the phone's address are the same host on different ports, and browsers send cookies to both.
    Each server checks the other's `Origin` and ignores its cookies.

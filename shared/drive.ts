@@ -23,7 +23,7 @@ export interface DriveActivityEvent {
   drive: string;
   rel: string;
   who: string;
-  what: "upload" | "delete" | "rename" | "move" | "share" | "unshare" | "override" | "desc" | "open";
+  what: "upload" | "update" | "delete" | "rename" | "move" | "mkdir" | "share" | "unshare" | "override" | "desc" | "open";
   detail: string;
 }
 

@@ -47,6 +47,7 @@ import { approve, compactCode, harnessCommands, setMode } from "./code/harness";
 import { findClaude } from "./claude";
 import { dropProxy, proxyPort, startProxies } from "./proxy";
 import { ensureSearxng, handleSearxng, searxngUrl, startSearxngIfSetUp } from "./searxng";
+import { handleMaps, startMaps } from "./maps";
 import { LocalBusy, chatForApp, modelsForApp, readyRequest } from "./local";
 import { APP_LEVEL, appOf, ports, sharedAi } from "./share";
 import { activityEvents, report } from "./activity";
@@ -301,6 +302,8 @@ async function api(req: Req, res: Res, url: URL) {
   // Strata (Settings → AI models): installed and serving, installing it, getting and running a model, stopping it.
   if (p === "/api/strata" || p.startsWith("/api/strata/")) return handleStrata(method || "GET", p, method === "GET" ? null : await body(req), (status, b) => json(res, status, b));
   // SearXNG (Settings → Web search): how it stands, setting it up, starting it, taking it away.
+  // Map data (Settings → Map data, server/maps/): the downloads, the areas kept offline, and the tiles the maps read.
+  if (p === "/api/maps" || p.startsWith("/api/maps/")) { if (await handleMaps(req, res, p, url.searchParams, () => body(req), (status, b) => json(res, status, b))) return; }
   if (p === "/api/searxng" || p.startsWith("/api/searxng/")) return handleSearxng(method || "GET", p, (status, b) => json(res, status, b));
   // Skills (Settings → Skills): the ones here, what a GitHub repository offers, getting one, switching it on and off.
   // Projects, and turns that run by themselves (shared/projects.ts).
@@ -575,6 +578,7 @@ async function main() {
   setTimeout(async () => { const auto = readSettings().ai.autoStart; if (auto.ollama) void ensureOllama(); if (auto.strata) { await firstLook(); if (cardHeld()) afterGame(); else void ensureStrata(); } }, 2500);
   // SearXNG set up here: have Docker and it running by the time an app searches.
   setTimeout(startSearxngIfSetUp, 4000);
+  setTimeout(startMaps, 5000);
   console.log(`${PROD ? `Running at http://localhost:${ports.api}` : `API on port ${ports.api}`} (data in ${DATA})`);
 }
 

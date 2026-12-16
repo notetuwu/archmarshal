@@ -10,7 +10,8 @@ import { DATA } from "../store";
 import { isPrivate, isPrivateRoot, isSystemDisk } from "../drive/private";
 import { canonicalRel, resolve, segments } from "../drive/safe";
 import { dropInvites, dropSessions } from "./tokens";
-import type { OverrideRecord, ShareRecord, ShareRole } from "../../shared/drive-share";
+import { dropLinks, followLinks } from "./applinks";
+import { cleanPowers, type GuestPower, type OverrideRecord, type ShareRecord, type ShareRole } from "../../shared/drive-share";
 
 const FILE = () => path.join(DATA, "drive-shares.json");
 const DRIVES = () => path.join(DATA, "drive.json");
@@ -32,6 +33,8 @@ function readAll(): Store {
     const sh = s.shares as unknown[], ov = s.overrides as any[];
     const shares = (sh as any[]).filter((x): x is ShareRecord => !!x && typeof x.id === "string" && typeof x.drive === "string" && typeof x.email === "string");
     const overrides = ov.filter((x): x is OverrideRecord => !!x && typeof x.id === "string" && typeof x.drive === "string" && typeof x.rel === "string" && typeof x.email === "string");
+    // (Only powers this copy knows of are kept: one it doesn't know grants nothing.)
+    for (const x of [...shares, ...overrides]) if (x.may !== undefined) x.may = cleanPowers(x.may);
     return { shares, overrides };
   }
 }
@@ -69,13 +72,21 @@ function targetOf(driveId: string, rel: string): { full: string; dir: boolean } 
   return { full, dir: st.isDirectory() };
 }
 
+function drivesNow(): { id: string; path: string }[] {
+  try { const d = JSON.parse(fs.readFileSync(DRIVES(), "utf8")); if (Array.isArray(d?.drives)) return d.drives; } catch { /* none */ }
+  return [];
+}
 /** The folder a drive is, by its id. */
 export function driveRoot(driveId: string): string {
-  let drives: { id: string; path: string }[] = [];
-  try { const d = JSON.parse(fs.readFileSync(DRIVES(), "utf8")); if (Array.isArray(d?.drives)) drives = d.drives; } catch { /* none */ }
-  const drive = drives.find((x) => x.id === driveId);
+  const drive = drivesNow().find((x) => x.id === driveId);
   if (!drive) throw Object.assign(new Error("That drive isn't set up."), { status: 409 });
   return path.resolve(drive.path);
+}
+/** Whether a folder is one of the owner's drives, or holds one: a folder of a disk can be a drive of its own as well. */
+export function holdsDrive(full: string): boolean {
+  const real = (p: string) => { try { return fold(fs.realpathSync.native(p)); } catch { return fold(path.resolve(p)); } };
+  const top = real(full);
+  return drivesNow().some((d) => { const p = real(String(d.path || "")); return p === top || p.startsWith(top + path.sep); });
 }
 
 // What no guest ever gets, whatever is shared: the drive's trash and the disk's own recycle bin (the owner's deleted
@@ -139,8 +150,18 @@ export function shareTarget(share: ShareRecord): { full: string; dir: boolean } 
   return t;
 }
 
-/** A share for a folder or a file with an email: the same drive, path and address again only changes its role. */
-export function createShare(input: { drive: string; rel: string; email: unknown; role?: ShareRole }): ShareRecord {
+/** The powers a share or an override is asked to grant (`undefined`: none were named); an error for a name that isn't one. */
+function powersAsked(x: unknown): GuestPower[] | undefined {
+  if (x === undefined || x === null) return undefined;
+  const p = cleanPowers(x);
+  if (!Array.isArray(x) || p.length !== x.length) throw Object.assign(new Error('What a guest may also do is a list of "delete", "rename", "move" and "mkdir".'), { status: 400 });
+  return p;
+}
+const FILE_ONLY = () => Object.assign(new Error("A file can only be looked at: share its folder to let them add, delete, rename or move things."), { status: 400 });
+
+/** A share for a folder or a file with an email: the same drive, path and address again only changes its role (and,
+ *  when named, what else they may do). */
+export function createShare(input: { drive: string; rel: string; email: unknown; role?: ShareRole; may?: unknown }): ShareRecord {
   const email = cleanEmail(input.email);
   if (!EMAIL_RE.test(email)) throw Object.assign(new Error("That email isn't a valid address."), { status: 400 });
   const drive = String(input.drive || "");
@@ -154,29 +175,38 @@ export function createShare(input: { drive: string; rel: string; email: unknown;
   if (shut?.role === "none") throw closedAt(shut, email);
   // (A share of a file is its view of that one file: an upload has no meaning there, so it stays "view".)
   const role: ShareRole = target.dir ? (input.role === "upload" ? "upload" : "view") : "view";
+  const may = powersAsked(input.may);
+  if (may?.length && !target.dir) throw FILE_ONLY();
   const store = readAll();
   const same = store.shares.find((x) => x.drive === drive && x.rel === rel && x.email === email);
   const fid = target.dir ? fidOf(target.full) : "";
-  if (same) { same.role = role; if (fid) same.fid = fid; else delete same.fid; if (target.dir) delete same.file; else same.file = true; same.lastSeen = Date.now(); writeAll(store); return same; }
-  const share: ShareRecord = { id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`, drive, rel, email, role, created: Date.now(), lastSeen: Date.now(), ...(fid ? { fid } : {}), ...(target.dir ? {} : { file: true as const }) };
+  if (same) { same.role = role; if (may) same.may = may; if (!target.dir) delete same.may; if (fid) same.fid = fid; else delete same.fid; if (target.dir) delete same.file; else same.file = true; same.lastSeen = Date.now(); writeAll(store); return same; }
+  const share: ShareRecord = { id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`, drive, rel, email, role, ...(may?.length ? { may } : {}), created: Date.now(), lastSeen: Date.now(), ...(fid ? { fid } : {}), ...(target.dir ? {} : { file: true as const }) };
   store.shares.push(share);
   writeAll(store);
   return share;
 }
 
-/** Changes what a share's guest may do ("view" looks, "upload" also adds files). The share it changed, or null
- *  when there's no share with that id; an error for a role that isn't one of the two. */
-export function setShareRole(id: string, role: unknown): ShareRecord | null {
-  if (role !== "view" && role !== "upload") throw Object.assign(new Error('A share lets its guest look ("view") or add files ("upload").'), { status: 400 });
+/** Changes what a share's guest may do: its role ("view" looks, "upload" also adds files) and what else (`may`), each
+ *  left as it is when not given. The share it changed, or null when there's no share with that id; an error for a role
+ *  or a power that isn't one. */
+export function setShareAccess(id: string, change: { role?: unknown; may?: unknown }): ShareRecord | null {
+  const { role } = change;
+  if (role !== undefined && role !== "view" && role !== "upload") throw Object.assign(new Error('A share lets its guest look ("view") or add files ("upload").'), { status: 400 });
+  const may = powersAsked(change.may);
+  if (role === undefined && may === undefined) throw Object.assign(new Error("Say what they may do."), { status: 400 });
   const store = readAll();
   const share = store.shares.find((x) => x.id === id);
   if (!share) return null;
   // (A share of a file is a look at that file, as createShare keeps it.)
-  if (role === "upload" && !shareTarget(share).dir) throw Object.assign(new Error("A file can only be looked at: share its folder to let them add files."), { status: 400 });
-  share.role = role;
+  if ((role === "upload" || may?.length) && !shareTarget(share).dir) throw FILE_ONLY();
+  if (role) share.role = role;
+  if (may) { if (may.length) share.may = may; else delete share.may; }
   writeAll(store);
   return share;
 }
+/** The same for its role alone. */
+export const setShareRole = (id: string, role: unknown): ShareRecord | null => setShareAccess(id, { role: role ?? null });
 
 /** Takes a share away: its guest fails on their next request and its unused links are void. An address nothing is
  *  shared with any more is signed out everywhere, so sharing with it again later starts with a new invite. */
@@ -187,7 +217,8 @@ export function removeShare(id: string): boolean {
   store.shares = store.shares.filter((x) => x.id !== id);
   writeAll(store);
   dropInvites(id);
-  if (!store.shares.some((x) => x.email === gone.email)) dropSessions(gone.email);
+  dropLinks({ share: id }); // (Its links for apps open nothing any more: they go.)
+  if (!store.shares.some((x) => x.email === gone.email)) { dropSessions(gone.email); dropLinks({ email: gone.email }); }
   return true;
 }
 /** Takes everything away: every share, override, unused link and session (Settings → Sharing → Stop sharing). */
@@ -195,6 +226,7 @@ export function removeAllShares(): void {
   writeAll({ shares: [], overrides: [] });
   dropInvites();
   dropSessions();
+  dropLinks("all");
 }
 
 /** The owner renamed or moved something in Drive: its shares and overrides, and those under it, go along. */
@@ -205,6 +237,7 @@ export function followMove(drive: string, from: string, to: string): void {
   let store: Store;
   try { store = readAll(); } catch (e) { console.error("[share]", (e as Error).message); return; }
   let changed = false;
+  const were = store.shares.map(({ id, drive, rel }) => ({ id, drive, rel }));
   for (const x of [...store.shares, ...store.overrides]) {
     if (x.drive !== drive) continue;
     const rel = segments(x.rel).join("/"), f = fold(rel);
@@ -213,6 +246,8 @@ export function followMove(drive: string, from: string, to: string): void {
     changed = true;
   }
   if (changed) try { writeAll(store); } catch (e) { console.error("[share]", (e as Error).message); }
+  // (Links for apps go along too.)
+  try { followLinks(drive, from, to, fold, (s) => segments(s), were); } catch (e) { console.error("[share]", (e as Error).message); }
 }
 
 let lastSeenWrite = 0;
@@ -244,7 +279,7 @@ function idOf(full: string): Id {
     return { fid: st.ino ? `${st.dev}:${st.ino}` : "", born: st.isFile() && st.birthtimeNs > 0n ? `${st.dev}:${st.birthtimeNs}` : "" };
   } catch { return { fid: "", born: "" }; }
 }
-const fidOf = (full: string): string => idOf(full).fid;
+export const fidOf = (full: string): string => idOf(full).fid;
 /** What one request has looked up already: files and folders, a drive's real folder, and the override set at a folder. */
 export interface Seen { ids: Map<string, Id>; tops: Map<string, string>; at: Map<string, OverrideRecord | null> }
 export const newSeen = (): Seen => ({ ids: new Map(), tops: new Map(), at: new Map() });
@@ -320,15 +355,18 @@ function placeOf(o: OverrideRecord): string {
   return p;
 }
 
-const STRICT: Record<OverrideRecord["role"], number> = { none: 0, view: 1, upload: 2 };
+/** Whether an override gives anything beyond looking (an upload, or one of the powers). */
+export const grants = (o: OverrideRecord): boolean => o.role === "upload" || (o.role !== "none" && !!o.may?.length);
+/** How much an override gives: of two set on the same thing, the one that gives less holds. */
+const strict = (o: OverrideRecord): number => (o.role === "none" ? 0 : 1 + (o.role === "upload" ? 1 : 0) + (o.may?.length || 0));
 /** The override one address has at a path of a drive: the one set exactly there, or — when none is — the deepest of
  *  those above it (an override on a folder holds for the whole folder under it). But a folder that's closed ("none")
  *  closes everything in it, whatever is set further down. `null` when there's none: the shares' union answers. One folder can be in two drives (a disk, and a folder of it added as well): what was set through the
- *  other one holds too, also on a folder above this drive, but only to take away ("upload" is for its own drive).
+ *  other one holds too, also on a folder above this drive, but only to take away (what grants — an upload, a power — is for its own drive).
  *  `root` is the drive's folder and `at` the path in it, spelled as on the disk (safe.ts's canonicalRel).
  *  `seen` keeps what's been looked up between calls of one request (always with the same overrides). */
 export function overrideAt(ovs: OverrideRecord[], drive: string, root: string, at: string, seen: Seen = newSeen()): OverrideRecord | null {
-  const mine = ovs.filter((o) => o.drive === drive || o.role !== "upload");
+  const mine = ovs.filter((o) => o.drive === drive || !grants(o));
   if (!mine.length) return null;
   const parts = at.split("/").filter(Boolean);
   const strictest = (full: string, here: string | null): OverrideRecord | null => {
@@ -341,8 +379,8 @@ export function overrideAt(ovs: OverrideRecord[], drive: string, root: string, a
       if (o.drive !== drive) return !!full && placeOf(o) === fold(full);
       if (here === null || fold(segments(o.rel).join("/")) !== here) return false;
       // (By its name alone, another folder never gets more than the share gives: only its closing holds.)
-      return o.role !== "upload" || !o.fid || !n;
-    }).sort((a, b) => STRICT[a.role] - STRICT[b.role])[0] || null;
+      return !grants(o) || !o.fid || !n;
+    }).sort((a, b) => strict(a) - strict(b))[0] || null;
     seen.at.set(key, hit);
     return hit;
   };
@@ -376,16 +414,21 @@ export function closedAbove(ovs: OverrideRecord[], drive: string, root: string, 
 /** Sets (or changes) what one address gets at one path: "view" or "upload" replace the shares' union there, "none"
  *  removes access. One override per folder and address, whichever drive it's reached through — the same one again only
  *  changes its role. */
-export function setOverride(input: { drive: string; rel: string; email: unknown; role: unknown }): OverrideRecord {
+export function setOverride(input: { drive: string; rel: string; email: unknown; role: unknown; may?: unknown }): OverrideRecord {
   const email = cleanEmail(input.email);
   if (!EMAIL_RE.test(email)) throw Object.assign(new Error("That email isn't a valid address."), { status: 400 });
   if (input.role !== "view" && input.role !== "upload" && input.role !== "none") throw Object.assign(new Error('An override says "view", "upload" or "none".'), { status: 400 });
+  const asked = input.role === "none" ? [] : powersAsked(input.may);
   const drive = String(input.drive || "");
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(drive)) throw Object.assign(new Error("Which drive?"), { status: 400 });
   let rel: string;
   try { rel = segments(input.rel).join("/"); } catch (e) { throw Object.assign(new Error((e as Error).message), { status: 400 }); }
   let full = "", id: Id = { fid: "", born: "" };
   try { full = resolve(driveRoot(drive), rel); id = idOf(full); } catch { /* not there: kept by its path */ }
+  // (A file is looked at, or not: nothing is added to it, renamed in it or moved out of it.)
+  let isFile = false;
+  try { isFile = !!full && fs.statSync(full).isFile(); } catch { /* not there */ }
+  if (asked?.length && isFile) throw FILE_ONLY();
   const { fid, born } = id;
   if (input.role !== "none" && fid) {
     const root = driveRoot(drive), shut = closedAbove(overridesOf(email), drive, root, canonicalRel(root, rel));
@@ -396,13 +439,15 @@ export function setOverride(input: { drive: string; rel: string; email: unknown;
   const same = store.overrides.find(isIt);
   if (same) {
     same.role = input.role as OverrideRecord["role"]; same.drive = drive; same.rel = rel;
+    const may = asked ?? (isFile ? [] : cleanPowers(same.may));
+    if (may.length) same.may = may; else delete same.may;
     if (fid) same.fid = fid;
     if (born) { same.born = born; same.sole = isSole(full, born); } else { delete same.born; delete same.sole; }
     store.overrides = store.overrides.filter((x) => x === same || !isIt(x));
     writeAll(store);
     return same;
   }
-  const o: OverrideRecord = { id: `o${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`, drive, rel, email, role: input.role as OverrideRecord["role"], ...(fid ? { fid } : {}), ...(born ? { born, sole: isSole(full, born) } : {}) };
+  const o: OverrideRecord = { id: `o${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`, drive, rel, email, role: input.role as OverrideRecord["role"], ...(asked?.length ? { may: asked } : {}), ...(fid ? { fid } : {}), ...(born ? { born, sole: isSole(full, born) } : {}) };
   store.overrides.push(o);
   writeAll(store);
   return o;
@@ -421,4 +466,20 @@ export function removeOverride(drive: string, rel: string, email: unknown): bool
   store.overrides = left;
   writeAll(store);
   return true;
+}
+
+/** A folder the owner may make a link for apps to (applinks.ts): checked as createShare checks a share — inside the
+ *  drive, there, not the system's disk, never-shared nothing — and a folder. Its path as kept, and its number on the disk. */
+export function shareableFolder(driveIn: unknown, relIn: unknown): { drive: string; rel: string; fid: string; full: string } {
+  const drive = String(driveIn || "");
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(drive)) throw Object.assign(new Error("Which drive?"), { status: 400 });
+  let rel: string;
+  try { rel = segments(relIn ?? "").join("/"); } catch (e) { throw Object.assign(new Error((e as Error).message), { status: 400 }); }
+  const target = targetOf(drive, rel), root = driveRoot(drive);
+  if (!target.dir) throw Object.assign(new Error("A link for apps is for a folder."), { status: 400 });
+  if (isSystemDisk(target.full)) throw Object.assign(new Error("That disk can't be shared: your system, programs and sign-ins are on it. Share single folders of it."), { status: 400 });
+  if (neverShared(root, canonicalRel(root, rel))) throw Object.assign(new Error("That can't be shared: it's where passwords, keys or sign-ins are kept, Archmarshal's own data, or deleted files."), { status: 400 });
+  const fid = fidOf(target.full);
+  if (!fid) throw Object.assign(new Error("That folder can't be told apart from others on its disk, so it can't have a link for apps."), { status: 400 });
+  return { drive, rel, fid, full: target.full };
 }

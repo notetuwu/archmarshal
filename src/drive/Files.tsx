@@ -9,10 +9,11 @@
 // to its file details. A file opens in the viewer, beside the list or in a window; dragging rows onto a folder moves
 // them (dragCard.ts draws what's seen of it). A guest (guest.ts) has the same list, sidebar and viewer, without what changes the folder (upload only where
 // their share allows it).
-import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Download, ExternalLink, FilePlus, FolderOpen, FolderPlus, HardDrive, Info, LayoutGrid, List, Menu, Pencil, Palette, RefreshCw, Search, Share2, Trash2, Upload, X } from "lucide-react";
+import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Download, ExternalLink, FilePlus, FolderOpen, FolderPlus, HardDrive, Info, KeyRound, LayoutGrid, List, Menu, Pencil, Palette, RefreshCw, Search, Share2, Trash2, Upload, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DriveEntry, DriveGroupBy, DriveSortKey } from "../../shared/drive";
+import type { GuestMay } from "../../shared/drive-share";
 import { collator, formatDate } from "../i18n/format";
 import { fileUrl, viewUrl, fmtSize, fmtWhen, folderColourDel, folderColourPut, folderColoursGet, get, q as onDrive, recordOpened, send, thumbUrl, typeName } from "./api";
 import { ColourDialog } from "./ColourDialog";
@@ -24,6 +25,7 @@ import { useDrive } from "./DriveView";
 import { FileGlyph } from "./FileGlyph";
 import { GUEST } from "./guest";
 import { ManageDialog } from "./ManageDialog";
+import { AppLinkDialog } from "./AppLinkDialog";
 import { NameDialog } from "./NameDialog";
 import { Viewer, type ViewItem } from "./Viewer";
 import { openPictures } from "../PictureView";
@@ -39,6 +41,10 @@ export function Files() {
   const { t } = useTranslation("drive");
   const { state, sel, go, up, back, fwd, canBack, canFwd, toast, uploadInto, version, changed, openSide, active, canUpload, setCanUpload } = useDrive();
   const [entries, setEntries] = useState<DriveEntry[] | null>(null);
+  // What may be changed in the folder on screen: everything for the owner; for a guest, what the share grants there
+  // (its listing says; the share server checks each change again).
+  const [guestMay, setGuestMay] = useState<GuestMay | null>(null);
+  const can = GUEST ? { delete: !!guestMay?.delete, rename: !!guestMay?.rename, move: !!guestMay?.move, mkdir: !!guestMay?.mkdir } : { delete: true, rename: true, move: true, mkdir: true };
   const [find, setFind] = useState("");
   const [sortKeys, setSortKeys] = useState<DriveSortKey[]>([{ by: "name", dir: 1 }]);
   const [group, setGroup] = useState<DriveGroupBy>(() => kept("drive-group", "none"));
@@ -59,6 +65,9 @@ export function Files() {
   const [ctx, setCtx] = useState<{ x: number; y: number; items: CtxItem[] } | null>(null);
   const [askFolder, setAskFolder] = useState(false);
   const [manage, setManage] = useState<{ rel: string; name: string; dir: boolean } | null>(null);
+  // (A link for apps to a folder: the owner's, or a guest's as them, AppLinkDialog.)
+  const [appLink, setAppLink] = useState<{ rel: string; name: string } | null>(null);
+  const appLinkItem = (r: string, name: string): CtxItem => ({ id: "applink", icon: KeyRound, label: t("menu.appLink"), onPick: () => setAppLink({ rel: r, name }) });
   // The colours folders wear (server/drive/folder-colours.ts): { rel: "#rrggbb" }, read again when files changed.
   const [colours, setColours] = useState<Record<string, string>>({});
   const [colouring, setColouring] = useState<string | null>(null);
@@ -73,8 +82,8 @@ export function Files() {
   useEffect(() => {
     if (!sel.drive) return;
     let live = true;
-    get<{ entries: DriveEntry[]; upload?: boolean }>(`/list${onDrive(sel.drive)}${sel.rel ? `&dir=${encodeURIComponent(sel.rel)}` : ""}${find ? `&q=${encodeURIComponent(find)}` : ""}`)
-      .then((r) => { if (live) { setEntries(r.entries); if (GUEST) setCanUpload(!!r.upload); } }, (e) => { if (live) { setEntries([]); fail(e); } });
+    get<{ entries: DriveEntry[]; upload?: boolean; may?: GuestMay }>(`/list${onDrive(sel.drive)}${sel.rel ? `&dir=${encodeURIComponent(sel.rel)}` : ""}${find ? `&q=${encodeURIComponent(find)}` : ""}`)
+      .then((r) => { if (live) { setEntries(r.entries); if (GUEST) { setCanUpload(!!r.upload); setGuestMay(r.may || null); } } }, (e) => { if (live) { setEntries([]); fail(e); } });
     return () => { live = false; };
   }, [sel.drive, sel.rel, find, version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSelected(new Set()); anchor.current = null; }, [sel.drive, sel.rel]);
@@ -92,7 +101,7 @@ export function Files() {
   // nothing selected, the folder panel "Properties" on blank space left. Navigation clears that panel.
   useEffect(() => { setFolderPanel(null); }, [sel.drive, sel.rel]);
   const selEntry = selected.size === 1 ? byName.get([...selected][0]) || null : null;
-  const drag = useDragSelect({ selected, movable: !GUEST, select: (names, near) => { setSelected(names); setFolderPanel(null); if (near !== undefined) anchor.current = near; } });
+  const drag = useDragSelect({ selected, movable: can.move, select: (names, near) => { setSelected(names); setFolderPanel(null); if (near !== undefined) anchor.current = near; } });
   const shown: DetailsInfo | null = selEntry
     ? { entry: selEntry, rel: rel(selEntry.name), name: selEntry.name }
     : folderPanel ? { entry: null, rel: folderPanel.rel, name: folderPanel.name } : null;
@@ -183,8 +192,8 @@ export function Files() {
       if ((e.target as HTMLElement).closest?.("input, textarea, dialog, .dv-ctx, [contenteditable]") || ctx) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); setSelected(new Set(sorted.map((x) => x.name))); }
       else if (e.key === "F5") { e.preventDefault(); changed(); }
-      else if (e.key === "F2" && selected.size === 1 && !GUEST) { e.preventDefault(); startRename([...selected][0]); }
-      else if (e.key === "Delete" && selected.size && !GUEST) { e.preventDefault(); void doDelete([...selected]); }
+      else if (e.key === "F2" && selected.size === 1 && can.rename) { e.preventDefault(); startRename([...selected][0]); }
+      else if (e.key === "Delete" && selected.size && can.delete) { e.preventDefault(); void doDelete([...selected]); }
       else if (e.key === "Escape" && selected.size) { setSelected(new Set()); anchor.current = null; }
       else if (e.key === "Enter" && e.altKey) { e.preventDefault(); if (selected.size === 1) setScrollFacts((n) => n + 1); else showFolderDetails(); }
       else if (e.key === "Enter" && selected.size === 1) { const one = byName.get([...selected][0]); if (one) openEntry(one); }
@@ -204,7 +213,8 @@ export function Files() {
     { id: "sort", icon: ArrowDown, label: t("menu.sortBy"), sub: (["name", "date", "type", "size"] as const).map((by) => ({ id: by, label: colName(by), tick: sortKeys[0]?.by === by, onPick: () => sortBy(by, false) })) },
     { id: "group", icon: List, label: t("menu.groupBy"), sub: ([["none", t("menu.groupNone")], ["type", t("menu.groupType")], ["date", t("menu.groupDate")]] as const).map(([g, label]) => ({ id: g, label, tick: group === g, onPick: () => setGroupKept(g) })) },
     { id: "refresh", icon: RefreshCw, label: t("menu.refresh"), keys: "F5", onPick: changed },
-    ...(GUEST ? [] : [{ id: "sep", sep: true }, { id: "new", icon: FilePlus, label: t("menu.new"), sub: [
+    // (A guest makes folders where it's granted, and nothing else new: a text file is an upload, and that has its button.)
+    ...(GUEST ? (can.mkdir ? [{ id: "sep", sep: true }, { id: "newFolder", icon: FolderPlus, label: t("menu.newFolder"), onPick: () => setAskFolder(true) }] as CtxItem[] : []) : [{ id: "sep", sep: true }, { id: "new", icon: FilePlus, label: t("menu.new"), sub: [
       { id: "folder", icon: FolderPlus, label: t("menu.newFolder"), onPick: () => setAskFolder(true) },
       { id: "text", icon: FilePlus, label: t("menu.newText"), onPick: () => void newText() },
     ] }] as CtxItem[]),
@@ -216,6 +226,10 @@ export function Files() {
     if (GUEST) return [
       { id: "open", icon: e.dir ? FolderOpen : AppWindow, label: t("menu.open"), keys: "Enter", onPick: () => openEntry(e) },
       ...(files.length ? [{ id: "download", icon: Download, label: files.length > 1 ? t("menu.downloadMany", { count: files.length }) : t("menu.download"), onPick: () => files.forEach(download) }] : []),
+      ...(e.dir && !many ? [appLinkItem(rel(e.name), e.name)] : []),
+      ...(can.rename || can.delete ? [{ id: "sep1", sep: true }] as CtxItem[] : []),
+      ...(can.rename && !many ? [{ id: "rename", icon: Pencil, label: t("menu.rename"), keys: "F2", onPick: () => startRename(e.name) }] : []),
+      ...(can.delete ? [{ id: "delete", icon: Trash2, label: many ? t("menu.deleteMany", { count: names.length }) : t("menu.delete"), keys: "Del", onPick: () => void doDelete(names) }] : []),
       ...(many ? [] : [props]),
       { id: "sep2", sep: true },
       ...folderMenu(),
@@ -225,6 +239,7 @@ export function Files() {
       ...(files.length ? [{ id: "download", icon: Download, label: files.length > 1 ? t("menu.downloadMany", { count: files.length }) : t("menu.download"), onPick: () => files.forEach(download) }] : []),
       { id: "reveal", icon: ExternalLink, label: t("menu.reveal"), onPick: reveal(rel(e.name)) },
       ...(!many ? [{ id: "share", icon: Share2, label: t("menu.share"), onPick: () => setManage({ rel: rel(e.name), name: e.name, dir: e.dir }) }] : []),
+      ...(e.dir && !many ? [appLinkItem(rel(e.name), e.name)] : []),
       ...(e.dir && !many ? [{ id: "colour", icon: Palette, label: t("menu.colour"), onPick: () => setColouring(rel(e.name)) }] : []),
       { id: "sep1", sep: true },
       ...(many ? [] : [{ id: "rename", icon: Pencil, label: t("menu.rename"), keys: "F2", onPick: () => startRename(e.name) }]),
@@ -235,8 +250,10 @@ export function Files() {
       ...folderMenu(),
     ];
   };
-  const bgMenu = (): CtxItem[] => GUEST ? [...folderMenu(), { id: "sep3", sep: true }, { id: "props", icon: Info, label: t("menu.properties"), keys: "Alt+Enter", onPick: showFolderDetails }] : [...folderMenu(), { id: "sep3", sep: true },
+  const here = sel.rel.split("/").pop() || drive?.name || "";
+  const bgMenu = (): CtxItem[] => GUEST ? [...folderMenu(), { id: "sep3", sep: true }, appLinkItem(sel.rel, here), { id: "props", icon: Info, label: t("menu.properties"), keys: "Alt+Enter", onPick: showFolderDetails }] : [...folderMenu(), { id: "sep3", sep: true },
     { id: "share", icon: Share2, label: t("menu.share"), onPick: () => setManage({ rel: sel.rel, name: sel.rel.split("/").pop() || drive?.name || "", dir: true }) },
+    appLinkItem(sel.rel, here),
     { id: "props", icon: Info, label: t("menu.properties"), keys: "Alt+Enter", onPick: showFolderDetails },
     { id: "reveal", icon: ExternalLink, label: t("menu.reveal"), onPick: reveal(sel.rel) }];
 
@@ -266,7 +283,7 @@ export function Files() {
   };
   const takes = (e: DriveEntry) => (ev: React.DragEvent) => { if (e.dir && !dragged.has(e.name) && ev.dataTransfer.types.includes("text/drive-entry")) { ev.preventDefault(); setDropOn(e.name); card.current?.over(true); } };
   const rowEvents = (e: DriveEntry) => ({
-    draggable: !GUEST && renaming !== e.name,
+    draggable: can.move && renaming !== e.name,
     "data-name": e.name,
     onDragStart: (ev: React.DragEvent<HTMLElement>) => {
       if (drag.pressed.current) return ev.preventDefault();
@@ -281,7 +298,7 @@ export function Files() {
     onDragLeave: (ev: React.DragEvent<HTMLElement>) => { if (ev.currentTarget.contains(ev.relatedTarget as Node | null)) return; if (e.dir) card.current?.over(false); setDropOn((d) => (d === e.name ? null : d)); },
     onDrop: (ev: React.DragEvent<HTMLElement>) => {
       setDropOn(null);
-      if (!e.dir || GUEST || dragged.has(e.name)) return;
+      if (!e.dir || !can.move || dragged.has(e.name)) return;
       let names: string[] = [];
       try { names = JSON.parse(ev.dataTransfer.getData("text/drive-entry") || "[]"); } catch { /* not ours */ }
       if (names.length) { ev.preventDefault(); ev.stopPropagation(); dropped.current = true; card.current?.into(ev.currentTarget); void doMove(names, rel(e.name)); }
@@ -347,7 +364,7 @@ export function Files() {
         <label className="dv-find"><Search /><input placeholder={t("bar.findPlaceholder")} value={find} onChange={(e) => setFind(e.target.value)} />{find && <button type="button" className="icon-btn" title={t("bar.clearTip")} onClick={() => setFind("")}><X /></button>}</label>
         <button type="button" className="icon-btn" title={t("bar.refreshTip")} onClick={changed}><RefreshCw /></button>
         <button type="button" className="icon-btn" title={grid ? t("bar.listTip") : t("bar.gridTip")} onClick={() => setGridKept(!grid)}>{grid ? <List /> : <LayoutGrid />}</button>
-        {!GUEST && <button type="button" className="icon-btn" title={t("bar.newFolderTip")} onClick={() => setAskFolder(true)}><FolderPlus /></button>}
+        {can.mkdir && <button type="button" className="icon-btn" title={t("bar.newFolderTip")} onClick={() => setAskFolder(true)}><FolderPlus /></button>}
         {canUpload && <button type="button" className="btn primary small" title={t("bar.uploadTip")} onClick={() => filePick.current?.click()}><Upload />{t("bar.upload")}</button>}
         <input ref={filePick} type="file" multiple hidden onChange={(e) => { if (e.target.files?.length) void uploadInto(e.target.files); e.target.value = ""; }} />
       </div>
@@ -376,6 +393,7 @@ export function Files() {
       {ctx && <CtxMenu x={ctx.x} y={ctx.y} items={ctx.items} onClose={() => setCtx(null)} />}
       {askFolder && <NameDialog title={t("dialog.newFolder")} label={t("dialog.folderName")} placeholder={t("dialog.folderPlaceholder")} submit={t("dialog.create")} onClose={() => setAskFolder(false)}
         onDone={(name) => send(`/mkdir${onDrive(sel.drive)}`, { dir: sel.rel, name }).then(changed, fail)} />}
+      {appLink && <AppLinkDialog drive={sel.drive} rel={appLink.rel} name={appLink.name} onClose={() => setAppLink(null)} />}
       {manage && <ManageDialog drive={sel.drive} rel={manage.rel} name={manage.name} dir={manage.dir} onClose={() => setManage(null)} onChange={changed} />}
       {colouring !== null && <ColourDialog title={t("dialog.colourFolder")} initial={colours[colouring] || FOLDER_DEFAULT} allowClear onClose={() => setColouring(null)}
         onDone={(c) => (c === null

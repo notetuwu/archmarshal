@@ -18,6 +18,9 @@ export const setPublicBase = (url: string) => { publicBase = String(url || "").t
 export const setLocalBase = (url: string) => { localBase = String(url || "").trim().replace(/\/+$/, ""); };
 /** The address an invite link is written with: the public one, or this computer's. "" when neither is known. */
 export const baseFor = () => publicBase || localBase;
+/** A link for apps (applinks.ts) as it's handed out: the public address only (a program elsewhere can't reach this
+ *  computer's), the token in the fragment, so it's never in a request line or a log. "" while there's no public address. */
+export const appLinkUrl = (token: string) => (publicBase ? `${publicBase}/app#${token}` : "");
 
 /** Hands one email to the hook: true when it was there to take it. */
 export async function deliverMail(mail: { to: string; subject: string; text: string }): Promise<boolean> {

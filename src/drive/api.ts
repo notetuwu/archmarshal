@@ -4,7 +4,7 @@ import { api, post, put } from "../api";
 import { formatDateTime, formatNumber } from "../i18n/format";
 import i18n from "i18next";
 import type { DriveActivityEvent, DriveEntry } from "../../shared/drive";
-import type { OverrideRole, ShareRecord, ShareRole } from "../../shared/drive-share";
+import type { GuestPower, OverrideRole, ShareRecord, ShareRole } from "../../shared/drive-share";
 
 export const get = <T,>(path: string) => api<T>(`/api/drive${path}`);
 export const send = <T,>(path: string, body: unknown = {}) => post<T>(`/api/drive${path}`, body);
@@ -61,13 +61,13 @@ export function upload(drive: string, dir: string, file: File, onProgress: (frac
  *  and `effective` come with it too: an override for that address at the folder asked about (the one exactly at it,
  *  or the deepest above it) — else the share's own role. `closedBy`: the folder above that is closed to them, which
  *  closes this one too. */
-export interface ShareView extends ShareRecord { name: string; problem: string; inherited?: boolean; ancestor?: string; overridden?: boolean; effective?: OverrideRole; closedBy?: string }
+export interface ShareView extends ShareRecord { name: string; problem: string; inherited?: boolean; ancestor?: string; overridden?: boolean; effective?: OverrideRole; /** What else they may do here (the override's, else the share's). */ effectiveMay?: GuestPower[]; closedBy?: string }
 export interface FunnelState { setup: { step: "check" | "install" | "signin" | "enable" | "verify" | "done" | "failed"; link?: string; error?: string } | null; address: string; port: number; running: boolean;
   /** Set up (it comes back by itself after a restart); paused by the owner; stopped here, with Tailscale yet to confirm that the public address is gone. */
   on: boolean; paused: boolean; closing: boolean }
 /** An address an invite has gone to before (server/share/known.ts): for the dialog's autocomplete. */
 export interface KnownEmail { email: string; invited: number }
-export interface SharesState { shares: ShareView[]; /** The list is there but can't be read: nothing is shared, and only Stop sharing helps. */ damaged?: boolean; /** Whether Windows' own lock is on the processes strangers reach (null: none started yet). */ locked?: boolean | null; /** What each guest uploaded over the last day (the list of all shares only). */ uploads?: Record<string, { files: number; bytes: number }>; known: KnownEmail[]; funnel: FunnelState; mail: { connected: boolean; account: string }; tailscale: { installed: boolean; state: string; name: string; funnel: boolean } }
+export interface SharesState { shares: ShareView[]; /** Every link for apps, the owner's and the guests' (the list of all shares only). */ applinks?: AppLinkView[]; /** The list is there but can't be read: nothing is shared, and only Stop sharing helps. */ damaged?: boolean; /** Whether Windows' own lock is on the processes strangers reach (null: none started yet). */ locked?: boolean | null; /** What each guest uploaded over the last day (the list of all shares only). */ uploads?: Record<string, { files: number; bytes: number }>; known: KnownEmail[]; funnel: FunnelState; mail: { connected: boolean; account: string }; tailscale: { installed: boolean; state: string; name: string; funnel: boolean } }
 export interface ShareInvite { token: string; expires: number; link: string; sent: boolean }
 /** A share with its invite: one address of a POST /api/drive-shares (several at once: one of these each). */
 export interface ShareMade { share: ShareView; invite: ShareInvite | null }
@@ -78,8 +78,9 @@ export const shareList = () => api<SharesState>("/api/drive-shares");
 export const shareCovering = (drive: string, rel: string) => api<SharesState>(`/api/drive-shares?drive=${encodeURIComponent(drive)}&rel=${encodeURIComponent(rel)}`);
 /** Shares a folder with one address (`email`) or several (`emails`); `share`/`invite` are the first of them,
  *  `shares`/`invites` all of them (one share and one invite per address). */
-export const shareCreate = (body: { drive: string; rel: string; email?: string; emails?: string[]; role?: ShareRole }) => post<ShareMade & { shares: ShareView[]; invites: (ShareInvite | null)[] }>("/api/drive-shares", body);
-export const sharePatch = (id: string, role: ShareRole) => api<{ share: ShareView }>(`/api/drive-shares/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ role }) });
+export const shareCreate = (body: { drive: string; rel: string; email?: string; emails?: string[]; role?: ShareRole; may?: GuestPower[] }) => post<ShareMade & { shares: ShareView[]; invites: (ShareInvite | null)[] }>("/api/drive-shares", body);
+/** Changes what a share's guest may do: its role, what else (`may`), or both; what isn't given stays. */
+export const sharePatch = (id: string, change: { role?: ShareRole; may?: GuestPower[] }) => api<{ share: ShareView }>(`/api/drive-shares/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(change) });
 export const shareDel = (id: string) => api<{ ok: true }>(`/api/drive-shares/${encodeURIComponent(id)}`, { method: "DELETE" });
 /** Lets a guest upload a full day's worth again (Settings → Sharing). */
 export const shareResetUploads = (email: string) => post<{ ok: true }>("/api/drive-shares/reset-uploads", { email });
@@ -90,7 +91,7 @@ export const sharePause = () => post<{ funnel: FunnelState }>("/api/drive-shares
 export const shareStop = () => post<{ funnel: FunnelState }>("/api/drive-shares/stop", {});
 /** An override over one address at one path (server/share/store.ts): "view"/"upload" replace the shares' union
  *  there, "none" removes access. One per (drive, path, address) — the same one again only changes its role. */
-export const shareOverride = (body: { drive: string; rel: string; email: string; role: OverrideRole }) =>
+export const shareOverride = (body: { drive: string; rel: string; email: string; role: OverrideRole; may?: GuestPower[] }) =>
   api<{ override: { id: string; drive: string; rel: string; email: string; role: OverrideRole } }>("/api/drive-shares/overrides", { method: "PUT", body: JSON.stringify(body) });
 /** Takes an override away: the path is back to what the shares alone give. */
 export const shareOverrideDel = (drive: string, rel: string, email: string) =>
@@ -138,3 +139,15 @@ export function typeName(e: Pick<DriveEntry, "name" | "dir" | "kind">): string {
   if (["mp3", "wav", "ogg", "m4a", "flac"].includes(ext)) return i18n.t("drive:types.audio", { ext: EXT });
   return ext ? i18n.t("drive:types.other", { ext: EXT }) : i18n.t("drive:types.file");
 }
+
+// Links for apps (server/share/applinks.ts): a link a program such as the trip planner reads one folder with.
+/** One as it's listed: the owner's (`by` "") or a guest's; where it leads, and what's wrong when it opens nothing now. */
+export interface AppLinkView { id: string; by: string; share?: string; drive?: string; rel: string; role?: ShareRole | "edit"; label: string; created: number; lastUsed: number; name: string; where?: string; driveId?: string; drivePath?: string; problem?: string }
+/** The owner makes one to a folder (Settings → Sharing lists them all, SharesState's `applinks`). */
+export const appLinkMake = (body: { drive: string; rel: string; role: ShareRole | "edit"; label: string }) => post<{ link: string; applink: AppLinkView }>("/api/drive-shares/applinks", body);
+/** The owner revokes any. */
+export const appLinkRevoke = (id: string) => api<{ ok: true }>(`/api/drive-shares/applinks/${encodeURIComponent(id)}`, { method: "DELETE" });
+/** A guest's own, on the guest page (the share server's /api/applinks). */
+export const guestAppLinks = () => api<{ links: AppLinkView[] }>("/api/applinks");
+export const guestAppLinkMake = (body: { drive: string; dir: string; label: string; role?: "view" }) => post<{ link: string; applink: AppLinkView }>("/api/applinks", body);
+export const guestAppLinkRevoke = (id: string) => api<{ ok: true }>(`/api/applinks/${encodeURIComponent(id)}`, { method: "DELETE" });

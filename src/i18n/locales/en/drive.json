@@ -71,7 +71,8 @@
     "refresh": "Refresh",
     "new": "New",
     "newFolder": "Folder",
-    "newText": "Text document"
+    "newText": "Text document",
+    "appLink": "Copy link for apps…"
   },
   "types": {
     "folder": "File folder",
@@ -176,11 +177,13 @@
   "activity": {
     "you": "You",
     "upload": "Uploaded",
+    "update": "Saved a new version",
     "delete": "Moved to the trash",
     "rename": "Renamed from {{name}}",
     "renamed": "Renamed",
     "move": "Moved",
     "moveFrom": "Moved from {{folder}}",
+    "mkdir": "Folder made",
     "share": "Shared with {{email}}",
     "unshare": "Access removed for {{email}}",
     "override": "Access changed",

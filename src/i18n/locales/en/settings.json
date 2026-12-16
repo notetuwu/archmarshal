@@ -89,6 +89,10 @@
     "sharing": {
       "name": "Sharing",
       "about": "Drive folders shared with other people, over the internet."
+    },
+    "maps": {
+      "name": "Map data",
+      "about": "The whole planet's map on your own drive, for the trip planner and the map app."
     }
   },
   "index": {
@@ -267,6 +271,10 @@
     "strataSpeed": {
       "title": "Strata's download speed",
       "words": "download speed limit bandwidth throttle network MB/s slow fast"
+    },
+    "maps": {
+      "title": "Map data",
+      "words": "map maps offline download openstreetmap osm planet tiles terrain height elevation relief mapterhorn protomaps photon search routing drive hdd"
     }
   },
   "find": {
@@ -1392,5 +1400,72 @@
     "failed": "Update failed: {{error}}",
     "check": "Check for updates",
     "manual": "Run <code>{{command}}</code> in a terminal to update."
+  },
+  "maps": {
+    "lead": "The map of the whole planet on your own drive, for the trip planner and the map app, also without the internet.",
+    "folder": "Folder",
+    "noFolder": "None chosen yet. A big hard drive is best: the downloads take about 300 GB.",
+    "free": "{{free}} free of {{disk}}",
+    "choose": "Choose",
+    "change": "Change",
+    "downloads": "Downloaded whole",
+    "pieces": {
+      "tiles": "Street map",
+      "tilesAbout": "OpenStreetMap as vector tiles, the whole planet, sharp at every zoom (Protomaps).",
+      "osm": "OpenStreetMap data",
+      "osmAbout": "The raw data of the planet, weekly. Routing and timetables are made from it.",
+      "search": "Search",
+      "searchAbout": "Addresses and places worldwide (Photon). Unpacked, it takes about 95 GB."
+    },
+    "about": "About {{size}} to download.",
+    "have": "{{size}}, version {{version}}.",
+    "download": "Download",
+    "goOn": "Continue ({{size}} here)",
+    "update": "Update",
+    "updateTip": "Look for a newer version and download it if there is one",
+    "deleteTip": "Delete the downloaded files",
+    "deleteAsk": "Delete {{name}}? Its {{size}} are removed from the drive and can be downloaded again.",
+    "queued": "Waiting its turn.",
+    "pausedQueued": "Waiting: downloads are paused.",
+    "dequeueTip": "Take it out of the queue",
+    "later": "Routing (by car, bike and on foot) and public transport timetables come later: they're made here from the OpenStreetMap data.",
+    "terrain": "Height map",
+    "terrainAbout": "Mapterhorn's height map is 9.9 TB in full, so it isn't downloaded whole: the tiles the map shows are fetched and kept, and stay there without the internet. Save an area to have it all ahead of time.",
+    "terrainKept_one": "{{count}} tile kept ({{size}}).",
+    "terrainKept_other": "{{count}} tiles kept ({{size}}).",
+    "saveArea": "Save an area for offline",
+    "placePlaceholder": "A place, region or country",
+    "find": "Find",
+    "nothingFound": "Nothing found by that name.",
+    "detail": "Detail",
+    "detailTip": "How sharp the heights are kept. Finer than about 1 m exists only where a country's laser survey is open.",
+    "zoomTip": "Zoom {{zoom}}",
+    "placeTiles_one": "Up to {{count}} tile",
+    "placeTiles_other": "Up to {{count}} tiles",
+    "tooBig": "Too big for one area: pick less detail or a smaller place.",
+    "save": "Save",
+    "areaDetail": "Zoom {{zoom}}, {{metres}} m",
+    "areaLeft_one": "{{count}} tile to get",
+    "areaLeft_other": "{{count}} tiles to get",
+    "areaHave_one": "{{count}} tile, {{size}}",
+    "areaHave_other": "{{count}} tiles, {{size}}",
+    "areaRemoveTip": "Forget this area (its tiles stay kept)",
+    "how": "Downloading",
+    "speed": "Speed limit",
+    "speedTip": "For everything map data downloads in the background. Tiles the map shows come at full speed.",
+    "noLimit": "None",
+    "night": "Only download between",
+    "pausedAll": "Downloads are paused.",
+    "running": "Downloads run in the background, one at a time.",
+    "pause": "Pause",
+    "resume": "Resume",
+    "looking": "Looking what's needed",
+    "checking": "Checking the file",
+    "unpacking": "Unpacking (this takes a few hours)",
+    "downloading": "Downloading",
+    "waitsNight": "Waits for {{at}}",
+    "retry": "Tries again at {{at}}",
+    "left": "{{time}} left",
+    "stopTip": "Stop (what's here is thrown away)"
   }
 }

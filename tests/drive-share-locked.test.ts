@@ -76,7 +76,8 @@ describe("a guest, through the real processes", () => {
     const thumb = await g.get("thumb", "pic.png");
     assert.deepEqual([thumb.status, thumb.bytes.readUInt16BE(0)], [200, 0xffd8], "a JPEG");
     const big = Buffer.alloc(5_000_000, "abcdefg"), sent = await g.up("film.mp4", big);
-    assert.deepEqual([sent.status, sent.json], [200, { name: "film.mp4", size: big.length }]);
+    assert.deepEqual([sent.status, sent.json.name, sent.json.size], [200, "film.mp4", big.length]);
+    assert.match(sent.json.etag, /^[\w-]{27}$/, "its version (etag.ts)");
     assert.ok(fs.readFileSync(path.join(root, "hol/film.mp4")).equals(big), "whole, and in order");
     if (WIN) assert.match(fs.readFileSync(path.join(root, "hol", "film.mp4:Zone.Identifier"), "utf8"), /ZoneId=3/);
     assert.equal((await g.up("a.exe")).status, 403);

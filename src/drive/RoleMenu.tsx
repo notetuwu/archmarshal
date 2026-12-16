@@ -2,13 +2,17 @@
 // menu's quiet button (`.cp-tool.model-btn`, the name and a chevron) and the kit's `.menu` with `.menu-item`s, the one
 // picked ticked, a rule before the entries that take access away. The menu floats in the top layer (a popover), so a
 // dialog's scrolling body never cuts it off; it sits under the button (above when there's no room), its right edge at
-// the button's, and closes on a pick, Escape, a click elsewhere, or a scroll.
-import { Check, ChevronDown } from "lucide-react";
+// the button's, and closes on a pick, Escape, a click elsewhere, or a scroll. With `extras`, what else they may do sits
+// after the roles under its `.menu-head`, as tick boxes (`SquareCheckBig`/`SquareDashed`) that switch one at a time and
+// leave the menu open.
+import { Check, ChevronDown, SquareCheckBig, SquareDashed } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface RoleChoice<T extends string> { id: T; label: string; tip?: string; /** A rule above it (the entries that take access away). */ sep?: boolean }
+/** Tick boxes after the roles: their heading, the boxes, which are ticked, and what a click on one does. */
+export interface RoleExtras<E extends string> { head: string; items: { id: E; label: string; tip?: string }[]; on: readonly E[]; onToggle: (id: E) => void }
 
-export function RoleMenu<T extends string>({ value, shown, choices, onPick, title, disabled }: {
+export function RoleMenu<T extends string, E extends string = string>({ value, shown, choices, onPick, title, disabled, extras }: {
   /** The choice that's ticked (none when it's not one of them). */
   value: T | "";
   /** What the button says. */
@@ -17,6 +21,7 @@ export function RoleMenu<T extends string>({ value, shown, choices, onPick, titl
   onPick: (id: T) => void;
   title: string;
   disabled?: boolean;
+  extras?: RoleExtras<E>;
 }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null);
@@ -59,8 +64,9 @@ export function RoleMenu<T extends string>({ value, shown, choices, onPick, titl
       </button>
       {open && (
         <div ref={pop} popover="manual" className="menu dv-role-menu" role="menu" aria-label={title}>
-          {choices.map((c) => (
+          {choices.map((c, i) => (
             <Fragment key={c.id}>
+              {extras && extras.items.length > 0 && (c.sep ? choices.findIndex((x) => x.sep) === i : false) && <Boxes extras={extras} />}
               {c.sep && <hr />}
               <button type="button" role="menuitemradio" aria-checked={c.id === value} className={`menu-item${c.id === value ? " on" : ""}`}
                 onClick={() => { setOpen(false); btn.current?.focus(); if (c.id !== value) onPick(c.id); }}>
@@ -69,8 +75,28 @@ export function RoleMenu<T extends string>({ value, shown, choices, onPick, titl
               </button>
             </Fragment>
           ))}
+          {extras && extras.items.length > 0 && !choices.some((x) => x.sep) && <Boxes extras={extras} />}
         </div>
       )}
+    </>
+  );
+}
+
+/** The tick boxes of RoleExtras, under their heading. */
+function Boxes<E extends string>({ extras }: { extras: RoleExtras<E> }) {
+  return (
+    <>
+      <hr />
+      <div className="menu-head">{extras.head}</div>
+      {extras.items.map((x) => {
+        const on = extras.on.includes(x.id);
+        return (
+          <button key={x.id} type="button" role="menuitemcheckbox" aria-checked={on} className="menu-item" onClick={() => extras.onToggle(x.id)}>
+            {on ? <SquareCheckBig /> : <SquareDashed />}
+            <span className="grow"><b>{x.label}</b>{x.tip && <small>{x.tip}</small>}</span>
+          </button>
+        );
+      })}
     </>
   );
 }

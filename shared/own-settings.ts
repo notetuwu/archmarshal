@@ -221,6 +221,7 @@ export const NEVER: NeverDef[] = [
 /** Entries of Settings' search that are neither here nor NEVER, with why. */
 export const LEFT_OUT: { index: string; place: string; why: string }[] = [
   { index: "Usage and limits", place: "Usage and limits", why: "only shows how much is left; nothing to set but the Gemini project (an account's, NEVER)" },
+  { index: "Map data", place: "Map data", why: "downloads of hundreds of GB to a folder the person picks, started on its page" },
   { index: "SearXNG", place: "Web search", why: "web search is a group of its own (apps, terminals and web search)" },
   { index: "Apps the chat can use", place: "Apps", why: "the apps are a group of their own; what each may have is NEVER" },
   { index: "Add or install an app", place: "Apps", why: "the apps are a group of their own" },

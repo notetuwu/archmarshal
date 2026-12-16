@@ -112,21 +112,18 @@ export async function move(root: string, rel: string, items: string[], to: strin
 /** Delete into .trash: each item is moved to <drive>/.trash, named so nothing is ever overwritten. Nothing is
  *  removed for good; the trash is left out of listings. `items` are paths inside the drive (a folder or a file). */
 export async function trash(root: string, items: string[]): Promise<string[]> {
-  const top = resolveDir(root, "");
-  const trashDir = path.join(top, TRASH);
+  for (const name of items) await trashOne(root, name);
+  return [...items];
+}
+/** The same for one: where in the trash it is now. */
+export async function trashOne(root: string, name: string): Promise<string> {
+  const trashDir = path.join(resolveDir(root, ""), TRASH);
   await fsp.mkdir(trashDir, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 10);
-  const done: string[] = [];
-  for (const name of items) {
-    const src = resolve(root, name); // segments() inside resolve has refused anything that isn't plain names
-    if (!fs.existsSync(src)) throw new PathError(`"${name}" isn't there.`);
-    const base = path.basename(src);
-    let dest = path.join(trashDir, `${stamp} ${base}`);
-    if (fs.existsSync(dest)) dest = path.join(trashDir, uniqueName(trashDir, `${stamp} ${base}`));
-    await fsp.rename(src, dest);
-    done.push(name);
-  }
-  return done;
+  const src = resolve(root, name); // segments() inside resolve has refused anything that isn't plain names
+  if (!fs.existsSync(src)) throw new PathError(`"${name}" isn't there.`);
+  const base = `${new Date().toISOString().slice(0, 10)} ${path.basename(src)}`, dest = path.join(trashDir, uniqueName(trashDir, base));
+  await fsp.rename(src, dest);
+  return dest;
 }
 
 /** Hand the path to the computer's own file manager: Windows' Explorer, else xdg-open. A file is pointed at

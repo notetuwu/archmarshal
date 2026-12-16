@@ -24,7 +24,8 @@ function readAll(): DriveActivityEvent[] {
 
 /** Events kept in all: past it the oldest go (the whole list is read and written for each one). */
 const KEEP = 20_000;
-/** Guests' uploads kept among them: past it theirs go first, so no guest can push out what the owner did. */
+/** What guests did, and programs with a link for apps, kept among them: past it theirs go first, so no guest can push out
+ *  what the owner did. */
 const KEEP_GUESTS = 10_000;
 
 /** The path a thing ends at under `rel` with `name` appended ("" for a drive's top). */
@@ -33,21 +34,20 @@ export const under = (rel: string, name: string) => (rel ? `${rel}/${name}` : na
 /** Adds one event. `who` defaults to "me" (the person's own doing; a guest's upload says "guest:<email>"). Never
  *  throws: an event that can't be kept (a path that isn't plain, a data folder that won't take it) is skipped, so a
  *  rename or an upload is never refused because its trace could not be written. */
-export function recordActivity(ev: { drive: string; rel: unknown; who?: string; what: DriveActivityEvent["what"]; detail?: string }) {
-  let rel: string;
-  try { rel = segments(ev.rel).join("/"); } catch { return; }
-  const event: DriveActivityEvent = {
-    at: Date.now(),
-    drive: String(ev.drive || ""),
-    rel,
-    who: ev.who || "me",
-    what: ev.what,
-    detail: String(ev.detail ?? "").slice(0, 300),
-  };
+type NewEvent = { drive: string; rel: unknown; who?: string; what: DriveActivityEvent["what"]; detail?: string };
+export const recordActivity = (ev: NewEvent): void => recordAll([ev]);
+/** The same for many at once: the list is read and written once for all of them. (Once for each, a guest moving 200 files
+ *  to and fro kept the whole program busy.) */
+export function recordAll(evs: NewEvent[]): void {
+  const events = evs.flatMap((ev): DriveActivityEvent[] => {
+    let rel: string;
+    try { rel = segments(ev.rel).join("/"); } catch { return []; }
+    return [{ at: Date.now(), drive: String(ev.drive || ""), rel, who: ev.who || "me", what: ev.what, detail: String(ev.detail ?? "").slice(0, 300) }];
+  });
+  if (!events.length) return;
   try {
-    let list = readAll();
-    list.push(event);
-    const guests = (e: DriveActivityEvent) => String(e.who || "").startsWith("guest:");
+    let list = [...readAll(), ...events];
+    const guests = (e: DriveActivityEvent) => /^(guest|app):/.test(String(e.who || ""));
     let over = list.filter(guests).length - KEEP_GUESTS;
     if (over > 0) list = list.filter((e) => !(guests(e) && over-- > 0));
     fs.mkdirSync(DATA, { recursive: true });

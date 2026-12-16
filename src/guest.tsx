@@ -98,18 +98,32 @@ function Invite({ url, known }: { url: string; known: boolean }) {
   );
 }
 
+/** A link for apps opened in a browser (/app#<token>): it's for a program, not for a person. The token after the # was
+ *  never sent; it's taken out of the address bar and the history here too. */
+function AppLinkPage() {
+  const { t } = useTranslation("share");
+  return (
+    <div className="gs-sign"><div className="gs-card">
+      <div className="gs-brand"><Mark /><b>Archmarshal</b></div>
+      <h1>{t("applink.openedTitle")}</h1>
+      <p>{t("applink.openedLead")}</p>
+    </div></div>
+  );
+}
+
 function Guest({ theme, signedIn, known }: { theme: Theme | null; signedIn: boolean; known: string }) {
   const invite = location.pathname.startsWith("/inv/") ? location.pathname : "";
   return (
     <>
       <Wall theme={theme} />
-      {invite ? <Invite url={invite} known={signedIn || !!known} /> : signedIn ? <div className="gs-app"><DriveView hidden={false} /></div> : <SignIn email={known} onIn={() => location.reload()} />}
+      {location.pathname === "/app" ? <AppLinkPage /> : invite ? <Invite url={invite} known={signedIn || !!known} /> : signedIn ? <div className="gs-app"><DriveView hidden={false} /></div> : <SignIn email={known} onIn={() => location.reload()} />}
       <PictureViewer />
     </>
   );
 }
 
 startTooltips();
+if (location.pathname === "/app" && location.hash) history.replaceState(null, "", "/app");
 startI18n().catch((e) => console.error("[i18n]", e)).finally(async () => {
   const theme = await api<{ theme: Theme }>("/api/theme").then((r) => { applyTheme(r.theme); return r.theme; }, () => null);
   const me = await api<{ email: string }>("/api/me").catch(() => null);

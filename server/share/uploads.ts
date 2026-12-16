@@ -29,6 +29,13 @@ export function uploadUsage(): Record<string, { files: number; bytes: number }> 
 export function resetUploads(who: string): void { sent.delete(who); }
 const sentToday = (who: string) => { const now = Date.now(), list = (sent.get(who) || []).filter((x) => now - x.at < DAY); sent.set(who, list); return list; };
 
+/** A folder a guest makes counts as one of their files for the day. */
+export function countFolder(who: string): void {
+  const today = sentToday(who);
+  if (today.length >= LIMITS.uploadFilesPerDay) throw no(429, "That's as much as can be added today. Try again tomorrow.");
+  today.push({ at: Date.now(), bytes: 0 });
+}
+
 /** A new file in `dir` under `name` or the first free name like it, opened for writing: never a file that was there,
  *  even when two ask for the same name at once. */
 async function newFile(dir: string, name: string): Promise<{ target: string; fh: fsp.FileHandle }> {
@@ -53,10 +60,11 @@ const wake = (id: string, u: Upload) => { clearTimeout(u.idle); u.idle = setTime
  *  past their files or bytes for the day (429), when it would leave less than limits.ts's room free on that disk (507), or
  *  under a name upload-names.ts refuses. Written to a new name only, and taken away again when it doesn't arrive whole.
  *  `from`: who hands it over; when that ends, so does the upload (dropUploads). */
-export async function beginUpload(dir: string, name: string, length: string | undefined, who: string, still: () => boolean, from: unknown): Promise<string> {
+export async function beginUpload(dir: string, name: string, length: string | undefined, who: string, still: () => boolean, from: unknown, opts: { into?: string; max?: number } = {}): Promise<string> {
   const declared = Number(length);
   if (!length || !Number.isSafeInteger(declared) || declared < 0) throw no(411, "Say how large the file is (Content-Length).");
   if (declared > MAX_UPLOAD) throw no(413, "That file is too large (2 GB at most).");
+  if (opts.max !== undefined && declared > opts.max) throw no(413, `That file is too large (${Math.round(opts.max / 1048576)} MB at most).`);
   const parts = segments(String(name || "").trim() || "upload");
   if (parts.length !== 1) throw new PathError("That isn't a plain file name.");
   const clean = parts[0], why = refusedName(clean);
@@ -71,7 +79,9 @@ export async function beginUpload(dir: string, name: string, length: string | un
   today.push({ at: Date.now(), bytes: declared });
   coming += declared;
   let made: { target: string; fh: fsp.FileHandle };
-  try { made = await newFile(dir, clean); }
+  // (`into`: a new file of the caller's at that exact place, a new version being written before it takes the old one's
+  // place, desk.ts. Never over anything there either.)
+  try { made = opts.into ? { target: opts.into, fh: await fsp.open(opts.into, "wx").catch(() => { throw no(409, "That file is being saved already."); }) } : await newFile(dir, clean); }
   catch (e) { coming -= declared; freed(who); throw e; }
   const id = crypto.randomUUID();
   const u: Upload = { who, ...made, declared, size: 0, still, looked: Date.now(), from, line: Promise.resolve(), over: false };

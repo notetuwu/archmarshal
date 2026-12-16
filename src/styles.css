@@ -2246,6 +2246,8 @@ dialog.dialog.term-dlg { width: min(520px, calc(100vw - 32px)); }
 /* Settings → Voice input (src/VoiceSettings.tsx): each model with its download. */
 .voice-model { display: grid; gap: 8px; }
 .voice-model + .voice-model { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+/* Settings → Map data (src/MapsSettings.tsx): a download's bar, its words as wide as they need ("Unpacking…", "Waits for 01:00"). */
+.bar.maps-job { grid-template-columns: minmax(0, max-content) minmax(80px, 1fr) auto; }
 /* Settings → Voice → Reading aloud (src/SpeechSettings.tsx): a voice's entry picks it, its icon button lets you hear it. */
 .menu-item.speech-voice { padding: 0 4px 0 0; }
 .speech-voice-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 9px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

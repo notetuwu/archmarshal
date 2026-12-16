@@ -9,7 +9,7 @@
 // The person's own side (main.ts and its API) takes what is exported from here:
 //   startShareServer(opts?) / stopShareServer() / ports.share   run it, and where it answers
 //   sharesChanged()                                              after a change to what's shared: the front may read that
-//   listShares / shareOf / createShare / removeShare / setShareRole / shareFolder / shareTarget   the shares themselves (server/share/store.ts)
+//   listShares / shareOf / createShare / removeShare / setShareRole / setShareAccess / shareFolder / shareTarget   the shares themselves (server/share/store.ts)
 //   listOverrides / overridesOf / setOverride / removeOverride   the overrides over them (server/share/store.ts)
 //   sendInvite(shareId) / setSendMail(fn) / setPublicBase(url)   invite links and the mail hook (server/share/mail.ts)
 // The routes the person's page uses are in server/share/api.ts; Tailscale Funnel in server/share/funnel.ts.
@@ -91,7 +91,7 @@ export function setPublicBase(url: string): void { setBase(url); tellBase(); }
 // What the rest of Archmarshal takes from here: the shares, the overrides over them, uploads and the mail hook.
 export { SHARE_MARK } from "./listen";
 export { MAX_UPLOAD, resetUploads, uploadUsage } from "./uploads";
-export { removeAllShares, createShare, listShares, removeShare, setShareRole, shareFolder, shareOf, sharesWithEmail, listOverrides, overridesOf, setOverride, removeOverride, sharesDamaged, shareTarget } from "./store";
+export { removeAllShares, createShare, listShares, removeShare, setShareRole, setShareAccess, shareFolder, shareOf, sharesWithEmail, listOverrides, overridesOf, setOverride, removeOverride, sharesDamaged, shareTarget } from "./store";
 export { baseFor, deliverMail, sendInvite, setSendMail } from "./mail";
 export { listKnown, type KnownEmail } from "./known";
 export { COOKIE as SHARE_COOKIE, CODE_MS, INVITE_MS, SESSION_MS } from "./tokens";

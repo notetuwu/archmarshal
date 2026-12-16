@@ -9,6 +9,7 @@ import { endLocked, startLocked, tell } from "../locked";
 import { openDesk } from "./desk";
 import { baseFor } from "./mail";
 import { driveRoot, listShares, shareTarget } from "./store";
+import { ownerShares } from "./access";
 
 type OpenDesk = ReturnType<typeof openDesk>;
 interface Front { child: ChildProcess; desk: OpenDesk; may: string; leaving: boolean; heard: number; wait: (did: string, ms: number) => Promise<any> }
@@ -16,14 +17,14 @@ interface Front { child: ChildProcess; desk: OpenDesk; may: string; leaving: boo
 /** The folders and files shared right now, as paths: what the front may read. (Not one inside another.) */
 function sharedPaths(): string[] {
   const all = new Set<string>();
-  for (const s of listShares()) {
+  for (const s of [...listShares(), ...ownerShares()]) { // (The owner's links for apps are shares of their folders.)
     try { const { full } = shareTarget(s); for (const p of [full, fs.realpathSync.native(full)]) all.add(p); } catch { /* gone, or not to be shared any more */ }
   }
   const inside = (p: string, d: string) => p !== d && p.startsWith(d.endsWith(path.sep) ? d : d + path.sep);
   const top = [...all].filter((p) => ![...all].some((d) => inside(p, d))).sort();
   // (They're handed over in one variable, which Windows lets be so long: with hundreds of them, their drives instead.)
   if (top.join().length < 20_000) return top;
-  return [...new Set(listShares().flatMap((s) => { try { const r = driveRoot(s.drive); return [r, fs.realpathSync.native(r)]; } catch { return []; } }))].sort();
+  return [...new Set([...listShares(), ...ownerShares()].flatMap((s) => { try { const r = driveRoot(s.drive); return [r, fs.realpathSync.native(r)]; } catch { return []; } }))].sort();
 }
 
 const CALLS = ["ask", "kept", "begin", "piece", "end", "drop"] as const;

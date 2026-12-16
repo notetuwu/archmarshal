@@ -13,7 +13,7 @@
 import { Check, Copy, TriangleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ShareRole } from "../../shared/drive-share";
+import { GUEST_POWERS, type GuestPower, type ShareRole } from "../../shared/drive-share";
 import { Avatar } from "../Avatar";
 import { shareCreate, shareList } from "./api";
 import { useDrive } from "./DriveView";
@@ -110,6 +110,7 @@ export function ManageDialog({ drive, rel, name, dir = true, onClose, onChange }
   const { toast } = useDrive();
   const [to, setTo] = useState<string[]>([]);
   const [role, setRole] = useState<ShareRole>("view");
+  const [may, setMay] = useState<GuestPower[]>([]); // what else they may do: nothing unless ticked
   const [known, setKnown] = useState<string[]>([]);
   const [ready, setReady] = useState<{ public: boolean; mail: boolean; paused: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,7 +131,7 @@ export function ManageDialog({ drive, rel, name, dir = true, onClose, onChange }
   const go = () => {
     if (!to.length || busy || ready?.paused) return;
     setBusy(true);
-    shareCreate({ drive, rel, emails: to, role: dir ? role : "view" }).then((r) => {
+    shareCreate({ drive, rel, emails: to, role: dir ? role : "view", may: dir ? may : [] }).then((r) => {
       const mailed = r.invites.filter((i) => i?.sent).length;
       const copy = r.invites.flatMap((i, n) => (i?.link && !i.sent ? [{ email: r.shares[n]?.email || "", link: i.link }] : []));
       setLinks(copy);
@@ -150,7 +151,11 @@ export function ManageDialog({ drive, rel, name, dir = true, onClose, onChange }
         <div className="dv-invite">
           <EmailChips to={to} setTo={setTo} known={known} autoFocus onSubmit={go} onBad={(email) => toast(t("dialog.invalid", { email }), true)} />
           {to.length > 0 && dir && (
-            <RoleMenu<ShareRole> value={role} shown={role === "upload" ? t("people.upload") : t("people.view")} title={t("dialog.role")} choices={roles} onPick={setRole} />
+            <RoleMenu<ShareRole, GuestPower> value={role} title={t("dialog.role")} choices={roles} onPick={setRole}
+              shown={may.length ? t("people.withMore", { role: role === "upload" ? t("people.upload") : t("people.view"), count: may.length }) : role === "upload" ? t("people.upload") : t("people.view")}
+              extras={{ head: t("people.mayHead"), on: may, onToggle: (p) => setMay((m) => GUEST_POWERS.filter((x) => (x === p ? !m.includes(p) : m.includes(x)))),
+                items: [{ id: "delete", label: t("people.mayDelete"), tip: t("people.mayDeleteTip") }, { id: "rename", label: t("people.mayRename"), tip: t("people.mayRenameTip") },
+                  { id: "move", label: t("people.mayMove"), tip: t("people.mayMoveTip") }, { id: "mkdir", label: t("people.mayMkdir"), tip: t("people.mayMkdirTip") }] }} />
           )}
         </div>
         {to.length > 0 && (

@@ -7,6 +7,8 @@
 // The page a guest opens is Archmarshal's own Drive (dist/guest.html, src/guest.tsx), so its requests are Drive's. Here:
 //   GET    /                        the guest's page (dist/guest.html)
 //   GET    /assets/…, /icons/…      the built page's files
+//   GET    /app                     a link for apps opened in a browser (its token is after the #, never sent): the same
+//                                   page, saying it's for an app
 //   GET    /inv/:token              an invite link opened: the same page, with a button. Nothing is used up yet: chat and
 //                                   mail programs open every link themselves first, to show a preview of it
 //   everything else                 desk.ts
@@ -17,9 +19,11 @@ import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { list } from "../drive/files";
 import { preview } from "../drive/preview";
-import { PathError } from "../drive/safe";
+import { PathError, resolveDir } from "../drive/safe";
+import { etagAt } from "./etag";
 import { sendFile } from "../drive/send";
 import type { Ask, Desk, Reply } from "./desk";
+import { GUEST_EDIT_ROUTES } from "../../shared/drive-share";
 import { clientOf, gate, LIMITS, mayDawdle, take } from "./limits";
 import { NO_PAGE } from "./page";
 
@@ -57,13 +61,13 @@ function ownHost(req: IncomingMessage): boolean {
 function crossSite(req: IncomingMessage, p: string): boolean {
   if (String(req.headers["sec-fetch-site"] || "") !== "cross-site") return false;
   const opened = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate" && req.headers["sec-fetch-dest"] === "document";
-  return !(opened && (p === "/" || p.startsWith("/inv/")));
+  return !(opened && (p === "/" || p === "/app" || p.startsWith("/inv/")));
 }
 
-async function readJson(req: IncomingMessage): Promise<any> {
+async function readJson(req: IncomingMessage, max = 4 * 1024): Promise<any> {
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const c of req) { size += c.length; if (size > 4 * 1024) throw no(400, "That's too much to ask with."); chunks.push(c as Buffer); }
+  for await (const c of req) { size += c.length; if (size > max) throw no(400, "That's too much to ask with."); chunks.push(c as Buffer); }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return {}; }
 }
 
@@ -88,7 +92,7 @@ export async function handleShareRequest(req: IncomingMessage, res: ServerRespon
   if (!ownOrigin(req, desk.base()) || crossSite(req, p)) { send(403, { error: "Not for you." }); return; }
   let who: string | null = null;
   try {
-    if ((p === "/" || /^\/inv\/[\w-]{1,100}$/.test(p)) && method === "GET") {
+    if ((p === "/" || p === "/app" || /^\/inv\/[\w-]{1,100}$/.test(p)) && method === "GET") {
       let html = NO_PAGE;
       try { html = fs.readFileSync(path.join(DIST(), "guest.html"), "utf8"); } catch { /* no built page */ }
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": PAGE_CSP }).end(html);
@@ -97,11 +101,24 @@ export async function handleShareRequest(req: IncomingMessage, res: ServerRespon
     }
     const asset = method === "GET" ? staticFile(p) : null;
     if (asset) { await sendFile(req, res, asset.file, asset.headers); return; }
-    const ask: Ask = { method, address, cookie: String(req.headers.cookie || "").slice(0, 8192), client };
+    // (A program's link for apps comes as `Authorization: Bearer <token>`, with no cookies; when there's one, cookies the
+    // browser sent along are left out, so the two credentials never mix. A header that isn't a bearer token is a wrong
+    // token: it counts as a failed try.)
+    const auth = req.headers.authorization;
+    const bearer = auth === undefined ? undefined : (/^Bearer ([A-Za-z0-9_-]{1,200})$/.exec(String(auth).trim())?.[1] ?? "");
+    const ask: Ask = { method, address, cookie: bearer === undefined ? String(req.headers.cookie || "").slice(0, 8192) : "", client, ...(bearer === undefined ? {} : { bearer }),
+      ...(method === "PUT" && req.headers["if-match"] !== undefined ? { ifMatch: String(req.headers["if-match"]).slice(0, 200) } : {}) };
     if (p === "/api/drive/upload" && method === "POST") { await upload(req, ask, desk, say); return; }
+    // (A link for apps saving a new version of a file: streamed the same way, the desk checks and writes it.)
+    if (p === "/api/drive/file" && method === "PUT") { await upload(req, ask, desk, say); return; }
     let r = await desk.ask(ask);
-    if (r.do === "code") r = await desk.ask({ ...ask, code: String((await readJson(req))?.code || "").slice(0, 100) });
-    if (r.do === "json" || r.do === "code") { say(r); return; }
+    if (r.do === "code" && bearer === undefined) r = await desk.ask({ ...ask, code: String((await readJson(req))?.code || "").slice(0, 100) });
+    // (A guest's change: what to change comes as a small JSON body, read only once the desk has said this guest may ask
+    // for it at all — signed in, the share theirs, the change granted them; edits.ts checks all of it, on Archmarshal's side.)
+    if (r.do === "body" && method === "POST" && GUEST_EDIT_ROUTES.includes(p)) r = await desk.ask({ ...ask, body: await readJson(req, 64 * 1024) });
+    // (The same for a guest's new link for apps: its small body is read only once the desk knows a signed-in guest asks.)
+    else if (r.do === "body" && method === "POST" && p === "/api/applinks" && bearer === undefined) r = await desk.ask({ ...ask, body: await readJson(req) });
+    if (r.do === "json" || r.do === "code" || r.do === "body") { say(r); return; }
     who = r.who;
     if (r.do === "bytes") {
       res.writeHead(200, { "Content-Type": r.type, "Cache-Control": `private, max-age=${r.keep}`, "Content-Length": r.bytes.length }).end(method === "HEAD" ? undefined : r.bytes);
@@ -114,18 +131,22 @@ export async function handleShareRequest(req: IncomingMessage, res: ServerRespon
       return;
     }
     if (r.do === "list") {
-      const { folder, rel, q, folders, upload: up } = r;
+      const { folder, rel, q, folders, upload: up, may, etags } = r;
       const entries = await reading(async () => {
         const all = (await list(folder, rel, q ? { q } : {})).filter((e) => !folders || e.dir);
         return (await desk.kept(ask, all.map(({ name, dir }) => ({ name, dir })))).map((i) => all[i]);
       });
-      send(200, folders ? { children: entries } : { entries, upload: up }, who);
+      // (A link for apps keeps files in step: each file's version, etag.ts.)
+      const dir = etags ? resolveDir(folder, rel) : "";
+      const listed = etags ? entries.map((e) => (e.dir ? e : { ...e, etag: etagAt(path.join(dir, e.name)) || "" })) : entries;
+      send(200, folders ? { children: listed } : { entries: listed, upload: up, may }, who);
       return;
     }
     // (A part of it when asked — a video seeks — and never a page: no scripts run from it, as the drive's own files.)
     const ext = path.extname(r.full).toLowerCase();
     const status = await sendFile(req, res, r.full, {
       "Content-Type": TYPES[ext] || "application/octet-stream", "Cache-Control": "no-store",
+      ...((): Record<string, string> => { const e = etagAt(r.full); return e ? { ETag: `"${e}"` } : {}; })(),
       "Content-Security-Policy": ext === ".pdf" ? "frame-ancestors 'self'" : FILE_CSP,
       ...(r.download ? { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(r.full))}` } : {}),
     }, true);

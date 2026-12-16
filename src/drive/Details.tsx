@@ -8,7 +8,7 @@
 // default, with a .seg to narrow it to the folder itself. The menu's Properties item selects the thing and scrolls here
 // to its facts (scrollFacts, counted up by the caller). A guest (guest.ts) has the preview, the owner's description
 // (read only, when there is one) and the facts that are theirs to know — no access, no activity.
-import { Ban, Eye, FolderInput, Pencil, Share2, TextQuote, Trash2, Upload, UserRound, X } from "lucide-react";
+import { Ban, Eye, FolderInput, FolderPlus, Pencil, Share2, TextQuote, Trash2, Upload, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { DriveActivityEvent, DriveEntry } from "../../shared/drive";
@@ -108,9 +108,11 @@ export function Details({ drive, info, version, scrollFacts, color, onOpen, onMa
   const whatOf = (a: DriveActivityEvent) => {
     switch (a.what) {
       case "upload": return t("activity.upload");
+      case "update": return t("activity.update");
       case "delete": return t("activity.delete");
       case "rename": return a.detail ? t("activity.rename", { name: a.detail }) : t("activity.renamed");
       case "move": return a.detail ? t("activity.moveFrom", { folder: a.detail }) : t("activity.move");
+      case "mkdir": return t("activity.mkdir");
       case "share": return t("activity.share", { email: a.detail });
       case "unshare": return t("activity.unshare", { email: a.detail });
       case "override": return t("activity.override");
@@ -120,7 +122,7 @@ export function Details({ drive, info, version, scrollFacts, color, onOpen, onMa
     }
   };
   const iconOf = (what: DriveActivityEvent["what"]) =>
-    what === "upload" ? Upload : what === "delete" ? Trash2 : what === "rename" ? Pencil : what === "move" ? FolderInput
+    what === "upload" || what === "update" ? Upload : what === "delete" ? Trash2 : what === "rename" ? Pencil : what === "move" ? FolderInput : what === "mkdir" ? FolderPlus
       : what === "share" || what === "override" ? Share2 : what === "unshare" ? Ban : what === "desc" ? TextQuote : Eye;
   const guestOf = (a: DriveActivityEvent) => (a.who.startsWith("guest:") ? a.who.slice(6) : a.who === "me" ? "" : a.who);
   // (Days as headings: Today, Yesterday, then the date.)

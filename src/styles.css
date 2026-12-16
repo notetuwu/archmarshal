@@ -1575,13 +1575,13 @@ html[data-scheme="light"] { --diff-add: #1a7f37; --diff-del: #cf222e; }
 .steps-approve .steps-own { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: min(22em, 40vh); overflow-y: auto; }
 .steps-approve-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
 .steps-approve-foot .dots { margin-right: auto; }
-.trail-body .steps-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .96em; font-weight: 600; white-space: nowrap; }
-.trail-body .steps-btn:hover { background: var(--hover); color: var(--ink); }
-.trail-body .steps-btn.quiet { border-color: transparent; background: none; color: var(--muted); font-weight: 500; }
-.trail-body .steps-btn.quiet:hover { background: var(--hover); color: var(--ink); }
-.trail-body .steps-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
-.trail-body .steps-btn.primary:hover { background: var(--accent); color: var(--accent-ink); filter: brightness(1.08); }
-.trail-body .steps-btn:disabled { opacity: .55; cursor: default; }
+:is(.trail-body, .steps-approve) .steps-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: .96em; font-weight: 600; white-space: nowrap; }
+:is(.trail-body, .steps-approve) .steps-btn:hover { background: var(--hover); color: var(--ink); }
+:is(.trail-body, .steps-approve) .steps-btn.quiet { border-color: transparent; background: none; color: var(--muted); font-weight: 500; }
+:is(.trail-body, .steps-approve) .steps-btn.quiet:hover { background: var(--hover); color: var(--ink); }
+:is(.trail-body, .steps-approve) .steps-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+:is(.trail-body, .steps-approve) .steps-btn.primary:hover { background: var(--accent); color: var(--accent-ink); filter: brightness(1.08); }
+:is(.trail-body, .steps-approve) .steps-btn:disabled { opacity: .55; cursor: default; }
 .steps-btn kbd { opacity: .8; }
 .steps-btn.primary kbd { border-color: color-mix(in srgb, var(--accent-ink) 35%, transparent); background: color-mix(in srgb, var(--accent-ink) 12%, transparent); }
 

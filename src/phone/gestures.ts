@@ -41,7 +41,7 @@ export function useDrawerSwipe(root: RefObject<HTMLElement | null>, open: boolea
       mode = "";
       if (e.touches.length !== 1 || document.querySelector(".ph-sheet-wrap, dialog[open], .menu")) { mode = "no"; return; }
       const p = e.touches[0];
-      x0 = p.clientX; y0 = p.clientY; t0 = performance.now(); dx = 0; w = Math.min(innerWidth * 0.82, 340);
+      x0 = p.clientX; y0 = p.clientY; t0 = performance.now(); dx = 0; w = Math.min(innerWidth * 0.84, 340);
       if (!open && scrollsSideways(e.target as Element, el)) mode = "no";
     };
     const move = (e: TouchEvent) => {

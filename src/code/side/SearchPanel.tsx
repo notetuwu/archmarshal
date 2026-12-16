@@ -4,6 +4,7 @@
 // dropped for the newer one. The server finds (server/code/search.ts), and is given the text of the files open in
 // the editor, so those are searched as they are there, saved or not. Replacing changes open files in the editor (it
 // can be undone there, and isn't saved yet) and the others on disk (search-core.ts).
+import { askConfirm } from "../../Ask";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaseSensitive, ChevronRight, ChevronsDownUp, ChevronsUpDown, Ellipsis, LoaderCircle, Lock, RefreshCw, Regex, Replace, ReplaceAll, Search, TriangleAlert, WholeWord, X } from "lucide-react";
 import { baseName, dirName, fileKind, getFile, kept, saveFile } from "../files";
@@ -245,12 +246,12 @@ function SearchTab({ roots, active, open, editors, say, changeN, shown, hidden, 
     say(parts.join(" "));
     searchNow();
   };
-  const replaceAll = () => {
+  const replaceAll = async () => {
     if (!found?.count || replacing) return;
     const ask = to
       ? (found.more ? t("search.replaceFirstConfirm", { count: found.count, to }) : t("search.replaceConfirm", { count: found.count, to }))
       : (found.more ? t("search.removeFirstConfirm", { count: found.count }) : t("search.removeConfirm", { count: found.count }));
-    if (!confirm(`${ask}\n\n${t("search.onDisk")}`)) return;
+    if (!await askConfirm({ ask, text: t("search.onDisk"), ok: to ? t("search.replaceOk") : t("common:actions.remove"), danger: true })) return;
     replace(found.groups.map((g) => ({ g, matches: g.matches })));
   };
   const fieldKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {

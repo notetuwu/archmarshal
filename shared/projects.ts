@@ -71,7 +71,10 @@ export interface ProjectSummary {
   chats: { id: string; title: string; updatedAt: number; model?: string; place: ChatPlace; run: ChatRun; startedBy?: string; color: number;
     /** The last thing said in it, as one line (its last paragraph): by the person ("user"), the model, or another chat;
      *  `cut`: that answer was cut off (the server stopped while it was written). */
-    last?: { text: string; from: "user" | "assistant" | "chat"; at: number; cut?: boolean } }[];
+    last?: { text: string; from: "user" | "assistant" | "chat"; at: number; cut?: boolean };
+    /** The helpers (Claude's subagents) its turns of the last two weeks had, the latest last, at most 12: the office
+     *  keeps them at their desks once the turn is over (ChatRun.helpers has them only while it runs). */
+    helpers?: { id: string; name: string; at: number }[] }[];
 }
 
 /** How the person left a project's page, kept with the project (data/project-views/<id>.json) so it comes back the

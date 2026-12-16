@@ -63,6 +63,9 @@ export interface Settings {
     /** Strata's model is stopped after this many minutes in which nobody asked it anything (0: never; it stays
      *  loaded until it's stopped by hand). Settings offers 15, 60 and 240. */
     strataIdle: number;
+    /** How fast Strata may download a model, in MB a second (0: as fast as it can). Applied as it downloads, also to a
+     *  download under way (server/strata-net.ts). */
+    strataRate: number;
     /** Which of the two are started by themselves when they're installed and not running: with the portal (Ollama
      *  also when its settings are opened). Strata starts the model it ran last. */
     autoStart: { ollama: boolean; strata: boolean };

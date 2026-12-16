@@ -2,6 +2,7 @@
 // with a find field, as the model menu has, listing the local branches and the remote ones. What a pick does depends
 // on why it was opened: switch to it, merge it into the branch you're on, delete it, or make a new branch from it. A
 // new branch's name, and a new name for the current one, are typed into the same menu.
+import { askConfirm } from "../Ask";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, GitBranch, GitBranchPlus, GitMerge, LoaderCircle, Pencil, Trash2 } from "lucide-react";
@@ -42,10 +43,10 @@ export function BranchPicker({ root, status, at, mode: first, from: firstFrom, o
     if (mode === "switch") { if (!b.current) await run("checkout", { branch: b.name }, t("git.doing.switching", { branch: b.name })); }
     else if (mode === "merge") await run("merge", { name: b.name }, t("git.doing.merging", { branch: b.name }));
     else if (mode === "delete") {
-      if (!confirm(t("branches.deleteConfirm", { branch: b.name }))) return;
+      if (!await askConfirm({ ask: t("branches.deleteConfirm", { branch: b.name }), ok: t("common:actions.delete"), danger: true })) return;
       // Not merged anywhere: asked again, plainly, before it's forced.
       const r = await run("delete", { name: b.name }, t("git.doing.deleting", { branch: b.name }), { unless: /no other branch has/ });
-      if (r !== true && /no other branch has/.test(r) && confirm(t("branches.forceDeleteConfirm", { branch: b.name })))
+      if (r !== true && /no other branch has/.test(r) && await askConfirm({ ask: t("branches.forceDeleteConfirm", { branch: b.name }), ok: t("common:actions.delete"), danger: true }))
         await run("delete", { name: b.name, force: true }, t("git.doing.deleting", { branch: b.name }));
     }
   };

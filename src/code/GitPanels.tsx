@@ -14,6 +14,7 @@
 // watcher (gitN), and is read again right after each doing too. What worked is said in a toast, what failed under the
 // message box in git's own words.
 // Another folder of a project (FolderSection.tsx) shows the same as two parts that fold, under its tree.
+import { askConfirm } from "../Ask";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
@@ -237,7 +238,7 @@ function Changes({ root, st, look, onChange, onOpen, onOpenAt, run, busy, tell, 
     const amend = how === "amend";
     if (!amend && !hasMsg) { box.current?.focus(); setError(t("git.commit.noMessageError")); return; }
     if (!amend && st.conflicts.length) { setError(t("git.commit.conflictsError", { count: st.conflicts.length })); return; }
-    if (amend && st.upstream && !st.gone && st.ahead === 0 && !confirm(t("git.commit.amendPushedConfirm", { upstream: st.upstream }))) return;
+    if (amend && st.upstream && !st.gone && st.ahead === 0 && !await askConfirm({ ask: t("git.commit.amendPushedConfirm", { upstream: st.upstream }), ok: t("git.commit.amendOk"), danger: true })) return;
     const ok = await run("commit", { message, amend }, amend ? t("git.doing.amending") : t("git.doing.committing"));
     if (ok !== true) return;
     write("");
@@ -271,13 +272,13 @@ function Changes({ root, st, look, onChange, onOpen, onOpenAt, run, busy, tell, 
         ...(fresh.length ? [BIN ? t("git.discard.manyUntrackedBin", { count: fresh.length }) : t("git.discard.manyUntracked", { count: fresh.length })] : []),
         ...(staged ? [t("git.discard.manyStaged")] : []),
       ].join(" ");
-    if (!confirm(ask)) return;
+    if (!await askConfirm({ ask, ok: fresh.length && one ? t("common:actions.delete") : t("common:ask.discard"), danger: true })) return;
     const ok = await run("discard", { ...(all ? { all: true } : { paths: list.map((c) => c.path) }), untracked: fresh.map((c) => c.path) }, t("git.doing.discarding"));
     if (ok === true) tell(one ? (fresh.length ? t("git.discard.deletedToast", { file: one }) : t("git.discard.oneToast", { file: one })) : t("git.discard.manyToast", { count: list.length }));
   };
   const stage = (list: GitFile[] | "all") => run("stage", list === "all" ? { all: true } : { paths: list.map((c) => c.path) }, t("git.doing.staging"));
   const unstage = (list: GitFile[] | "all") => run("unstage", list === "all" ? { all: true } : { paths: list.flatMap((c) => (c.from ? [c.path, c.from] : [c.path])) }, t("git.doing.unstaging"));
-  const abort = () => { if (st.doing && confirm(t(ABORT_CONFIRM_KEY[st.doing]))) void run("abort", {}, t("git.doing.aborting")); };
+  const abort = async () => { if (st.doing && await askConfirm({ ask: t(ABORT_CONFIRM_KEY[st.doing]), ok: t("git.abort.ok"), danger: true })) void run("abort", {}, t("git.doing.aborting")); };
 
   const more = menu?.which === "more", commitMenu = menu?.which === "commit";
   const close = () => setMenu(null);

@@ -4,6 +4,7 @@
 // project (renamed in place), its folders, the branch and what changed since the last commit, and how many chats work
 // right now; the message box that starts a new chat stands under it (ChatView's), and under that the rest. It reads in
 // a narrow tile (one column) and a wide one (cards side by side); the tab scrolls by itself.
+import { askConfirm } from "../Ask";
 import { useEffect, useMemo, useRef, useState } from "react";
 import i18n from "i18next";
 import { Trans, useTranslation } from "react-i18next";
@@ -162,7 +163,7 @@ export function Overview({ project, runs, loops, models, family, opened, left, i
   const sortName = sortLabel(sort);
   const del = async (c: PChat) => {
     const title = c.title || t("page.newChat");
-    if (!confirm(c.place.kind === "worktree" && !c.place.ended ? t("overview.deleteCopyConfirm", { title }) : t("overview.deleteConfirm", { title }))) return;
+    if (!await askConfirm({ ask: c.place.kind === "worktree" && !c.place.ended ? t("overview.deleteCopyConfirm", { title }) : t("overview.deleteConfirm", { title }), ok: t("common:actions.delete"), danger: true })) return;
     setTrouble("");
     try { await onDelete(c.id); } catch (e) { setTrouble(t("overview.deleteError", { error: (e as Error).message })); }
   };

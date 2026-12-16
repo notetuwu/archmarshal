@@ -2,6 +2,7 @@
 // its chats works or waits for you; what's in a project is on its own page), the chats that belong to no project,
 // the apps, and settings and theme at the bottom. A chat is one line: what it's doing at the left (nothing when
 // it's idle), its name, and when it was last used at the right, which gives way to its actions under the pointer.
+import { askConfirm } from "./Ask";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Ellipsis, Folder, FolderKanban, FolderOpen, Gamepad2, LayoutGrid, Menu, MessageSquare, Palette, Pencil, Plus, Search, Settings, Terminal, Trash2 } from "lucide-react";
@@ -101,7 +102,7 @@ export function Sidebar({ theme, view, chats, apps, narrow, onNarrow, onView, on
         <span className="row-acts">
           {o.acts}
           <button className="icon-btn" title={t("actions.rename")} onClick={(e) => { e.stopPropagation(); setNaming(c.id); }}><Pencil /></button>
-          <button className="icon-btn" title={t("sidebar.deleteChatTip")} onClick={(e) => { e.stopPropagation(); if (confirm(t("sidebar.deleteChatConfirm", { title: c.title }))) onDeleteChat(c.id); }}><Trash2 /></button>
+          <button className="icon-btn" title={t("sidebar.deleteChatTip")} onClick={async (e) => { e.stopPropagation(); if (await askConfirm({ ask: t("sidebar.deleteChatConfirm", { title: c.title }), ok: t("actions.delete"), danger: true })) onDeleteChat(c.id); }}><Trash2 /></button>
         </span>
       </div>
     ));

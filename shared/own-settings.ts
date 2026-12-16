@@ -70,6 +70,9 @@ export const SETTINGS: SettingDef[] = [
   { id: "strata.keepLoaded", title: "Keep Strata's model loaded", place: "Local models → Strata", index: "Keep Strata's model loaded", where: "server", path: "ai.strataIdle", kind: "choice",
     choices: [[15, "15 min"], [60, "1 h"], [240, "4 h"], [0, "Always"]], risk: "changes Archmarshal",
     about: "Strata's model is stopped once nobody asked it anything for this long (Always: until it's stopped by hand)." },
+  { id: "strata.downloadSpeed", title: "Strata's download speed", place: "Local models → Strata", index: "Strata's download speed", where: "server", path: "ai.strataRate", kind: "choice",
+    choices: [[0, "No limit"], [5, "5 MB/s"], [10, "10 MB/s"], [25, "25 MB/s"], [50, "50 MB/s"], [100, "100 MB/s"]], risk: "changes Archmarshal",
+    about: "How fast Strata may download a model, so the rest of the network stays usable. Applies at once, also to a download under way." },
   { id: "local.find", title: "Look for other local servers on their usual ports", place: "Local models → Other local servers", index: "Other local servers", where: "server", path: "ai.findLocal", kind: "bool", risk: "changes Archmarshal",
     about: "Also find LM Studio, llama.cpp, Jan and others on their usual ports, for the model menu." },
   // ---- Chat ----
@@ -211,6 +214,7 @@ export const NEVER: NeverDef[] = [
   { id: "skills", title: "Skills", index: "Skills", place: "Skills", why: "a skill is instructions every chat may follow, from the internet", words: ["skill", "skills"] },
   { id: "approvals", title: "How much a code chat may do without asking", place: "the message box of a code chat (Ask before edits, Auto, Plan mode, Bypass permissions)", why: "it weakens the asking itself", words: ["approval", "approvals", "approve", "permission", "permissions", "bypass", "allow all", "without asking", "ask mode"] },
   { id: "phone", title: "Phone access", index: "Phone", place: "Phone", why: "it decides which devices get into Archmarshal from outside", words: ["phone", "phones", "mobile", "remote", "remote access", "tailscale", "pair", "paired"] },
+  { id: "sharing", title: "Sharing", index: "Sharing", place: "Sharing", why: "it decides which people outside get into the person's folders", words: ["share", "sharing", "shared", "folder", "folders", "guest", "invite", "funnel", "tailscale", "public", "link"] },
   { id: "kept", title: "What a project keeps from the model", place: "the project's settings (Private files)", why: "it is a safety rule", words: ["private files", "private file", "kept from the model", "keep from the model", "hidden files", "exclude", "excluded", "keptaway", "kept away"] },
 ];
 

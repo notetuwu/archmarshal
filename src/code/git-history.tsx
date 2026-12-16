@@ -5,6 +5,7 @@
 // click (or its ⋯) offers copying, a branch from it, checking it out and reverting it. A switch in the head shows the
 // open file's own history instead (the timeline), as it was before. A commit asked for elsewhere (a click on a line's
 // blame note, ../git-prefs.ts: showCommit) is found in the graph, scrolled to and unfolded.
+import { askConfirm } from "../Ask";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -299,7 +300,7 @@ function Graph({ root, status, onCommitFile, run, all, locate, again }: HistoryP
             onClick={() => { setMenu(null); void run("checkout", { commit: m.id }, t("git.doing.checkingOut")); }} />
           <hr />
           <Item icon={Undo2} label={t("history.revert")} title={t("history.revertTip")}
-            onClick={() => { setMenu(null); if (confirm(t(m.parents.length > 1 ? "history.revertMergeConfirm" : "history.revertConfirm", { subject: m.subject, id: m.id.slice(0, 7), branch: status.branch || "HEAD" }))) void run("revert", { id: m.id }, t("git.doing.reverting")); }} />
+            onClick={async () => { setMenu(null); if (await askConfirm({ ask: t(m.parents.length > 1 ? "history.revertMergeConfirm" : "history.revertConfirm", { subject: m.subject, id: m.id.slice(0, 7), branch: status.branch || "HEAD" }), ok: t("history.revertOk") })) void run("revert", { id: m.id }, t("git.doing.reverting")); }} />
         </Pop>
       )}
       {pick && <BranchPicker root={root} status={status} at={pick.at} mode={pick.mode} from={pick.from} onClose={() => setPick(null)} run={run} />}

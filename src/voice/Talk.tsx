@@ -22,6 +22,7 @@
 // listening, sending and speaking from where it is (its chat stays loaded behind the other views, App.tsx), shown in the
 // island at the top (ChatIsland.tsx, from `useConversation`). It takes them places from there too (go_to, an app's
 // tool that shows its page). When its chat can't stay (deleted, its tab closed), it ends, and the island says so.
+import { askConfirm } from "../Ask";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AudioLines, Check, ChevronDown, CircleHelp, LoaderCircle, Mic, MicOff, Plus, ShieldQuestion, Square, Trash2, TriangleAlert, Volume2, X } from "lucide-react";
 import type { ChatMessage, ModelList } from "../../shared/types";
@@ -253,7 +254,7 @@ function MannerSettings({ onNote }: { onNote: (note: string) => void }) {
         </label>
         <div className="row">
           <span className="muted small grow">{t("manner.charCount", { count: own.text.length, max: OWN_MOST })}</span>
-          <button type="button" className="icon-btn" title={t("manner.deleteTip", { name: own.name })} onClick={() => { if (confirm(t("manner.deleteConfirm", { name: own.name }))) { deleteOwnManner(own.id); saved(true); } }}><Trash2 /></button>
+          <button type="button" className="icon-btn" title={t("manner.deleteTip", { name: own.name })} onClick={async () => { if (await askConfirm({ ask: t("manner.deleteConfirm", { name: own.name }), ok: t("common:actions.delete"), danger: true })) { deleteOwnManner(own.id); saved(true); } }}><Trash2 /></button>
         </div>
       </>}
     </div>

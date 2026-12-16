@@ -1,0 +1,73 @@
+{
+  "menu": {
+    "colour": "Farbe…"
+  },
+  "dialog": {
+    "colourDrive": "Laufwerksfarbe",
+    "colourFolder": "Ordnerfarbe",
+    "noColour": "Keine Farbe"
+  },
+  "info": {
+    "closeTip": "Details ausblenden",
+    "manage": "Freigaben verwalten",
+    "access": "Wer hat Zugriff",
+    "detailsTab": "Details",
+    "activityTab": "Aktivität",
+    "previewTip": "Öffnen",
+    "description": "Beschreibung",
+    "addDescription": "Beschreibung hinzufügen",
+    "editDescriptionTip": "Beschreibung bearbeiten",
+    "fileDetails": "Dateidetails",
+    "storage": "Belegter Speicher",
+    "owner": "Besitzer",
+    "ownerYou": "Du",
+    "lastOpened": "Zuletzt geöffnet",
+    "never": "Nie",
+    "activityEmpty": "Noch keine Aktivität.",
+    "scopeTip": "Was die Aktivitätsliste umfasst",
+    "scopeHere": "Nur dieser Ordner",
+    "scopeBelow": "Alles darunter",
+    "emptyFolder": "Leerer Ordner",
+    "moreItems_one": "+{{count}} weiteres",
+    "moreItems_other": "+{{count}} weitere",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "accessOnlyYou": "Nur du",
+    "accessOne": "Geteilt mit {{email}}",
+    "accessMany_one": "Mit {{count}} Person geteilt",
+    "accessMany_other": "Mit {{count}} Personen geteilt",
+    "location": "Ort",
+    "driveTop": "Oberste Ebene des Laufwerks",
+    "folderDetails": "Ordnerdetails",
+    "descriptionPlaceholder": "Beschreibung hinzufügen"
+  },
+  "activity": {
+    "you": "Du",
+    "upload": "Hochgeladen",
+    "delete": "In den Papierkorb verschoben",
+    "rename": "Umbenannt von {{name}}",
+    "renamed": "Umbenannt",
+    "move": "Verschoben",
+    "moveFrom": "Verschoben aus {{folder}}",
+    "share": "Geteilt mit {{email}}",
+    "unshare": "Zugriff entfernt für {{email}}",
+    "override": "Zugriff geändert",
+    "desc": "Beschreibung hinzugefügt",
+    "open": "Geöffnet"
+  },
+  "guest": {
+    "shared": "Mit dir geteilt",
+    "nothing": "Hier ist (nicht mehr) etwas mit dir geteilt.",
+    "signOut": "Abmelden",
+    "shareTop": "Oberste Ebene des geteilten Ordners"
+  },
+  "drop": {
+    "uploadingMany": "Lade {{done}} von {{count}} hoch"
+  },
+  "act": {
+    "uploadedMany_one": "{{count}} Datei hochgeladen.",
+    "uploadedMany_other": "{{count}} Dateien hochgeladen.",
+    "uploadFailedSome_one": "{{count}} Datei wurde nicht hochgeladen: {{first}}",
+    "uploadFailedSome_other": "{{count}} Dateien wurden nicht hochgeladen. Die erste: {{first}}"
+  }
+}

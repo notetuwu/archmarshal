@@ -1,12 +1,16 @@
-// The server's event streams, one connection for all of this browser's tabs. A browser keeps at most six connections
-// open to one address, and each tab used to hold one per stream (what's under way, the runs, the loops, a folder's
-// changes), so a second tab took the last ones and the first one's requests waited for ever. Now the tab that has the
-// stream's lock (Web Locks) holds the connection and passes each event on (BroadcastChannel); the others listen to it.
-// When that tab goes, the lock passes to another, which connects and says so; whoever may have missed something is
-// told with an error, which each stream's reader already answers by reading its state again.
+// The server's event streams. A browser keeps at most six HTTP/1.1 connections open to one address, across its tabs;
+// each stream (what's under way, the runs, the loops, a folder's changes) used to hold one, and once they were used up
+// the page's other requests (opening a chat) waited for ever. Now each stream goes over the tab's one WebSocket
+// (src/eventSocket.ts), which isn't one of the six. When its stream ends (the server started again) the reader is told
+// with an error, which each reader answers by reading its state again, and it's asked for again a little later.
+//
+// Where the socket can't be opened at all: one EventSource per stream for all of this browser's tabs. The tab that has
+// the stream's lock (Web Locks) holds the connection and passes each event on (BroadcastChannel); the others listen to
+// it. When that tab goes, the lock passes to another, which connects and says so.
 //
 // It's used like an EventSource: onmessage (with `data`), onerror, close(). Where the browser has neither locks nor
-// channels, it is one.
+// channels, and no WebSocket, it is one.
+import { stream, usable } from "./eventSocket";
 
 export interface Events {
   onmessage: ((m: { data: string }) => void) | null;
@@ -87,8 +91,27 @@ function drop(url: string, l: Line) {
   l.channel.close();
 }
 
-/** The stream at `url`, shared with this browser's other tabs. */
+/** The stream at `url`: over the tab's WebSocket, or else shared with this browser's other tabs. */
 export function sharedEvents(url: string): Events {
+  if (!usable()) return viaTabs(url);
+  const ev: Events = { onmessage: null, onerror: null, close: () => {} };
+  let over = false, again = 0, stop = () => {}, old: Events | null = null;
+  const go = () => {
+    if (over) return;
+    // (The socket turned out not to open here: the old way, from now on.)
+    if (!usable()) { old = viaTabs(url); old.onmessage = (m) => ev.onmessage?.(m); old.onerror = () => ev.onerror?.(); return; }
+    stop = stream(url, {
+      data: (data) => ev.onmessage?.({ data }),
+      end: () => { stop = () => {}; if (over) return; ev.onerror?.(); if (!over) again = window.setTimeout(go, AGAIN_MS); },
+    });
+  };
+  go();
+  ev.close = () => { over = true; clearTimeout(again); stop(); old?.close(); };
+  return ev;
+}
+
+/** The stream at `url`, one connection shared with this browser's other tabs. */
+function viaTabs(url: string): Events {
   const ev: Events = { onmessage: null, onerror: null, close: () => {} };
   if (typeof BroadcastChannel === "undefined" || typeof navigator === "undefined" || !navigator.locks) {
     const es = new EventSource(url);

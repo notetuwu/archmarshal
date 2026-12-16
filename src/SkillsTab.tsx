@@ -1,6 +1,7 @@
 // Settings → Skills: instructions for particular kinds of task, in the open "Agent Skills" form (a folder with a
 // SKILL.md). The ones here with a switch each, and the ones a GitHub repository offers, to install with a click
 // (server/skills.ts). The chat reads a skill when a request fits it (Agent mode).
+import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useState } from "react";
 import { Download, ExternalLink, LoaderCircle, Plus, RefreshCw, Trash2, TriangleAlert, X } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
@@ -71,7 +72,7 @@ export function SkillsTab({ onChanged }: { brand: string; onChanged: () => void 
             <span className="row end">
               <label className="check muted" title={s.enabled ? t("onTip", { name: s.name }) : t("offTip", { name: s.name })}>
                 <input type="checkbox" checked={s.enabled} onChange={(e) => act(() => post<View>("/api/skills/enable", { id: s.id, on: e.target.checked }))} /> {t("on")}</label>
-              <button className="icon-btn" title={t("deleteNameTip", { name: s.name })} onClick={() => { if (confirm(t("skills.deleteConfirm", { name: s.name }))) act(() => post<View>("/api/skills/remove", { id: s.id })); }}><Trash2 /></button>
+              <button className="icon-btn" title={t("deleteNameTip", { name: s.name })} onClick={async () => { if (await askConfirm({ ask: t("skills.deleteConfirm", { name: s.name }), ok: t("common:actions.delete"), danger: true })) act(() => post<View>("/api/skills/remove", { id: s.id })); }}><Trash2 /></button>
             </span>
             <small title={s.description}>{s.description || t("skills.noDescription")}</small>
             <small>{[s.source ? t("skills.from", { source: s.source }) : t("skills.byHand"), t("skills.files", { count: s.files }), size(s.bytes)].join(" · ")}</small>

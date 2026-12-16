@@ -85,6 +85,10 @@
     "phone": {
       "name": "Phone",
       "about": "Use Archmarshal on your phone."
+    },
+    "sharing": {
+      "name": "Sharing",
+      "about": "Drive folders shared with other people, over the internet."
     }
   },
   "index": {
@@ -255,6 +259,14 @@
     "phone": {
       "title": "Phone",
       "words": "phone mobile iphone android remote tailscale pair qr on the go away from home"
+    },
+    "sharing": {
+      "title": "Sharing",
+      "words": "share folder drive guest friend partner internet link invite funnel tailscale public"
+    },
+    "strataSpeed": {
+      "title": "Strata's download speed",
+      "words": "download speed limit bandwidth throttle network MB/s slow fast"
     }
   },
   "find": {
@@ -318,7 +330,16 @@
       "keepAlways": "Until you stop it",
       "address": "Strata address",
       "thinkingCode": "Thinking in code chats",
-      "thinkingNow": "Starts with the next message."
+      "thinkingNow": "Starts with the next message.",
+      "speed": "Download speed",
+      "speedTip": "Strata downloads over many connections at once, which can fill the line. A limit keeps the rest of the network usable.",
+      "speedOptions": {
+        "none": "No limit"
+      },
+      "speedOwnTip": "MB a second, 0.1 to 10000",
+      "speedOwnAria": "Other download speed limit, in MB a second",
+      "speedNow": "Applies at once, also to a download under way.",
+      "advanced": "Advanced"
     },
     "other": {
       "name": "Other local servers",
@@ -485,12 +506,46 @@
       "about": "Couldn't load Strata's full list. Enter a build name to download it.",
       "placeholder": "Build name, like qwen q2_0",
       "checking": "Checking…"
+    },
+    "now": {
+      "running": "Running {{model}}",
+      "runningUnnamed": "Running",
+      "downloading": "Downloading {{model}}",
+      "paused": "Download paused",
+      "starting": "Starting {{model}}…",
+      "startingUnnamed": "Starting…",
+      "stopping": "Stopping…",
+      "failed": "{{model}} didn't start",
+      "absent": "Not installed",
+      "off": "Not running",
+      "game": "Not running (game mode)"
+    },
+    "dl": {
+      "of": "{{done}} of {{total}} GB",
+      "rate": "{{rate}} MB/s",
+      "left": "{{left}} left",
+      "measuring": "measuring speed…",
+      "paused": "paused",
+      "limited": "limited to {{rate}} MB/s",
+      "file": "File {{nth}} of the model"
+    },
+    "startTip": "Start {{model}}",
+    "startAny": "Start",
+    "start": "Start",
+    "stop": "Stop",
+    "settingsHead": "Settings",
+    "hf": {
+      "title": "Uncensored builds",
+      "about": "Made by others from the model Strata runs, so they refuse less. Not Strata's or Qwen's own: downloaded from Hugging Face and run as a custom build.",
+      "listing": "Looking at its files…",
+      "partRam": "Part of it in RAM, slower",
+      "placeholder": "Another Hugging Face repository, like owner/Qwen4-35B-A3B-…-GGUF"
     }
   },
   "strataStart": {
     "tip": "Messages you send now wait until the model is ready.",
     "downloading": "Downloading {{model}}…",
-    "starting": "Loading {{model}}…",
+    "starting": "Starting {{model}}…",
     "progress": "{{done}} of {{total}} GB",
     "progressRate": "{{done}} of {{total}} GB · {{rate}} MB/s",
     "seconds_one": "{{count}} s",

@@ -25,6 +25,7 @@ import { GOES_ON } from "../../shared/voicetext";
 import { MIC, RATE, TAP, downTo16k, micRefused } from "./Voice";
 import i18n from "i18next";
 import { Vad, VAD_NUMBERS, fromHalf } from "./vad";
+import { type Events, sharedEvents } from "../sharedEvents";
 
 export type Hearing = "opening" | "listening" | "hearing" | "error";
 export interface ListenHooks {
@@ -109,7 +110,7 @@ let numbers: Promise<Float32Array | null> | null = null;
 const vadNumbers = () => (numbers ||= vadFile.get().then((b) => { const n = fromHalf(b); if (n.length !== VAD_NUMBERS) throw new Error("not the model"); return n; }).catch((e) => { talkLog("vad", `The voice activity model couldn't be had (${(e as Error).message}): the plain rule decides.`); numbers = null; return null; }));
 
 interface Utterance {
-  id: string; events?: EventSource; pending: Int16Array[]; sending: Promise<unknown>; text: string;
+  id: string; events?: Events; pending: Int16Array[]; sending: Promise<unknown>; text: string;
   sure: boolean; frames: number; speech: number; voiced: number; quiet: number; gone: boolean; strict: boolean;
 }
 
@@ -293,7 +294,7 @@ export class Listener {
     void api("/start", { method: "POST" }).then((x) => (x.ok ? x.json() : x.json().then((j) => Promise.reject(new Error(j.error || `${x.status}`))))).then((made: { id: string }) => {
       if (u.gone) { void api(`/${made.id}`, { method: "DELETE" }).catch(() => {}); return; }
       u.id = String(made.id);
-      u.events = new EventSource(`/api/voice/${u.id}/text`);
+      u.events = sharedEvents(`/api/voice/${u.id}/text`);
       u.events.onmessage = (e) => {
         let m: { text?: string; error?: string };
         try { m = JSON.parse(e.data); } catch { return; }

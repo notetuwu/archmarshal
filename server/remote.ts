@@ -31,10 +31,14 @@ function read(): State {
 function write(s: State) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(s, null, 2), { mode: 0o600 }); }
 
 const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
-/** The request is for this computer's own address (what the page opened here uses). */
-export const isLocalHost = (req: IncomingMessage) => localHost.test(req.headers.host || "");
+/** Headers a proxy puts on what it passes on (Tailscale sets X-Forwarded-For itself, on every request). */
+const PASSED_ON = ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "tailscale-user-login"];
+/** The request is for this computer's own address (what the page opened here uses), and was made here. The Host alone
+ *  doesn't say so: it's whatever the visitor wrote, and Tailscale passes it on as it is. (Until 2026-12-15 any device of
+ *  the tailnet could write "Host: localhost" and was taken for this computer, unpaired, terminals included.) */
+export const isLocalHost = (req: IncomingMessage) => localHost.test(req.headers.host || "") && !PASSED_ON.some((h) => req.headers[h] !== undefined);
 function cookieOf(req: IncomingMessage): string {
-  for (const part of String(req.headers.cookie || "").split(";")) { const [k, ...v] = part.trim().split("="); if (k === COOKIE) return decodeURIComponent(v.join("=")); }
+  for (const part of String(req.headers.cookie || "").split(";")) { const [k, ...v] = part.trim().split("="); if (k === COOKIE) { try { return decodeURIComponent(v.join("=")); } catch { return ""; } } }
   return "";
 }
 let lastSeenWrite = 0;
@@ -69,7 +73,10 @@ function tailscale(): Promise<Tailscale> {
     let state = "", name = "";
     try { const j = JSON.parse(status || "{}"); state = String(j?.BackendState || ""); name = String(j?.Self?.DNSName || "").replace(/\.$/, ""); } catch { /* not running */ }
     if (state !== "Running") name = "";
-    return { installed, state, name, serving: !!name && !!serve && /"Web"|"TCP"/.test(serve) };
+    // (Its own entry, on 443: the same config holds the Funnel for sharing Drive folders, on 8443, server/share/funnel.ts.)
+    let serving = false;
+    try { serving = !!name && !!JSON.parse(serve || "{}")?.Web?.[`${name}:443`]; } catch { /* no config */ }
+    return { installed, state, name, serving };
   });
 }
 

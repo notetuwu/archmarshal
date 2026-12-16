@@ -143,7 +143,7 @@ export function mailApp(kind: Kind = "chat"): LiveApp {
 
   const search: LiveTool = {
     name: "mail_search", label: "Looking through your mail", saying: "Looking through your mail.", hidden: false,
-    description: "Finds emails in the user's Gmail and SHOWS them in Mail: its list filtered to them, with the search in Mail's search field so the user sees what was looked for and can change it. Fill in what the user described: a sender (from: a name, a word of the address, or a company), words in it, a year or a period, an attachment, unread. Answers with a short numbered list (newest first, at most 10, and how many more): refer to them by that number (\"the second one\") with mail_open. Say in a sentence how many there are and what the newest is; don't read the list out.",
+    description: "Finds emails in the user's Gmail and SHOWS them in Mail: its list filtered to them, with the search in Mail's search field so the user sees what was looked for and can change it. Fill in what the user described: a sender (from: a name, a word of the address, or a company), words in it, a year or a period, an attachment, unread. From a description (\"the hotel confirmation for December\"), use two to four telling words, never the whole description (Gmail needs every word to be there); the email may be in German or English, so give both with OR ((rechnung OR invoice)). If it finds nothing or too much, search again, wider or narrower, before answering. Answers with a short numbered list (newest first, at most 10, and how many more): refer to them by that number (\"the second one\") with mail_open. Say in a sentence how many there are and what the newest is; don't read the list out.",
     parameters: {
       type: "object",
       properties: {

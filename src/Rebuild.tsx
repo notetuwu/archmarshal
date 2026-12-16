@@ -1,6 +1,7 @@
 // The built copy's Rebuild button (server/live.ts): builds Archmarshal again from its folder as it is now (with what was
 // changed there, by hand or by a chat) and starts the new version; this window reloads once it answers. Only shown in
 // the built copy (`npm run live`); `npm run dev` rebuilds by itself.
+import { askConfirm } from "./Ask";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -44,7 +45,7 @@ export function Rebuild() {
   const go = async () => {
     setNote("");
     const now = await api<LiveView>("/api/live").catch(() => v);
-    if (now.working && !confirm(t("rebuild.confirm", { count: now.working }))) return;
+    if (now.working && !await askConfirm({ ask: t("rebuild.confirm", { count: now.working }) })) return;
     try { await post("/api/live/rebuild", {}); setBusy({ at: Date.now(), started: now.started }); }
     catch (e) { setNote((e as Error).message); }
   };

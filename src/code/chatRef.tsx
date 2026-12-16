@@ -335,9 +335,9 @@ export function SentRefs({ refs }: { refs: SentRef[] }) {
   return (
     <>
       {refs.map((r, i) => (
-        <button key={i} type="button" className="chip sent-file sent-ref" title={refWords(r)}
+        <button key={i} type="button" className="att-tile sent-file sent-ref" title={refWords(r)}
           onClick={(e) => { const s = sourceOf(e.currentTarget); if (s?.open(r)) return; if (r.text != null) setReading(r); else s?.say(i18n.t("code:chatRef.gone", { file: r.file })); }}>
-          <FileCode /> {refLabel(r)}
+          <FileCode /><span className="att-name">{baseName(r.file)}</span>{r.from ? <small>{linesOf(r)}</small> : null}
         </button>
       ))}
       {reading && <TextReader title={refWords(reading)} text={reading.text || ""} onClose={() => setReading(null)} />}

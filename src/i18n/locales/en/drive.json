@@ -12,13 +12,7 @@
     "pinTip": "Pin this folder",
     "unpinTip": "Unpin this folder",
     "pinnedDone": "Pinned.",
-    "colour": "Colour",
-    "colourName0": "Red",
-    "colourName1": "Orange",
-    "colourName2": "Green",
-    "colourName3": "Blue",
-    "colourName4": "Purple",
-    "colourName5": "Teal",
+    "colour": "Colour…",
     "removeDrive": "Remove drive",
     "removed": "Drive removed. The folder stays on the disk.",
     "renameDrive": "Rename drive",
@@ -61,6 +55,8 @@
     "download": "Download",
     "downloadMany": "Download {{count}} files",
     "reveal": "Show in File Explorer",
+    "share": "Give access to…",
+    "colour": "Colour…",
     "delete": "Delete",
     "deleteMany": "Delete {{count}} things",
     "properties": "Properties",
@@ -108,12 +104,17 @@
     "uploadFailed": "{{name}}: {{error}}",
     "notViewable": "{{name}} doesn't open here: use Download.",
     "newTextName": "New Text Document.txt",
-    "saved": "Saved {{name}}."
+    "saved": "Saved {{name}}.",
+    "uploadedMany_one": "{{count}} file uploaded.",
+    "uploadedMany_other": "{{count}} files uploaded.",
+    "uploadFailedSome_one": "{{count}} file wasn't uploaded: {{first}}",
+    "uploadFailedSome_other": "{{count}} files weren't uploaded. The first: {{first}}"
   },
   "drop": {
     "title": "Drop to upload",
     "into": "into the folder on screen",
-    "uploading": "Uploading {{name}}"
+    "uploading": "Uploading {{name}}",
+    "uploadingMany": "Uploading {{done}} of {{count}}"
   },
   "dialog": {
     "newFolder": "New folder",
@@ -121,13 +122,13 @@
     "folderPlaceholder": "Pictures",
     "create": "Create",
     "rename": "Rename",
-    "name": "Name"
+    "name": "Name",
+    "colourDrive": "Drive colour",
+    "colourFolder": "Folder colour",
+    "noColour": "No colour"
   },
   "props": {
-    "general": "General",
-    "sharing": "Sharing",
     "type": "Type",
-    "location": "Location",
     "size": "Size",
     "contains": "Contains",
     "containsCount": "{{folders}}, {{files}}",
@@ -136,8 +137,55 @@
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "created": "Created",
-    "modified": "Modified",
-    "sharingLater": "Sharing with other people comes later."
+    "modified": "Modified"
+  },
+  "info": {
+    "closeTip": "Hide details",
+    "manage": "Manage access",
+    "access": "Who has access",
+    "detailsTab": "Details",
+    "activityTab": "Activity",
+    "previewTip": "Open",
+    "description": "Description",
+    "addDescription": "Add description",
+    "editDescriptionTip": "Edit description",
+    "fileDetails": "File details",
+    "storage": "Storage used",
+    "owner": "Owner",
+    "ownerYou": "You",
+    "lastOpened": "Last opened",
+    "never": "Never",
+    "activityEmpty": "No activity yet.",
+    "scopeTip": "What the activity list covers",
+    "scopeHere": "This folder only",
+    "scopeBelow": "Everything below",
+    "emptyFolder": "Empty folder",
+    "moreItems_one": "+{{count}} more",
+    "moreItems_other": "+{{count}} more",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "accessOnlyYou": "Only you",
+    "accessOne": "Shared with {{email}}",
+    "accessMany_one": "Shared with {{count}} person",
+    "accessMany_other": "Shared with {{count}} people",
+    "location": "Location",
+    "driveTop": "Top of the drive",
+    "folderDetails": "Folder details",
+    "descriptionPlaceholder": "Add a description"
+  },
+  "activity": {
+    "you": "You",
+    "upload": "Uploaded",
+    "delete": "Moved to the trash",
+    "rename": "Renamed from {{name}}",
+    "renamed": "Renamed",
+    "move": "Moved",
+    "moveFrom": "Moved from {{folder}}",
+    "share": "Shared with {{email}}",
+    "unshare": "Access removed for {{email}}",
+    "override": "Access changed",
+    "desc": "Description added",
+    "open": "Opened"
   },
   "viewer": {
     "of": "{{at}} of {{count}}",
@@ -160,13 +208,20 @@
     "add": "Add",
     "disks": "Disks on this computer",
     "wholeDisk": "The whole disk",
-    "allAdded": "Every disk is added.",
+    "allAdded": "No other disk to add.",
     "folder": "A single folder",
     "folderPath": "Folder",
     "folderPlaceholder": "D:\\Pictures",
     "folderName": "Name (optional)",
     "addFolder": "Add folder",
     "added": "Drive added.",
-    "about": "Deleted things go into a .trash folder inside their drive; nothing is deleted for good."
+    "about": "Deleted things go into a .trash folder inside their drive; nothing is deleted for good.",
+    "systemDisk": "{{disk}} can't be added whole: your system, programs and sign-ins are on it. Add single folders of it below."
+  },
+  "guest": {
+    "shared": "Shared with you",
+    "nothing": "Nothing is shared with you here (any more).",
+    "signOut": "Sign out",
+    "shareTop": "Top of the shared folder"
   }
 }

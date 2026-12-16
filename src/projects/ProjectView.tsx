@@ -8,6 +8,7 @@
 // The page is left as it was found: the tiles, their tabs, the one in front and the tile that had the focus, when each
 // chat was last in sight and the files opened last are kept with the project (keep.ts), so opening it again (after a
 // reload, a restart, from another address) lands exactly there.
+import { askConfirm } from "../Ask";
 import type { SettingsAt } from "../Settings";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -408,7 +409,7 @@ function ProjectPage({ hidden, project, theme, models, model, apps, show, onOpen
   const office = {
     badge: chats.filter((c) => runs[c.id]?.state === "waiting" || runs[c.id]?.state === "error").length,
     view: (shown: boolean) => <Office project={project} runs={runs} office={detail?.office} isNew={isNew} model={officeModel} modelName={models.models.find((m) => m.id === officeModel)?.name || officeModel}
-      onSave={(o) => change({ office: o })} onOpen={openChat} shown={shown && !hidden} />,
+      onSave={(o) => change({ office: o })} onOpen={openChat} onFire={async (chat) => { await deleteChat(chat); refresh(); onChatsChanged?.(); }} shown={shown && !hidden} />,
   };
   const group = focusedOf(space), canTile = !!group && at !== HOME && canSplit(space, at, group.id);
 
@@ -547,7 +548,7 @@ function Apart({ project, chat, busy, onChanged }: { project: string; chat: PCha
   };
   const discard = async () => {
     setMenu(false);
-    if (doing || !confirm(t("apart.discardConfirm", { title: chat.title }))) return;
+    if (doing || !await askConfirm({ ask: t("apart.discardConfirm", { title: chat.title }), ok: t("common:ask.discard"), danger: true })) return;
     setDoing("discard"); setNote(null);
     try { await post(`${at}/discard`, {}); setJust("discarded"); setReview(false); onChanged(); } catch (e) { setNote({ text: (e as Error).message }); }
     setDoing("");

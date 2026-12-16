@@ -24,6 +24,15 @@ export function kindOf(name: string): string {
   return ext ? ext.slice(1) : "file";
 }
 
+/** Names in order, "2" before "10". (Made once: a folder of thousands compares tens of thousands of times.) */
+const NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** One file as a folder's list has it, or null when it isn't there. */
+export async function entryOf(dir: string, name: string): Promise<Entry | null> {
+  const st = await fsp.lstat(path.join(dir, name)).catch(() => null);
+  return st?.isFile() ? { name, dir: false, size: st.size, mtime: st.mtimeMs, ctime: st.birthtimeMs || st.mtimeMs, kind: kindOf(name), hasKids: false } : null;
+}
+
 /** One folder's entries: search (in this folder only), then folders first, then by the sort asked for. */
 export async function list(root: string, rel: string, opts: { q?: string; sort?: "name" | "date" | "size"; dir?: "asc" | "desc" } = {}): Promise<Entry[]> {
   const dir = resolveDir(root, rel);
@@ -42,13 +51,13 @@ export async function list(root: string, rel: string, opts: { q?: string; sort?:
     }
     out.push({ name: de.name, dir: de.isDirectory(), size: st.isDirectory() ? -1 : st.size, mtime: st.mtimeMs, ctime: st.birthtimeMs || st.mtimeMs, kind: de.isDirectory() ? "folder" : kindOf(de.name), hasKids });
   }
-  const asc = opts.dir !== "desc" ? 1 : -1;
+  const asc = opts.dir !== "desc" ? 1 : -1, { compare } = NAMES;
   out.sort((a, b) => {
     if (a.dir !== b.dir) return a.dir ? -1 : 1;
     switch (opts.sort) {
       case "date": return (a.mtime - b.mtime) * asc;
       case "size": return (a.size - b.size) * asc;
-      default: return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) * asc;
+      default: return compare(a.name, b.name) * asc;
     }
   });
   return out;
@@ -81,11 +90,12 @@ export async function rename(root: string, rel: string, from: string, to: string
   return clean;
 }
 
-/** Move entries of one folder into another (drag onto a folder). `items` are names; `to` is the folder's path. */
-export async function move(root: string, rel: string, items: string[], to: string): Promise<string[]> {
+/** Move entries of one folder into another (drag onto a folder). `items` are names; `to` is the folder's path.
+ *  Answers with what moved and the name it ended up under (a taken one gets " (2)", as an upload does). */
+export async function move(root: string, rel: string, items: string[], to: string): Promise<{ name: string; to: string }[]> {
   const fromDir = resolveDir(root, rel);
   const toDir = resolveDir(root, to);
-  const done: string[] = [];
+  const done: { name: string; to: string }[] = [];
   for (const name of items) {
     const parts = segments(name);
     if (parts.length !== 1) throw new PathError("That isn't a plain name.");
@@ -94,7 +104,7 @@ export async function move(root: string, rel: string, items: string[], to: strin
     if (path.resolve(src) === path.resolve(toDir) || src.startsWith(toDir + path.sep)) throw new PathError(`"${name}" is already in that folder.`);
     const dest = path.join(toDir, uniqueName(toDir, name));
     await fsp.rename(src, dest);
-    done.push(name);
+    done.push({ name, to: path.basename(dest) });
   }
   return done;
 }

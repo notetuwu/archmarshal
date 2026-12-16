@@ -9,12 +9,13 @@ import { useTranslation } from "react-i18next";
 import { api, post } from "./api";
 import { shortModel } from "./modelName";
 import { formatNumber } from "./i18n/format";
+import type { StrataStatus } from "../shared/strata";
+import { downloadLine } from "./strataWords";
 
-/** GET /api/strata/now. `job`: the model being got or started (or the last one that was). */
-export interface StrataNow {
-  running: boolean; serving: string[]; busy: boolean; stopsAt: number; managed: boolean;
-  /** A game has the graphics card, so no model is loaded (server/games.ts). */
-  game?: { name: string };
+/** GET /api/strata/now: what Strata is doing (shared/strata.ts, the same answer every view shows), and `running`: a
+ *  model is loaded. `job`: the model being got or started (or the last one that was). */
+export interface StrataNow extends StrataStatus {
+  running: boolean;
   job: { family: string; model: string; id: string; phase: "running" | "paused" | "done" | "error"; line: string; pct: number | null; downloading: boolean; error: string; started: number; /** Bytes of the download here and in all, and a second. */ done?: number; total?: number; rate?: number } | null;
 }
 
@@ -22,15 +23,18 @@ let now: StrataNow | null = null, timer: ReturnType<typeof setTimeout> | undefin
 const told = new Set<() => void>();
 async function look() {
   clearTimeout(timer);
-  try { now = await api<StrataNow>("/api/strata/now"); } catch { /* the server is starting again: asked again below */ }
+  try { now = await api<StrataNow>("/api/strata/now"); } catch (e) { (window as any).__strataErr = String(e); /* the server is starting again: asked again below */ }
+  (window as any).__strata = { now, watchers, told: told.size };
   for (const tell of told) tell();
-  // Every second while a model starts; else now and then, to notice a start made elsewhere (a message that was sent
-  // to a stopped model, the settings, another tab). Not at all while nobody shows it.
-  if (watchers) timer = setTimeout(look, now?.job?.phase === "running" ? 1000 : document.hidden ? 20_000 : 4000);
+  // Every second while a model is got, started or stopped; else now and then, to notice a start made elsewhere (a
+  // message that was sent to a stopped model, a chat's tool, another tab). Not at all while nobody shows it.
+  const moving = now && (now.state === "downloading" || now.state === "starting" || now.state === "stopping");
+  if (watchers) timer = setTimeout(look, moving ? 1000 : document.hidden ? 20_000 : 4000);
 }
 /** Look at Strata now (something was just started or stopped from this page). */
 export function strataLook() { void look(); }
-/** What Strata is doing, kept up to date while `on` (a Strata model is the chat's). */
+/** What Strata is doing, kept up to date while `on` (a Strata model is the chat's, Settings shows Strata, the model
+ *  menu is open). One look for all of them, so they never disagree. */
 export function useStrataNow(on: boolean): StrataNow | null {
   useEffect(() => {
     if (!on) return;
@@ -75,15 +79,15 @@ export function StrataStart({ model }: { model: string }) {
   if (!mine || !job) return null;
 
   if (starting) {
-    // Downloading: how far, as the Settings page says it (the whole download). Else Strata's own words (loading…).
-    const gb = (n: number) => formatNumber(n / 1e9, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), down = job.downloading && job.total ? job : null;
+    // Downloading: how far, as Settings and the model menu say it (the whole download). Else Strata's own words (loading…).
+    const down = strata?.download && !strata.download.paused ? strata.download : null;
     const share = (p: number) => formatNumber(p / 100, { style: "percent", maximumFractionDigits: 0 });
-    const pct = down ? share(Math.min(100, (down.done! / down.total!) * 100)) : job.pct != null ? share(job.pct) : "";
-    const words = down ? (down.rate ? t("strataStart.progressRate", { done: gb(down.done!), total: gb(down.total!), rate: formatNumber(Math.round(down.rate / 1e6)) }) : t("strataStart.progress", { done: gb(down.done!), total: gb(down.total!) })) : said(job.line);
+    const pct = down ? (down.total ? share(Math.min(100, (down.done / down.total) * 100)) : "") : job.pct != null ? share(job.pct) : "";
+    const words = down ? downloadLine(down) : said(job.line);
     return (
       <div className="cp-usage cp-starting" role="status" title={t("strataStart.tip")}>
         <LoaderCircle className="spin" />
-        <span><b>{job.downloading ? t("strataStart.downloading", { model: nameOf(job) }) : t("strataStart.starting", { model: nameOf(job) })}</b> {[words, pct && !words.includes(pct) ? pct : "", t("strataStart.seconds", { count: secs })].filter(Boolean).join(" · ")}</span>
+        <span><b>{down ? t("strataStart.downloading", { model: nameOf(job) }) : t("strataStart.starting", { model: nameOf(job) })}</b> {[pct, words, down ? "" : t("strataStart.seconds", { count: secs })].filter(Boolean).join(" · ")}</span>
         <button type="button" className="link-btn" title={t("strataStart.cancelTip")} onClick={() => post("/api/strata/stop", {}).catch(() => {}).finally(strataLook)}>{t("common:actions.cancel")}</button>
       </div>
     );

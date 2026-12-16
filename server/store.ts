@@ -18,7 +18,7 @@ const CHATS = path.join(DATA, "chats");
 export const STRATA_CTX = [32768, 65536, 131072, 262144, 524288, 1048576];
 const STRATA_CTX_MIN = 4096, STRATA_CTX_MAX = 8388608;
 const DEFAULTS: Settings = {
-  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", codeEffort: "high", strataIdle: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, localHelpers: 1, instructions: "", geminiProject: "" },
+  ai: { ollamaUrl: "http://127.0.0.1:11434", strataUrl: "http://127.0.0.1:8080", strataModel: "", strataCtx: 131072, strataEffort: "high", codeEffort: "high", strataIdle: 0, strataRate: 0, autoStart: { ollama: true, strata: false }, findLocal: true, servers: [], keys: {}, defaultModel: "", numCtx: 16384, localHelpers: 1, instructions: "", geminiProject: "" },
   // The trip planner at its usual address, with what it had before apps were a list. Others are added in Settings.
   apps: [{ url: "http://127.0.0.1:5173", enabled: true, grants: { models: true, gmail: true, drive: true, cloud: true } }],
   games: { on: false, stop: false, extra: [], not: [] },
@@ -84,6 +84,8 @@ function clean(s: any): Settings {
       codeEffort: ai.codeEffort === "off" ? "low" : STRATA_EFFORTS.includes(ai.codeEffort) ? ai.codeEffort : DEFAULTS.ai.codeEffort,
       // (Whole minutes, a day at most. Settings offers a few; any number is kept, which is how it's tried out with 1.)
       strataIdle: Math.max(0, Math.min(1440, Math.round(Number(ai.strataIdle)) || 0)),
+      // (MB a second to a tenth, 0.1 to 10,000; 0 or anything else: no limit.)
+      strataRate: Math.max(0, Math.min(10000, Math.round(Number(ai.strataRate) * 10) / 10 || 0)),
       // (Ollama was always started when it wasn't running, so that stays on until it's switched off.)
       autoStart: { ollama: ai.autoStart?.ollama !== false, strata: ai.autoStart?.strata === true },
       findLocal: ai.findLocal !== false,

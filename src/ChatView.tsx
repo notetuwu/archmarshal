@@ -1,7 +1,7 @@
 // The chat: the conversation, and the message box under it (or, in a new chat, in the middle of the page).
 import type { SettingsAt } from "./Settings";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUp, Bot, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Pencil, RotateCcw, Shrink, Split, Square, Sparkles, Telescope, SquareTerminal, TriangleAlert, VolumeX, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bot, Check, Copy, Files, FileText, Folder, FolderKanban, FolderOpen, LoaderCircle, MessageCircle, Paperclip, Pencil, RotateCcw, Shrink, Split, Square, Sparkles, Telescope, SquareTerminal, TriangleAlert, VolumeX, X } from "lucide-react";
 import Markdown from "react-markdown";
 import { Trans, useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
@@ -59,8 +59,10 @@ interface Props {
   /** Something picked elsewhere in the portal to talk about (an email in Mail): pinned above the message box. */
   ask?: { focus: Focus; n: number } | null;
   /** As a panel beside something else (the conversation open in Mail): a new chat that starts out about `focus`, with
-   *  a few things to ask in place of the welcome. */
-  side?: { focus: Focus; hints: string[] };
+   *  a few things to ask in place of the welcome. It stays the same chat as `focus` changes (another email opened):
+   *  only what it's about moves along. `say`: a message to send now (Mail's search bar asks the chat to find mail);
+   *  it goes with the tools on, as finding needs them. */
+  side?: { focus: Focus | null; hints: string[]; say?: { text: string; n: number } };
   /** As one of a project's chats (projects/ProjectView.tsx): it works in `folder` for good, and the folder's place
    *  (the files, the editor) is the project's, told what this chat does to a file and which file it wants shown. */
   project?: {
@@ -230,8 +232,31 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
   inSightNow.current = !hidden;
   const asked = useRef(ask?.n || 0);
   useEffect(() => { if (ask && ask.n !== asked.current) { asked.current = ask.n; setFocus(ask.focus); } }, [ask]);
+  // (Beside Mail: what it's about follows the email that's open, in the same conversation.)
+  const sideFocus = side ? JSON.stringify([side.focus?.label, side.focus?.value]) : "";
+  const sideFocusWas = useRef(sideFocus);
+  useEffect(() => { if (side && sideFocus !== sideFocusWas.current) { sideFocusWas.current = sideFocus; setFocus(side.focus); } }, [sideFocus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const said = useRef(0), toolsOnce = useRef(false);
+  useEffect(() => {
+    const say = side?.say;
+    if (!say || say.n === said.current || !model) return;
+    said.current = say.n;
+    toolsOnce.current = true;
+    void send(say.text, []);
+  }, [side?.say?.n, model]); // eslint-disable-line react-hooks/exhaustive-deps
   // The box grows with what's typed, up to its limit.
-  useLayoutEffect(() => { const el = box.current; if (el) { el.style.height = "26px"; el.style.height = `${Math.min(200, el.scrollHeight)}px`; } }, [text, hidden]);
+  const fitBox = useCallback(() => { const el = box.current; if (el?.clientWidth) { el.style.height = "26px"; el.style.height = `${Math.min(200, el.scrollHeight)}px`; } }, []);
+  useLayoutEffect(fitBox, [fitBox, text, hidden]);
+  // (And when it comes into sight or gets another width: a project's chat is drawn before its column is on the page,
+  // where there's nothing to measure.)
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let width = 0;
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fitBox(); } });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitBox]);
   // The log follows the answer as it grows, unless they scrolled up to read.
   useLayoutEffect(() => { const el = log.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [messages]);
   /** Keeps the end in sight as an answer grows by itself (drawn as it's said), when the person was at the end. */
@@ -452,7 +477,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
     following.current = { since: 0, round: roundNow.current, ctrl };
     let whole = true;
     // (In conversation mode the conversation model answers, and the chat's own model does the tasks: talk.turn.)
-    const body = { chatId: id.current, text: q, images, model, tools: agent, ...(code.on ? {} : { allow: chatMode.allow }), focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}), browser: browserSettings(), screen: screenNow() };
+    const body = { chatId: id.current, text: q, images, model, tools: agent || toolsOnce.current, ...(code.on ? {} : { allow: chatMode.allow }), focus, research, ...(code.body && !talk.on ? { code: code.body } : {}), ...(retryAt != null ? (redo ? { redo: retryAt } : { retry: true }) : {}), ...(talk.on ? talk.turn(news) : {}), browser: browserSettings(), screen: screenNow() };
     try {
       // Where turns run on the server by themselves, this one is started there and watched; else it's streamed here.
       if (await runsLive()) {
@@ -734,9 +759,9 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
               <button type="button" title={t("common:actions.remove")} onClick={(e) => { e.stopPropagation(); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
             </span>
           ) : (
-            <span key={i} className="cp-file text" role="button" tabIndex={0} title={t("attach.fileTip", { name: f.name, size: sizeOf(f.text) })}
+            <span key={i} className="cp-file text att-tile" role="button" tabIndex={0} title={t("attach.fileTip", { name: f.name, size: sizeOf(f.text) })}
               onClick={() => setReading(i)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setReading(i); } }}>
-              <FileText /> {f.name}{f.pasted && <small> · {linesIn(f.text)}</small>}
+              <FileText /><span className="att-name">{f.name}</span>{f.pasted && <small>{linesIn(f.text)}</small>}
               <button type="button" title={t("common:actions.remove")} onClick={(e) => { e.stopPropagation(); setReading(null); setAttached((now) => now.filter((_, n) => n !== i)); }}><X /></button>
             </span>
           )))}
@@ -824,12 +849,22 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
         <div className="side-intro">
           <span className="side-badge"><Sparkles /></span>
           <b>{t("side.title")}</b>
-          <span className="muted"><Trans t={t} i18nKey="side.lead" values={{ item: side.focus.label }} components={{ i: <i /> }} /></span>
+          <span className="muted">{side.focus ? <Trans t={t} i18nKey="side.lead" values={{ item: side.focus.label }} components={{ i: <i /> }} /> : t("side.leadAll")}</span>
         </div>
         {side.hints.map((h) => <button key={h} onClick={() => send(h, [])} disabled={!model}><span>{h}</span><ArrowRight /></button>)}
       </div></div>
       <div className="chat-foot">{composer}</div>
     </div>
+  );
+  // A chat that's there but not read yet: its own layout, quiet, until its messages are in (the welcome showed first
+  // and the conversation jumped in after it). Lines like messages show only if it takes a moment.
+  if (chatId && !loaded) return code.wrap(
+    <div className={`chat${side ? " side" : ""}${code.on ? " coding" : ""}`} hidden={hidden}>
+      <div className="chat-main">
+        <div className="chat-log"><div className="chat-col chat-wait" aria-busy="true"><i /><i /><i className="mine" /><i /></div></div>
+        <div className="chat-foot">{composer}</div>
+      </div>
+    </div>, hidden,
   );
   if (!messages.length) return code.wrap(
     <div className={`chat${code.on ? " coding" : ""}`} hidden={hidden}>
@@ -875,7 +910,7 @@ export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, 
 type Editing = { on: boolean; coding: boolean; start: () => void; cancel: () => void; send: (said: string) => void };
 
 /** What they sent: the pictures, the text files as chips, and what they wrote. And, when the answer to it never came,
- *  a quiet Retry under it; Edit under it on the pointer. */
+ *  a quiet Retry under it; Copy and Edit under it on the pointer. */
 function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editing }) {
   const { t } = useTranslation("chat");
   const { said: all, files, refs } = split(m.text || "");
@@ -884,6 +919,8 @@ function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editin
   const said = from && all.startsWith(`Message from ${from.title}:`) ? all.slice(`Message from ${from.title}:`.length).trim() : all;
   const [reading, setReading] = useState<number | null>(null);
   const read = reading === null ? null : files[reading];
+  const [copied, setCopied] = useState(false);
+  const copy = () => { void navigator.clipboard?.writeText(said).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => { /* not allowed */ }); };
   if (edit?.on) return <EditAsked said={said} edit={edit} />;
   return (
     <>
@@ -897,15 +934,16 @@ function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?: Editin
                 <img src={picSrc(p)} alt="" />
               </button>
             ))}
-            {files.map((f, i) => <button key={i} type="button" className="chip sent-file" title={t("attach.fileTip", { name: f.name, size: sizeOf(f.text) })} onClick={() => setReading(i)}><FileText /> {f.name}</button>)}
+            {files.map((f, i) => <button key={i} type="button" className="att-tile sent-file" title={t("attach.fileTip", { name: f.name, size: sizeOf(f.text) })} onClick={() => setReading(i)}><FileText /><span className="att-name">{f.name}</span></button>)}
             {refs.length > 0 && <SentRefs refs={refs} />}
           </div>
         ) : null}
         {said}
         {read && <TextReader title={read.name} text={read.text} onClose={() => setReading(null)} />}
       </div>
-      {(retry || edit) && (
-        <div className={`rc-acts me${retry ? " shown" : ""}`}>
+      {(retry || edit || said) && (
+        <div className={`rc-acts me${retry || copied ? " shown" : ""}`}>
+          {said && <button type="button" className="icon-btn" onClick={copy} title={copied ? t("common:actions.copied") : t("asked.copyTip")}>{copied ? <Check /> : <Copy />}</button>}
           {edit && <button type="button" className="icon-btn" onClick={edit.start}
             title={edit.coding ? t("asked.editCodeTip") : t("asked.editTip")}><Pencil /></button>}
           {retry && <button type="button" className="link-btn rc-retry" onClick={retry}><RotateCcw /> {t("common:actions.tryAgain")}</button>}

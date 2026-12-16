@@ -82,6 +82,8 @@
 .of-role { color: var(--muted); font-size: .86em; }
 .of-move { max-height: 190px; margin: 10px 8px 0; padding-top: 6px; border-top: 1px solid var(--line); overflow: auto; }
 .of-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.of-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.of-fire-note { margin: 10px 14px 0; }
 .of-room-btn { min-width: 0; }
 .of-room-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

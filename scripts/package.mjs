@@ -20,8 +20,10 @@ const arch = process.arch === "arm64" ? "arm64" : "x64";
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", cwd: WORK, shell: win && /^(npm|npx)$/.test(cmd), ...opts });
 /** Packages left out of server.mjs: they load programs of their own (.node files, onnxruntime). The terminal's and
  *  what looks at the screen (server/own/screen.ts) come with the app; the voice engine's are a download (step 1). */
-const WITH_APP = ["@lydell/node-pty", "node-screenshots", "sharp"];
-const EXTERNAL = [...WITH_APP, "@huggingface/transformers", "onnxruntime-node"];
+// (heic-decode: iPhone pictures, loaded by pictures.cjs at run time, server/drive/pictures-child.ts.)
+const WITH_APP = ["@lydell/node-pty", "node-screenshots", "sharp", "heic-decode"];
+// (esbuild: only a copy run from source uses it, server/locked.ts.)
+const EXTERNAL = [...WITH_APP, "@huggingface/transformers", "onnxruntime-node", "esbuild"];
 const versionOf = (n) => JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", n, "package.json"), "utf8")).version;
 const base = `Archmarshal-${version}-${plat}-${arch}`;
 /** Installs packages, at the versions this folder has, into `dir` for this system; then leaves out what isn't needed to
@@ -75,6 +77,10 @@ await esbuild.build({
   define: { __APP_VERSION__: JSON.stringify(version), __VOICE_ENGINE__: JSON.stringify(engineId), __VOICE_ENGINE_SIZE__: String(fs.statSync(voiceArchive).size) },
   banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
 });
+// The programs that run in locked processes of their own (server/locked.ts).
+for (const [name, from] of [["guest", "server/share/front-child.ts"], ["pictures", "server/drive/pictures-child.ts"]]) {
+  await esbuild.build({ entryPoints: [path.join(ROOT, from)], outfile: path.join(APP, `${name}.cjs`), bundle: true, platform: "node", format: "cjs", target: "node22", minify: true, logLevel: "warning", external: EXTERNAL });
+}
 fs.cpSync(path.join(ROOT, "dist"), path.join(APP, "dist"), { recursive: true });
 fs.copyFileSync(path.join(ROOT, "packaging/start.cjs"), path.join(APP, "start.cjs"));
 // The terminal's package and the screen's, installed for this system.

@@ -10,6 +10,7 @@ import { LoaderCircle, Mic } from "lucide-react";
 import i18n from "i18next";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n/format";
+import { type Events, sharedEvents } from "../sharedEvents";
 
 /** A recording ends by itself after this long. */
 const MOST_SECONDS = 300;
@@ -77,7 +78,7 @@ interface Rec {
   /** The loudest moment so far (to tell a microphone that gives no sound from one that wasn't spoken into). */
   loudest: number; began: number;
   /** The recording on the server, what was heard so far, and the sending under way (one piece after the other). */
-  id: string; text: string; down: (chunks: Float32Array[]) => Int16Array; sending: Promise<unknown>; events?: EventSource;
+  id: string; text: string; down: (chunks: Float32Array[]) => Int16Array; sending: Promise<unknown>; events?: Events;
 }
 /** Where in the box the text goes: the selection when the recording began. */
 export interface VoiceAt { from: number; to: number }
@@ -170,7 +171,7 @@ export function useVoice({ box, onText, onNote, whole, onLevel }: { box: RefObje
       const made = await api("/start", { method: "POST" }).then((x) => (x.ok ? x.json() : Promise.reject(new Error(`${x.status}`))));
       if (rec.current !== r) { void api(`/${made.id}`, { method: "DELETE" }).catch(() => {}); return; }
       r.id = String(made.id);
-      r.events = new EventSource(`/api/voice/${r.id}/text`);
+      r.events = sharedEvents(`/api/voice/${r.id}/text`);
       r.events.onmessage = (e) => {
         if (rec.current !== r) return;
         let m: { text?: string; loading?: number; error?: string };

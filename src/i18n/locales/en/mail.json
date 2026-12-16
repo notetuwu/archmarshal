@@ -8,21 +8,17 @@
     "all": "All mail",
     "spam": "Spam",
     "bin": "Bin",
-    "found": "Found",
     "search": "Search results",
     "mail": "Mail"
   },
   "search": {
     "placeholder": "Search mail",
-    "smartPlaceholder": "Describe the email",
+    "smartPlaceholder": "Describe what you're looking for, and the chat finds it",
     "clearTip": "Clear search",
-    "smart": "AI",
-    "smartOnTip": "Use plain search",
-    "smartOffTip": "Find by description",
-    "starting": "Starting…",
-    "lookedFor": "Searched for",
-    "foundCount_one": "{{count}} found",
-    "foundCount_other": "{{count}} found"
+    "smart": "Ask",
+    "smartOnTip": "Back to plain search",
+    "smartOffTip": "Ask the chat to find mail by describing it",
+    "askPrompt": "Find this in my mail and show it in the list: {{text}}"
   },
   "nav": {
     "write": "Write",
@@ -36,14 +32,14 @@
     "alertsOn": "Alerts on",
     "alertsOff": "Alerts off",
     "alertsOnTip": "Turn off new mail alerts",
-    "alertsOffTip": "Turn on new mail alerts"
+    "alertsOffTip": "Turn on new mail alerts",
+    "places": "Mailboxes and labels",
+    "accounts": "Accounts",
+    "manageAccounts": "Manage accounts in Settings"
   },
   "list": {
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
-    "matches_one": "{{count}} match",
-    "matches_other": "{{count}} matches",
-    "noSureMatch": "No clear match",
     "checkedTip": "Checked every minute",
     "settings": "Settings",
     "draft": "Draft",
@@ -78,8 +74,6 @@
     "translateTyped": "Press Enter to translate into {{language}}",
     "ask": "Ask",
     "askTip": "Ask about this email",
-    "summary": "Summary",
-    "summaryError": "Couldn't summarize.",
     "translateError": "Couldn't translate.",
     "moreEmails_one": "{{count}} more email",
     "moreEmails_other": "{{count}} more emails",
@@ -98,14 +92,20 @@
     "reply": "Reply",
     "replyAll": "Reply all",
     "forward": "Forward",
-    "position": "Email {{n}} of {{total}}"
+    "position": "Email {{n}} of {{total}}",
+    "summarizeTip": "Sum it up in the chat beside it"
   },
   "side": {
     "title": "Ask about this email",
     "closeTip": "Close chat",
     "hintSummary": "Sum this up for me",
     "hintTodo": "What do I need to do, and by when?",
-    "hintReply": "Draft a reply"
+    "hintReply": "Draft a reply",
+    "titleMail": "Ask about your mail",
+    "newTip": "New chat",
+    "hintUnread": "What's unread that matters?",
+    "hintWeek": "Sum up this week's mail",
+    "hintBills": "Find my latest bills"
   },
   "toast": {
     "archived": "Archived",
@@ -131,6 +131,8 @@
     "tooBig": "Couldn't attach. Gmail allows about 24 MB per email.",
     "translatePrompt": "Language",
     "translateDefault": "English",
+    "translateTitle": "Translate",
+    "translateOk": "Translate",
     "aiError": "Couldn't write the text.",
     "aiNothing": "The model returned no text.",
     "noSubjectConfirm": "Send without a subject?",

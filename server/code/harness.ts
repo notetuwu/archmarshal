@@ -680,6 +680,8 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         lastRequest = req?.id || "";
       }
       if (settled) return;
+      // (Its turn is through, and it waits for what runs in the background.)
+      if (idle && bg.length) doing = bg.length === 1 ? `In the background: ${bg[0].description}` : `${bg.length} tasks in the background`;
       if ((tokS > 0 && tokS !== lastRate) || doing !== lastDoing || slow !== lastSlow) { if (tokS > 0) lastRate = tokS; lastDoing = doing; lastSlow = slow; r.send({ type: "rate", tokS: lastRate > 0 ? lastRate : 0, doing, ...(slow ? { slow } : {}) }); }
     }, 1000);
 
@@ -688,6 +690,11 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // first is the turn's; the others are what the person sends meanwhile. A result ends the run only when nothing
     // waits any more: otherwise the harness goes straight on with what does, and so does the answer.
     const sent = new Map<string, Queued | null>(), untaken = new Set<string>(), asks = new Map<string, (r: any) => void>();
+    // Jobs it runs in the background (a command or a helper started with run_in_background), as it lists them. While
+    // there are any, the run stays open after a turn's result, as Claude Code's own terminal does: when one finishes,
+    // the harness starts a turn by itself to take it up, and its words go on in the same answer. Closing the input
+    // instead ended the harness and every job with it.
+    let bg: { id: string; description: string }[] = [], bgQuiet: NodeJS.Timeout | undefined;
     let closing = false, idle = false, interrupted = false, lastUsed = 0, countedAt = 0, counting = false, misses = 0, again: NodeJS.Timeout | undefined;
     // A model on this computer is watched for going round in circles (code/circles.ts), through the harness's hooks:
     // what it was told, by the tool call it was told at; and why its turn was stopped, when it was.
@@ -771,7 +778,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         if (said?.cancelled !== true || !untaken.has(uuid)) return false;
         untaken.delete(uuid);
         // (It was all that kept the run open.)
-        if (idle && !untaken.size) end();
+        if (idle && !untaken.size && !bg.length) end();
         return true;
       },
       () => {
@@ -790,7 +797,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       settled = true;
       r.inbox?.close();
       for (const answer of [...asks.values()]) answer(null);
-      clearTimeout(endTimer); clearTimeout(again); clearInterval(rateTimer); forget();
+      clearTimeout(endTimer); clearTimeout(again); clearTimeout(bgQuiet); clearInterval(rateTimer); forget();
       if (modes.get(r.chat.id) === remode) modes.delete(r.chat.id);
       if (askers.get(r.chat.id) === askOwn) askers.delete(r.chat.id);
       r.signal.removeEventListener("abort", stop);
@@ -976,7 +983,15 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     const line = (text: string) => {
       let ev: any;
       try { ev = JSON.parse(text); } catch { return; }
-      if (ev.type === "system" && ev.subtype === "init") {
+      if (ev.type === "system" && ev.subtype === "background_tasks_changed") {
+        bg = (Array.isArray(ev.tasks) ? ev.tasks : []).map((t: any) => ({ id: String(t.task_id || ""), description: String(t.description || "a background task") }));
+        clearTimeout(bgQuiet);
+        // (The last one finished: its turn should start now. If none does, the run ends after a while all the same.)
+        if (!bg.length && idle) bgQuiet = setTimeout(() => { if (idle && !untaken.size && !bg.length) end(); }, 30_000);
+      } else if (ev.type === "system" && ev.subtype === "task_notification") {
+        // (A job finished: the harness takes it up in a turn of its own, which is under way from here.)
+        idle = false; clearTimeout(bgQuiet);
+      } else if (ev.type === "system" && ev.subtype === "init") {
         if (typeof ev.session_id === "string") { r.chat.code = { folder: r.folder, allow: r.allow, session: ev.session_id, ...(r.chat.code?.context ? { context: r.chat.code.context } : {}) }; r.save(); }
         // (Its first turn: how much it reads at once is asked now, so the ring is there while it works.)
         if (!r.chat.code?.context) void control({ subtype: "get_context_usage" }, 10_000).then((u) => { const c = contextOf(u); if (c && r.chat.code && !r.chat.code.context && !settled) { r.chat.code.context = c; r.send({ type: "context", context: c }); } });
@@ -1038,7 +1053,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         void control({ subtype: "get_context_usage" }, 10_000).then((u) => {
           const c = contextOf(u);
           if (c && r.chat.code && !settled) { r.chat.code.context = c; lastUsed = c.used; r.send({ type: "context", context: c }); r.save(); }
-          if (idle && !untaken.size) end();
+          if (idle && !untaken.size && !bg.length) end();
         });
       }
     };

@@ -8,6 +8,7 @@ import http from "node:http";
 import { appThemeCss } from "../shared/theme";
 import { startApp } from "./apps/launch";
 import { forget } from "./apps/registry";
+import { isLocalHost } from "./remote";
 import { headersFor } from "./share";
 import { readSettings } from "./store";
 
@@ -25,7 +26,7 @@ function proxyFor(appUrl: string) {
     // This only answers this computer's own pages: another website can't reach the app through it (the request's
     // origin is replaced below, so the app's own check wouldn't catch it).
     const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/, origin = req.headers.origin;
-    if (!local.test(req.headers.host || "") || (origin && !local.test(origin.replace(/^https?:\/\//, "")))) {
+    if (!isLocalHost(req) || (origin && !local.test(origin.replace(/^https?:\/\//, "")))) {
       res.writeHead(403, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ error: "This only answers on this computer." }));
     }

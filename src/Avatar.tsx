@@ -4,5 +4,5 @@ export function Avatar({ name, big }: { name: string; big?: boolean }) {
   const initials = ((words[0]?.[0] || "?") + (words.length > 1 ? words[1][0] : "")).toUpperCase();
   let hue = 0;
   for (const ch of name) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
-  return <span className={`avatar${big ? " big" : ""}`} style={{ background: `hsl(${hue} 42% 42%)` }} aria-hidden>{initials}</span>;
+  return <span className={`avatar${big ? " big" : ""}`} style={{ background: `oklch(48% 0.1 ${hue})` }} aria-hidden>{initials}</span>;
 }

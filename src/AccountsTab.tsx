@@ -1,6 +1,7 @@
 // Settings → Accounts: Google, for Gmail in the chat and in the apps opened inside, and Google Drive for the apps
 // granted it. The person's own sign-in ID (a free "client" from the Google Cloud Console; GoogleGuide.tsx walks through
 // making it and signing in), the accounts connected with it, and whether models over the internet may read mail.
+import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, Mail, Plus, Trash2, TriangleAlert } from "lucide-react";
 import type { AppInfo, GoogleStatus } from "../shared/types";
@@ -89,7 +90,7 @@ export function AccountsTab({ brand, apps }: { brand: string; apps: AppInfo[] })
     <h2>{t("accounts.client.title")}</h2>
     <div className="box">
       <div className="box-head"><b>{t("accounts.client.yours")}</b><span className={`state ${g.clientId ? "up" : ""}`}>{g.clientId ? t("accounts.client.saved") : t("accounts.client.notSet")}</span><span className="fill" />
-        {g.clientId && <button className="link-btn" onClick={() => { if (confirm(t("accounts.client.removeConfirm"))) run(() => api<GoogleStatus>("/api/google/client", { method: "DELETE" })); }}>{t("common:actions.remove")}</button>}</div>
+        {g.clientId && <button className="link-btn" onClick={async () => { if (await askConfirm({ ask: t("accounts.client.removeConfirm"), ok: t("common:actions.remove"), danger: true })) run(() => api<GoogleStatus>("/api/google/client", { method: "DELETE" })); }}>{t("common:actions.remove")}</button>}</div>
       {g.clientId ? <span className="muted small">{t("accounts.client.about")}</span> : <p className="lead">{t("accounts.client.lead", { brand })}</p>}
       <div className="row">
         <button className={`btn small${g.clientId ? "" : " primary"}`} onClick={() => setGuide("")}><KeyRound /> {g.clientId ? t("accounts.client.openGuide") : t("accounts.client.setUp")}</button>

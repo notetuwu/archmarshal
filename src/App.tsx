@@ -1,5 +1,6 @@
 // The frame around everything: the sidebar, and next to it the chat, an embedded app, search, settings or the theme.
 // It holds what every view shares: the settings (with the theme), the models, the apps and the list of chats.
+import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CodeInfo } from "../shared/code";
@@ -72,6 +73,11 @@ export function App() {
   const updatedFrom = useUpdates().state?.updatedFrom;
   useEffect(() => { if (updatedFrom !== undefined) openSettings({ place: "updates" }); }, [updatedFrom, openSettings]);
   const [narrow, setNarrow] = useState(() => localStorage.getItem("portal-side") === "narrow");
+  // (A small window folds the left bar to its icons by itself, unless it was opened wide in this window on purpose.)
+  const [small, setSmall] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1100px)").matches);
+  const [wideAnyway, setWideAnyway] = useState(false);
+  useEffect(() => { const m = window.matchMedia("(max-width: 1100px)"), on = () => { setSmall(m.matches); if (!m.matches) setWideAnyway(false); }; m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
+  const folded = narrow || (small && !wideAnyway);
   const [model, setModelState] = useState(() => localStorage.getItem("portal-model") || "");
   // Apps opened so far stay loaded behind the other views; `go` is what an app's page starts with (a trip to open, a
   // route to import), and a new `key` loads it afresh.
@@ -154,7 +160,7 @@ export function App() {
     catch (e) { setProjectNote(t("app.projectFailed", { error: (e as Error).message })); setTimeout(() => setProjectNote(""), 8000); }
   };
   const deleteProject = async (p: ProjectSummary) => {
-    if (!confirm(t("app.removeProjectConfirm", { name: p.name }))) return;
+    if (!await askConfirm({ ask: t("app.removeProjectConfirm", { name: p.name }), ok: t("actions.remove"), danger: true })) return;
     await api(`/api/projects/${p.id}`, { method: "DELETE" }).catch(() => {});
     if (projectId === p.id) { setProjectId(""); if (view.kind === "project") setView({ kind: "chat", id: null }); }
     pj.refresh(); refreshChats();
@@ -179,7 +185,7 @@ export function App() {
     if (!termOpen) { setTermOpen(true); localStorage.setItem("term-open", "1"); }
   };
   const removeSavedTerm = async (s: SavedTerm) => {
-    if (!confirm(t("app.removeTerminalConfirm", { name: s.name }))) return;
+    if (!await askConfirm({ ask: t("app.removeTerminalConfirm", { name: s.name }), ok: t("actions.remove"), danger: true })) return;
     await api(`/api/term/saved/${s.id}`, { method: "DELETE" }).catch(() => {});
     setTermSaved((list) => list.filter((e) => e.id !== s.id));
     setTermSecrets((ids) => ids.filter((x) => x !== s.id));
@@ -436,7 +442,10 @@ export function App() {
     setRestarting("");
     setTimeout(() => setRestartNote(""), 8000);
   };
-  const toggleNarrow = () => setNarrow((n) => { localStorage.setItem("portal-side", n ? "wide" : "narrow"); return !n; });
+  const toggleNarrow = () => {
+    if (small && !narrow) return setWideAnyway((w) => !w);
+    setNarrow((n) => { localStorage.setItem("portal-side", n ? "wide" : "narrow"); return !n; });
+  };
   // The frame's commands (commands.ts; Ctrl+Shift+P lists them). A code view's own come first where it's shown: Ctrl+B
   // there folds its files, and elsewhere the left bar.
   useCommands(null, {
@@ -454,6 +463,10 @@ export function App() {
 
   if (locked) return <Pair />;
   if (!settings) return null;
+  const mailView = (hidden: boolean) => <MailView hidden={hidden} phone={phone} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
+          onView={(view) => setAppView("mail", view)}
+          chat={(side, key, hidden) => <ChatView key={`side-${key}`} hidden={hidden} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
+            onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} onAppChanged={() => {}} />} />;
   const mainChat = (hidden: boolean) => <ChatView key={chatKey} onRing={phone ? setRing : undefined} hidden={hidden} chatId={chatId} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps}
           onChat={(id) => { setChatId(id); setView((v) => (v.kind === "chat" ? { kind: "chat", id } : v)); refreshChats(); }}
           onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} run={chatId ? pj.runs[chatId] : undefined} onCanBeProject={(id) => setCanBeProject(id || "")}
@@ -475,11 +488,12 @@ export function App() {
   if (phone) return (
     <Projects.Provider value={pj}>
       {wall}
-      <PhoneShell brand={settings.theme.brand} chats={chats} chatId={chatId} tab={phoneTab} onTab={setPhoneTab}
+      <PhoneShell brand={settings.theme.brand} chats={chats} chatId={chatId} tab={phoneTab} onTab={(tab) => { setPhoneTab(tab); if (tab === "mail") setMailOpened(true); }}
         onChat={(id) => { showChat(id); setView({ kind: "chat", id }); }} onSettings={() => openSettings()}
         onRename={async (id, title) => { await api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).catch(() => {}); refreshChats(); pj.refresh(); }}
         onDelete={async (id) => { await api(`/api/chats/${id}`, { method: "DELETE" }).catch(() => {}); refreshChats(); pj.refresh(); }}
-        chat={mainChat(false)} overlay={settingsDialog} model={models.models.find((m) => m.id === activeModel)} ring={ring} />
+        chat={mainChat(false)} overlay={settingsDialog} model={models.models.find((m) => m.id === activeModel)} ring={ring}
+        hasMail={hasMail} mailUnread={mailUnread} mail={hasMail && (mailOpened || phoneTab === "mail") ? mailView(phoneTab !== "mail") : null} />
     </Projects.Provider>
   );
   startable.current = settings.apps.filter((e) => e.enabled && e.start?.command).map((e) => e.url);
@@ -489,8 +503,8 @@ export function App() {
   return (
     <Projects.Provider value={pj}>
     {wall}
-    <div className={`shell${narrow ? " narrow" : ""}`}>
-      <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={narrow} onNarrow={toggleNarrow}
+    <div className={`shell${folded ? " narrow" : ""}`}>
+      <Sidebar theme={settings.theme} view={view} settingsOpen={settingsAt?.place} onSettings={openSettings} chats={chats} apps={apps} narrow={folded} onNarrow={toggleNarrow}
         onProjectChat={openProject} onNewProject={newProject} onDeleteProject={deleteProject}
         canBeProject={canBeProject} onMakeProject={async (chat) => {
           try { const p = await post<{ id: string }>("/api/projects", { fromChat: chat }); pj.refresh(); setCanBeProject(""); setChatKey(++keys.current); setChatId(null); openProject(p.id, chat); }
@@ -527,10 +541,7 @@ export function App() {
         {view.kind === "project" && !shownProject && <div className="empty frame-wait"><LoaderCircle className="spin" /> {t("app.openingProject")}</div>}
         {pickingFolder && <FolderPicker recent={pickingFolder} onPick={makeProject} onClose={() => setPickingFolder(null)} />}
         {projectNote && <div className="toasts"><div className="toast warn"><TriangleAlert /><span>{projectNote}</span></div></div>}
-        {mailOpened && hasMail && <MailView hidden={view.kind !== "mail"} target={mailTarget} models={models} model={activeModel} onModel={setModel} scheme={settings.theme.scheme} unread={mailUnread} onSettings={() => openSettings({ place: "accounts" })}
-          onView={(view) => setAppView("mail", view)}
-          chat={(side, key) => <ChatView key={`side-${key}`} hidden={false} chatId={null} theme={settings.theme} models={models} model={activeModel} onModel={setModel} apps={apps} side={side}
-            onChat={refreshChats} onChanged={refreshChats} onOpenApp={openApp} onOpenSettings={(at) => openSettings(at?.place ? at : undefined)} onAppChanged={() => {}} />} />}
+        {mailOpened && hasMail && mailView(view.kind !== "mail")}
         {driveOpened && <DriveView hidden={view.kind !== "drive"} />}
         {view.kind === "search" && <SearchView query={searchQuery} onOpen={(id) => go({ kind: "chat", id })} />}
         {settingsDialog}

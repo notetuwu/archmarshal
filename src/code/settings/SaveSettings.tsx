@@ -1,5 +1,6 @@
 // Settings → Code editor → Saving: when a file's changes are written to disk, and whether it's formatted then; and
 // Formatting: which Prettier formats files (a folder's own, else the one downloaded here: server/code/format.ts).
+import { askConfirm } from "../../Ask";
 import { formatNumber } from "../../i18n/format";
 import { useCallback, useEffect, useState } from "react";
 import { Download, LoaderCircle, Trash2, TriangleAlert } from "lucide-react";
@@ -73,7 +74,7 @@ function PrettierSettings() {
           </span>
           <span className="lsp-acts">
             {!d.ready && !d.installing && <button className="btn small" disabled={busy || !info.npm} title={info.npm ? t("prettier.installTip") : t("prettier.needsNpm")} onClick={() => act("install")}><Download /> {t("common:actions.install")}</button>}
-            {d.ready && !d.installing && <button className="icon-btn" disabled={busy} title={t("prettier.removeTip")} onClick={() => { if (confirm(t("prettier.removeConfirm"))) act("remove"); }}><Trash2 /></button>}
+            {d.ready && !d.installing && <button className="icon-btn" disabled={busy} title={t("prettier.removeTip")} onClick={async () => { if (await askConfirm({ ask: t("prettier.removeConfirm"), ok: t("common:actions.remove"), danger: true })) act("remove"); }}><Trash2 /></button>}
           </span>
         </div>
       </div>}

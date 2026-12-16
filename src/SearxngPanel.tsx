@@ -2,6 +2,7 @@
 // running → answering searches. Each step shows done, busy, waiting or failed, with the one button that gets it
 // further (set it up, start it). It follows a set-up or start running in the background until it's done. The trip
 // planner's SearXNG panel, moved here.
+import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Download, ExternalLink, Power, RefreshCw, TriangleAlert } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
@@ -79,7 +80,7 @@ export function SearxngPanel({ brand: _brand }: { brand: string }) {
     <div className="sx-foot">
       <span className="sx-msg">{msg}</span>
       {button}
-      {!busy && info.installed && <button className="link-btn" title={t("searxng.removeTip")} onClick={() => { if (confirm(t("searxng.removeConfirm"))) act("uninstall"); }}>{t("common:actions.remove")}</button>}
+      {!busy && info.installed && <button className="link-btn" title={t("searxng.removeTip")} onClick={async () => { if (await askConfirm({ ask: t("searxng.removeConfirm"), ok: t("common:actions.delete"), danger: true })) act("uninstall"); }}>{t("common:actions.remove")}</button>}
     </div>
     {failed && <span className="warn">{failed}</span>}
   </>;

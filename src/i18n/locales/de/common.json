@@ -96,5 +96,9 @@
   },
   "actions": {
     "rename": "Umbenennen"
+  },
+  "ask": {
+    "ok": "OK",
+    "discard": "Verwerfen"
   }
 }

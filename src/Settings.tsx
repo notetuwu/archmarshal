@@ -3,7 +3,7 @@
 // models and keys instead of its own. Everything is saved as it's changed; there is no Save button to forget.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, SlidersHorizontal, Smartphone, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpen, Braces, Check, CodeXml, ChevronRight, Cloud, Cpu, DoorOpen, ExternalLink, Gauge, Globe, Keyboard, KeyRound, Languages, Mic, LayoutGrid, Palette, Pencil, Plus, RefreshCw, RotateCw, Search, Share2, SlidersHorizontal, Smartphone, Trash2, TriangleAlert, X } from "lucide-react";
 import type { Theme } from "../shared/theme";
 import { CLOUD_IDS, type AppInfo, type CloudId, type ModelList, type ServerView, type SettingsView, type Source } from "../shared/types";
 import { AccountsTab } from "./AccountsTab";
@@ -25,12 +25,15 @@ import { keyInTheOpen } from "../shared/network";
 import { SearxngPanel } from "./SearxngPanel";
 import { SkillsTab } from "./SkillsTab";
 import { ContextPlan, StrataPanel, kTokens } from "./StrataPanel";
+import { useStrataNow } from "./StrataStart";
+import { stateWords } from "./strataWords";
 import { ThemePage } from "./ThemePage";
 import { UpdatesPage } from "./UpdatesPage";
 import { VoiceSettings } from "./VoiceSettings";
 import { SpeechSettings } from "./SpeechSettings";
 import { TalkSettings } from "./voice/Talk";
 import { PhoneSettings } from "./PhoneSettings";
+import { SharingSettings } from "./SharingSettings";
 import { StartSetting } from "./StartSetting";
 import { LanguageSetting } from "./LanguageSetting";
 import { LANGUAGES } from "../shared/languages";
@@ -40,7 +43,7 @@ import { setOverlays } from "./appViews";
 import { i18n } from "./i18n";
 import { formatList, formatNumber } from "./i18n/format";
 
-export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "phone" | "language" | "theme" | "updates";
+export type Place = "local" | "cloud" | "usage" | "chat" | "voice" | "talk" | "search" | "apps" | "skills" | "accounts" | "editor" | "keys" | "lsp" | "start" | "phone" | "sharing" | "language" | "theme" | "updates";
 type Local = "" | "ollama" | "strata" | "other" | "network" | "games";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt { place: Place; local?: Local }
@@ -62,6 +65,7 @@ const PLACES: { group: string; id: Place; name: string; label: string; about: st
   { group: "groups.code", id: "keys", name: "Keyboard shortcuts", label: "places.keys.name", about: "places.keys.about", icon: Keyboard },
   { group: "groups.code", id: "lsp", name: "Language servers", label: "places.lsp.name", about: "places.lsp.about", icon: Braces },
   { group: "groups.general", id: "phone", name: "Phone", label: "places.phone.name", about: "places.phone.about", icon: Smartphone },
+  { group: "groups.general", id: "sharing", name: "Sharing", label: "places.sharing.name", about: "places.sharing.about", icon: Share2 },
   { group: "groups.general", id: "start", name: "Start page", label: "places.start.name", about: "places.start.about", icon: DoorOpen },
   { group: "groups.general", id: "language", name: "Language", label: "places.language.name", about: "places.language.about", icon: Languages },
   { group: "groups.look", id: "theme", name: "Theme", label: "places.theme.name", about: "places.theme.about", icon: Palette },
@@ -69,6 +73,8 @@ const PLACES: { group: string; id: Place; name: string; label: string; about: st
 ];
 // (With one language there is nothing to pick: the place shows once a second one is translated, shared/languages.ts.)
 if (LANGUAGES.length < 2) PLACES.splice(PLACES.findIndex((p) => p.id === "language"), 1);
+/** Strata's download speed limits offered as buttons, in MB a second (0: none); any other is typed beside them. */
+const RATES = [0, 5, 25, 100];
 /** Strata's context sizes offered as buttons; any other is typed beside them. */
 const CTX_SIZES = [32768, 65536, 131072, 262144, 524288, 1048576];
 /** What the search field finds: a setting's name, where it is, and other words for it (`label` and `words` are keys; the
@@ -78,6 +84,7 @@ const INDEX: { id: string; at: SettingsAt; title: string; label: string; words: 
   { id: "ollama", at: { place: "local", local: "ollama" }, label: "index.ollama.title", words: "index.ollama.words", title: "Ollama" },
   { id: "strataContext", at: { place: "local", local: "strata" }, label: "index.strataContext.title", words: "index.strataContext.words", title: "Strata's context size" },
   { id: "strataKeep", at: { place: "local", local: "strata" }, label: "index.strataKeep.title", words: "index.strataKeep.words", title: "Keep Strata's model loaded" },
+  { id: "strataSpeed", at: { place: "local", local: "strata" }, label: "index.strataSpeed.title", words: "index.strataSpeed.words", title: "Strata's download speed" },
   { id: "strata", at: { place: "local", local: "strata" }, label: "index.strata.title", words: "index.strata.words", title: "Strata" },
   { id: "otherLocal", at: { place: "local", local: "other" }, label: "index.otherLocal.title", words: "index.otherLocal.words", title: "Other local servers" },
   { id: "otherComputers", at: { place: "local", local: "network" }, label: "index.otherComputers.title", words: "index.otherComputers.words", title: "Other computers" },
@@ -111,6 +118,7 @@ const INDEX: { id: string; at: SettingsAt; title: string; label: string; words: 
   { id: "keys", at: { place: "keys" }, label: "index.keys.title", words: "index.keys.words", title: "Keyboard shortcuts" },
   { id: "lsp", at: { place: "lsp" }, label: "index.lsp.title", words: "index.lsp.words", title: "Language servers" },
   { id: "phone", at: { place: "phone" }, label: "index.phone.title", words: "index.phone.words", title: "Phone" },
+  { id: "sharing", at: { place: "sharing" }, label: "index.sharing.title", words: "index.sharing.words", title: "Sharing" },
   { id: "start", at: { place: "start" }, label: "index.start.title", words: "index.start.words", title: "When it opens, show" },
   { id: "language", at: { place: "language" }, label: "index.language.title", words: "index.language.words", title: "Language" },
   { id: "colours", at: { place: "theme" }, label: "index.colours.title", words: "index.colours.words", title: "Colours" },
@@ -137,6 +145,15 @@ const SOURCE_NOTES: Record<string, string> = {
   "the key was refused": "status.keyRefused",
   "running, no models yet": "status.noModels",
 };
+/** Strata's state in the list of local models: what it's doing, as its own page and the model menu say it (one look
+ *  for all of them, useStrataNow), not how many models it has. */
+function StrataLinkState() {
+  const now = useStrataNow(true);
+  if (!now) return <span className="state">{i18n.t("settings:status.notChecked")}</span>;
+  const said = stateWords(now);
+  return <span className={`state ${said.tone}`}>{said.text}</span>;
+}
+
 function Status({ s }: { s?: Source }) {
   const { t } = useTranslation("settings");
   if (!s) return <span className="state">{t("status.notChecked")}</span>;
@@ -175,7 +192,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   useEffect(() => { const d = dialog.current; if (d && !d.open) d.showModal(); }, []);
 
   // ---- Saving: each change goes out by itself, typed text a moment after the last key. ----
-  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, codeEffort: settings.ai.codeEffort, strataIdle: settings.ai.strataIdle, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, localHelpers: settings.ai.localHelpers, instructions: settings.ai.instructions });
+  const [ai, setAi] = useState({ ollamaUrl: settings.ai.ollamaUrl, strataUrl: settings.ai.strataUrl, autoStart: settings.ai.autoStart, strataCtx: settings.ai.strataCtx, strataEffort: settings.ai.strataEffort, codeEffort: settings.ai.codeEffort, strataIdle: settings.ai.strataIdle, strataRate: settings.ai.strataRate, findLocal: settings.ai.findLocal, defaultModel: settings.ai.defaultModel, numCtx: settings.ai.numCtx, localHelpers: settings.ai.localHelpers, instructions: settings.ai.instructions });
   const [suggesting, setSuggesting] = useState(suggestOn);
   const waiting = useRef<Record<string, unknown>>({}), timer = useRef(0), saved = useRef(onSaved);
   saved.current = onSaved;
@@ -193,6 +210,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
   /** A setting changed: shown at once, saved now (a switch, a menu) or shortly (typing). */
   // (A context that isn't one of the buttons was typed: it shows in the field.)
   const [ownCtx, setOwnCtx] = useState(() => (CTX_SIZES.includes(settings.ai.strataCtx) ? "" : String(Math.round(settings.ai.strataCtx / 1024))));
+  // (A speed limit that isn't one of the buttons was typed: it shows in the field.)
+  const [ownRate, setOwnRate] = useState(() => (RATES.includes(settings.ai.strataRate) ? "" : String(settings.ai.strataRate)));
   const change = (patch: Partial<typeof ai>, typing = false) => {
     setAi((a) => ({ ...a, ...patch }));
     Object.assign(waiting.current, patch);
@@ -262,7 +281,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
               <p className="lead">{t("local.lead")}</p>
               <div className="box links">
                 <button className="set-link" onClick={() => go({ place: "local", local: "ollama" })}><b>Ollama</b><Status s={source("ollama")} /><small>{t("local.ollama.about")}</small><ChevronRight /></button>
-                <button className="set-link" onClick={() => go({ place: "local", local: "strata" })}><b>Strata</b><Status s={source("strata")} /><small>{t("local.strata.about")}</small><ChevronRight /></button>
+                <button className="set-link" onClick={() => go({ place: "local", local: "strata" })}><b>Strata</b><StrataLinkState /><small>{t("local.strata.about")}</small><ChevronRight /></button>
                 <button className="set-link" onClick={() => go({ place: "local", local: "other" })}><b>{t("local.other.name")}</b>
                   <span className="state">{ai.findLocal ? t("local.other.found", { count: found.filter((s) => s.models).length }) : t("local.other.off")}</span><small>{t("local.other.about")}</small><ChevronRight /></button>
                 <button className="set-link" onClick={() => go({ place: "local", local: "network" })}><b>{t("network.name")}</b>
@@ -282,40 +301,50 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             </OllamaPanel>}
 
             {place === "local" && local === "strata" && <StrataPanel onChanged={onModels} idle={ai.strataIdle}>
-              <label className="check"><input type="checkbox" checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} />
-                <span>{t("local.strata.autoStart")} <span className="muted">{strataModel ? t("local.strata.autoStartModelHint", { model: strataModel }) : t("local.strata.autoStartHint")}</span></span></label>
-              <div className="row">
-                <span title={t("local.strata.contextTip")}>{t("local.strata.context")}</span>
-                <div className="seg">
-                  {CTX_SIZES.map((n) => <button key={n} className={ai.strataCtx === n ? "on" : ""} onClick={() => { setOwnCtx(""); change({ strataCtx: n }); }}>{kTokens(n)}</button>)}
-                </div>
-                <label className="row ctx-own" title={t("local.strata.ownContextTip")}>{t("local.strata.or")} <input value={ownCtx} inputMode="numeric" placeholder={t("local.strata.ownContextPlaceholder")} aria-label={t("local.strata.ownContextAria")} onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, "").slice(0, 4); setOwnCtx(v); const k = Number(v); if (k >= 4 && k <= 8192) change({ strataCtx: k * 1024 }, true); }} /> k</label>
-                <span className="muted small">{t("local.strata.nextStart")}</span>
+              {/* Each row: what it is (its explanation in the tooltip) and the choice. */}
+              <div className="set-row" title={strataModel ? t("local.strata.autoStartModelHint", { model: strataModel }) : t("local.strata.autoStartHint")}>
+                <span>{t("local.strata.autoStart")}</span>
+                <input type="checkbox" aria-label={t("local.strata.autoStart")} checked={ai.autoStart.strata} onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })} />
+              </div>
+              <div className="set-row">
+                <span title={`${t("local.strata.contextTip")} ${t("local.strata.nextStart")}`}>{t("local.strata.context")}</span>
+                <span className="set-pick">
+                  <div className="seg">
+                    {CTX_SIZES.map((n) => <button key={n} className={ai.strataCtx === n && !ownCtx ? "on" : ""} onClick={() => { setOwnCtx(""); change({ strataCtx: n }); }}>{kTokens(n)}</button>)}
+                  </div>
+                  <label className={`set-own${ownCtx ? " on" : ""}`} title={t("local.strata.ownContextTip")}><input value={ownCtx} inputMode="numeric" placeholder={t("local.strata.ownContextPlaceholder")} aria-label={t("local.strata.ownContextAria")} onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, "").slice(0, 4); setOwnCtx(v); const k = Number(v); if (k >= 4 && k <= 8192) change({ strataCtx: k * 1024 }, true); }} />k</label>
+                </span>
               </div>
               <ContextPlan context={ai.strataCtx} />
-              <div className="row">
-                <span title={t("local.strata.thinkingTip")}>{t("local.strata.thinking")}</span>
+              <div className="set-row">
+                <span title={`${t("local.strata.thinkingTip")} ${t("local.strata.thinkingNow")}`}>{t("local.strata.thinking")}</span>
                 <div className="seg">
                   {([["off", "local.strata.thinkingOptions.off"], ["low", "local.strata.thinkingOptions.low"], ["high", "local.strata.thinkingOptions.high"], ["xhigh", "local.strata.thinkingOptions.xhigh"]] as const).map(([v, label]) => <button key={v} className={ai.strataEffort === v ? "on" : ""} onClick={() => change({ strataEffort: v })}>{t(label)}</button>)}
                 </div>
-                <span className="muted small">{t("local.strata.thinkingNow")}</span>
               </div>
-              <div className="row">
-                <span>{t("local.strata.thinkingCode")}</span>
+              <div className="set-row">
+                <span title={t("local.strata.thinkingNow")}>{t("local.strata.thinkingCode")}</span>
                 <div className="seg">
                   {([["low", "local.strata.thinkingOptions.low"], ["high", "local.strata.thinkingOptions.high"], ["xhigh", "local.strata.thinkingOptions.xhigh"]] as const).map(([v, label]) => <button key={v} className={ai.codeEffort === v ? "on" : ""} onClick={() => change({ codeEffort: v })}>{t(label)}</button>)}
                 </div>
-                <span className="muted small">{t("local.strata.thinkingNow")}</span>
               </div>
-              <div className="row">
-                <span title={t("local.strata.keepTip")}>{t("local.strata.keep")}</span>
+              <div className="set-row">
+                <span title={`${t("local.strata.keepTip")} ${ai.strataIdle ? t("local.strata.keepIdle") : t("local.strata.keepAlways")}`}>{t("local.strata.keep")}</span>
                 <div className="seg">
                   {([[15, "local.strata.keepOptions.min15"], [60, "local.strata.keepOptions.h1"], [240, "local.strata.keepOptions.h4"], [0, "local.strata.keepOptions.always"]] as const).map(([n, label]) => <button key={n} className={ai.strataIdle === n ? "on" : ""} onClick={() => change({ strataIdle: n })}>{t(label)}</button>)}
                 </div>
-                <span className="muted small">{ai.strataIdle ? t("local.strata.keepIdle") : t("local.strata.keepAlways")}</span>
               </div>
-              <details className="fold">
-                <summary>{t("local.customAddress")}</summary>
+              <div className="set-row">
+                <span title={`${t("local.strata.speedTip")} ${t("local.strata.speedNow")}`}>{t("local.strata.speed")}</span>
+                <span className="set-pick">
+                  <div className="seg">
+                    {RATES.map((n) => <button key={n} className={ai.strataRate === n && !ownRate ? "on" : ""} onClick={() => { setOwnRate(""); change({ strataRate: n }); }}>{n ? `${formatNumber(n)} MB/s` : t("local.strata.speedOptions.none")}</button>)}
+                  </div>
+                  <label className={`set-own${ownRate ? " on" : ""}`} title={t("local.strata.speedOwnTip")}><input value={ownRate} inputMode="decimal" placeholder={t("local.strata.ownContextPlaceholder")} aria-label={t("local.strata.speedOwnAria")} onChange={(e) => { const v = e.target.value.replace(/[^\d.,]/g, "").replace(",", ".").slice(0, 6); setOwnRate(v); const n = Number(v); if (n >= 0.1 && n <= 10000) change({ strataRate: n }, true); }} />MB/s</label>
+                </span>
+              </div>
+              <details className="fold set-more">
+                <summary>{t("local.strata.advanced")}</summary>
                 <label className="field">{t("local.strata.address")}
                   <input value={ai.strataUrl} onChange={(e) => change({ strataUrl: e.target.value }, true)} placeholder="http://127.0.0.1:8080" spellCheck={false} /></label>
               </details>
@@ -470,6 +499,7 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             {place === "keys" && <KeysTab />}
             {place === "lsp" && <LspTab />}
             {place === "phone" && <PhoneSettings onNote={setNote} />}
+            {place === "sharing" && <SharingSettings onNote={setNote} />}
             {place === "start" && <StartSetting brand={brand} start={settings.start} apps={apps} onSaved={onSaved} onNote={setNote} />}
             {place === "language" && <LanguageSetting />}
             {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}

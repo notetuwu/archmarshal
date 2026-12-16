@@ -1,5 +1,6 @@
 // A card in the chat: whatever an app's tool returned to show, described as data (shared/protocol.ts) and drawn here
 // in the person's theme. Nothing in this file knows any particular app.
+import { askConfirm } from "./Ask";
 import { useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
 import { useTranslation } from "react-i18next";
@@ -82,7 +83,7 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
     setError("");
     if (!app) return setError(t("card.noApp"));
     if (act(a, { appId: app.id, proxy: app.proxy, title: card.title, host })) return;
-    if (a.do !== "call" || (a.confirm && !confirm(a.confirm))) return;
+    if (a.do !== "call" || (a.confirm && !await askConfirm({ ask: a.confirm }))) return;
     setBusy(key);
     try {
       const r = await post<ActionResult>("/api/action", { chatId: host.chatId, partId: host.partId, ...(row == null ? {} : { row }), index, model: host.model, screen: screenNow() });

@@ -1,5 +1,6 @@
 // Adding and removing drives: the drives you have, then the disks of this computer not added yet (one click, the whole
-// disk), then a single folder by its path. A drive's colour and name are on its right click in the left bar.
+// disk), then a single folder by its path. What's shared with other people lives in Settings → Sharing
+// (src/SharingSettings.tsx). A drive's colour and name are on its right click in the left bar.
 import { FolderPlus, HardDrive, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,12 +14,12 @@ const same = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() ==
 export function DriveSettings({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation("drive");
   const { state, refresh, toast } = useDrive();
-  const [disks, setDisks] = useState<string[] | null>(null);
+  const [disks, setDisks] = useState<string[] | null>(null), [system, setSystem] = useState("");
   const [path, setPath] = useState(""), [name, setName] = useState("");
   const [renaming, setRenaming] = useState<DriveInfo | null>(null);
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => { box.current?.showModal(); box.current?.focus(); }, []);
-  useEffect(() => { get<{ available: string[] }>("/available").then((r) => setDisks(r.available), () => setDisks([])); }, []);
+  useEffect(() => { get<{ available: string[]; system: string }>("/available").then((r) => { setDisks(r.available); setSystem(r.system); }, () => setDisks([])); }, []);
   const fail = (e: unknown) => toast((e as Error).message, true);
   const add = (n: string, p: string) => send("/drives", { name: n, path: p }).then(() => { setPath(""); setName(""); refresh(); toast(t("settings.added")); }, fail);
   const free = (disks || []).filter((d) => !state.drives.some((x) => same(x.path, d)));
@@ -30,7 +31,7 @@ export function DriveSettings({ onClose }: { onClose: () => void }) {
         <div className="box dv-set-list">
           {state.drives.map((d) => (
             <div key={d.id} className="dv-set-row">
-              <HardDrive className={`dv-drv-${d.color}`} />
+              <HardDrive style={{ color: d.color }} />
               <span className="dv-set-name"><b>{d.name}</b><small>{d.path}</small></span>
               <button type="button" className="icon-btn" title={t("settings.renameTip", { name: d.name })} onClick={() => setRenaming(d)}><Pencil /></button>
               <button type="button" className="icon-btn" title={t("settings.removeTip", { name: d.name })} onClick={() => void del(`/drives?id=${encodeURIComponent(d.id)}`).then(refresh, fail)}><Trash2 /></button>
@@ -48,6 +49,7 @@ export function DriveSettings({ onClose }: { onClose: () => void }) {
             </div>
           ))}
           {disks !== null && !free.length && <p className="muted small">{t("settings.allAdded")}</p>}
+          {system && <p className="muted small">{t("settings.systemDisk", { disk: system.replace(/\\$/, "") })}</p>}
         </div>
         <h4 className="dv-set-h">{t("settings.folder")}</h4>
         <div className="dv-set-folder">

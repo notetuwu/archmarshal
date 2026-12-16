@@ -215,20 +215,11 @@
 .mail-list-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--line); font-size: .86em; color: var(--muted); min-height: 40px; }
 .mail-list-head b { color: var(--ink); font-size: 1.1em; }
 .mail-list-head .fill { flex: 1; }
-.mail-looked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: .84em; color: var(--muted); }
-.mail-looked .lucide { color: var(--accent); }
-.mail-looked code { font: .95em ui-monospace, Consolas, monospace; background: var(--field); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--ink); }
-.mail-looked code i { font-style: normal; color: var(--accent); font-weight: 700; }
-.mail-looked code.none { opacity: .55; text-decoration: line-through; }
-.mail-looked code.none i { color: var(--muted); }
-.mail-looked .step { flex-basis: 100%; }
-.mail-looked .step::after { content: "…"; animation: dots 1.2s steps(4, end) infinite; display: inline-block; width: 1.2em; overflow: hidden; vertical-align: bottom; }
 .mail-items { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 4px 6px 12px; gap: 1px; }
 .mail-note { margin: 6px 8px; font-size: .9em; }
 .mail-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 11px; row-gap: 0; padding: calc(9px * var(--pad)) 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; flex: none; }
 .mail-item:hover { background: var(--hover); }
 .mail-item.on { background: var(--accent-soft); }
-.mail-item.fit { box-shadow: inset 3px 0 0 var(--accent); }
 .mail-item .avatar { grid-row: 1 / span 3; margin-top: 2px; }
 .mail-item > :not(.avatar) { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-item .who { display: flex; align-items: baseline; gap: 6px; }
@@ -250,7 +241,7 @@
 /* The subject keeps room of its own: when the tools leave it less than that, they go to a line under it. */
 .mail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 4px 14px 8px 18px; min-height: 44px; }
 .mail-head h1 { flex: 1 1 18em; min-width: 0; margin: 0; font-size: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mail-tools { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.mail-tools { display: flex; align-items: center; gap: 2px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; min-width: 0; margin-left: auto; }
 .mail-tools .icon-btn { width: 32px; height: 32px; font-size: 16px; text-decoration: none; }
 .mail-tools .icon-btn.on { color: var(--accent); }
 .mail-tools .icon-btn:disabled { opacity: .4; cursor: default; }
@@ -267,10 +258,6 @@
 .mail-translated > .lucide { color: var(--accent); flex: none; }
 .mail-translated .fill { flex: 1; }
 .mail-labels { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 6px; }
-.mail-summary { position: relative; flex: none; max-height: 34%; overflow: auto; margin: 0 14px 4px 18px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--accent-soft); border-radius: var(--radius-lg); padding: 10px 40px 10px 14px; display: grid; gap: 6px; }
-.mail-summary > b { display: inline-flex; align-items: center; gap: 7px; font-size: .8em; text-transform: uppercase; letter-spacing: .07em; }
-.mail-summary > b .lucide { color: var(--accent); }
-.mail-summary .icon-btn { position: absolute; top: 4px; right: 4px; }
 /* The conversation: its emails as rows, and the one being read filling what's left. */
 .mail-msgs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 4px 14px 10px 18px; overflow: auto; }
 .mail-msg { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); overflow: hidden; flex: none; }
@@ -423,8 +410,12 @@
 
 /* Narrower: the left bar as icons; narrower still, the list or the conversation, one at a time. */
 @media (max-width: 1250px) {
-  .mail, .mail.chatting { grid-template-columns: 58px minmax(250px, 330px) minmax(0, 1fr); }
-  .mail.chatting .chat-panel { position: absolute; top: 62px; right: 0; bottom: 0; width: min(380px, calc(100% - 28px)); z-index: 5; box-shadow: var(--shadow-pop); }
+  .mail { grid-template-columns: 58px minmax(250px, 330px) minmax(0, 1fr); }
+  /* With the chat open there's room for one more column only: the chat stays beside the list or the email (one at a
+     time, with a way back), and never lies over them. */
+  .mail.chatting { grid-template-columns: 58px minmax(0, 1fr) minmax(290px, 350px); }
+  .mail.chatting.reading .mail-list, .mail.chatting:not(.reading) .mail-read { display: none; }
+  .mail.chatting .mail-back { display: inline-grid; }
   .mail-nav { padding: 2px 8px 10px; align-items: center; }
   .mail-place > span:not(.avatar), .mail-place > b, .mail-write span { display: none; }
   .mail-place, .mail-write { width: 40px; height: 40px; min-height: 0; padding: 0; justify-content: center; }
@@ -433,7 +424,7 @@
   .mail-head h1 { flex-basis: 100%; }
 }
 @media (max-width: 900px) {
-  .mail, .mail.chatting { grid-template-columns: 58px minmax(0, 1fr); }
+  .mail { grid-template-columns: 58px minmax(0, 1fr); }
   .mail.reading .mail-list, .mail:not(.reading) .mail-read { display: none; }
   .mail-back { display: inline-grid; }
   .mail-head { flex-wrap: wrap; }
@@ -753,6 +744,21 @@ button.chip.sent-file:hover { color: var(--ink); border-color: var(--line-strong
 .sent-files button.sent-pic { display: block; padding: 0; border: 0; border-radius: 8px; background: none; line-height: 0; cursor: pointer; }
 .sent-files button.sent-pic:hover img { outline: 2px solid var(--line-strong); outline-offset: 1px; }
 .sent-files button.sent-pic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* On the person's own message, every attachment is a square as a picture is in the message box: the pictures cut to
+   fit, a text (a file, a long paste) and a reference to the code (a chip in the box) as a tile with its icon and name. */
+.rc-msg.me > .sent-files { align-items: flex-start; }
+.rc-msg.me > .sent-files img { width: 56px; height: 56px; max-width: none; max-height: none; object-fit: cover; border-radius: 10px; }
+.rc-msg.me > .sent-files button.sent-pic { border-radius: 10px; }
+.cp-file.att-tile, .sent-files .att-tile { box-sizing: border-box; display: inline-flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 56px; height: 56px; max-width: none; padding: 6px 4px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; font-size: 10px; line-height: 1.2; text-align: center; white-space: normal; overflow: hidden; cursor: pointer; }
+.att-tile > .lucide { flex: none; width: 18px; height: 18px; color: var(--accent); }
+.att-tile .att-name { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.att-tile small { flex: none; color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; }
+.att-tile:has(small) .att-name { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; }
+.sent-files .att-tile:hover { background: var(--hover); border-color: var(--line-strong); }
+.sent-files .att-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* (The × of one in the box: small, in its corner, clear of the icon.) */
+.cp-attach .cp-file.att-tile button { top: 2px; right: 2px; width: 15px; height: 15px; font-size: 10px; }
+.cp-attach .cp-file.att-tile button .lucide { width: 10px; height: 10px; }
 dialog.dialog.reader { width: min(820px, calc(100vw - 32px)); }
 .reader .dialog-in { overflow: hidden; }
 .reader .dialog-head h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1664,7 +1670,7 @@ html[data-scheme="light"] { --pj-error: #cf222e; }
 .side-list .nav.pj-first { align-items: flex-start; height: auto; white-space: normal; }
 .pj-first .grow { white-space: normal; display: grid; gap: 2px; }
 .pj-first b { color: var(--ink); font-weight: 600; }
-.pj-first small { line-height: 1.35; }
+.pj-first small { line-height: 1.35; font-size: .9em; }
 .menu.pj-menu { position: fixed; z-index: 45; width: 220px; }
 .pj-menu .menu-item .lucide, .pj-pop .menu-item > .lucide { width: 14px; height: 14px; color: var(--muted); }
 .menu.pj-pop { width: 220px; font-weight: 400; }
@@ -1688,9 +1694,10 @@ html[data-scheme="light"] { --pj-error: #cf222e; }
 /* The chats' tiles (the files' tiles, ChatTiles.tsx): a tab is what its chat is doing, and its name. */
 .pj-tile-body { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; }
 .pj-host { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.cs-tab.pj-tab { flex: 0 1 auto; min-width: 64px; max-width: 220px; }
+.cs-tab.pj-tab { flex: 0 1 auto; min-width: 140px; max-width: 220px; }
+.cs-tab.pj-tab .cs-tab-name { flex: 1; }
 .cs-tab.pj-tab .row-mark:empty { display: none; }
-.cs-tab.pj-tab.fixed { padding-right: 12px; }
+.cs-tab.pj-tab.fixed { flex: none; min-width: 0; padding-right: 12px; }
 .cs-tab.pj-tab:hover .cs-tab-x, .cs-tab.pj-tab.on .cs-tab-x { opacity: 1; }
 .pj-tiles:not(.many) .cs-group.focused .cs-tab.on { box-shadow: inset 0 2px 0 var(--line-strong); }
 /* (Several chats beside each other need more room than the one the editor leaves a chat.) */
@@ -1900,6 +1907,29 @@ dialog.dialog.pj-kept { width: min(560px, calc(100vw - 32px)); }
 .menu-ask { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 10px 9px; border-top: 1px solid var(--line); background: var(--panel); font-size: .9em; }
 .menu-ask .row { justify-content: flex-end; }
 .menu-ask.warn { color: var(--warn); }
+/* Strata's heading in the model menu: what it's doing, its buttons, a download's progress (ModelMenu.tsx). */
+.menu-strata { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 6px; row-gap: 4px; padding: 0 5px 6px 9px; }
+.menu-strata > .state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82em; }
+.menu-strata-acts { display: inline-flex; gap: 1px; }
+.menu-strata-acts .icon-btn { width: 24px; height: 24px; }
+.menu-strata-acts .icon-btn svg { width: 14px; height: 14px; }
+.menu-strata-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--field); overflow: hidden; margin-right: 4px; }
+.menu-strata-bar em { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .6s ease; }
+.menu-strata-bar em.paused { background: var(--muted); }
+.menu-strata-line { grid-column: 1 / -1; color: var(--muted); font-size: .78em; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A download of Strata's on its page (StrataPanel.tsx): the kit's .bar, then how fast and how long, and its buttons. */
+.strata-dl { display: grid; gap: 2px; }
+.strata-dl .bar { grid-template-columns: minmax(0, 180px) 1fr auto; }
+.strata-dl .bar em { transition: width .6s ease; }
+.strata-dl .bar em.paused { background: var(--muted); }
+.strata-dl-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.strata-dl-foot small { font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strata-dl-foot .row { flex: none; gap: 2px; flex-wrap: nowrap; }
+.strata-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A state under way (Strata downloading, starting, stopping): its dot breathes in the accent. */
+.state.busy::before { background: var(--accent); animation: state-busy 1.4s ease-in-out infinite; }
+@keyframes state-busy { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .state.busy::before { animation: none; } }
 
 /* ==== Keep going: a chat that works by itself until it's done (src/loop/*), Sharpen, and quiet ==== */
 /* ---- Starting one: the mode, the row of limits under the text, why a project can't have one ---- */
@@ -2370,17 +2400,19 @@ button.hp-node:hover, button.hp-node:focus-visible { border-color: var(--line-st
    words are.) */
 .phone { position: fixed; inset: 0; overflow: hidden; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .phone .chat-log, .phone .ph-sheet-body, .phone input, .phone textarea, .phone dialog { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-.ph-main { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: transform .34s cubic-bezier(.2, .85, .25, 1), border-radius .34s; z-index: 2; }
-.ph-main::after { content: ""; position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; border-radius: inherit; transition: opacity .34s; z-index: 10; }
-.drawer-open .ph-main { transform: translateX(min(82vw, 340px)); border-radius: 28px; overflow: hidden; box-shadow: -1px 0 0 var(--line), var(--shadow-pop); }
-.drawer-open .ph-main::after { opacity: .28; }
+.ph-main { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 2; }
+.ph-main::after { content: ""; position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 10; }
+.drawer-open .ph-main::after { opacity: .45; }
 .drawer-open .ph-main > * { pointer-events: none; }
-.ph-drawer { position: absolute; inset: 0 auto 0 0; width: min(82vw, 340px); display: flex; flex-direction: column; gap: 4px; padding: calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 12px); background: var(--sidebar); z-index: 1; transform: translateX(-28px); opacity: .5; transition: transform .34s cubic-bezier(.2, .85, .25, 1), opacity .34s; }
-.drawer-open .ph-drawer { transform: none; opacity: 1; }
-/* (While a finger moves the drawer, the page is where the finger is: --drag, and --p how far open, 0 to 1.) */
-.phone.dragging .ph-main { transform: translateX(var(--drag)); border-radius: calc(var(--p) * 28px); overflow: hidden; transition: none; }
-.phone.dragging .ph-main::after { opacity: calc(var(--p) * .28); transition: none; }
-.phone.dragging .ph-drawer { visibility: visible; transform: translateX(calc((1 - var(--p)) * -28px)); opacity: calc(.5 + var(--p) * .5); transition: none; }
+/* The drawer slides in over the page, on glass, and the page dims behind it. (It used to push the page aside: with a
+   background picture the page is see-through, and the drawer's list showed through it half way.) */
+.ph-drawer { position: absolute; inset: 0 auto 0 0; width: min(84vw, 340px); display: flex; flex-direction: column; gap: 4px; padding: calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 12px);
+  background: var(--sidebar); backdrop-filter: var(--glass, none); border-right: 1px solid var(--line); border-radius: 0 24px 24px 0; z-index: 3;
+  transform: translateX(-100%); transition: transform .32s cubic-bezier(.2, .85, .25, 1), box-shadow .32s; }
+.drawer-open .ph-drawer { transform: none; box-shadow: var(--shadow-pop); }
+/* (While a finger moves the drawer, the drawer is where the finger is: --drag, and --p how far open, 0 to 1.) */
+.phone.dragging .ph-drawer { visibility: visible; transform: translateX(calc(var(--drag) - 100%)); transition: none; }
+.phone.dragging .ph-main::after { opacity: calc(var(--p) * .45); transition: none; }
 /* (Pressed, a round button gives a little.) */
 .ph-round, .ph-pill > button, .ph-meter { transition: transform .12s; }
 .ph-round:active, .ph-pill > button:active { transform: scale(.9); }
@@ -2521,16 +2553,12 @@ html.short-screen .ph-drawer, html.short-screen .ph-sheet { padding-bottom: 8px;
 .dv-nav .app-place { width: auto; height: auto; min-height: 32px; padding: 6px 9px; justify-content: flex-start; }
 .dv-nav .app-place > span { display: inline; }
 .dv-none { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: auto; max-width: 420px; }
-/* Data colours: what kind of file, and the six a drive can wear (docs/ui.md: data colours, named, dark and light). */
-.dv { --dv-folder: #e3b341; --dv-image: #d067c4; --dv-video: #9771e8; --dv-text: #58a6ff; --dv-file: #8a8f98;
-  --drv-0: #d64545; --drv-1: #e79b2e; --drv-2: #3ba55d; --drv-3: #3b82c4; --drv-4: #9061c9; --drv-5: #2aa198; }
-html[data-scheme="light"] .dv, html[data-scheme="light"] .dv-ctx { --dv-folder: #b07d1a; --dv-image: #a83a97; --dv-video: #6d4bc0; --dv-text: #2f7fdb; --dv-file: #6b7078;
-  --drv-0: #b23434; --drv-1: #b87a17; --drv-2: #2c8449; --drv-3: #2f6ba3; --drv-4: #74499f; --drv-5: #208079; }
-.dv-ctx { --drv-0: #d64545; --drv-1: #e79b2e; --drv-2: #3ba55d; --drv-3: #3b82c4; --drv-4: #9061c9; --drv-5: #2aa198; }
+/* Data colours: what kind of file (docs/ui.md: data colours, named, dark and light). A drive's and a folder's own
+   colour is picked freely and worn as an inline colour on its icon, not a class here. */
+.dv { --dv-folder: #e3b341; --dv-image: #d067c4; --dv-video: #9771e8; --dv-text: #58a6ff; --dv-file: #8a8f98; }
+html[data-scheme="light"] .dv { --dv-folder: #b07d1a; --dv-image: #a83a97; --dv-video: #6d4bc0; --dv-text: #2f7fdb; --dv-file: #6b7078; }
 .dv-t-folder { color: var(--dv-folder); } .dv-t-image { color: var(--dv-image); } .dv-t-video { color: var(--dv-video); }
 .dv-t-text { color: var(--dv-text); } .dv-t-file { color: var(--dv-file); }
-.dv-drv-0 { color: var(--drv-0); } .dv-drv-1 { color: var(--drv-1); } .dv-drv-2 { color: var(--drv-2); }
-.dv-drv-3 { color: var(--drv-3); } .dv-drv-4 { color: var(--drv-4); } .dv-drv-5 { color: var(--drv-5); }
 .dv-glyph { flex: none; }
 /* The left bar: drives and pinned folders as a tree, like the project's file tree. */
 .dv-side { display: flex; flex-direction: column; gap: 1px; min-height: 100%; }
@@ -2554,7 +2582,6 @@ html[data-scheme="light"] .dv, html[data-scheme="light"] .dv-ctx { --dv-folder: 
 .dv-ctx-ic .lucide { width: 15px; height: 15px; }
 .dv-ctx .menu-item:hover .dv-ctx-ic { color: var(--ink); }
 .dv-ctx-sub, .dv-ctx-tick { flex: none; width: 14px; height: 14px; color: var(--muted); }
-.dv-dot { display: block; width: 11px; height: 11px; border-radius: 999px; background: currentColor; }
 /* The toolbar, the path in it, and the search field. */
 /* (Surfaces as the code view has them: the tree on --sidebar, the files on --bg, so hover and selection stand on an
    even ground over a background picture.) */
@@ -2574,7 +2601,10 @@ html[data-scheme="light"] .dv, html[data-scheme="light"] .dv-ctx { --dv-folder: 
 .dv-find .icon-btn { width: 24px; height: 24px; }
 /* The list: a head of columns (dragged wider at their left edge, --dv-date, --dv-type, --dv-size), then the rows. */
 .dv-split { flex: 1; min-height: 0; display: flex; }
-.dv-body { flex: 1; min-width: 0; overflow: auto; padding: 0 0 16px; }
+.dv-body { position: relative; flex: 1; min-width: 0; overflow: auto; padding: 0 0 16px; user-select: none; }
+/* The box drawn over the list to select what it touches (drive/dragSelect.ts), under the head of columns. */
+.dv-select-box { display: none; position: absolute; z-index: 1; pointer-events: none; border: 1px solid var(--accent); border-radius: 2px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.dv-body.drawing :is(.dv-row, .dv-cell):not(.on):hover { background: none; }
 .dv-table { width: 100%; }
 .dv-grid, .dv-body > .dv-group, .dv-body > .empty { margin: 0 8px; }
 .dv-head, .dv-row { display: grid; grid-template-columns: minmax(160px, 1fr) var(--dv-date) var(--dv-type) var(--dv-size); align-items: center; padding: 0 8px; }
@@ -2592,6 +2622,20 @@ body.dv-resizing, body.dv-resizing * { cursor: col-resize !important; user-selec
 .dv-row { height: calc(30px * var(--pad)); min-height: 28px; cursor: default; }
 .dv-row:hover { background: var(--hover); }
 .dv-row.on, .dv-cell.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+/* (Selected rows one under the other share the line between them.) */
+.dv-row.on + .dv-row.on { --edge: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: inset 1px 0 var(--edge), inset -1px 0 var(--edge), inset 0 -1px var(--edge); }
+.dv-row, .dv-cell { transition: opacity .15s; }
+.dv-row.dragged, .dv-cell.dragged { opacity: .4; }
+/* What's dragged, as a card that follows the pointer (drive/dragCard.ts): a sheet or two under it when it's several. */
+.dv-drag, .dv-drag-fly { position: fixed; left: 0; top: 0; z-index: 90; pointer-events: none; color: var(--ink); font-size: .9em; transform-origin: 0 0; }
+.dv-drag-face { position: relative; display: flex; align-items: center; gap: 10px; max-width: 240px; height: 38px; padding: 0 16px 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-solid, var(--panel)); box-shadow: var(--shadow-pop); transition: scale .15s, border-color .15s; transform-origin: 0 0; }
+.dv-drag.many .dv-drag-face { box-shadow: 3px 3px 0 -1px var(--panel-solid, var(--panel)), 3px 3px 0 0 var(--line-strong), 6px 6px 0 -1px var(--panel-solid, var(--panel)), 6px 6px 0 0 var(--line-strong), var(--shadow-pop); }
+.dv-drag.over .dv-drag-face { scale: .88; border-color: var(--accent); }
+.dv-drag-face span, .dv-drag-fly span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-drag-face :is(svg, img), .dv-drag-fly :is(svg, img) { flex: none; width: 20px; height: 20px; object-fit: cover; border-radius: 3px; }
+.dv-drag > b { position: absolute; right: -10px; top: -10px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dv-drag-fly { display: flex; align-items: center; gap: 8px; max-width: 240px; }
+@media (prefers-reduced-motion: reduce) { .dv-row, .dv-cell, .dv-drag-face { transition: none; } }
 .dv-row.drop, .dv-cell.drop { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
 .dv-row > span { min-width: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-c-name { display: flex; align-items: center; gap: 8px; font-size: .9em; }
@@ -2617,6 +2661,95 @@ body.dv-resizing, body.dv-resizing * { cursor: col-resize !important; user-selec
 .dv-divider::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px; background: var(--line); transition: background .15s; }
 .dv-divider:hover::after { left: 2px; width: 3px; background: var(--accent); }
 .dv-pane { flex: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sidebar); }
+/* The sidebar beside the list (Details.tsx): what the one selected thing is — head and tabs fixed, the tab's body
+   scrolling by itself. */
+.dv-info { flex: none; width: 320px; min-height: 0; display: flex; flex-direction: column; background: var(--sidebar); border-left: 1px solid var(--line); overflow: hidden; }
+.dv-info-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 10px 8px 14px; }
+.dv-info-head > b { flex: 1; min-width: 0; font-size: .95em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-info-head .lucide { flex: none; }
+.dv-info .tabs { flex: none; margin: 0; padding: 0 8px; }
+.dv-info-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 14px 16px 20px; }
+/* Its sections (the description, who has access, the facts): a rule above each, a plain title. */
+.dv-info-sec { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.dv-info-sec > h4 { margin: 0; font-size: .95em; font-weight: 600; }
+/* The preview card (Preview.tsx): a fixed frame; a picture or video in it whole, a document as a miniature page from
+   the top (cut at the bottom, as Google Drive's), a slide as a slide, a zip's or folder's first entries, a player,
+   a font's sample, or the type's icon. A click opens it. */
+.dv-pv { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 196px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--field); overflow: hidden; cursor: pointer; }
+.dv-pv:hover { border-color: var(--line-strong); }
+.dv-pv:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dv-pv.media { background: color-mix(in srgb, #000 35%, var(--field)); }
+.dv-pv.media img, .dv-pv.media video { width: 100%; height: 100%; object-fit: contain; }
+.dv-pv.page { align-items: flex-start; padding: 14px 20px 0; }
+.dv-pv.page > * { width: 100%; height: calc(100% + 4px); margin: 0; padding: 12px 14px; overflow: hidden; border: 0; border-radius: 3px 3px 0 0; background: #fcfcfa; color: #2a2a2a; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.dv-pv.page > .dv-pv-pdf { position: relative; padding: 0; }
+.dv-pv-pdf iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
+.dv-pv-text { font: 9.5px/1.5 var(--mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.dv-pv-doc { display: flex; flex-direction: column; gap: 5px; font-size: 9.5px; line-height: 1.45; text-align: left; }
+.dv-pv-doc b { font-size: 12px; }
+.dv-pv-table { border-collapse: collapse; font-size: 9px; text-align: left; display: block; }
+.dv-pv-table td { max-width: 80px; padding: 2px 5px; border: 1px solid #dedede; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-pv-table tr:first-child td { font-weight: 600; background: #f0f0ec; }
+.dv-pv.slide { padding: 16px; }
+.dv-pv-slide { width: 100%; aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 16px; overflow: hidden; border-radius: 3px; background: #fcfcfa; color: #2a2a2a; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); font-size: 9px; text-align: left; }
+.dv-pv-slide b { font-size: 14px; line-height: 1.2; margin-bottom: 4px; }
+.dv-pv-plain { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); }
+.dv-pv-plain small { font-size: .75em; font-weight: 700; letter-spacing: .08em; }
+.dv-pv-kids { align-self: stretch; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 10px 8px; padding: 14px; }
+.dv-pv-kid { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+.dv-pv-kid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; }
+.dv-pv-kid > svg { width: 30px; height: 30px; margin: 6px 0; }
+.dv-pv-kid-dir { color: var(--muted); }
+.dv-pv-kid small { max-width: 100%; font-size: .74em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-pv-more { grid-column: 1 / -1; justify-self: center; font-size: .78em; color: var(--muted); }
+.dv-pv-zip { align-self: stretch; width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
+.dv-pv-zip > span:not(.dv-pv-more) { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: .8em; }
+.dv-pv-zip .lucide { width: 14px; height: 14px; color: var(--muted); flex: none; }
+.dv-pv-zip small { flex: 1; min-width: 0; font-size: 1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-pv-zip i { font-style: normal; color: var(--muted); }
+.dv-pv-zip .dv-pv-more { align-self: flex-start; }
+.dv-pv-audio { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; padding: 0 14px; }
+.dv-pv-audio audio { width: 100%; height: 36px; }
+.dv-pv-font { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--ink); text-align: center; }
+.dv-pv-font b { font-size: 56px; line-height: 1; font-weight: 400; }
+.dv-pv-font span { font-size: 1em; line-height: 1.4; }
+/* The description: one quiet field-like line that turns into a textarea when clicked. */
+.dv-desc { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: .92em; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.dv-desc.empty { color: var(--muted); border-color: var(--line); }
+.dv-desc:hover { background: var(--hover); }
+.dv-desc .lucide { flex: none; width: 14px; height: 14px; margin: 2px 0 0 auto; color: var(--muted); opacity: 0; transition: opacity .12s; }
+.dv-desc:hover .lucide, .dv-desc.empty .lucide { opacity: 1; }
+.dv-desc-field { width: 100%; min-height: 76px; }
+/* Who has access: the avatars, overlapping; one line saying who; Manage access. */
+.dv-access { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dv-avatars { display: flex; flex: none; }
+.dv-avatars > * + * { margin-left: -7px; }
+.dv-avatars .avatar { box-shadow: 0 0 0 2px var(--sidebar-solid, var(--sidebar)); }
+.dv-avatars-more { background: var(--field); color: var(--muted); font-size: .72em; }
+.dv-access-line { min-width: 0; font-size: .88em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-access-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; }
+.dv-access-btn .lucide { width: 15px; height: 15px; }
+.avatar.dv-me { background: var(--accent-soft); color: var(--accent); }
+.avatar.dv-me .lucide { width: 16px; height: 16px; }
+/* The facts: each a label over its value, as Google Drive's. */
+.dv-facts { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.dv-facts dt { font-size: .8em; color: var(--muted); }
+.dv-facts dd { margin: 2px 0 0; font-size: .92em; overflow-wrap: anywhere; }
+/* The activity: by day, each event with who did it, what, on which item (a folder's), and when. */
+.dv-act-scope { align-self: flex-start; }
+.dv-acts { display: flex; flex-direction: column; }
+.dv-act-day { margin: 16px 0 4px; font-size: .8em; font-weight: 600; color: var(--muted); }
+.dv-acts > div:first-child .dv-act-day { margin-top: 0; }
+.dv-act { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; }
+.dv-act > .avatar { width: 28px; height: 28px; font-size: .7em; }
+.dv-act-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: .88em; }
+.dv-act-body > span:first-child { overflow-wrap: anywhere; }
+.dv-act-body b { font-weight: 600; }
+.dv-act-ic { width: 13px; height: 13px; color: var(--muted); vertical-align: -2px; }
+.dv-act-item { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 8px 2px 6px; border: 1px solid var(--line); border-radius: var(--radius); font-size: .92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-act-item > svg { flex: none; }
+.dv-act-body small { color: var(--muted); }
+.dv-act-empty { margin: 32px 0; text-align: center; color: var(--muted); font-size: .9em; }
 .dv-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dv-viewer-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); }
 .dv-viewer-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2628,21 +2761,73 @@ body.dv-resizing, body.dv-resizing * { cursor: col-resize !important; user-selec
 .dv-text, .dv-read, .dv-edit { flex: 1; min-width: 0; margin: 0; padding: 14px 18px; overflow: auto; text-align: left; }
 .dv-text { font: .86em/1.55 var(--mono, ui-monospace, Consolas, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dv-edit { border: 0; border-radius: 0; resize: none; background: var(--field); font: .86em/1.55 var(--mono, ui-monospace, Consolas, monospace); box-shadow: none; }
-dialog.dialog.dv-window { width: min(1100px, 96vw); height: min(780px, 92vh); max-width: none; }
+/* The viewer in a window is near-fullscreen (the kit's widest dialog is for forms, not for looking at things). */
+dialog.dialog.dv-window { width: 92vw; height: 92vh; max-width: none; }
 dialog.dialog.dv-window > .dv-viewer { height: 100%; }
-/* Properties and adding drives. */
-.dv-facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: .92em; }
-.dv-facts dt { color: var(--muted); }
-.dv-facts dd { margin: 0; overflow-wrap: anywhere; }
-.dv-props .tabs { margin: 0; }
+/* The settings rows (adding drives). */
 .dv-set-h { margin: 6px 0 -4px; font-size: .8em; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 .dv-set-list { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
 .dv-set-row { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .dv-set-row > .lucide { width: 17px; height: 17px; flex: none; }
-.dv-set-row > .lucide:not([class*="dv-drv-"]) { color: var(--muted); }
+.dv-set-row > .lucide { color: var(--muted); }
 .dv-set-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dv-set-name small { color: var(--muted); font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-set-folder { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+/* The colour window (ColourDialog.tsx): the free colour input the kit styles, centred in the dialog. */
+.dv-colour { display: flex; justify-content: center; padding: 8px 0 4px; }
+.dv-colour input[type="color"] { width: 64px; height: 40px; }
+/* The share dialog (ManageDialog.tsx), as Google Drive's: the address field with its chips inside and the role beside
+   it, Share under it, a one-line notice, the links to copy, then the people with access. */
+dialog.dialog.dv-share { width: min(560px, calc(100vw - 32px)); }
+.dv-share .dialog-in { gap: 14px; padding: 20px 22px 18px; }
+.dv-share .dialog-head h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-invite { display: flex; align-items: flex-start; gap: 8px; }
+.dv-chips-field { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field); cursor: text; }
+.dv-chips-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+.dv-chips-field input { flex: 1; min-width: 160px; height: 30px; padding: 0 4px; border: 0; background: transparent; box-shadow: none; }
+.dv-chips-field input:focus, .dv-chips-field input:hover { box-shadow: none; border: 0; }
+.dv-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 3px 0 2px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel); font-size: .86em; }
+.dv-chip .avatar { width: 22px; height: 22px; font-size: 9.5px; }
+.dv-chip > span:not(.avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-chip button { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.dv-chip button:hover { background: var(--hover); color: var(--ink); }
+.dv-chip button .lucide { width: 13px; height: 13px; }
+.dv-invite > .dv-role-btn { height: 44px; padding: 0 10px 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--ink); }
+.dv-invite-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -4px; }
+.dv-share-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: .86em; }
+.dv-share-note .lucide { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--warn); }
+.dv-links { display: flex; flex-direction: column; gap: 6px; }
+.dv-links > p { margin: 0; color: var(--muted); }
+.dv-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.dv-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dv-link-text b { font-size: .88em; font-weight: 600; }
+.dv-link-text code { font-size: .76em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-link .btn { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.dv-link .btn .lucide { width: 14px; height: 14px; }
+/* The suggestions under the address field: the kit's menu, floating in the top layer at the field's width. */
+.menu.dv-suggest { position: fixed; inset: auto; margin: 0; max-width: none; gap: 1px; }
+.dv-suggest .menu-item .avatar { width: 24px; height: 24px; font-size: .64em; }
+/* People with access (SharingTab.tsx): you first, then the direct and the inherited, each with its role menu. */
+.dv-people { display: flex; flex-direction: column; padding-top: 14px; border-top: 1px solid var(--line); }
+.dv-people-title { margin: 0 0 4px; font-size: .95em; font-weight: 600; }
+.dv-people-h { margin: 12px 0 2px; font-size: .78em; font-weight: 600; color: var(--muted); }
+.dv-person { display: flex; align-items: center; gap: 12px; min-height: 50px; }
+.dv-person.off { opacity: .6; }
+.dv-person-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dv-person-name b { font-size: .92em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-person-name small { font-size: .8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-person-role { padding-right: 10px; font-size: .86em; color: var(--muted); }
+.dv-person .dv-role-btn { flex: none; color: var(--ink); }
+.dv-people-quiet { margin: 6px 0 0; font-size: .86em; color: var(--muted); }
+/* The role menu (RoleMenu.tsx): the kit's menu in the top layer, placed by the script under its button (the
+   popover's own centring taken off); each choice with a line saying what it allows. */
+.menu.dv-role-menu { position: fixed; inset: auto; margin: 0; width: 270px; gap: 1px; }
+.dv-role-menu .menu-item { align-items: flex-start; padding: 7px 10px; }
+.dv-role-menu .menu-item .grow { display: flex; flex-direction: column; gap: 2px; white-space: normal; }
+.dv-role-menu .menu-item .grow b { font-weight: 600; }
+.dv-role-menu .menu-item .grow small { font-size: .84em; color: var(--muted); }
+.dv-role-menu .menu-item .tick { margin-top: 2px; }
+.dv-role-menu hr { width: auto; margin: 3px 4px; border: 0; border-top: 1px solid var(--line); }
 /* Files dragged over Drive, and an upload's progress. */
 .dv-veil { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(3px); pointer-events: none; }
 .dv-veil > div { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 30px; border: 2px dashed var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-pop); }
@@ -2660,6 +2845,7 @@ dialog.dialog.dv-window > .dv-viewer { height: 100%; }
   .dv-head, .dv-row { grid-template-columns: minmax(140px, 1fr) var(--dv-date) var(--dv-size); }
   .dv-col-type, .dv-row > span:nth-child(3) { display: none; }
   .dv-pane { position: absolute; z-index: 8; top: 0; right: 0; bottom: 0; width: min(440px, 92%) !important; box-shadow: var(--shadow-pop); }
+  .dv-info { position: absolute; z-index: 8; top: 0; right: 0; bottom: 0; width: min(320px, 88%); box-shadow: var(--shadow-pop); }
   .dv-divider { display: none; }
 }
 @media (max-width: 560px) {
@@ -2668,3 +2854,144 @@ dialog.dialog.dv-window > .dv-viewer { height: 100%; }
   .dv-find input { width: 110px; }
   .dv-set-folder { grid-template-columns: minmax(0, 1fr); }
 }
+/* The guest's page (src/guest.tsx, served by the share server): Drive filling the window, and before it the card to
+   sign in with a code; Drive's left bar has Archmarshal's mark at its top and the guest's address at its foot. */
+.gs-app { height: 100dvh; display: flex; flex-direction: column; }
+.gs-sign { min-height: 100dvh; display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
+.gs-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 26px 26px 22px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow-pop); backdrop-filter: var(--glass, none); }
+.gs-card h1 { margin: 0; font-size: 1.3em; }
+.gs-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.gs-card .btn { justify-content: center; }
+.gs-card .link-btn { align-self: center; }
+.gs-brand { display: flex; align-items: center; gap: 8px; font-size: 1.05em; }
+.gs-brand .am-mark { width: 22px; height: 22px; }
+.gs-code { font-size: 1.4em; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
+.gs-err { color: var(--warn) !important; font-size: .9em; }
+.dv-guest-brand { display: flex; align-items: center; gap: 8px; padding: 6px 9px 10px; font-size: 1.02em; }
+.dv-guest-brand .am-mark { width: 20px; height: 20px; }
+.dv-guest-me { display: flex; align-items: center; gap: 9px; padding: 8px 4px 4px 9px; border-top: 1px solid var(--line); }
+.dv-guest-me .avatar { width: 26px; height: 26px; font-size: .68em; }
+.dv-guest-me > span:not(.avatar) { flex: 1; min-width: 0; font-size: .86em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-desc-read { margin: 0; font-size: .92em; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Going from one place to another (a chat, a project, Mail, Drive, an app): the new one fades in, briefly. */
+.page > .chat:not([hidden]), .page > .pj:not([hidden]), .page > .mail:not([hidden]), .page > .dv:not([hidden]), .page > .frame:not([hidden]) { animation: kit-fade .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .page > .chat, .page > .pj, .page > .mail, .page > .dv, .page > .frame { animation: none !important; } }
+
+/* ---- Mail on the phone's page, as Gmail lays it out: its search bar is the top bar (the drawer's button at its left,
+   the account at its right, a sheet of the accounts when tapped); the places are in the drawer; the list, then the email
+   on its own with a way back; Write as a round button; the chat as a sheet over all of it. ---- */
+.ph-mail { position: relative; }
+.mail.phone, .mail.phone.chatting { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); padding-top: calc(env(safe-area-inset-top) + 6px); }
+.mail.phone .mail-search { margin: 4px 10px 8px; height: 50px; padding: 0 6px 0 4px; gap: 4px; }
+.mail.phone .mail-burger { width: 40px; height: 40px; flex: none; border-radius: 50%; }
+.mail.phone .mail-burger svg { width: 20px; height: 20px; }
+.mail.phone .mail-smart { height: 34px; padding: 0 11px; }
+.mail-acct-btn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.mail-acct-btn .avatar { width: 32px; height: 32px; }
+.avatar.all { display: inline-grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.avatar.all svg { width: 55%; height: 55%; }
+.mail.phone .mail-write { position: absolute; right: 18px; bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 4; width: 56px; height: 56px; margin: 0; padding: 0; border-radius: 18px; justify-content: center; box-shadow: var(--shadow-pop); }
+.mail.phone .mail-write svg { width: 22px; height: 22px; }
+.mail.phone .mail-list, .mail.phone .mail-read { border-radius: 0; border-left: 0; border-right: 0; }
+.mail.phone.reading .mail-list, .mail.phone:not(.reading) .mail-read { display: none; }
+.mail.phone .mail-back { display: inline-grid; }
+.mail.phone .mail-item { padding-left: 14px; padding-right: 14px; }
+.mail.phone .chat-panel { position: absolute; inset: 0; z-index: 8; margin: 0; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); animation: ph-up .3s cubic-bezier(.2, .85, .25, 1); }
+.mail.phone .chat-panel-top { min-height: 52px; }
+.ph-mail .chat-log { padding-top: 12px !important; }
+.ph-mail .compose { inset: 0; width: auto; max-height: none; border-radius: 0; z-index: 9; }
+.ph-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .78em; line-height: 20px; text-align: center; }
+/* Mail's places in the phone's drawer: rows like the drawer's own, a little in under Mail. */
+.ph-mail-places .mail-nav { display: flex; flex-direction: column; gap: 1px; padding: 0 0 10px 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); overflow: visible; }
+.ph-mail-places .mail-nav { align-items: stretch; }
+.ph-mail-places .mail-place { width: auto; height: auto; min-height: 42px; padding: 0 12px; gap: 14px; justify-content: flex-start; font-size: .98em; border-radius: 999px; }
+.ph-mail-places .mail-place > span { flex: 1; width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-mail-places .mail-place > span:not(.avatar), .ph-mail-places .mail-place > b { display: inline; }
+.ph-mail-places .mail-place > b { margin-left: auto; }
+.ph-mail-places .fill { display: none; }
+.ph-mail-places hr { margin: 6px 12px; }
+/* The accounts' sheet. */
+.mail-accts { display: grid; gap: 2px; padding: 6px; }
+.mail-acct { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 14px; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.mail-acct.on { background: var(--accent-soft); }
+.mail-acct .avatar { width: 34px; height: 34px; }
+.mail-acct .grow { flex: 1; min-width: 0; display: grid; }
+.mail-acct .grow b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-acct .grow small { color: var(--muted); }
+.mail-acct i { font-style: normal; font-weight: 700; font-size: .82em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.mail-acct .tick { width: 16px; height: 16px; color: var(--accent); }
+.mail-acct-more { width: 100%; }
+@media (prefers-reduced-motion: reduce) { .mail.phone .chat-panel { animation: none; } }
+/* (Reading one email, it has the screen: the search steps aside, and so does Write.) */
+.mail.phone.reading .mail-search, .mail.phone.reading .mail-write { display: none; }
+.mail.phone.reading, .mail.phone.reading.chatting { grid-template-rows: minmax(0, 1fr); }
+.mail.phone .mail-head { flex-wrap: wrap; row-gap: 4px; padding-top: 6px; }
+.mail.phone .mail-head h1 { flex-basis: 100%; }
+.mail.phone .mail-tools { flex: 1 1 100%; flex-wrap: wrap; row-gap: 6px; margin-left: 0; justify-content: flex-start; }
+.mail.phone .mail-tools > i { display: none; }
+.mail.phone .fill > .muted { display: none; }
+.mail.phone .mail-langs { left: 0; right: auto; width: min(260px, calc(100vw - 40px)); }
+
+/* ---- Strata's page: what it's doing first, in one card; then its models; then its settings, a row each ---- */
+.strata-hero { gap: 10px; }
+.strata-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.strata-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.strata-dot.up { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+.strata-dot.down { background: var(--warn); }
+.strata-dot.busy { background: var(--accent); animation: state-busy 1.4s ease-in-out infinite; }
+.strata-what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.strata-what b { font-size: 1.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strata-what small { color: var(--muted); font-size: .84em; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strata-acts { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.strata-install { display: grid; gap: 8px; }
+.strata-bar { display: block; height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; }
+.strata-bar em { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .6s ease; }
+.strata-bar em.paused { background: var(--muted); }
+.strata-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--line); }
+.strata-settings { gap: 0; padding-top: 4px; padding-bottom: 4px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: calc(6px * var(--pad)) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.set-row > span:first-child { font-size: .93em; cursor: default; }
+.set-row > span[title]:first-child { text-decoration: underline dotted color-mix(in srgb, var(--muted) 60%, transparent); text-underline-offset: 4px; }
+.set-pick { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.set-own { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--muted); font-size: .86em; }
+.set-own.on { border-color: var(--accent); color: var(--ink); }
+.set-own input { width: 52px; height: 28px; border: 0; background: transparent; box-shadow: none; padding: 0 6px; text-align: right; }
+.set-own input:focus { box-shadow: none; }
+.strata-settings .ctx-plan { display: block; padding: 6px 0 2px; }
+.set-more { padding: 12px 0 8px; }
+.set-more > summary { font-size: .9em; }
+
+/* ---- Archmarshal's own confirm (src/Ask.tsx): the question as the title, what follows it under it ---- */
+dialog.dialog.ask h3 { overflow-wrap: anywhere; }
+.ask-text { margin: 0; white-space: pre-line; color: var(--muted); overflow-wrap: anywhere; }
+
+/* A chat being read: grey lines where its messages will be, shown only if it takes more than a moment; then the
+   messages ease in once, instead of the welcome flashing first. */
+.chat-wait { display: grid; gap: 14px; padding-top: 28px; animation: kit-fade .3s ease-out .25s backwards; }
+.chat-wait i { display: block; height: 14px; border-radius: 7px; width: 72%; background: linear-gradient(90deg, var(--field) 0%, color-mix(in srgb, var(--ink) 9%, var(--field)) 50%, var(--field) 100%) 0 0 / 200% 100%; animation: wait-sheen 1.4s ease-in-out infinite; }
+.chat-wait i:nth-child(2) { width: 54%; }
+.chat-wait i.mine { justify-self: end; width: 38%; height: 34px; border-radius: 14px; margin: 8px 0; }
+.chat-wait i:nth-child(4) { width: 66%; }
+@keyframes wait-sheen { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.chat-log > .chat-col:not(.chat-wait) { animation: kit-fade .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .chat-wait, .chat-wait i, .chat-log > .chat-col { animation: none; } }
+/* Mail being read: its rows and its email in grey, shown after a moment, then the real ones ease in. */
+.mail-wait { display: grid; gap: 4px; padding: 8px 12px; animation: kit-fade .3s ease-out .2s backwards; }
+.mail-wait i { display: block; height: 11px; border-radius: 6px; background: linear-gradient(90deg, var(--field) 0%, color-mix(in srgb, var(--ink) 9%, var(--field)) 50%, var(--field) 100%) 0 0 / 200% 100%; animation: wait-sheen 1.4s ease-in-out infinite; }
+.mail-wait-row { display: flex; gap: 12px; padding: 10px 4px; }
+.mail-wait-row .av { flex: none; width: 32px; height: 32px; border-radius: 50%; }
+.mail-wait-row > span { flex: 1; display: grid; gap: 7px; align-content: start; padding-top: 2px; }
+.mail-wait-row > span i:nth-child(1) { width: 40%; }
+.mail-wait-row > span i:nth-child(2) { width: 75%; }
+.mail-wait-row > span i:nth-child(3) { width: 90%; opacity: .7; }
+.mail-wait.read { padding: 14px 18px; gap: 10px; }
+.mail-wait.read .title { height: 18px; width: 55%; }
+.mail-wait.read .body { display: grid; gap: 9px; padding: 8px 4px; }
+.mail-wait.read .body i:nth-child(odd) { width: 92%; } .mail-wait.read .body i:nth-child(even) { width: 70%; }
+.mail-items > .mail-item, .mail-read > .mail-head { animation: kit-fade .2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .mail-wait, .mail-wait i, .mail-items > .mail-item, .mail-read > .mail-head { animation: none; } }
+/* (A section under the models: room above its name, as between the groups of a settings page.) */
+.strata-settings { margin-top: 2px; }
+.sub:has(+ .strata-settings) { display: block; margin: 22px 2px 6px; }
+.strata-row-state { grid-row: 1 / span 2; grid-column: 2; font-variant-numeric: tabular-nums; }

@@ -1,6 +1,7 @@
 // Settings → Keyboard shortcuts: every command (commands.ts) with its keys, found by name or by key; a click on the
 // keys records new ones (two keys one after the other make a two-step shortcut, like Ctrl+K Ctrl+S). Saved as they're
 // changed, on the server, like every setting.
+import { askConfirm } from "./Ask";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, Search, TriangleAlert, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -51,7 +52,7 @@ export function KeysTab() {
       <p className="lead">{t("keys.lead")}</p>
       <div className="row keys-top">
         <label className="keys-find"><Search /><input value={query} spellCheck={false} placeholder={t("keys.findPlaceholder")} onChange={(e) => setQuery(e.target.value)} /></label>
-        {changed && <button className="btn small" onClick={() => { if (confirm(t("keys.resetAllConfirm"))) resetAllKeys(); }}><Undo2 /> {t("keys.resetAll")}</button>}
+        {changed && <button className="btn small" onClick={async () => { if (await askConfirm({ ask: t("keys.resetAllConfirm"), ok: t("keys.resetAll"), danger: true })) resetAllKeys(); }}><Undo2 /> {t("keys.resetAll")}</button>}
       </div>
       <div className="box keys-list">
         <div className="keys-row keys-head"><span>{t("keys.head.command")}</span><span>{t("keys.head.keys")}</span><span>{t("keys.head.where")}</span><span /></div>

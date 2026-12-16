@@ -1,6 +1,7 @@
 // Settings → Local models → Ollama: Ollama on this computer. Whether it's installed and running (and installing it,
 // where that can be done from here), the graphics card, the models installed, models from ollama.com that fit this
 // card, a search of its library, and downloads with their progress. The trip planner's local-model manager, moved here.
+import { askConfirm } from "./Ask";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Cpu, Download, ExternalLink, Play, Search, Trash2, X } from "lucide-react";
 import i18n from "i18next";
@@ -95,7 +96,7 @@ export function OllamaPanel({ onChanged, children }: { onChanged: () => void; ch
             <b>{m.name}</b>
             <span className="row" style={{ gridRow: "1 / span 2", gridColumn: 2, flexWrap: "nowrap" }}>
               {m.loaded && <span className="state up">{t("ollama.loaded")}</span>}
-              <button className="icon-btn" title={t("strata.deleteTip", { model: m.name })} onClick={() => { if (confirm(t("ollama.deleteConfirm", { model: m.name, size: gb(m.size) }))) act(() => api("/api/ollama/model", { method: "DELETE", body: JSON.stringify({ name: m.name }) })); }}><Trash2 /></button>
+              <button className="icon-btn" title={t("strata.deleteTip", { model: m.name })} onClick={async () => { if (await askConfirm({ ask: t("ollama.deleteConfirm", { model: m.name, size: gb(m.size) }), ok: t("common:actions.delete"), danger: true })) act(() => api("/api/ollama/model", { method: "DELETE", body: JSON.stringify({ name: m.name }) })); }}><Trash2 /></button>
             </span>
             <small>{[gb(m.size), m.params, m.quant].filter(Boolean).join(" · ")}</small>
           </div>

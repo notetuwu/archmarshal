@@ -22,8 +22,10 @@ const BY_EXT: Record<string, Glyph> = {
 };
 const AUDIO = new Set(["mp3", "wav", "ogg", "m4a", "flac"]);
 
-export function FileGlyph({ name, kind, dir, full, size = 17 }: { name: string; kind: string; dir?: boolean; full?: boolean; size?: number }) {
-  if (dir) return <Folder className="dv-t-folder" size={size} fill={full ? "currentColor" : "none"} />;
+/** A folder can wear a colour of its own (Drive's folder colours); `color` is that hex, and only the folder's icon
+ *  takes it — files keep the colour of their kind. */
+export function FileGlyph({ name, kind, dir, full, size = 17, color }: { name: string; kind: string; dir?: boolean; full?: boolean; size?: number; color?: string }) {
+  if (dir) return <Folder className="dv-t-folder" style={color ? { color } : undefined} size={size} fill={full ? "currentColor" : "none"} />;
   const ext = extOf(name), g = BY_EXT[ext];
   if (g?.body) return <svg className="dv-glyph" width={size} height={size} viewBox={`${g.left || 0} ${g.top || 0} ${g.width || 32} ${g.height || 32}`} aria-hidden="true"><g dangerouslySetInnerHTML={{ __html: g.body }} /></svg>;
   if (kind === "image") return <ImageIcon className="dv-t-image" size={size} />;

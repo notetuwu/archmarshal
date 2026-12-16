@@ -1,6 +1,7 @@
 // Settings → Language servers: what makes the code editor understand a kind of file (completion, problems as you
 // type, go to definition, rename). Those that are a download are installed here (or from the editor's status bar);
 // the others are programs of the person's own, found on the PATH. server/code/editor.ts does the work.
+import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Download, LoaderCircle, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import type { LspList, LspServerInfo } from "../shared/editor";
@@ -50,7 +51,7 @@ export function LspTab() {
               </span>
               <span className="lsp-acts">
                 {s.source === "download" && !s.ready && !s.installing && <button className="btn small" disabled={!!busy || !list.npm} title={list.npm ? undefined : t("lsp.needsNpm")} onClick={() => act(s, "install")}><Download /> {t("common:actions.install")}</button>}
-                {s.source === "download" && s.ready && !s.installing && <button className="icon-btn" disabled={!!busy} title={t("removeNameTip", { name: s.name })} onClick={() => { if (confirm(other.length ? t("lsp.removeConfirmWith", { name: s.name, others: formatList(other) }) : t("lsp.removeConfirm", { name: s.name }))) act(s, "remove"); }}><Trash2 /></button>}
+                {s.source === "download" && s.ready && !s.installing && <button className="icon-btn" disabled={!!busy} title={t("removeNameTip", { name: s.name })} onClick={async () => { if (await askConfirm({ ask: other.length ? t("lsp.removeConfirmWith", { name: s.name, others: formatList(other) }) : t("lsp.removeConfirm", { name: s.name }), ok: t("common:actions.remove"), danger: true })) act(s, "remove"); }}><Trash2 /></button>}
                 {s.ready && s.source === "path" && <Check className="lsp-tick" />}
               </span>
             </div>

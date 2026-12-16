@@ -3,6 +3,7 @@
 // and the chat is a panel at the right. The files are in groups of tabs that can lie side by side (space.ts,
 // EditorGroups.tsx). The tree and the open files keep up with the disk: what the harness changes shows as it happens
 // (the changed lines light up), and with follow on, the editor goes where the harness is.
+import { askConfirm } from "../Ask";
 import { type Events, sharedEvents } from "../sharedEvents";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -288,8 +289,8 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     }
     setPeek(false);
   }, [loadDoc]);
-  const closeTab = useCallback((path: string) => {
-    if (now.current.docs[path]?.dirty && !confirm(t("codeSpace.close.confirm", { file: baseName(path) }))) return;
+  const closeTab = useCallback(async (path: string) => {
+    if (now.current.docs[path]?.dirty && !await askConfirm({ ask: t("codeSpace.close.confirm", { file: baseName(path) }), ok: t("codeSpace.close.ok"), danger: true })) return;
     dropTab(path);
   }, [dropTab]);
   // A file whose tab is gone is forgotten.
@@ -631,18 +632,18 @@ export function CodeSpace({ folder, onFolder, locked, named, activity, open, bus
     "code.autoSave": has(() => { const on = autoSave().mode !== "off"; setAutoSave({ mode: on ? "off" : "delay" }); say(on ? t("codeSpace.autoSave.offToast") : t("codeSpace.autoSave.onToast"), true); }),
     "code.saveAll": has(() => { for (const t of tabs) if (docs[t.path]?.dirty) save(t.path); }),
     "code.close": withFile(closeTab),
-    "code.closeAll": has(() => {
+    "code.closeAll": has(() => void (async () => {
       const dirty = tabs.filter((t) => docs[t.path]?.dirty);
-      if (dirty.length && !confirm(dirty.length === 1 ? t("codeSpace.closeAll.confirmOne", { file: baseName(dirty[0].path) }) : t("codeSpace.closeAll.confirm", { count: dirty.length }))) return;
+      if (dirty.length && !await askConfirm({ ask: dirty.length === 1 ? t("codeSpace.closeAll.confirmOne", { file: baseName(dirty[0].path) }) : t("codeSpace.closeAll.confirm", { count: dirty.length }), ok: t("codeSpace.close.ok"), danger: true })) return;
       setSpace(EMPTY);
-    }),
+    })()),
     "code.nextTab": has(() => stepTab(1)),
     "code.prevTab": has(() => stepTab(-1)),
     "code.split": withFile((p) => { const g = groupOf(space, p); if (g && canSplit(space, p, g.id)) setSpace((s) => moveTab(s, p, { edge: "right", of: g.id })); else say(t("codeSpace.split.toast")); }),
     "code.changes": withFile((p) => ctx.toggleDiff(p)),
     "code.blame": has(() => { const on = !gitPrefs().blame; setGitPrefs({ blame: on }); say(on ? t("codeSpace.blame.onToast") : t("codeSpace.blame.offToast"), true); }),
     "code.follow": has(toggleFollow),
-    "code.revert": withFile((p) => { if (docs[p]?.dirty && !confirm(t("codeSpace.revert.confirm", { file: baseName(p) }))) return; disk(p, true); }),
+    "code.revert": withFile(async (p) => { if (docs[p]?.dirty && !await askConfirm({ ask: t("codeSpace.revert.confirm", { file: baseName(p) }), ok: t("common:ask.discard"), danger: true })) return; disk(p, true); }),
     "lsp.restart": has(() => { ed.current?.lspRestart(active || undefined); say(t("codeSpace.lsp.restartToast")); }),
     ...Object.fromEntries(sideTabs.map((t) => [t.command, has(() => showSide(t.id))])),
     // Ctrl+B: the files at the left fold away, or come back.

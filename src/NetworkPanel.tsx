@@ -2,6 +2,7 @@
 // Ollama, a PC with llama.cpp's server or LM Studio). Each is a server in ai.servers with what it speaks; this lists the
 // ones on the network, tests an address (what answers, how fast), shows a computer's models, and adds, edits and
 // removes them. Keys stay on the server (server/machines.ts); the page only learns whether one is set.
+import { askConfirm } from "./Ask";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2, TriangleAlert, Zap } from "lucide-react";
@@ -78,7 +79,7 @@ export function NetworkPanel({ servers, sources, save }: { servers: ServerView[]
               <b><button className="link-btn" onClick={() => look(s)} aria-expanded={open === s.id}>{open === s.id ? <ChevronDown /> : <ChevronRight />} {s.name}</button></b>
               <span className="row" style={{ gridRow: "1 / span 2", gridColumn: 2, flexWrap: "nowrap" }}>{state(s)}
                 <button className="icon-btn" title={t("cloud.servers.editTip", { name: s.name })} onClick={() => setDraft({ ...s, speaks: s.kind || "openai", mine: true })}><Pencil /></button>
-                <button className="icon-btn" title={t("cloud.servers.removeTip", { name: s.name })} onClick={() => { if (confirm(t("network.removeConfirm", { name: s.name }))) void save(servers.filter((x) => x.id !== s.id)); }}><Trash2 /></button></span>
+                <button className="icon-btn" title={t("cloud.servers.removeTip", { name: s.name })} onClick={async () => { if (await askConfirm({ ask: t("network.removeConfirm", { name: s.name }), ok: t("common:actions.remove"), danger: true })) void save(servers.filter((x) => x.id !== s.id)); }}><Trash2 /></button></span>
               <small>{[s.baseUrl, s.kind === "ollama" ? "Ollama" : t("network.speaks.openai"), s.keyHint ? t("network.keyHint", { hint: s.keyHint }) : ""].filter(Boolean).join(" · ")}</small>
             </div>
             {open === s.id && (() => {

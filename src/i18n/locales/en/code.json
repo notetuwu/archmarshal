@@ -29,7 +29,8 @@
       "other": "The chat is working here"
     },
     "close": {
-      "confirm": "Close {{file}} without saving? Your changes will be lost."
+      "confirm": "Close {{file}} without saving? Your changes will be lost.",
+      "ok": "Close without saving"
     },
     "closeAll": {
       "confirmOne": "Close all files? Unsaved changes to {{file}} will be lost.",

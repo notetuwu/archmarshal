@@ -113,7 +113,8 @@
   },
   "side": {
     "title": "Ask about this conversation",
-    "lead": "Ask anything about <i>{{item}}</i>. Saved under Chats."
+    "lead": "Ask anything about <i>{{item}}</i>. Saved under Chats.",
+    "leadAll": "Ask about your mail, or have it find, sort or answer emails. Saved under Chats."
   },
   "welcome": {
     "projectHome": "Describe a task to start a chat. This project's chats are below.",
@@ -129,6 +130,7 @@
   "asked": {
     "from": "From <b>{{chat}}</b>",
     "fromTip": "Go to {{chat}}",
+    "copyTip": "Copy",
     "editTip": "Edit and resend. Later messages are removed.",
     "editCodeTip": "Edit and resend. Later messages are removed. Files they changed stay changed."
   },
@@ -236,7 +238,21 @@
     "noMatch": "No matching models",
     "none": "No models found",
     "settings": "Models and API keys…",
-    "tipNow": "{{model}} ({{provider}})"
+    "tipNow": "{{model}} ({{provider}})",
+    "strataStart": "Start {{model}}",
+    "strataStartLast": "Start Strata's model",
+    "strataRestart": "Restart {{model}} (about 20 seconds)",
+    "strataStop": "Stop {{model}}. Frees the graphics card.",
+    "strataCancel": "Cancel",
+    "strataStopConfirm": "Strata is answering right now. Stop it anyway?",
+    "stop": "Stop",
+    "strataSettings": "Strata's settings",
+    "starting": "Starting",
+    "pause": "Pause download",
+    "resume": "Resume download",
+    "cancelDownload": "Cancel download",
+    "restart": "Restart",
+    "strataRestartConfirm": "Strata is answering right now. Restart anyway?"
   },
   "context": {
     "tip": "Summarize context ({{percent}} full)",

@@ -1,6 +1,7 @@
 // Projects and runs as the page knows them (shared/projects.ts): the list of projects with their chats, what every
 // chat is doing right now (told by the server as it changes), and following a turn that runs on the server.
 import { type Events, sharedEvents } from "../sharedEvents";
+import { readLines } from "../eventSocket";
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatRun, ProjectSummary } from "../../shared/projects";
 import type { ChatEvent } from "../../shared/types";
@@ -32,23 +33,12 @@ export async function followRun(chatId: string, onEvent: (ev: ChatEvent) => void
     if (runs && ((state !== "working" && state !== "waiting") || (since && now!.since !== since))) own.abort();
   }, 5000);
   try {
-    const res = await fetch(`/api/runs/${encodeURIComponent(chatId)}/events`, { signal: own.signal });
-    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error || `${res.status} ${res.statusText}`);
-    const reader = res.body.getReader(), dec = new TextDecoder();
-    let buf = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    // (Over the tab's WebSocket, src/eventSocket.ts: a chat being followed doesn't hold one of the browser's six
+    // connections to the server, which opening another chat needs.)
+    await readLines(`/api/runs/${encodeURIComponent(chatId)}/events`, (line) => {
       last = Date.now();
-      buf += dec.decode(value, { stream: true });
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line) continue;
-        try { const ev = JSON.parse(line) as ChatEvent; if (ev.type === "done" || ev.type === "error") ended = true; onEvent(ev); } catch { /* a broken line: skipped */ }
-      }
-    }
+      try { const ev = JSON.parse(line) as ChatEvent; if (ev.type === "done" || ev.type === "error") ended = true; onEvent(ev); } catch { /* a broken line: skipped */ }
+    }, own.signal);
   } catch (e) {
     if (signal.aborted || !own.signal.aborted) throw e;
   } finally { clearInterval(watch); signal.removeEventListener("abort", stopped); }

@@ -7,9 +7,9 @@
 // An email's own layout is shown in a frame that can run nothing and, until asked, loads nothing from the internet
 // (pictures in an email tell its sender that it was opened). Nothing is deleted for good: the bin is Gmail's.
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Archive, ArrowLeft, Bell, BellOff, Check, ChevronDown, ExternalLink, FileText, Forward, ImageOff, Inbox, Languages, MailMinus, MailOpen, Mails, MessageCircleQuestion, Moon, Paperclip, PenLine, RefreshCw, Reply, ReplyAll, Search, SendHorizontal, ShieldAlert, Sparkles, Star, Sun, Tag, Trash2, TriangleAlert, Undo2, X, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, Bell, BellOff, Check, ChevronDown, ExternalLink, FileText, Forward, ImageOff, Inbox, Languages, Menu, MailMinus, MailOpen, Mails, MessageCircleQuestion, Moon, Paperclip, PenLine, RefreshCw, Reply, ReplyAll, Search, SendHorizontal, SquarePen, ShieldAlert, Sparkles, Star, Sun, Tag, Trash2, TriangleAlert, Undo2, X, type LucideIcon } from "lucide-react";
 import type { DeskAck, DeskCommand, DeskState, PortalView } from "../shared/mail-desk";
 import type { Focus, ModelList } from "../shared/types";
 import { api, post, streamLines } from "./api";
@@ -18,6 +18,7 @@ import { type ComposeHandle, type Draft, type Kept, MailCompose, emptyDraft } fr
 import { takeDesk, tellDesk } from "./mailDesk";
 import { MailSubscriptions } from "./MailSubscriptions";
 import { MailSearchInput } from "./MailSearchInput";
+import { PhoneSheet } from "./phone/Sheet";
 import { formatDateTime, formatList, formatNumber, formatTime, formatWhen, locale } from "./i18n/format";
 
 interface Thread { id: string; account: string; subject: string; from: string; date: string; snippet: string; count: number; unread: boolean; starred: boolean; attachment: boolean; draft: boolean }
@@ -81,20 +82,20 @@ interface Props {
   /** Unread mail as the portal last counted it: when it changes, the list is looked at again. */
   unread: number;
   /** A chat about the open conversation, as a panel. */
-  chat: (side: { focus: Focus; hints: string[] }, key: number) => ReactNode;
+  /** On the phone's page (phone/Phone.tsx): one column, the places as a row, the chat as a sheet. */
+  phone?: boolean;
+  chat: (side: { focus: Focus | null; hints: string[]; say?: { text: string; n: number } }, key: number, hidden: boolean) => ReactNode;
   onSettings: () => void;
   /** What Mail shows, in the portal's words (shared/mail-desk.ts PortalView), whenever that changes: for "that one" and
    *  "the second one". Senders and subjects only, never what an email says. */
   onView?: (view: PortalView) => void;
 }
 
-export function MailView({ hidden, target, models, model, onModel, scheme, unread, chat, onSettings, onView }: Props) {
+export function MailView({ hidden, phone, target, models, model, onModel, scheme, unread, chat, onSettings, onView }: Props) {
   const { t } = useTranslation("mail");
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   const [smart, setSmart] = useState(false);
-  /** A search by description: what was searched for (and how much each found), how many the model picked, and what it's doing now. */
-  const [found, setFound] = useState<{ searches: { q: string; n: number }[]; picked: number; step?: string; done?: boolean } | null>(null);
   const [box, setBox] = useState("INBOX");
   /** Mail → Subscriptions, in place of the list and the conversation. */
   const [subs, setSubs] = useState(false);
@@ -115,13 +116,25 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const [pictures, setPictures] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem(DARK) !== "off");
   const [labelling, setLabelling] = useState(false);
-  const [summary, setSummary] = useState<{ text: string; busy: boolean; error?: string } | null>(null);
   /** One email put into another language by the model: shown in place of its text until the original is asked for. */
   const [tr, setTr] = useState<{ id: string; lang: string; text: string; busy: boolean; show: boolean; error?: string } | null>(null);
   const [langs, setLangs] = useState<{ find: string } | null>(null);
   const [lang, setLang] = useState(ownLang);
   const [writing, setWriting] = useState<{ draft: Draft; n: number } | null>(null);
-  const [side, setSide] = useState<{ key: number; focus: Focus } | null>(null);
+  /** The chat beside Mail: one conversation that follows what's open (`focus`), kept while the panel is closed
+   *  (`shown`), so opening it again goes on where it was. `say`: what the search bar asked it to find. */
+  const [side, setSide] = useState<{ key: number; focus: Focus | null; shown: boolean; say?: { text: string; n: number } } | null>(null);
+  const chatting = !!side?.shown;
+  /** On the phone: Mail's places live in the phone's drawer (its slot, phone/Phone.tsx), the accounts in a sheet. */
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [acctSheet, setAcctSheet] = useState(false);
+  useEffect(() => {
+    if (!phone) return;
+    const find = () => setSlot(document.getElementById("ph-drawer-mail"));
+    find();
+    window.addEventListener("phone:drawer-slot", find);
+    return () => window.removeEventListener("phone:drawer-slot", find);
+  }, [phone]);
+  const drawer = (open: boolean) => { if (phone) window.dispatchEvent(new CustomEvent("phone:drawer", { detail: open })); };
   const [notify, setNotify] = useState(() => localStorage.getItem(NOTIFY) === "on" && typeof Notification !== "undefined" && Notification.permission === "granted");
   const [note, setNote] = useState<{ text: string; undo?: { account: string; id: string; action: string } } | null>(null);
   /** The compose window, as the chat's mail tools reach it; the command waiting for it to open; that it changed. */
@@ -129,7 +142,7 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const [composeTick, setComposeTick] = useState(0);
   /** A chat asking the person whether to send the email being written (its card's Allow and Deny). */
   const [asking, setAsking] = useState<{ text: string; chat: string } | null>(null);
-  const turn = useRef(0), pages = useRef(1), sum = useRef<AbortController | null>(null), trans = useRef<AbortController | null>(null), langPop = useRef<HTMLSpanElement>(null), finding = useRef<AbortController | null>(null), noteTimer = useRef(0);
+  const turn = useRef(0), pages = useRef(1), trans = useRef<AbortController | null>(null), langPop = useRef<HTMLSpanElement>(null), noteTimer = useRef(0);
 
   /** The list as it stands in Gmail. `quiet`: looked at again in the background, without a spinner or a jump. */
   const load = useCallback(async (more = "", quiet = false) => {
@@ -150,17 +163,17 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
     } catch (e) { if (mine === turn.current && !quiet) setError((e as Error).message); }
     if (mine === turn.current && !quiet) setLoading(false);
   }, [q, box, account]);
-  useEffect(() => { if (!found) load(); }, [load, found]);
+  useEffect(() => { load(); }, [load]);
   // New mail shows by itself: looked at again every minute while Mail is in view, and when the portal counts more unread.
   const loadNow = useRef(load); loadNow.current = load;
   useEffect(() => {
-    if (hidden || found) return;
+    if (hidden) return;
     const again = () => { if (!document.hidden) loadNow.current("", true); };
     const timer = setInterval(again, 60_000);
     return () => clearInterval(timer);
-  }, [hidden, found]);
+  }, [hidden]);
   const first = useRef(true);
-  useEffect(() => { if (first.current) { first.current = false; return; } if (!found) loadNow.current("", true); }, [unread, found]);
+  useEffect(() => { if (first.current) { first.current = false; return; } loadNow.current("", true); }, [unread]);
   useEffect(() => { api<Record<string, Label[]>>("/api/mail/labels").then(setLabels).catch(() => {}); }, []);
 
   const accounts = useMemo(() => list?.accounts.filter((a) => !a.expired) || [], [list]);
@@ -170,33 +183,19 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const compose = (draft: Draft) => setWriting((was) => ({ draft, n: (was?.n || 0) + 1 }));
   const one = account || (accounts.length === 1 ? accounts[0].email : "");
 
-  /** A search: Gmail's own words, or (the model's turn) a description of the email. */
-  async function search() {
+  /** The focus of the chat: the conversation open, if any. */
+  const focusOf = (t: Full | null): Focus | null => (t ? { app: "mail", label: t.subject.slice(0, 80), value: { account: t.account, id: t.messages.at(-1)!.id } } : null);
+  /** Opens the chat beside Mail (the same conversation as before, if there was one), and has it find what's described. */
+  const askChat = (text?: string) => setSide((was) => ({ key: was?.key || 1, focus: was?.focus ?? focusOf(thread), shown: true, ...(text ? { say: { text, n: (was?.say?.n || 0) + 1 } } : was?.say ? { say: was.say } : {}) }));
+  /** A search: Gmail's own words, or (Ask) a description, which the chat looks for and shows in the list. */
+  function search() {
     const text = typed.trim();
-    finding.current?.abort();
-    if (!text) { setFound(null); setQ(""); return; }
-    if (!smart) { setFound(null); setQ(text); return; }
-    const ctrl = (finding.current = new AbortController()), mine = ++turn.current;
-    const show = (threads: Thread[]) => setList((was) => ({ accounts: was?.accounts || [], signatures: was?.signatures, threads, next: "" }));
-    let failed = "";
-    setLoading(true); setError(""); setOpen(null); setFound({ searches: [], picked: 0, step: t("search.starting") }); show([]);
-    type Step = { type: "status"; text: string } | { type: "found"; searches: { q: string; n: number }[]; threads: Thread[] } | { type: "picked"; threads: Thread[]; picked: number } | { type: "error"; error: string };
-    try {
-      await streamLines<Step>("/api/mail/find", { model, text, account }, (ev) => {
-        if (mine !== turn.current) return;
-        if (ev.type === "status") setFound((f) => ({ searches: f?.searches || [], picked: f?.picked || 0, step: ev.text }));
-        // What the searches found shows at once; the model's pick puts the fitting ones on top a moment later.
-        if (ev.type === "found") { show(ev.threads); setFound({ searches: ev.searches, picked: 0, step: "" }); }
-        if (ev.type === "picked") { show(ev.threads); setFound((f) => ({ searches: f?.searches || [], picked: ev.picked, step: "", done: true })); }
-        if (ev.type === "error") failed = ev.error;
-      }, ctrl.signal);
-    } catch (e) { if (!ctrl.signal.aborted) failed = (e as Error).message; }
-    if (mine !== turn.current) return;
-    if (failed) setError(failed);
-    setFound((f) => (f ? { ...f, step: "", done: true } : f));
-    setLoading(false);
+    if (!smart) { setQ(text); return; }
+    if (!text) return;
+    askChat(t("search.askPrompt", { text }));
+    setTyped("");
   }
-  const go = (patch: { box?: string; account?: string }) => { if (patch.box !== undefined) setSubs(false); finding.current?.abort(); setTyped(""); setQ(""); setFound(null); if (patch.box !== undefined) setBox(patch.box); if (patch.account !== undefined) { setAccount(patch.account); if (/^Label_/.test(patch.box ?? box)) setBox("INBOX"); } };
+  const go = (patch: { box?: string; account?: string }) => { drawer(false); if (patch.box !== undefined) setSubs(false); setTyped(""); setQ(""); if (patch.box !== undefined) setBox(patch.box); if (patch.account !== undefined) { setAccount(patch.account); if (/^Label_/.test(patch.box ?? box)) setBox("INBOX"); } };
 
   // What a card in the chat asked for: an email to show, or a draft to open.
   useEffect(() => {
@@ -210,7 +209,7 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const deskNow = useRef<(cmd: DeskCommand) => void>(() => {});
   deskNow.current = (cmd) => {
     const ack = (a: Omit<DeskAck, "id">) => tellDesk({ ack: { id: cmd.id, compose: composeRef.current?.state() ?? null, ...a } });
-    if (cmd.do === "search") { setSubs(false); finding.current?.abort(); setSmart(false); setFound(null); setAccount(""); setTyped(cmd.q); setQ(cmd.q); setOpen(null); return ack({ ok: true }); }
+    if (cmd.do === "search") { setSubs(false); setSmart(false); setAccount(""); setTyped(cmd.q); setQ(cmd.q); setOpen(null); return ack({ ok: true }); }
     if (cmd.do === "open") { setSubs(false); setOpen({ account: cmd.account, id: cmd.thread }); return ack({ ok: true }); }
     if (cmd.do === "list") { setOpen(null); return ack({ ok: true }); }
     if (cmd.do === "reload") { load("", true); if (open) readThread(open, true); return ack({ ok: true }); }
@@ -233,7 +232,7 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
 
   const openKey = open ? `${open.account}/${open.id || ""}/${open.message || ""}` : "";
   const readThread = useCallback(async (o: { account: string; id?: string; message?: string }, quiet = false) => {
-    if (!quiet) { setThread(null); setThreadError(""); setPictures(false); setSummary(null); setFolded(true); setLabelling(false); sum.current?.abort(); setTr(null); setLangs(null); trans.current?.abort(); }
+    if (!quiet) { setThread(null); setThreadError(""); setPictures(false); setFolded(true); setLabelling(false); setTr(null); setLangs(null); trans.current?.abort(); }
     try {
       const t = await api<Full>(`/api/mail/thread?${new URLSearchParams({ account: o.account, ...(o.id ? { id: o.id } : { message: o.message || "" }) })}`);
       setThread(t);
@@ -249,7 +248,7 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
     readThread(open).then((t) => {
       if (!t || gone) return;
       // The chat panel, when it's open, is about what's being read.
-      setSide((was) => (was ? { key: was.key + 1, focus: { app: "mail", label: t.subject.slice(0, 80), value: { account: t.account, id: t.messages.at(-1)!.id } } } : was));
+      setSide((was) => (was ? { ...was, focus: focusOf(t) } : was));
       // In Drafts, a draft opens for writing.
       const kept = t.messages.filter((m) => m.draft).at(-1);
       if (box === "DRAFT" && kept) continueDraft(kept);
@@ -285,20 +284,6 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
         say(DONE[action] ? t(DONE[action]) : t("toast.done"), undoing ? undefined : { ...th, action: UNDO[action] });
       }
     } catch (e) { say((e as Error).message); }
-  }
-
-  async function summarize() {
-    if (!thread) return;
-    const ctrl = (sum.current = new AbortController());
-    let text = "", failed = "";
-    setSummary({ text: "", busy: true });
-    try {
-      await streamLines<{ type: string; delta?: string; error?: string }>("/api/mail/ai", { task: "summarize", model, account: thread.account, thread: thread.id }, (ev) => {
-        if (ev.type === "text" && ev.delta) { text += ev.delta; setSummary({ text, busy: true }); }
-        if (ev.type === "error") failed = ev.error || t("read.summaryError");
-      }, ctrl.signal);
-    } catch (e) { if (!ctrl.signal.aborted) failed = (e as Error).message; }
-    if (!ctrl.signal.aborted) setSummary({ text, busy: false, ...(failed ? { error: failed } : {}) });
   }
 
   /** The email being read, in another language: the model's translation of its words, shown as it's written. */
@@ -358,9 +343,9 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const own = thread ? labels[thread.account] || [] : [];
   // The place in English for the model (and the chat's mail tools), and as the person reads it.
   const placeOf = PLACES.find(([id]) => id === box), labelName = labels[one]?.find((l) => l.id === box)?.name;
-  const place = found ? "Found" : q ? "Search" : placeOf?.[1] || labelName || "Mail";
-  const placeShown = found ? t("places.found") : q ? t("places.search") : placeOf ? t(placeOf[2]) : labelName || t("places.mail");
-  const boxUnread = box === "INBOX" && !q && !found ? (account ? counts.by[account] || 0 : counts.total) : 0;
+  const place = q ? "Search" : placeOf?.[1] || labelName || "Mail";
+  const placeShown = q ? t("places.search") : placeOf ? t(placeOf[2]) : labelName || t("places.mail");
+  const boxUnread = box === "INBOX" && !q ? (account ? counts.by[account] || 0 : counts.total) : 0;
   // A long conversation folds its middle: the first email, the ones around the one being read, the last.
   const rows = useMemo(() => {
     const all = thread?.messages || [], at = all.findIndex((m) => m.id === current?.id);
@@ -396,19 +381,23 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
   const Tool = ({ title, icon: Icon, onUse, on, disabled }: { title: string; icon: LucideIcon; onUse: () => void; on?: boolean; disabled?: boolean }) => <button className={`icon-btn${on ? " on" : ""}`} title={title} aria-label={title} disabled={disabled} onClick={onUse}><Icon /></button>;
 
   return (
-    <div className={`mail${open ? " reading" : ""}${side ? " chatting" : ""}`} hidden={hidden}>
+    <div className={`mail${open ? " reading" : ""}${chatting ? " chatting" : ""}${phone ? " phone" : ""}`} hidden={hidden}>
       <form className={`mail-search${smart ? " smart" : ""}`} onSubmit={(e) => { e.preventDefault(); search(); }}>
-        {smart ? <Sparkles /> : <Search />}
-        <MailSearchInput value={typed} onChange={(v) => { setTyped(v); if (!v) { finding.current?.abort(); setQ(""); setFound(null); } }} enabled={!smart}
+        {phone ? <button type="button" className="icon-btn mail-burger" aria-label={t("nav.places")} title={t("nav.places")} onClick={() => drawer(true)}><Menu /></button> : smart ? <Sparkles /> : <Search />}
+        <MailSearchInput value={typed} onChange={(v) => { setTyped(v); if (!v && !smart) setQ(""); }} enabled={!smart}
           accounts={account ? [account] : accounts.map((a) => a.email)} labels={[...new Set((account ? labels[account] || [] : Object.values(labels).flat()).map((l) => l.name))]}
           placeholder={smart ? t("search.smartPlaceholder") : t("search.placeholder")} />
-        {(typed || found) && <button type="button" className="icon-btn" title={t("search.clearTip")} onClick={() => go({})}><X /></button>}
-        <button type="button" className={`mail-smart${smart ? " on" : ""}`} title={smart ? t("search.smartOnTip") : t("search.smartOffTip")} onClick={() => { const on = !smart; setSmart(on); /* (Switched with something typed: looked for at once, the new way.) */ if (typed.trim()) setTimeout(() => document.querySelector<HTMLFormElement>(".mail-search")?.requestSubmit(), 0); else if (!on) go({}); }}><Sparkles /> {t("search.smart")}</button>
+        {(typed || (q && !smart)) && <button type="button" className="icon-btn" title={t("search.clearTip")} onClick={() => go({})}><X /></button>}
+        <button type="button" className={`mail-smart${smart ? " on" : ""}`} title={smart ? t("search.smartOnTip") : t("search.smartOffTip")} onClick={() => { setSmart((on) => !on); document.querySelector<HTMLInputElement>(".mail-search input")?.focus(); }}><Sparkles /> {t("search.smart")}</button>
+        {phone && accounts.length > 0 && <button type="button" className="mail-acct-btn" aria-label={t("nav.accounts")} title={account || (accounts.length > 1 ? t("nav.allInboxes") : accounts[0].email)} onClick={() => setAcctSheet(true)}>
+          {account || accounts.length === 1 ? <Avatar name={account || accounts[0].email} /> : <span className="avatar all"><Inbox /></span>}
+        </button>}
       </form>
 
-      <nav className="mail-nav">
-        <button className="btn primary mail-write" disabled={!senders.length} title={senders.length ? t("nav.writeTip") : t("nav.reconnectTip")} onClick={() => compose(emptyDraft(senders.includes(account) ? account : senders[0] || ""))}><PenLine /> <span>{t("nav.write")}</span></button>
-        {accounts.length > 1 && <>
+      {phone && <button className="btn primary mail-write" disabled={!senders.length} title={senders.length ? t("nav.writeTip") : t("nav.reconnectTip")} aria-label={t("nav.write")} onClick={() => compose(emptyDraft(senders.includes(account) ? account : senders[0] || ""))}><PenLine /></button>}
+      {((nav: ReactNode) => (phone ? (slot ? createPortal(nav, slot) : null) : nav))(<nav className="mail-nav">
+        {!phone && <button className="btn primary mail-write" disabled={!senders.length} title={senders.length ? t("nav.writeTip") : t("nav.reconnectTip")} onClick={() => compose(emptyDraft(senders.includes(account) ? account : senders[0] || ""))}><PenLine /> <span>{t("nav.write")}</span></button>}
+        {accounts.length > 1 && !phone && <>
           <button className={`mail-place${account ? "" : " on"}`} title={t("nav.allInboxes")} onClick={() => go({ account: "" })}><Inbox /><span>{t("nav.allInboxes")}</span>{counts.total > 0 && <b>{formatNumber(counts.total)}</b>}</button>
           {accounts.map((a) => (
             <button key={a.email} className={`mail-place acct${account === a.email ? " on" : ""}`} title={a.readOnly ? t("nav.readOnlyAccountTip", { email: a.email }) : a.email} onClick={() => go({ account: a.email })}>
@@ -417,40 +406,45 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
           ))}
           <hr />
         </>}
-        {PLACES.map(([id, , key, Icon]) => <button key={id} className={`mail-place${!subs && !q && !found && box === id ? " on" : ""}`} title={t(key)} onClick={() => go({ box: id })}><Icon /><span>{t(key)}</span>{id === "INBOX" && boxUnread > 0 && <b>{formatNumber(boxUnread)}</b>}</button>)}
-        <button className={`mail-place${subs ? " on" : ""}`} title={t("nav.subscriptions")} onClick={() => { setSubs(true); setOpen(null); setSide(null); }}><MailMinus /><span>{t("nav.subscriptions")}</span></button>
+        {PLACES.map(([id, , key, Icon]) => <button key={id} className={`mail-place${!subs && !q && box === id ? " on" : ""}`} title={t(key)} onClick={() => go({ box: id })}><Icon /><span>{t(key)}</span>{id === "INBOX" && boxUnread > 0 && <b>{formatNumber(boxUnread)}</b>}</button>)}
+        <button className={`mail-place${subs ? " on" : ""}`} title={t("nav.subscriptions")} onClick={() => { drawer(false); setSubs(true); setOpen(null); setSide((was) => (was ? { ...was, shown: false } : was)); }}><MailMinus /><span>{t("nav.subscriptions")}</span></button>
         {one && (labels[one] || []).length > 0 && <>
           <hr />
-          {(labels[one] || []).map((l) => <button key={l.id} className={`mail-place${!q && !found && box === l.id ? " on" : ""}`} title={l.name} onClick={() => go({ box: l.id })}><Tag /><span>{l.name}</span></button>)}
+          {(labels[one] || []).map((l) => <button key={l.id} className={`mail-place${!q && box === l.id ? " on" : ""}`} title={l.name} onClick={() => go({ box: l.id })}><Tag /><span>{l.name}</span></button>)}
         </>}
         <span className="fill" />
         {accounts.some((a) => a.readOnly) && <button className="mail-place warn" title={t("nav.readOnlyTip", { emails: formatList(accounts.filter((a) => a.readOnly).map((a) => a.email)) })} onClick={onSettings}><TriangleAlert /><span>{t("nav.readOnly")}</span></button>}
         <button className="mail-place" title={notify ? t("nav.alertsOnTip") : t("nav.alertsOffTip")} onClick={alerts}>{notify ? <Bell /> : <BellOff />}<span>{notify ? t("nav.alertsOn") : t("nav.alertsOff")}</span></button>
-      </nav>
+      </nav>)}
+
+      {acctSheet && <PhoneSheet title={t("nav.accounts")} onClose={() => setAcctSheet(false)}>
+        <div className="ph-card mail-accts">
+          {accounts.length > 1 && <button type="button" className={`mail-acct${account ? "" : " on"}`} onClick={() => { go({ account: "" }); setAcctSheet(false); }}>
+            <span className="avatar all"><Inbox /></span><span className="grow"><b>{t("nav.allInboxes")}</b></span>{counts.total > 0 && <i>{formatNumber(counts.total)}</i>}{!account && <Check className="tick" />}</button>}
+          {accounts.map((a) => (
+            <button type="button" key={a.email} className={`mail-acct${account === a.email || accounts.length === 1 ? " on" : ""}`} onClick={() => { go({ account: a.email }); setAcctSheet(false); }}>
+              <Avatar name={a.email} /><span className="grow"><b>{a.email}</b>{a.readOnly && <small>{t("nav.readOnly")}</small>}</span>{(counts.by[a.email] || 0) > 0 && <i>{formatNumber(counts.by[a.email])}</i>}{(account === a.email || accounts.length === 1) && <Check className="tick" />}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn mail-acct-more" onClick={() => { setAcctSheet(false); onSettings(); }}>{t("nav.manageAccounts")}</button>
+      </PhoneSheet>}
 
       {subs && <MailSubscriptions account={account} several={accounts.length > 1 && !account} canWrite={canWrite}
-        onSearch={(text, acct) => { setSubs(false); setFound(null); setSmart(false); setTyped(text); setQ(text); if (accounts.length > 1) setAccount(acct); }} />}
+        onSearch={(text, acct) => { setSubs(false); setSmart(false); setTyped(text); setQ(text); if (accounts.length > 1) setAccount(acct); }} />}
 
       {!subs && <div className="mail-list">
         <div className="mail-list-head">
           <b>{placeShown}</b>
           {boxUnread > 0 && <span>{t("list.unread", { count: boxUnread })}</span>}
-          {found?.done && found.searches.length > 0 && <span>{found.picked ? t("list.matches", { count: found.picked }) : list?.threads.length ? t("list.noSureMatch") : ""}</span>}
           <span className="fill" />
-          {!!checked && !found && <small title={t("list.checkedTip")}>{formatTime(checked)}</small>}
-          <button className="icon-btn" title={t("common:actions.refresh")} onClick={() => (found ? search() : load())}><RefreshCw className={loading ? "spin" : ""} /></button>
+          {!!checked && <small title={t("list.checkedTip")}>{formatTime(checked)}</small>}
+          <button className="icon-btn" title={t("common:actions.refresh")} onClick={() => load()}><RefreshCw className={loading ? "spin" : ""} /></button>
         </div>
-        {found && (found.searches.length > 0 || found.step) && (
-          <div className="mail-looked">
-            <Sparkles />
-            {found.searches.length > 0 && <>{t("search.lookedFor")} {found.searches.map((s) => <code key={s.q} title={t("search.foundCount", { count: s.n })} className={s.n ? "" : "none"}>{s.q} <i>{formatNumber(s.n)}</i></code>)}</>}
-            {found.step && <span className="step">{found.step}</span>}
-          </div>
-        )}
         <div className="mail-items">
           {error && <p className="warn mail-note"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {error} <button className="link-btn" onClick={onSettings}>{t("list.settings")}</button></p>}
           {list?.threads.map((x, i) => (
-            <button key={`${x.account}-${x.id}`} className={`mail-item${x.unread ? " unread" : ""}${thread?.id === x.id && thread.account === x.account ? " on" : ""}${found && i < found.picked ? " fit" : ""}`} onClick={() => setOpen({ account: x.account, id: x.id })}>
+            <button key={`${x.account}-${x.id}`} className={`mail-item${x.unread ? " unread" : ""}${thread?.id === x.id && thread.account === x.account ? " on" : ""}`} onClick={() => setOpen({ account: x.account, id: x.id })}>
               <Avatar name={x.from.split(",").map((s) => s.trim()).filter((s) => s !== "me").at(-1) || "me"} />
               <span className="who"><b>{x.from}{x.count > 1 && <i> {formatNumber(x.count)}</i>}</b>{x.draft && <em>{t("list.draft")}</em>}{x.starred && <Star className="starred" />}{x.attachment && <Paperclip />}<time>{when(x.date)}</time></span>
               <span className="subject">{x.subject}</span>
@@ -458,15 +452,16 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
               {accounts.length > 1 && !account && <small className="acct">{x.account}</small>}
             </button>
           ))}
-          {list && !list.threads.length && !error && !loading && <div className="empty">{found || q ? t("list.noResults") : t("list.empty")}</div>}
-          {!list && !error && <div className="empty">{t("list.loading")}</div>}
-          {list?.next && !found && <button className="btn small mail-more" disabled={loading} onClick={() => load(list.next)}>{loading ? t("list.loadingMore") : t("list.older")}</button>}
+          {list && !list.threads.length && !error && !loading && <div className="empty">{q ? t("list.noResults") : t("list.empty")}</div>}
+          {!list && !error && <div className="mail-wait" aria-busy="true" aria-label={t("list.loading")}>{[0, 1, 2, 3, 4, 5, 6].map((n) => <div key={n} className="mail-wait-row"><i className="av" /><span><i /><i /><i /></span></div>)}</div>}
+          {list?.next && <button className="btn small mail-more" disabled={loading} onClick={() => load(list.next)}>{loading ? t("list.loadingMore") : t("list.older")}</button>}
         </div>
       </div>}
 
       {!subs && <div className="mail-read">
         {!open && <div className="empty">{t("read.empty")}</div>}
-        {open && !thread && <div className="empty">{threadError ? <span className="warn"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {threadError}</span> : t("read.opening")}<br /><button className="link-btn" onClick={() => setOpen(null)}><ArrowLeft /> {t("read.back")}</button></div>}
+        {open && !thread && threadError && <div className="empty"><span className="warn"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {threadError}</span><br /><button className="link-btn" onClick={() => setOpen(null)}><ArrowLeft /> {t("read.back")}</button></div>}
+        {open && !thread && !threadError && <div className="mail-wait read" aria-busy="true" aria-label={t("read.opening")}><i className="title" /><div className="mail-wait-row"><i className="av" /><span><i /><i /></span></div><span className="body"><i /><i /><i /><i /></span></div>}
         {thread && last && current && <>
           <div className="mail-head">
             <button className="icon-btn mail-back" title={t("read.back")} onClick={() => setOpen(null)}><ArrowLeft /></button>
@@ -491,7 +486,7 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
               {scheme === "dark" && !!current.html && <Tool title={dark ? t("read.originalColoursTip") : t("read.darkTip")} icon={dark ? Sun : Moon} onUse={() => setDark((d) => { localStorage.setItem(DARK, d ? "off" : "on"); return !d; })} />}
               <a className="icon-btn" href={`https://mail.google.com/mail/?authuser=${encodeURIComponent(thread.account)}#all/${thread.id}`} target="_blank" rel="noreferrer" title={t("read.gmailTip")}><ExternalLink /></a>
               <i />
-              <button className="mail-ai" disabled={!model || summary?.busy} onClick={summarize}><Sparkles /> {t("read.summarize")}</button>
+              <button className="mail-ai" disabled={!model} title={t("read.summarizeTip")} onClick={() => askChat(t("side.hintSummary"))}><Sparkles /> {t("read.summarize")}</button>
               <span className="mail-pop" ref={langPop}>
                 <button className={`mail-ai${told || langs ? " on" : ""}`} disabled={!model || !current.text.trim()} aria-haspopup="listbox" aria-expanded={!!langs} onClick={() => setLangs((l) => (l ? null : { find: "" }))}><Languages /> {t("read.translate")}</button>
                 {langs && (
@@ -509,18 +504,10 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
                   </div>
                 )}
               </span>
-              <button className={`mail-ai${side ? " on" : ""}`} title={t("read.askTip")} onClick={() => setSide((was) => (was ? null : { key: 1, focus: { app: "mail", label: thread.subject.slice(0, 80), value: { account: thread.account, id: last.id } } }))}><MessageCircleQuestion /> {t("read.ask")}</button>
+              <button className={`mail-ai${chatting ? " on" : ""}`} title={t("read.askTip")} onClick={() => (chatting ? setSide((was) => was && { ...was, shown: false }) : askChat())}><MessageCircleQuestion /> {t("read.ask")}</button>
             </div>
           </div>
           {thread.labels.length > 0 && <div className="mail-labels">{thread.labels.map((id) => <span key={id} className="chip"><Tag /> {own.find((l) => l.id === id)?.name || t("read.label")}</span>)}</div>}
-          {summary && (
-            <div className="mail-summary">
-              <b><Sparkles /> {t("read.summary")}{summary.busy && <span className="dots" />}</b>
-              <button className="icon-btn" title={t("common:actions.close")} onClick={() => { sum.current?.abort(); setSummary(null); }}><X /></button>
-              {summary.text && <div className="md"><Markdown>{summary.text}</Markdown></div>}
-              {summary.error && <span className="warn"><TriangleAlert style={{ verticalAlign: "-0.15em" }} /> {summary.error}</span>}
-            </div>
-          )}
           <div className="mail-msgs">
             {rows.map(({ m, gap }) => {
               const on = m.id === current.id && !closed;
@@ -570,9 +557,13 @@ export function MailView({ hidden, target, models, model, onModel, scheme, unrea
       </div>}
 
       {side && (
-        <div className="chat-panel">
-          <div className="chat-panel-top"><b><MessageCircleQuestion /> {t("side.title")}</b><span className="fill" /><button className="icon-btn" title={t("side.closeTip")} onClick={() => setSide(null)}><X /></button></div>
-          {chat({ focus: side.focus, hints: [t("side.hintSummary"), t("side.hintTodo"), t("side.hintReply")] }, side.key)}
+        <div className="chat-panel" hidden={!side.shown}>
+          <div className="chat-panel-top">
+            <b><MessageCircleQuestion /> {side.focus ? t("side.title") : t("side.titleMail")}</b><span className="fill" />
+            <button className="icon-btn" title={t("side.newTip")} onClick={() => setSide((was) => was && { key: was.key + 1, focus: focusOf(thread), shown: true })}><SquarePen /></button>
+            <button className="icon-btn" title={t("side.closeTip")} onClick={() => setSide((was) => was && { ...was, shown: false })}><X /></button>
+          </div>
+          {chat({ focus: side.focus, say: side.say, hints: side.focus ? [t("side.hintSummary"), t("side.hintTodo"), t("side.hintReply")] : [t("side.hintUnread"), t("side.hintWeek"), t("side.hintBills")] }, side.key, hidden || !side.shown)}
         </div>
       )}
 

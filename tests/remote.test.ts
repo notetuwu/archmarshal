@@ -38,6 +38,16 @@ test("pairing a phone", async () => {
   fs.rmSync(data, { recursive: true, force: true });
 });
 
+test("only what's asked here counts as this computer", async () => {
+  const { isLocalHost } = await import("../server/remote");
+  const is = (headers: Record<string, string>) => isLocalHost({ headers } as any);
+  assert.ok(is({ host: "localhost:8787" }) && is({ host: "127.0.0.1:8787" }) && is({ host: "[::1]:8787" }));
+  assert.ok(!is({ host: "pc.tail1.ts.net" }) && !is({}));
+  // (What Tailscale adds to every request it passes on: the Host is whatever the visitor wrote.)
+  assert.ok(!is({ host: "localhost", "x-forwarded-for": "100.64.0.9" }), "a device of the tailnet that says it's localhost");
+  assert.ok(!is({ host: "127.0.0.1:8787", "tailscale-user-login": "someone@example.org" }));
+});
+
 test("setting Tailscale up from one button", async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "remote-"));
   process.env.PORTAL_DATA = data;

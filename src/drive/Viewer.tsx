@@ -8,6 +8,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fileUrl, q, send } from "./api";
 import { useDrive } from "./DriveView";
+import { GUEST } from "./guest";
 
 export interface ViewItem { path: string; name: string; kind: "image" | "video" | "pdf" | "text" }
 const isMd = (name: string) => /\.(md|mdx|markdown)$/i.test(name);
@@ -59,7 +60,7 @@ export function Viewer({ drive, items, index, beside, onClose, onBeside, onSaved
       {items.length > 1 && <span className="muted small">{t("viewer.of", { at: at + 1, count: items.length })}</span>}
       {items.length > 1 && <button type="button" className="icon-btn" title={t("viewer.prevTip")} disabled={at === 0 || editing} onClick={() => step(-1)}><ChevronLeft /></button>}
       {items.length > 1 && <button type="button" className="icon-btn" title={t("viewer.nextTip")} disabled={at === items.length - 1 || editing} onClick={() => step(1)}><ChevronRight /></button>}
-      {item.kind === "text" && !editing && text !== null && !bad && <button type="button" className="icon-btn" title={t("viewer.editTip")} onClick={() => { setDraft(text); setEditing(true); }}><Pencil /></button>}
+      {item.kind === "text" && !GUEST && !editing && text !== null && !bad && <button type="button" className="icon-btn" title={t("viewer.editTip")} onClick={() => { setDraft(text); setEditing(true); }}><Pencil /></button>}
       {editing && <>
         <button type="button" className="btn primary small" onClick={save}><Check />{t("viewer.save")}</button>
         <button type="button" className="btn small" onClick={() => setEditing(false)}>{t("common:actions.cancel")}</button>
@@ -78,7 +79,12 @@ export function Viewer({ drive, items, index, beside, onClose, onBeside, onSaved
         : item.kind === "pdf" ? <iframe src={fileUrl(drive, item.path)} title={item.name} />
         : bad ? <div className="empty">{t("viewer.unreadable")}</div>
         : text === null ? <div className="empty">{t("loading")}</div>
-        : isMd(item.name) ? <div className="dv-read md"><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ node: _n, ...p }) => <a {...p} target="_blank" rel="noreferrer" /> }}>{text}</Markdown></div>
+        : isMd(item.name) ? <div className="dv-read md"><Markdown remarkPlugins={[remarkGfm]} components={{
+          a: ({ node: _n, ...p }) => <a {...p} target="_blank" rel="noreferrer" />,
+          // (A picture in it is a link, never fetched by itself: the file may be someone else's, uploaded to a shared
+          // folder, and its pictures would tell them that and where it was opened.)
+          img: ({ src, alt }) => (/^https?:\/\//i.test(String(src || "")) ? <a href={String(src)} target="_blank" rel="noreferrer">{alt || String(src)}</a> : <>{alt}</>),
+        }}>{text}</Markdown></div>
         : <pre className="dv-text">{text}</pre>}
     </div>
   );

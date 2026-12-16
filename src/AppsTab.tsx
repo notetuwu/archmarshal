@@ -1,6 +1,7 @@
 // Settings → Apps: the apps the chat can use. One is added by the address it runs at: it's asked who it is and what
 // it would like from the portal (its manifest, shared/protocol.ts), and the person decides what it gets. An app runs
 // on its own; the portal only talks to it.
+import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Download, ExternalLink, Play, Plus, RotateCw, Search, Trash2, TriangleAlert } from "lucide-react";
 import type { Manifest } from "../shared/protocol";
@@ -174,7 +175,7 @@ export function AppsTab({ brand, apps, entries, onSaved, onRestarted }: Props) {
               {!a.running && a.enabled && entry?.start && <button className="icon-btn" disabled={!!restarting} title={t("apps.startTip", { name: a.name })} onClick={() => start(a)}>{restarting === a.url ? <RotateCw className="spin" /> : <Play />}</button>}
               {a.restart && a.running && <button className="icon-btn" disabled={!!restarting} title={t("apps.restartTip", { name: a.name })} onClick={() => restart(a)}><RotateCw className={restarting === a.url ? "spin" : ""} /></button>}
               <label className="check muted" title={a.enabled ? t("onTip", { name: a.name }) : t("offTip", { name: a.name })}><input type="checkbox" checked={a.enabled} onChange={(e) => change(a.url, { enabled: e.target.checked })} /> {t("on")}</label>
-              <button className="icon-btn" title={t("removeNameTip", { name: a.name })} onClick={() => { if (confirm(t("apps.removeConfirm", { name: a.name }))) save(entries.filter((e) => e.url !== a.url)); }}><Trash2 /></button>
+              <button className="icon-btn" title={t("removeNameTip", { name: a.name })} onClick={async () => { if (await askConfirm({ ask: t("apps.removeConfirm", { name: a.name }), ok: t("common:actions.remove"), danger: true })) save(entries.filter((e) => e.url !== a.url)); }}><Trash2 /></button>
             </>}
           </div>
           {!isOpen && <span className="muted small app-line">{[a.description, shown.length ? t("apps.tools", { count: shown.length }) : "", (a.wants || []).length ? t("apps.granted", { granted, count: (a.wants || []).length }) : ""].filter(Boolean).join(" · ")}</span>}

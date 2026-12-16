@@ -7,6 +7,7 @@
 // with Ctrl held it's copied. Files dragged in from the computer's file manager are copied in. Ctrl+X, Ctrl+C and
 // Ctrl+V do the same from the keyboard. A name that's taken is asked about (replace, or keep both), and what was
 // done can be undone from the toast. Copying, replacing and bringing files in go through server/code/move.ts.
+import { askConfirm } from "../Ask";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -213,7 +214,7 @@ export function FileTree({ root, tree, active, live, git, gitDirs, onOpen, onRen
     catch (err) { onError(t("fileTree.rename.error", { name: e.name, error: friendly(err) })); }
   };
   const remove = async (e: TreeEntry) => {
-    if (!confirm(e.dir ? t("fileTree.delete.folderConfirm", { name: e.name }) : t("fileTree.delete.fileConfirm", { name: e.name }))) return;
+    if (!await askConfirm({ ask: e.dir ? t("fileTree.delete.folderConfirm", { name: e.name }) : t("fileTree.delete.fileConfirm", { name: e.name }), ok: t("common:actions.delete"), danger: true })) return;
     try { await deleteEntry(root, e.path); hands.current.onDeleted(e.path); await tree.load(dirName(e.path), true); }
     catch (err) { onError(t("fileTree.delete.error", { name: e.name, error: friendly(err) })); }
     box.current?.focus();

@@ -3,6 +3,7 @@
 // from a few words, answer the conversation, correct or reword what's there). The model only ever fills the message
 // box: nothing is sent until Send is pressed, and what's sent is what the box shows. While it's written the email is
 // kept under Gmail's Drafts, so it's there on the phone too and survives closing the page.
+import { askConfirm, askText } from "./Ask";
 import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bold, Eraser, ShieldQuestion, Image, ImagePlus, Italic, Link, List, ListOrdered, Maximize2, Minimize2, Paperclip, Send, Sparkles, Square, Trash2, TriangleAlert, Underline, Undo2, X } from "lucide-react";
@@ -235,7 +236,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   /** The model writes into the message box (above the signature); what was there can be had back with Undo. */
   async function ai(task: string, instruction = "") {
     if (busy) return;
-    if (task === "translate") { instruction = prompt(t("compose.translatePrompt"), t("compose.translateDefault")) || ""; if (!instruction) return; }
+    if (task === "translate") { instruction = await askText({ title: t("compose.translateTitle"), label: t("compose.translatePrompt"), value: t("compose.translateDefault"), ok: t("compose.translateOk") }) || ""; if (!instruction) return; }
     const el = editor.current!, was = el.innerHTML, sig = el.querySelector("[data-sig]")?.outerHTML || "", ctrl = (stop.current = new AbortController());
     const show = (text: string) => { el.innerHTML = toHtml(text) + sig; };
     let got = "", failed = "";
@@ -254,8 +255,8 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
   async function send() {
     if (busy) return;
     const text = toText(editor.current!, false);
-    if (!d.subject.trim() && !confirm(t("compose.noSubjectConfirm"))) return;
-    if (/\[[^\]\n]{2,60}\]/.test(text) && !confirm(t("compose.placeholdersConfirm"))) return;
+    if (!d.subject.trim() && !await askConfirm({ ask: t("compose.noSubjectConfirm"), ok: t("common:actions.send") })) return;
+    if (/\[[^\]\n]{2,60}\]/.test(text) && !await askConfirm({ ask: t("compose.placeholdersConfirm"), ok: t("common:actions.send") })) return;
     await deliver();
   }
   /** Sends what the window holds: "" once sent, else why not. (The chat's mail_send comes here once the person said yes
@@ -322,7 +323,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
     try { onClose(await save()); } catch (e) { setNote(t("compose.saveError", { error: (e as Error).message })); dirty.current = false; setBusy(""); }
   }
   async function discard() {
-    if (!empty && !confirm(t("compose.discardConfirm"))) return;
+    if (!empty && !await askConfirm({ ask: t("compose.discardConfirm"), ok: t("common:ask.discard"), danger: true })) return;
     clearTimeout(timer.current); dirty.current = false;
     if (saving.current) await saving.current.catch(() => {});
     if (now.current.d.draftId) await post("/api/mail/draft/delete", { account: d.account, draftId: now.current.d.draftId }).catch(() => {});
@@ -366,7 +367,7 @@ export function MailCompose({ first, accounts, signatures, models, model, onMode
         <Tool title={t("compose.underlineTip")} onUse={() => run("underline")}><Underline /></Tool>
         <Tool title={t("compose.listTip")} onUse={() => run("insertUnorderedList")}><List /></Tool>
         <Tool title={t("compose.numberedTip")} onUse={() => run("insertOrderedList")}><ListOrdered /></Tool>
-        <Tool title={t("compose.linkTip")} onUse={() => { const url = prompt(t("compose.linkPrompt"), "https://"); if (url && /^(https?:|mailto:)/i.test(url)) run("createLink", url); }}><Link /></Tool>
+        <Tool title={t("compose.linkTip")} onUse={async () => { const url = await askText({ title: t("compose.linkTip"), label: t("compose.linkPrompt"), value: "https://" }); if (url && /^(https?:|mailto:)/i.test(url)) run("createLink", url); }}><Link /></Tool>
         <label className="icon-btn" title={t("compose.pictureTip")}><Image /><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => { if (e.target.files) picture(e.target.files); e.target.value = ""; }} /></label>
         <Tool title={t("compose.clearFormatTip")} onUse={() => run("removeFormat")}><Eraser /></Tool>
         <span className="fill" />

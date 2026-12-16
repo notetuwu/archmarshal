@@ -11,7 +11,7 @@ import { findApps, startApp, startAppsMarked } from "./apps/launch";
 import { liveApps, manifestOf, restartApp } from "./apps/registry";
 import { compactChat, contextUse, forkChat, readAhead, runAction, screenOf } from "./chat";
 import { type Outgoing, SignedOut, contacts, deleteDraft, clientForCopy, cloudAccount, driveAccount, setDriveAccount, gmailAccounts, gmailSignOut, gmailToken, googleStatus, listLabels, listThreads, mailAttachment, mailInline, moveThread, parseClient, readDraft, readThread, saveDraft, sendMail, setClient, startGmailSignIn, unreadCount } from "./google";
-import { MAIL_TASKS, type MailAsk, mailAi, mailFind } from "./mail-ai";
+import { MAIL_TASKS, type MailAsk, mailAi } from "./mail-ai";
 import { handleDesk } from "./mail-desk";
 import { listSubscriptions, markOpened, unsubscribe } from "./subscriptions";
 import { limits, usageNotice } from "./limits";
@@ -32,11 +32,15 @@ import { afterGame, firstLook, handleGames, startGames } from "./games";
 import { cardHeld } from "./gamestate";
 import { deviceOf, handleRemote, isLocalHost } from "./remote";
 import { handleDrive } from "./drive/routes";
+import { handleDriveShares, wireShareMail } from "./share/api";
+import { closeFunnel, restoreFunnel } from "./share/funnel";
+import { stopShareServer } from "./share/server";
 import { handleMcp } from "./code/mcp";
 import { handleSpeech } from "./speech";
 import { handleVoice } from "./voice";
 import { handleWorkspace, recentFolders } from "./code/workspace";
 import { handleTerm, termUpgrade } from "./term";
+import { eventsUpgrade } from "./eventsSocket";
 import { handleEditor, lspUpgrade } from "./code/editor";
 import { handleExtras } from "./code/extras";
 import { approve, compactCode, harnessCommands, setMode } from "./code/harness";
@@ -65,7 +69,7 @@ async function body(req: Req): Promise<any> {
 function refused(req: Req) {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
   // (Another address: a paired phone, through Tailscale, while phone access is on (remote.ts). Nothing else.)
-  if (!local.test(req.headers.host || "")) return !deviceOf(req);
+  if (!isLocalHost(req)) return !deviceOf(req);
   const origin = req.headers.origin;
   // (A previewed page is sandboxed, so what it loads itself (module scripts, fetch, fonts) comes with the origin
   // "null": that may read the files of the previewed folder, and nothing else.)
@@ -275,20 +279,6 @@ async function api(req: Req, res: Res, url: URL) {
     finished = true;
     return res.end();
   }
-  // Finding mail by describing it: the model writes the searches and picks what fits (mail-ai.ts).
-  if (p === "/api/mail/find" && method === "POST") {
-    const b = await body(req), live = gmailAccounts().filter((a) => !a.expired).map((a) => a.email);
-    // Each step as it happens, one JSON object per line: what's searched for, what was found, what fits.
-    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache" });
-    const cancel = new AbortController();
-    let finished = false;
-    res.on("close", () => { if (!finished) cancel.abort(new Error("Cancelled")); });
-    const send = (ev: object) => { try { res.write(`${JSON.stringify(ev)}\n`); } catch { /* the page is gone */ } };
-    try { await mailFind({ model: String(b.model || ""), text: String(b.text || ""), accounts: live.filter((e) => !b.account || e === b.account) }, send, cancel.signal); }
-    catch (e) { if (!cancel.signal.aborted) send({ type: "error", error: (e as Error).message }); }
-    finished = true;
-    return res.end();
-  }
   // The model's help in Mail (writing, rewording, summing up): its text, as it's written, one JSON object per line.
   if (p === "/api/mail/ai" && method === "POST") {
     const b = await body(req);
@@ -494,13 +484,15 @@ async function api(req: Req, res: Res, url: URL) {
 }
 
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".woff2": "font/woff2" };
+/** No other website may show Archmarshal inside its own page, where a click meant for that page would land here. */
+const NOT_FRAMED = { "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'" };
 function serveBuilt(pathname: string, res: Res) {
   // (PORTAL_DIST: another built page than ./dist, for trying a build beside the one in use.)
   const dist = process.env.PORTAL_DIST ? path.resolve(process.env.PORTAL_DIST) : path.join(ROOT, "dist");
   let file = path.join(dist, decodeURIComponent(pathname));
   if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dist, "index.html");
   if (!fs.existsSync(file)) { res.writeHead(404).end('No built page: run "npm run build" first, or use "npm run dev".'); return; }
-  res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", ...(pathname.startsWith("/assets/") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {}) });
+  res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", ...NOT_FRAMED, ...(pathname.startsWith("/assets/") ? { "Cache-Control": "public, max-age=31536000, immutable" } : {}) });
   fs.createReadStream(file).pipe(res);
 }
 
@@ -517,7 +509,11 @@ function listenFree(server: http.Server, from: number): Promise<number> {
 }
 
 async function main() {
-  const server = http.createServer(async (req, res) => {
+  // (A request that can't be read, an address like "//" or a broken cookie, is refused: it must not end the program.)
+  const server = http.createServer((req, res) => {
+    answer(req, res).catch((e) => { console.error("[request]", (e as Error).message); if (!res.headersSent) json(res, 400, { error: "That request can't be read." }); else res.end(); });
+  });
+  const answer = async (req: Req, res: Res) => {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname.startsWith("/api/")) {
       // (Pairing a phone is answered before it's paired: remote.ts says what of it may come from where.)
@@ -525,6 +521,9 @@ async function main() {
       if (refused(req)) return json(res, 403, { error: "This only answers on this computer." });
       // (Drive's files: its uploads are streamed, so it comes before anything reads the body.)
       if (url.pathname.startsWith("/api/drive/")) { await handleDrive(req, res, url, isLocalHost(req), () => body(req)); return; }
+      // Sharing Drive folders with other people (server/share/api.ts): the owner's own routes, behind the same
+      // check as the rest of the API (this computer's page, or a paired phone).
+      if (url.pathname === "/api/drive-shares" || url.pathname.startsWith("/api/drive-shares/")) { await handleDriveShares(req, res, url.pathname, isLocalHost(req), () => body(req)); return; }
       try { await api(req, res, url); }
       catch (e) { if (!res.headersSent) json(res, 500, { error: (e as Error).message }); else res.end(); }
       return;
@@ -539,13 +538,17 @@ async function main() {
     // While developing, Vite serves the page (and passes /api on to this server); once built, it's served from here.
     if (PROD) return serveBuilt(url.pathname, res);
     res.writeHead(404, { "Content-Type": "text/plain" }).end("This is the API. The page is served by Vite while developing (npm run dev).");
-  });
+  };
   // A terminal's output streams over a WebSocket (server/term.ts), and so does what a language server says
   // (server/code/editor.ts): this computer only, as the API is.
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url || "/", "http://localhost");
+    let url: URL;
+    try { url = new URL(req.url || "/", "http://localhost"); } catch { socket.destroy(); return; }
+    // The page's long-lived streams, all on one socket (server/eventsSocket.ts): whoever may use the API, a paired phone
+    // too, since each stream is asked again with this request's own headers and checked as any request is.
+    if (url.pathname === "/api/events/ws") { if (refused(req)) socket.destroy(); else eventsUpgrade(req, socket, head, ports.api); }
     // (Never from a phone: a terminal is this computer's whole shell.)
-    if (!isLocalHost(req)) socket.destroy();
+    else if (!isLocalHost(req)) socket.destroy();
     else if (url.pathname.startsWith("/api/term/ws") && !refused(req)) termUpgrade(req, socket, head, url);
     else if (url.pathname === "/api/code/lsp/ws" && !refused(req)) lspUpgrade(req, socket, head, url);
     else socket.destroy();
@@ -553,12 +556,19 @@ async function main() {
   try { ports.api = await listenFree(server, Number(process.env.PORT) || 8787); }
   catch (e) { console.error(`Could not start: ${(e as Error).message}`); process.exit(1); }
   // An update stops the server so the new version can take the port; the installed app notes where it runs and opens its window.
-  onShutdown(() => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }));
+  // (And the public address of shared folders goes with it: server/share/funnel.ts.)
+  onShutdown(async () => { await Promise.all([closeFunnel(), stopShareServer(), new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); })]); });
   started(ports.api);
   // The apps' pages are shown through ports after the API's (or from APP_PORT), each started when first needed.
   startProxies(Number(process.env.APP_PORT) || ports.api + 1);
   // Apps marked to start with the portal, if they aren't running.
   startAppsMarked();
+  // Sharing Drive folders: invites and sign-in codes go through Gmail when an account that can send is connected
+  // (server/share/api.ts's wireShareMail; the share server itself is started when a share is made or set up).
+  wireShareMail();
+  // Sharing was on before: the share server and its public address back, for guests. (A test copy has no such state of
+  // its own and does nothing; paused, nothing is started.)
+  setTimeout(() => void restoreFunnel(), 3000);
   // The local model programs Settings says start by themselves (Ollama; Strata with the model it ran last).
   // (Not onto the card while a game runs: Strata's comes after it, games.ts.)
   startGames();

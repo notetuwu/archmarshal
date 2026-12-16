@@ -57,7 +57,8 @@
       "mergeConfirm": "Abort the merge? Files go back to before the merge, and resolved conflicts are lost.",
       "rebaseConfirm": "Abort the rebase? Files go back to before the rebase, and resolved conflicts are lost.",
       "cherryPickConfirm": "Abort the cherry-pick? Files go back to before it, and resolved conflicts are lost.",
-      "revertConfirm": "Abort the revert? Files go back to before it, and resolved conflicts are lost."
+      "revertConfirm": "Abort the revert? Files go back to before it, and resolved conflicts are lost.",
+      "ok": "Abort"
     },
     "branch": {
       "detached": "{{commit}} (detached)",
@@ -96,6 +97,7 @@
       "noMessageError": "Enter a commit message first.",
       "conflictsError_one": "Resolve the conflict, stage it, then commit.",
       "conflictsError_other": "Resolve the {{count}} conflicts, stage them, then commit.",
+      "amendOk": "Amend",
       "amendPushedConfirm": "Amend a commit that's already pushed? Your branch and {{upstream}} will differ and can only be synced with a force push.",
       "menuTip": "Commits staged changes, or all changes if none are staged",
       "amend": "Commit (amend)",
@@ -255,6 +257,7 @@
     "revert": "Revert commit…",
     "revertTip": "Create a new commit that undoes this one",
     "revertConfirm": "Revert “{{subject}}” ({{id}})? A new commit on {{branch}} undoes its changes.",
+    "revertOk": "Revert",
     "revertMergeConfirm": "Revert merge “{{subject}}” ({{id}})? A new commit on {{branch}} undoes what the merge brought in.",
     "uncommitted": "Uncommitted changes",
     "now": "now",
@@ -1347,6 +1350,7 @@
     "failedMany": "Couldn't change {{count}} files.",
     "replaceConfirm_one": "Replace {{count}} result with “{{to}}”?",
     "replaceConfirm_other": "Replace all {{count}} results with “{{to}}”?",
+    "replaceOk": "Replace",
     "replaceFirstConfirm": "Replace the first {{count}} results with “{{to}}”?",
     "removeConfirm_one": "Remove {{count}} result? Nothing is put in its place.",
     "removeConfirm_other": "Remove all {{count}} results? Nothing is put in their place.",

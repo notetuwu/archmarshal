@@ -42,8 +42,10 @@ function install(dir, names) {
     }
     for (const f of fs.readdirSync(ort, { recursive: true })) if (/providers_(cuda|tensorrt)/.test(f)) fs.rmSync(path.join(ort, f), { force: true });
   }
-  for (const p of ["onnxruntime-web", "@types"]) fs.rmSync(path.join(dir, "node_modules", p), { recursive: true, force: true });
-  for (const f of fs.readdirSync(path.join(dir, "node_modules"), { recursive: true })) if (/\.map$/.test(f)) fs.rmSync(path.join(dir, "node_modules", f), { force: true });
+  // (Not run: sharp's WebAssembly build, a fallback for systems without its native one, which is there; 8.5 MB.)
+  for (const p of ["onnxruntime-web", "@types", "@img/sharp-wasm32"]) fs.rmSync(path.join(dir, "node_modules", p), { recursive: true, force: true });
+  // (Source maps, and debug symbols (.pdb: node-pty's alone were 10.6 MB of its 12), are never read when it runs.)
+  for (const f of fs.readdirSync(path.join(dir, "node_modules"), { recursive: true })) if (/\.(map|pdb)$/i.test(f)) fs.rmSync(path.join(dir, "node_modules", f), { force: true });
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });

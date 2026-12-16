@@ -6,6 +6,7 @@
 // Chrome hand a new window over to a process of their own, and the one started here ends at once.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pagesWatching, runStates } from "./runs";
 import { DATA } from "./store";
@@ -51,6 +52,7 @@ export function openWindow() {
   const url = `http://127.0.0.1:${port}/`;
   const browser = browsers().find((p) => fs.existsSync(p));
   if (browser) {
+    windowPrefs(path.join(DATA, "window"));
     const child = spawn(browser, [`--app=${url}`, `--user-data-dir=${path.join(DATA, "window")}`, "--no-first-run", "--no-default-browser-check", "--window-size=1500,950"], { stdio: "ignore", detached: true });
     child.unref();
     child.once("error", () => openInBrowser(url));
@@ -59,11 +61,58 @@ export function openWindow() {
   openInBrowser(url);
 }
 
+/** The window's own profile, set before it starts: no mini menu over selected text (Edge's search-and-Copilot bar,
+ *  which popped up on every double-click). The settings page reads it from `edge_quick_search.show_mini_menu`, and one
+ *  written here before the start is taken (tried 2026-12-16). While that Edge runs it keeps its own copy, so a window
+ *  already open takes it the next time it's started. */
+function windowPrefs(profile: string) {
+  const file = path.join(profile, "Default", "Preferences");
+  try {
+    let prefs: any = {};
+    // (One that's there but can't be read is left alone: written over, the profile's other settings would be lost.)
+    if (fs.existsSync(file)) prefs = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (prefs?.edge_quick_search?.show_mini_menu === false) return;
+    prefs.edge_quick_search = { ...(prefs.edge_quick_search || {}), show_mini_menu: false };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(prefs));
+  } catch { /* the window opens as it is */ }
+}
+
 export function openInBrowser(url: string) {
   // (Windows: the URL handler, not explorer.exe, which opened a folder window for a long address such as Google's
   // sign-in, and not cmd's `start`, which reads & as the end of the command. No shell: the address goes as it is.)
   const [cmd, args] = process.platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
   spawn(cmd, args as string[], { stdio: "ignore", detached: true, windowsHide: true }).unref();
+  if (process.platform === "win32") bringBrowserForward();
+}
+
+// The browser got the link but stayed behind Archmarshal's window: Windows lets a program come forward only when the
+// one in front hands it over, and the link comes from this server, in the background. So the default browser's window
+// is brought forward right after (an Alt pressed and let go first is what Windows asks for). Tried 2026-12-16: Zen came
+// forward with the new tab showing.
+const FORWARD = String.raw`Add-Type -Namespace AM -Name U -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);
+[DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h);
+[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);
+'@
+$prog = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId
+$cmd = if ($prog) { (Get-ItemProperty -LiteralPath "Registry::HKEY_CLASSES_ROOT\$prog\shell\open\command" -ErrorAction SilentlyContinue).'(default)' }
+$exe = if ($cmd -match '^\s*"([^"]+)"') { $matches[1] } elseif ($cmd) { ($cmd -split '\s+')[0] }
+if (-not $exe) { exit }
+$name = [IO.Path]::GetFileNameWithoutExtension($exe)
+Start-Sleep -Milliseconds 500
+for ($i = 0; $i -lt 20; $i++) { $w = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if ($w) { break }; Start-Sleep -Milliseconds 250 }
+if (-not $w) { exit }
+$h = $w.MainWindowHandle
+if ([AM.U]::IsIconic($h)) { [void][AM.U]::ShowWindow($h, 9) }
+[AM.U]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [AM.U]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+[void][AM.U]::SetForegroundWindow($h)
+`;
+function bringBrowserForward() {
+  const script = path.join(os.tmpdir(), "archmarshal-browser-forward.ps1");
+  try { if (!fs.existsSync(script) || fs.readFileSync(script, "utf8") !== FORWARD) fs.writeFileSync(script, FORWARD); } catch { return; }
+  spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script], { stdio: "ignore", detached: true, windowsHide: true }).unref();
 }
 
 /** Quits once no page has been open for NO_PAGE_MS and no chat is working. Before the first page comes, it waits

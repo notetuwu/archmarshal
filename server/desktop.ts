@@ -89,8 +89,27 @@ export function started(at: number) {
   quitWhenClosed();
 }
 
-/** POST /api/desktop/window: a second start asks the running one to open its window. */
-export function handleDesktop(method: string, p: string, reply: (status: number, body: unknown) => void): boolean {
+/** An address that may go to the default browser: http or https only, written out whole (never a file or a program). */
+export function outsideLink(u: unknown): string | null {
+  if (typeof u !== "string" || u.length > 8000) return null;
+  try { const x = new URL(u); return x.protocol === "http:" || x.protocol === "https:" ? x.href : null; } catch { return null; }
+}
+
+/** GET /api/desktop: whether this is the installed app's window, whose links go to the default browser.
+ *  POST /api/desktop/window: a second start asks the running one to open its window.
+ *  POST /api/desktop/open { url }: the installed window's link, opened in the default browser (where the person's
+ *  accounts are signed in), not in a pop-up of the window's own Edge profile. Only this computer's own page asks. */
+export function handleDesktop(method: string, p: string, reply: (status: number, body: unknown) => void, body: () => Promise<any>, local: boolean): boolean | Promise<boolean> {
+  if (p === "/api/desktop" && method === "GET") { reply(200, { packaged: PACKAGED }); return true; }
+  if (p === "/api/desktop/open" && method === "POST") {
+    return body().then((b) => {
+      const url = outsideLink(b?.url);
+      if (!PACKAGED || !local) reply(400, { error: "Only the installed app's window opens links this way." });
+      else if (!url) reply(400, { error: "Only http and https links." });
+      else { openInBrowser(url); reply(200, { ok: true }); }
+      return true;
+    });
+  }
   if (p === "/api/desktop/window" && method === "POST") {
     if (!PACKAGED) { reply(400, { error: "Only the installed app has a window of its own." }); return true; }
     openWindow();

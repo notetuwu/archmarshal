@@ -632,10 +632,10 @@ pre.log { margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid
    the theme; none without a picture), so the page's text doesn't read through the window's own. The same glass on
    everything that floats over the page with a surface of its own: the menus of every kind (the model menu, the
    tree's and the tabs' right-click menus, the projects', the terminal's), the toasts, Mail's dropdowns and its
-   compose window, the games island, the activity island and the floating toolbars. (Dialogs, menus and toasts have it
+   compose window, the games island, the activity island, the floating toolbars and the Google setup wizard. (Dialogs, menus and toasts have it
    from the kit too, so an app's do the same over the picture showing through its page.) */
 dialog.dialog, .menu, .toast, .games, .compose, .island, .mail-suggest, .mail-menu, .mail-toast, .addr-menu,
-.pic-bar, .cs-canvas-tools, .cp-mode-menu, .of-tip, .of-card { backdrop-filter: var(--glass, none); }
+.pic-bar, .cs-canvas-tools, .cp-mode-menu, .of-tip, .of-card, .wz-dialog { backdrop-filter: var(--glass, none); }
 
 /* Settings: a window over the page (Settings.tsx). Its places are down the left, as in an app; the place shown
    scrolls by itself under its title. */

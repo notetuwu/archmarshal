@@ -318,7 +318,7 @@ async function api(req: Req, res: Res, url: URL) {
   if (p === "/api/live" || p.startsWith("/api/live/")) { if (handleLive(method || "GET", p, (status, b) => json(res, status, b))) return; }
   // The installed app: its updates (update.ts) and its window (desktop.ts).
   if (p === "/api/update" || p.startsWith("/api/update/")) { if (await handleUpdate(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return; }
-  if (p.startsWith("/api/desktop/")) { if (handleDesktop(method || "GET", p, (status, b) => json(res, status, b))) return; }
+  if (p === "/api/desktop" || p.startsWith("/api/desktop/")) { if (await handleDesktop(method || "GET", p, (status, b) => json(res, status, b), () => body(req), isLocalHost(req))) return; }
   if (method === "POST" && p === "/api/talk/log") { talkLogged(await body(req)); return json(res, 200, { ok: true }); }
   if (p === "/api/talk/warm" && method === "POST") return json(res, 200, await readAhead(await body(req)));
   if (await handleGames(method || "GET", p, () => body(req), (status, b) => json(res, status, b))) return;

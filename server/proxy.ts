@@ -8,9 +8,19 @@ import http from "node:http";
 import { appThemeCss } from "../shared/theme";
 import { startApp } from "./apps/launch";
 import { forget } from "./apps/registry";
+import { PACKAGED } from "./desktop";
 import { isLocalHost } from "./remote";
 import { headersFor } from "./share";
 import { readSettings } from "./store";
+
+/** In the installed app's window, the app's outside links (window.open, a link to another site) are handed to the
+ *  portal's page, which opens them in the default browser (desktop.ts): not in a pop-up of the window's own Edge
+ *  profile, where none of the person's accounts are signed in. */
+const LINKS = `<script>(function(){function out(u){try{var x=new URL(u,location.href);return /^https?:$/.test(x.protocol)&&x.origin!==location.origin?x.href:null}catch(e){return null}}`
+  + `function go(h){parent.postMessage({type:"portal-link",url:h},"*")}var o=window.open;`
+  + `window.open=function(u){var h=u?out(String(u)):null;if(h){go(h);return null}return o.apply(window,arguments)};`
+  + `document.addEventListener("click",function(e){if(e.button!==0)return;var a=e.target&&e.target.closest&&e.target.closest("a[href]");`
+  + `if(!a||a.hasAttribute("download"))return;var h=out(a.href);if(!h)return;e.preventDefault();go(h)},true)})();</script>`;
 
 /** The page shown in place of an app that doesn't answer. `starting`: the portal knows how to start it and is doing so.
  *  Either way the page looks again by itself and shows the app as soon as it's there. */
@@ -45,7 +55,7 @@ function proxyFor(appUrl: string) {
           const grants = readSettings().apps.find((a) => a.url === appUrl)?.grants || { models: false, gmail: false, drive: false, cloud: false };
           const info = JSON.stringify({ name: theme.brand, scheme: theme.scheme, grants }).replace(/</g, "\\u003c");
           const html = Buffer.concat(chunks).toString("utf8")
-            .replace(/<head([^>]*)>/i, (m) => `${m}<script>window.__PORTAL__=${info};</script>`)
+            .replace(/<head([^>]*)>/i, (m) => `${m}<script>window.__PORTAL__=${info};</script>${PACKAGED ? LINKS : ""}`)
             .replace(/<\/head>/i, `<style id="portal-theme">${appThemeCss(theme)}</style></head>`);
           const { "content-length": _len, "x-frame-options": _xfo, "content-security-policy": _csp, ...rest } = back.headers;
           res.writeHead(back.statusCode || 200, { ...rest, "cache-control": "no-store" });

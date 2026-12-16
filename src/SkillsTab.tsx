@@ -10,7 +10,7 @@ import { formatNumber } from "./i18n/format";
 import { SkillReader, type SkillRef } from "./SkillReader";
 import { SkillsBrowse } from "./SkillsBrowse";
 
-interface Skill { id: string; name: string; description: string; license: string; enabled: boolean; source: string; files: number; bytes: number; scripts: boolean }
+interface Skill { id: string; name: string; description: string; license: string; enabled: boolean; source: string; byChat?: boolean; files: number; bytes: number; scripts: boolean }
 interface View { skills: Skill[]; sources: string[]; defaultSource: string }
 interface Offered { source: string; path: string; id: string; name: string; description: string; license: string; files: number; bytes: number; scripts: boolean; installed: boolean }
 
@@ -75,7 +75,7 @@ export function SkillsTab({ onChanged }: { brand: string; onChanged: () => void 
               <button className="icon-btn" title={t("deleteNameTip", { name: s.name })} onClick={async () => { if (await askConfirm({ ask: t("skills.deleteConfirm", { name: s.name }), ok: t("common:actions.delete"), danger: true })) act(() => post<View>("/api/skills/remove", { id: s.id })); }}><Trash2 /></button>
             </span>
             <small title={s.description}>{s.description || t("skills.noDescription")}</small>
-            <small>{[s.source ? t("skills.from", { source: s.source }) : t("skills.byHand"), t("skills.files", { count: s.files }), size(s.bytes)].join(" · ")}</small>
+            <small>{[s.source ? t("skills.from", { source: s.source }) : s.byChat ? t("skills.byChat") : t("skills.byHand"), t("skills.files", { count: s.files }), size(s.bytes)].join(" · ")}</small>
           </div>
         ))}
         {!view.skills.length && <div className="src"><span className="muted">{t("noneYet")}</span><button className="btn small" onClick={() => setTab("browse")}><Download /> {t("skills.browse")}</button></div>}

@@ -949,6 +949,7 @@
     "noDescription": "No description",
     "from": "From {{source}}",
     "byHand": "Added by hand",
+    "byChat": "Written by a chat",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "browse": "Browse skills",

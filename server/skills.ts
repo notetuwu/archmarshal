@@ -68,8 +68,10 @@ export function readSkillFile(text: string): { name: string; description: string
 export interface Skill {
   /** Its folder in data/skills, and the name the model calls it by. */
   id: string; name: string; description: string; license: string; enabled: boolean;
-  /** Where it was got from ("anthropics/skills"), "" for a folder put there by hand. */
+  /** Where it was got from ("anthropics/skills"), "" for a folder put there by hand or written by a chat. */
   source: string; files: number; bytes: number;
+  /** Written (or last changed) by a chat with skill_write, after the person read it: not from a directory. */
+  byChat?: boolean;
   /** It comes with scripts: the chat can read them but can't run them. */
   scripts: boolean;
 }
@@ -90,10 +92,10 @@ export function installedSkills(): Skill[] {
     const dir = path.join(DIR, e.name);
     let head: ReturnType<typeof readSkillFile>;
     try { head = readSkillFile(fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")); } catch { return []; }
-    let source = "";
-    try { source = String(JSON.parse(fs.readFileSync(path.join(dir, ".source.json"), "utf8")).source || ""); } catch { /* put there by hand */ }
+    let source = "", byChat = false;
+    try { const o = JSON.parse(fs.readFileSync(path.join(dir, ".source.json"), "utf8")); source = String(o.source || ""); byChat = o.by === "chat"; } catch { /* put there by hand */ }
     const files = walk(dir);
-    return [{ id: e.name, name: head.name || e.name, description: head.description, license: head.license, enabled: !off.has(e.name), source, files: files.length, bytes: files.reduce((a, f) => a + f.bytes, 0), scripts: files.some((f) => isScript(f.file)) }];
+    return [{ id: e.name, name: head.name || e.name, description: head.description, license: head.license, enabled: !off.has(e.name), source, ...(byChat ? { byChat } : {}), files: files.length, bytes: files.reduce((a, f) => a + f.bytes, 0), scripts: files.some((f) => isScript(f.file)) }];
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -355,6 +357,77 @@ async function installListed(source: string, skillId: string): Promise<Skill> {
   const dir = dirs.find((d) => (d.split("/").pop() || "").toLowerCase() === want) ?? dirs.find((d) => idOf(d, r.src.repo) === want);
   if (dir === undefined) throw new Error(`${skillId} wasn't found in ${source} (it may have been moved or renamed). Its page in the directory says where it is now.`);
   return install(source, dir);
+}
+
+// ---- Written by a chat ----------------------------------------------------------------------------------------------
+// A chat drafts a skill with skill_write (server/own/skills.ts); it's kept only after the person read the whole text.
+// What a valid SKILL.md is follows Anthropic's skill-creator (its scripts/quick_validate.py): YAML front matter with
+// a kebab-case name of at most 64 characters and a description of at most 1024, without angle brackets.
+
+const ALLOWED_KEYS = new Set(["name", "description", "license", "allowed-tools", "metadata", "compatibility"]);
+/** What's wrong with a SKILL.md, in words a model can fix it by ([] when nothing). */
+export function checkSkillFile(text: string): string[] {
+  const t = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n"), wrong: string[] = [];
+  const m = t.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  if (!m) return ["It has no front matter: it must start with a line ---, then name: and description: lines, then a line ---."];
+  const keys = m[1].split("\n").map((l) => l.match(/^([A-Za-z][\w-]*):/)?.[1]).filter((k): k is string => !!k);
+  const odd = keys.filter((k) => !ALLOWED_KEYS.has(k));
+  if (odd.length) wrong.push(`Its front matter has key(s) a skill can't have: ${odd.join(", ")}. Allowed: ${[...ALLOWED_KEYS].join(", ")}.`);
+  const head = readSkillFile(t);
+  if (!keys.includes("name") || !head.name) wrong.push("Its front matter has no name.");
+  else {
+    if (!/^[a-z0-9-]+$/.test(head.name)) wrong.push(`Its name "${head.name}" must be kebab-case: lowercase letters, digits and hyphens.`);
+    if (/^-|-$|--/.test(head.name)) wrong.push(`Its name "${head.name}" can't start or end with a hyphen or have two in a row.`);
+    if (head.name.length > 64) wrong.push(`Its name is ${head.name.length} characters long; at most 64.`);
+  }
+  // (Measured on the front matter itself: readSkillFile cuts what it returns.)
+  const raw = (m[1].match(/^description:[ \t]*(.*(?:\n[ \t]+.*)*)/m)?.[1] || "").replace(/^[>|][+-]?\s*/, "").replace(/\s+/g, " ").trim().replace(/^(["'])([\s\S]*)\1$/, "$2");
+  if (!keys.includes("description") || !raw) wrong.push("Its front matter has no description (what the skill does and when to use it).");
+  else {
+    if (/[<>]/.test(raw)) wrong.push("Its description can't contain angle brackets (< or >).");
+    if (raw.length > 1024) wrong.push(`Its description is ${raw.length} characters long; at most 1024.`);
+  }
+  // (A YAML reader, as skill-creator's, can't read a plain value with ": " or " #" in it: it must be quoted.)
+  for (const l of m[1].split("\n")) {
+    const kv = l.match(/^(name|description):[ \t]*(.+)$/);
+    if (kv && !/^["'>|]/.test(kv[2].trim()) && /:\s|\s#/.test(kv[2])) wrong.push(`Its ${kv[1]} has ": " or " #" in it: put it in double quotes.`);
+  }
+  if (!head.body.trim()) wrong.push("It has no instructions under the front matter.");
+  return wrong;
+}
+
+/** A skill's own files as they are now (SKILL.md and the text ones beside it), to compare with a new version. */
+export function skillFiles(id: string): Map<string, string> | null {
+  const dir = skillDir(id);
+  if (!dir) return null;
+  const out = new Map<string, string>();
+  for (const f of walk(dir)) { const t = skillFile(id, f.file); if (t !== null) out.set(f.file, t); }
+  return out;
+}
+
+/** Keeps a skill a chat wrote (the person said yes to this very text): a new folder, or a skill here changed (its
+ *  other files stay unless given anew). Nothing half-written is left; it's marked as written by a chat, and on. */
+export function writeChatSkill(id: string, skillMd: string, files: { path: string; text: string }[], chatId: string): Skill {
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw new Error("No such skill name.");
+  const target = path.join(DIR, id), tmp = `${target}.writing`;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  try {
+    if (fs.existsSync(target)) fs.cpSync(target, tmp, { recursive: true });
+    else fs.mkdirSync(tmp, { recursive: true });
+    fs.writeFileSync(path.join(tmp, "SKILL.md"), skillMd);
+    for (const f of files) {
+      const full = path.resolve(tmp, f.path);
+      if (!full.startsWith(tmp + path.sep)) throw new Error(`${f.path} would land outside the skill's folder.`);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, f.text);
+    }
+    fs.writeFileSync(path.join(tmp, ".source.json"), JSON.stringify({ by: "chat", chat: chatId, at: new Date().toISOString() }));
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(tmp, target);
+  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+  const s = readState();
+  writeState({ ...s, off: s.off.filter((x) => x !== id) });
+  return installedSkills().find((x) => x.id === id)!;
 }
 
 /** For a chat's own tools (server/own/skills.ts): the directory as Settings → Skills browses it, a listed skill's

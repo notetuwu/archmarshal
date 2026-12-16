@@ -40,6 +40,9 @@ export interface PolicyCtx {
   attended?: boolean;
   /** The folders it may change (left out: only `cwd`). */
   writable?: string[];
+  /** Plan mode (judgeLook): only what reads goes, read as loosely as `attended`; what changes things, installs, runs
+   *  the project's tools or reaches the network, and what can't be told, is refused. */
+  readOnly?: boolean;
 }
 /** `ask`: why, in plain words (shown where the person is asked). `program`: it was asked only because this program
  *  isn't known here, so an "always" can let the program through from then on. */
@@ -65,7 +68,7 @@ const isUrl = (t: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
 const DEVICES = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty", "nul", "con", "$null", "-"]);
 
 type Shell = "bash" | "ps" | "cmd";
-interface St { ctx: PolicyCtx; cwd: string; shell: Shell; depth: number; loose?: boolean; /** A look (judgeLook): only what reads goes; changing, running or reaching out is asked. */ ro?: boolean; /** Variables that only ever hold a number (a loop's counter). */ nums?: Set<string> }
+interface St { ctx: PolicyCtx; cwd: string; shell: Shell; depth: number; loose?: boolean; /** Variables that only ever hold a number (a loop's counter). */ nums?: Set<string> }
 
 /** A word of a command as a full path (null: not a file, an address or a device). */
 function toPath(t: string, st: St): string | null {
@@ -622,6 +625,7 @@ function shell(name: string, args: Word[], seg: Seg | null, st: St): Verdict {
 
 /** A script or program of the project itself, named by its path: its own tool, as npm test is. */
 function own(file: Word | undefined, args: Word[], st: St): Verdict {
+  if (st.ctx.readOnly) return unsure(`it runs a script or program (${short(file?.text || "?", 50)}), which can do anything`);
   if (!file) return OK;
   const bad = checkPath(file.text, "write", st);
   if (bad) return "ask" in bad && /outside/.test(bad.ask) ? ask(`It runs a program from outside its own copy: ${short(file.text)}`) : bad;
@@ -751,11 +755,92 @@ function runner(name: string, args: Word[], st: St): Verdict {
   return checkArgs(args, "write", st, { skip }) || OK;
 }
 
+// ---- Plan mode: only what reads ---------------------------------------------------------------------------------------
+// A plan is made by looking: listing, reading and searching files, and git's own looks. What would change something
+// (files, the repository, the computer), run the project's tools, start or end programs, or reach the network, waits
+// for the plan's approval; and so does what can't be read with certainty. Paths are checked as in "Edit
+// automatically": reading goes anywhere but the files kept from the model and where keys are kept.
+
+/** Refusals in plan mode, by what they are (planRefusal words them for the model). */
+const changes = (what: string): Verdict => ask(`CHANGES: ${what}`);
+const unsure = (what: string): Verdict => ask(`UNSURE: ${what}`);
+/** Programs that only show something about this computer or the shell, besides READ, TEXT and NOOP. */
+const LOOKS = set("get-ciminstance gcim get-wmiobject gwmi get-psdrive get-volume get-item get-acl get-alias get-variable get-module get-host get-culture get-timezone systeminfo ver");
+/** What a project's tool may be asked in plan mode: its version or help, and the package managers' local lists. */
+const ASKS_ONLY = /^(--version|-v|-V|version|--help|-h|help)$/;
+
+/** Plan mode: why a program isn't a look (null: it only reads, and goes on to have its paths checked). */
+function notALook(name: string, dir: boolean, args: Word[], st: St): Verdict | null {
+  const has = (re: RegExp) => args.some((a) => !a.quoted && re.test(a.text));
+  if (dir) return unsure(`it runs a program or script by its path (${short(name, 40)}), which can do anything`);
+  if (set("nohup command exec winpty nice stdbuf call builtin setsid env cross-env cross-env-shell dotenv timeout xargs").has(name)) return null; // (judged as what they pass on)
+  if (set("bash sh zsh dash cmd powershell pwsh").has(name)) return null; // (judged as the commands they're given; a script is refused in own())
+  if (name === "git") return gitLooks(args);
+  if (NOOP.has(name) || TEXT.has(name) || LOOKS.has(name)) return null;
+  if (name === "find" && st.shell !== "cmd") return has(/^-(delete|fprint0?|fprintf|fls)$/) ? changes("find -delete or -fprint changes files") : null; // (-exec: judged as what it runs)
+  if (set("grep egrep fgrep rg ag ack findstr select-string").has(name) || (name === "sls" && st.shell === "ps")) return null;
+  if (name === "sed") return args.some((a) => !a.quoted && /^(-[a-zA-Z]*i|--in-place)/.test(a.text) && !/^-(e|n|E|r|s|z|u)+$/.test(a.text)) ? changes("sed -i changes the file in place") : null;
+  if (name === "awk" || name === "gawk") return has(/^-i$|^--include$/) ? unsure("awk -i loads a program") : null;
+  if (name === "sort" || name === "uniq") return has(/^(-o|--output)(=|$)/) ? changes(`${name} -o writes a file`) : null;
+  if (name === "tee" || name === "tee-object") return changes(`${name} writes a file`);
+  if (name === "wmic") return lower(args[0]) === "process" && has(/^get$/i) && !has(/^(call|delete|create|set)$/i) ? null : unsure("wmic can change the computer");
+  if (READ.has(name)) return null;
+  // The project's tools: only their version, help, or what's installed.
+  if (RUN.has(name)) {
+    const words = positionals(args);
+    if (args.length === 1 && ASKS_ONLY.test(args[0].text)) return null;
+    if (set("npm pnpm yarn bun").has(name) && set("ls list ll la why explain -v --version").has(lower(words[0])) && !has(/^(-g|--global)$/)) return null;
+    if ((name === "pip" || name === "pip3") && set("list show freeze").has(lower(words[0]))) return null;
+    if (name === "cargo" && set("tree metadata --version").has(lower(words[0]))) return null;
+    return changes(`${name} runs the project's tools (a build, a test, an install or a script), which can change things`);
+  }
+  if (WRITE.has(name)) return changes(`${name} ${DELETES.has(name) ? "deletes" : "changes or makes"} files`);
+  if (set("curl wget invoke-webrequest iwr invoke-restmethod irm ping").has(name) || ASKED.get(name) === NET) return changes(`${name} reaches the network`);
+  if (set("start start-process saps").has(name) || ASKED.get(name) === WINDOW) return changes(`${name} starts a program or opens a window`);
+  if (set("kill taskkill stop-process spps pkill killall").has(name)) return changes(`${name} ends programs`);
+  if (name === "docker" || name === "docker-compose") return changes("docker starts, changes or reaches containers");
+  if (name === "set" || name === "export" || name === "setlocal") return args.length ? null : unsure("it shows every setting of the environment, which can hold keys");
+  const why = ASKED.get(name);
+  if (why) return changes(`${name}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`);
+  return unsure(`"${short(name, 40)}" isn't a program known to only read`);
+}
+
+/** Plan mode: git's looks (status, log, diff, show, blame, branch and tag lists…). Null: it only reads. */
+function gitLooks(args: Word[]): Verdict | null {
+  let i = 0;
+  for (; i < args.length; i++) {
+    const t = args[i].text;
+    if (!t.startsWith("-") || args[i].quoted) break;
+    if (t === "-c" || t === "-C" || t === "--git-dir" || t === "--work-tree" || t === "--namespace") i++;
+  }
+  const sub = lower(args[i]), rest = args.slice(i + 1), words = positionals(rest), first = lower(words[0]);
+  const has = (re: RegExp) => rest.some((a) => !a.quoted && re.test(a.text));
+  if (!sub) return null;
+  const no = changes(`git ${sub} changes the repository or the work in it`);
+  if (GIT_NET.has(sub)) return changes(`git ${sub} reaches a server`);
+  if (sub === "reflog") return !first || first === "show" || !set("expire delete").has(first) ? null : no;
+  if (sub === "help") return has(/^(-w|--web|-m|--man|-i|--info)$/) ? changes("git help opens a window") : null;
+  if (GIT_READ.has(sub)) return has(/^--output(=|$)/) ? changes(`git ${sub} --output writes a file`) : null;
+  if (sub === "branch") return has(/^(-[a-zA-Z]*[dDmMcCfu]|--delete|--move|--copy|--force|--set-upstream-to|--unset-upstream|--edit-description|--track|--no-track)/) || (words.length && !has(/^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at)$/)) ? no : null;
+  if (sub === "tag") return has(/^(-[a-zA-Z]*[dfasmFu]|--delete|--force|--annotate|--sign|--message|--file)/) || (words.length && !has(/^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at)$/)) ? no : null;
+  if (sub === "remote") return !first || first === "-v" || first === "--verbose" || first === "get-url" ? null : no;
+  if (sub === "stash") return first === "list" || first === "show" ? null : no;
+  if (sub === "config") return has(/^(--get|--get-all|--get-regexp|--list|-l|--show-origin|--show-scope)$/) || first === "get" || first === "list" ? (has(/^(--add|--unset|--unset-all|--replace-all|--edit|-e|--rename-section|--remove-section)$/) ? no : null) : no;
+  if (sub === "worktree") return first === "list" ? null : no;
+  if (sub === "submodule") return !first || first === "status" || first === "summary" ? null : no;
+  if (sub === "notes") return first === "list" || first === "show" ? null : no;
+  if (sub === "symbolic-ref") return words.length <= 1 && !has(/^(-d|--delete)$/) ? null : no;
+  if (sub === "stripspace" || sub === "check-ref-format" || sub === "hash-object") return has(/^-w$/) ? no : null;
+  return GIT_WRITE.has(sub) ? no : unsure(`"git ${sub}" isn't known to only read`);
+}
+
 /** One program with what it's given. `seg`: the part of the command it is (null when it came out of a wrapper). */
 function program(first: Word, args: Word[], st: St, seg: Seg | null): Verdict {
   const { name, dir } = programOf(first);
   if (!name) return OK;
-  if (st.ctx.trusted?.includes(name)) return checkArgs(args, "write", st) || OK;
+  // (Plan mode: a program that isn't a pure reader is refused here; a reader goes on to have its paths checked below.)
+  if (st.ctx.readOnly) { const no = notALook(name, dir, args, st); if (no) return no; }
+  else if (st.ctx.trusted?.includes(name)) return checkArgs(args, "write", st) || OK;
   const deeper = { ...st, depth: st.depth + 1 };
 
   // What only passes its words on to another program.
@@ -955,6 +1040,8 @@ function part(seg: Seg, st: St): { v: Verdict; cd?: string | null } {
   for (let r of seg.redirects) {
     if (r.op === "<<<") continue;
     r = { ...r, target: fill(r.target) };
+    // (Plan mode: output goes to the screen or nowhere, never into a file.)
+    if (st.ctx.readOnly && r.op !== "<" && !r.target.vars.some((x) => x.toLowerCase() === "null") && toPath(r.target.text, st)) return { v: changes(`it writes its output into a file (${short(r.target.text, 50)})`) };
     const v = stray(r.target);
     if (v && v.toLowerCase() !== "null") return { v: ask(`It writes to a place named by a variable ($${v}), which can't be checked.`) };
     if (r.target.vars.some((x) => x.toLowerCase() === "null")) continue;
@@ -1075,6 +1162,19 @@ function judgeText(src: string, st: St): Verdict {
 export function judgeCommand(command: string, shellKind: "bash" | "ps", ctx: PolicyCtx, start = ctx.cwd): Verdict {
   if (!command.trim()) return OK;
   return judgeText(command, { ctx, cwd: path.resolve(start), shell: shellKind, depth: 0 });
+}
+
+/** Plan mode: whether a command (the Bash or PowerShell tool) only reads, so it may run while the plan is made. Null:
+ *  it may; else the words that refuse it, for the model. What the policy can't tell is refused too, never asked: the
+ *  plan is the place to ask for it. */
+export function judgeLook(tool: string, input: any, ctx: PolicyCtx): string | null {
+  const i = input && typeof input === "object" ? input : {};
+  const v = typeof i.command === "string" ? judgeCommand(i.command, tool === "PowerShell" ? "ps" : "bash", { ...ctx, attended: true, readOnly: true, trusted: [] }) : unsure("the command can't be read");
+  if ("allow" in v) return null;
+  const why = v.ask.replace(/^(CHANGES|UNSURE): /, "").replace(/\.$/, "");
+  // (Unmarked: the paths' own checks, the same in every mode: what's kept from the model, where keys are kept.)
+  const head = v.ask.startsWith("CHANGES: ") ? "this command changes things" : v.ask.startsWith("UNSURE: ") ? "this command can't be checked to only read" : "this command reaches what's guarded";
+  return `Not in Plan mode: ${head} (${why.charAt(0).toLowerCase()}${why.slice(1)}). It can run once the plan is approved: put it in the plan. While planning, only commands that read run (ls/dir, cat/Get-Content, rg/grep/Select-String, Get-ChildItem, git status/log/diff/show).`;
 }
 
 /** The harness's tools that touch nothing outside the conversation. */

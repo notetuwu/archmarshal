@@ -28,7 +28,8 @@ import type { Inbox } from "../runs";
 import type { Queued } from "../../shared/projects";
 import { mcpFor } from "./mcp";
 import { commandNamesHidden, denySettings, hidden, namesHidden, placeOf, type Scope, scopeOf, scopeWords } from "./scope";
-import { judge } from "./policy";
+import { judge, judgeLook } from "./policy";
+import { asksSwarm } from "./swarm-words";
 import { afterTurn } from "./tests";
 import { readProject } from "../projects";
 import { readChat, writeChat } from "../store";
@@ -135,6 +136,8 @@ function folderMap(folder: string): string {
 
 const SYSTEM = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left.";
 /** (Not in Keep going: nobody is there to answer.) */
+/** Plan mode: what its commands may do (code/policy.ts, judgeLook, through the harness's hooks). */
+const PLAN_LOOKS = " While planning, commands that only read run (ls/dir, cat/Get-Content, rg/grep/Select-String, Get-ChildItem, git status/log/diff/show), in this project's folders and outside them: use them to look at the code and at what the request names. What changes things, installs, builds, tests or reaches the network is refused until the plan is approved: put it in the plan as a step.";
 const ASKS = " When what they want can be understood in ways that lead to different work, ask them with the AskUserQuestion tool before starting rather than guessing.";
 /** Every code chat has a browser of its own (code/browser.ts, given to it by code/mcp.ts). */
 const LOOKS = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console, browser_inspect): to see a page you built or changed, open it there and look, rather than assuming it works.";
@@ -227,13 +230,8 @@ const scopeAt = (folder: string) => scopes.get(path.resolve(folder).toLowerCase(
 
 /** The tools of code/mcp.ts as the harness names them (the server is given to it as "archmarshal"). */
 const OURS = "mcp__archmarshal__";
-/** The person's words asking for a message's work to be split among helpers: "swarm it", "zerg it", "split it into
- *  helpers/agents", "use helpers", or "swarm"/"zerg" alone at the start or the end (and German: "teil es auf", "mit
- *  Helfern"); never the word in passing ("a swarm of bees"). The model is then told so with the message
- *  itself (SWARM), right where it reads the request, not in the instructions before the conversation (they'd change
- *  for one message, and a model on this computer would have to read them all again). */
-const SWARM_WORDS = /\b(swarm|zerg)\s+(it|this|that|mode|rush)\b|^\W*(swarm|zerg)\b|\b(swarm|zerg)\W*$|\bsplit\s+(it|this|that|the\s+work)(\s+up)?\s+(into|among|between|across)\s+(several\s+)?(helpers|agents|sub-?agents)\b|\buse\s+(helpers|sub-?agents|several\s+agents)\b|\bteil\s+es\s+auf\b|\bmit\s+helfern\b/i;
-export const asksSwarm = (text: string) => SWARM_WORDS.test(text);
+// (The words that ask for it: code/swarm-words.ts, also read by Sharpen.)
+export { asksSwarm };
 /** Added to a message that asks for its work to be split among helpers. */
 const swarm = (local: boolean, n: number) => `
 
@@ -562,7 +560,7 @@ const toolsFor = (allow: CodeAllow, first: boolean, local: boolean) =>
 /** Whether the work is checked as a person at the chat wants it (not in Keep going, which checks its own). */
 const attendedLocal = (chat: Chat, allow: CodeAllow, local: boolean) => local && allow !== "loop" && !chat.loop;
 const systemFor = (chat: Chat, allow: CodeAllow, mcp: boolean, local: boolean, scope: Scope) =>
-  SYSTEM + (allow === "loop" ? "" : ASKS) + (mcp ? (attendedLocal(chat, allow, local) ? LOOKS_LOCAL : LOOKS) : "") + (local ? LOCAL + (attendedLocal(chat, allow, local) && allow !== "plan" ? checkWords(chat) : "") + (allow === "plan" ? "" : `\n\n${helpersLocal(readSettings().ai.localHelpers).trim()}`) : "") + inProject(chat) + scopeWords(scope, chat.place?.kind === "worktree") + (allow === "loop" || chat.loop ? LOOP : "") + (chat.quiet ? QUIET : "");
+  SYSTEM + (allow === "loop" ? "" : ASKS) + (allow === "plan" ? PLAN_LOOKS : "") + (mcp ? (attendedLocal(chat, allow, local) ? LOOKS_LOCAL : LOOKS) : "") + (local ? LOCAL + (attendedLocal(chat, allow, local) && allow !== "plan" ? checkWords(chat) : "") + (allow === "plan" ? "" : `\n\n${helpersLocal(readSettings().ai.localHelpers).trim()}`) : "") + inProject(chat) + scopeWords(scope, chat.place?.kind === "worktree") + (allow === "loop" || chat.loop ? LOOP : "") + (chat.quiet ? QUIET : "");
 
 // ---- How full its context is ---------------------------------------------------------------------------------------
 
@@ -699,6 +697,11 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     // A model on this computer is watched for going round in circles (code/circles.ts), through the harness's hooks:
     // what it was told, by the tool call it was told at; and why its turn was stopped, when it was.
     const watch = local ? circles(r.text, attendedLocal(r.chat, r.allow, local)) : null, nudged = new Map<string, Nudge>();
+    // In plan mode its commands are judged here, through the same hooks, before the harness's own plan mode looks at
+    // them: what only reads runs, the rest is refused with why (code/policy.ts, judgeLook). The harness's own judgement
+    // of a command it doesn't see as reading needs a safety check on Anthropic's servers: with any other model it
+    // refused every such command, so a plan couldn't even list another project's folder.
+    const planHooks = r.allow === "plan";
     let circled = "";
     const say = (content: object[], q: Queued | null) => { const uuid = crypto.randomUUID(); sent.set(uuid, q); untaken.add(uuid); write({ type: "user", message: { role: "user", content }, uuid }); };
     const pictures = (images: { type: string; data: string }[] | undefined) => (images || []).map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } }));
@@ -963,14 +966,25 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
       step.ms = ms;
       show(step); r.save();
     };
-    /** The harness's hooks, asked before and after each tool call (set up below for a model on this computer): a call
-     *  that goes round in circles is refused, or followed by a word to the model; past the last word, the turn ends. */
+    /** Plan mode: whether a command may run. What names a file kept from the model is refused as it is in every mode. */
+    const planLook = (tool: string, input: any): { deny?: string } => {
+      if (commandNamesHidden(scope, input?.command)) return { deny: "This command names a file that's kept from you by the user's settings for this project. Don't try to get at it another way: work without it, and say so if something can't be done without it." };
+      const no = judgeLook(tool, input, { cwd: r.folder, roots: scope.roots, hidden: (f) => hidden(scope, f), temp: os.tmpdir() });
+      return no ? { deny: no } : {};
+    };
+    /** The harness's hooks, asked before and after each tool call (set up below for a model on this computer, and for
+     *  any model in plan mode): a call that goes round in circles is refused, or followed by a word to the model; past
+     *  the last word, the turn ends. In plan mode a command is allowed or refused by what it does (planLook). */
     const hook = (ev: any) => {
       const i = ev.request?.input || {}, event = String(i.hook_event_name || ""), tool = String(i.tool_name || ""), id = String(i.tool_use_id || ev.request?.tool_use_id || "");
       // (A helper's calls are watched apart from the main conversation's.)
       const who = String(i.agent_id || "");
       const told = !watch || settled ? null : event === "PreToolUse" ? watch.before(tool, i.tool_input, who) : event === "PostToolUse" || event === "PostToolUseFailure" ? watch.after(tool, i.tool_input, event === "PostToolUseFailure", who) : null;
-      const answer = !told ? {} : event === "PreToolUse" ? (told.deny ? { hookSpecificOutput: { hookEventName: event, permissionDecision: "deny", permissionDecisionReason: told.say } } : {}) : { hookSpecificOutput: { hookEventName: event, additionalContext: told.say } };
+      // Plan mode (still: an approved plan ends it): a command that only reads runs; another is refused, with why.
+      const look = r.allow === "plan" && event === "PreToolUse" && isShell(tool) && !settled ? planLook(tool, i.tool_input) : null;
+      const decide = (decision: "allow" | "deny", reason: string) => ({ hookSpecificOutput: { hookEventName: event, permissionDecision: decision, permissionDecisionReason: reason } });
+      const answer = event === "PreToolUse" && told?.deny ? decide("deny", told.say) : look ? decide(look.deny ? "deny" : "allow", look.deny || "Plan mode: it only reads.")
+        : !told ? {} : event === "PreToolUse" ? {} : { hookSpecificOutput: { hookEventName: event, additionalContext: told.say } };
       write({ type: "control_response", response: { subtype: "success", request_id: ev.request_id, response: answer } });
       if (!told) return;
       if (id) nudged.set(id, told);
@@ -1042,7 +1056,7 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
         if (results.length && !ev.parent_tool_use_id) recount();
       } else if (ev.type === "control_request") {
         if (ev.request?.subtype === "can_use_tool") void ask(ev);
-        else if (ev.request?.subtype === "hook_callback" && watch) hook(ev);
+        else if (ev.request?.subtype === "hook_callback" && (watch || planHooks)) hook(ev);
         else write({ type: "control_response", response: { subtype: "error", request_id: ev.request_id, error: "Not supported here." } });
       } else if (ev.type === "result") {
         result = ev; result.cut = interrupted;
@@ -1096,6 +1110,9 @@ function once(r: CodeRun, bin: string, resume: string | undefined, pickedUp: (q:
     if (watch) {
       const all = [{ matcher: "*", hookCallbackIds: ["circles"] }];
       void control({ subtype: "initialize", hooks: { PreToolUse: all, PostToolUse: all, PostToolUseFailure: all } }, 15_000).then(() => { if (!settled) begin(); });
+    } else if (planHooks) {
+      // (Another model in plan mode: only its commands are looked at.)
+      void control({ subtype: "initialize", hooks: { PreToolUse: [{ matcher: "Bash|PowerShell", hookCallbackIds: ["plan"] }] } }, 15_000).then(() => { if (!settled) begin(); });
     } else begin();
   });
 }

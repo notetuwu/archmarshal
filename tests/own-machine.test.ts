@@ -42,13 +42,14 @@ async function main() {
   // ---- The registry: what each kind of chat is given, and what is never offered ----
   const names = TOOLS.map((t) => t.name);
   ok("tool names are unique", new Set(names).size === names.length, names.join(","));
-  const mine = ["apps_list", "app_start", "app_stop", "app_restart", "app_add", "app_remove", "terminals_list", "terminal_open", "terminal_keep", "terminal_run", "terminal_read", "search_engine_status", "search_engine_start", "search_engine_setup", "search_engine_stop", "skills_list", "skill_show", "skill_switch", "skills_browse", "skill_add"];
+  const mine = ["apps_list", "app_start", "app_stop", "app_restart", "app_add", "app_remove", "terminals_list", "terminal_open", "terminal_keep", "terminal_run", "terminal_read", "search_engine_status", "search_engine_start", "search_engine_setup", "search_engine_stop", "skills_list", "skill_show", "skill_switch", "skills_browse", "skill_add", "skill_write"];
   ok("every tool of the group is there", mine.every((n) => names.includes(n)), mine.filter((n) => !names.includes(n)).join(","));
   const code = ownTools("code").map((t) => t.name), talk = ownTools("talk").map((t) => t.name), plain = ownTools("chat").map((t) => t.name);
   ok("a code chat has no second way to run commands", !code.includes("terminal_run") && !code.includes("terminal_read") && code.includes("terminals_list") && code.includes("terminal_keep") && code.includes("terminal_open"), code.join(","));
-  ok("the conductor can't add a skill (it can't show the text)", !talk.includes("skill_add") && plain.includes("skill_add") && code.includes("skill_add"));
+  ok("the conductor can't add or write a skill (it can't show the text)", !talk.includes("skill_add") && !talk.includes("skill_write") && plain.includes("skill_add") && code.includes("skill_add") && plain.includes("skill_write") && code.includes("skill_write"));
   const ours = TOOLS.filter((t) => mine.includes(t.name));
-  const props = ours.flatMap((t) => Object.keys((t.parameters as any).properties || {}));
+  // (skill_write alone takes a skill's text: the question shows all of it, tested below.)
+  const props = ours.filter((t) => t.name !== "skill_write").flatMap((t) => Object.keys((t.parameters as any).properties || {}));
   ok("no tool takes grants, passwords, keys, hosts or a skill's text", !props.some((p) => /grant|password|secret|key|host|user|port|text|body|content|wants|models|gmail|drive/i.test(p)), props.join(","));
   ok("only reading tools are marked as reading", ours.filter((t) => t.risk === "reads").map((t) => t.name).sort().join(",") === ["apps_list", "terminals_list", "terminal_read", "search_engine_status", "skills_list", "skill_show", "skills_browse"].sort().join(","));
   await refused("terminal_run isn't there for a code chat", () => callOwn("terminal_run", { command: "echo hi", folder: work }, ctx("code"), yes), /no tool/);
@@ -260,7 +261,7 @@ async function main() {
   sk.shelf.lookup = async () => ({ description: "Fills PDF forms.", text: theText, dir: "skills/pdf-forms" });
   sk.shelf.install = async () => {
     installs++;
-    const d = path.join(data, "skills", "pdf-forms"); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, "SKILL.md"), got);
+    const d = path.join(data, "skills", "pdf-forms"); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, "SKILL.md"), got); fs.writeFileSync(path.join(d, ".source.json"), JSON.stringify({ source: "someone/skills" }));
     return skills.installedSkills().find((s) => s.id === "pdf-forms")!;
   };
   sk.shelf.browse = async () => [{ source: "someone/skills", skillId: "pdf-forms", name: "pdf-forms", installs: 1200, installed: false, page: "" }];
@@ -277,6 +278,47 @@ async function main() {
   const added = await callOwn("skill_add", { source: "someone/skills", skill: "pdf-forms" }, ctx("code"), yes);
   ok("yes: the skill is here and on", /is added and on/.test(added.text) && skills.installedSkills().some((s) => s.id === "pdf-forms" && s.enabled), added.text);
   await refused("the conductor can't add a skill", () => callOwn("skill_add", { source: "someone/skills", skill: "x" }, ctx("talk")), /no tool/);
+
+  // ---- Skills a chat writes: validated, read in full, kept only on a yes ----
+  const desc = "How to build an app for Archmarshal: copy kit/kit.css unchanged and follow docs/ui.md. Use when building or styling an Archmarshal app.";
+  const body = "# Building an Archmarshal app\n\n1. Read docs/ui.md first.\n2. Copy kit/kit.css to src/kit.css unchanged.\n";
+  await refused("write: not kebab-case is refused unasked", () => callOwn("skill_write", { name: "Archmarshal Apps", description: desc, text: body }, ctx("chat"), yes), /kebab-case/);
+  await refused("write: angle brackets in the description are refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: "Use for <apps>.", text: body }, ctx("chat"), yes), /angle brackets/);
+  await refused("write: a description over 1024 characters is refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: "x".repeat(1100), text: body }, ctx("chat"), yes), /at most 1024/);
+  await refused("write: an unknown front matter key is refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: `---\nname: archmarshal-apps\ndescription: ${desc}\nauthor: me\n---\n${body}` }, ctx("chat"), yes), /author/);
+  await refused("write: front matter that names another skill is refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: `---\nname: other\ndescription: ${desc}\n---\n${body}` }, ctx("chat"), yes), /make them the same/);
+  await refused("write: no instructions is refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: `---\nname: archmarshal-apps\ndescription: "${desc}"\n---\n` }, ctx("chat"), yes), /no instructions/);
+  ok("check: an unquoted description with a colon isn't valid YAML", skills.checkSkillFile(`---\nname: a\ndescription: ${desc}\n---\nDo it.\n`).some((w) => /double quotes/.test(w)) && skills.checkSkillFile(`---\nname: a\ndescription: "${desc}"\n---\nDo it.\n`).length === 0);
+  await refused("write: a script file is refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body, files: [{ path: "run.ps1", text: "rm -r ~" }] }, ctx("chat"), yes), /script/);
+  await refused("write: a file outside its folder is refused", () => callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body, files: [{ path: "../evil.md", text: "x" }] }, ctx("chat"), yes), /inside the skill's folder/);
+  await refused("write: a skill from the directory isn't changed", () => callOwn("skill_write", { name: "pdf-forms", description: desc, text: body }, ctx("chat"), yes), /came from someone\/skills/);
+  await refused("write: the conductor can't", () => callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body }, ctx("talk")), /no tool/);
+
+  asked.length = 0;
+  const wNo = await callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body, files: [{ path: "reference/checklist.md", text: "- kit copied\n" }] }, ctx("chat"), no);
+  ok("write: the question shows the whole text and its files; no keeps nothing", /^Keep this skill, written by this chat, as "archmarshal-apps"/.test(asked[0] || "") && (asked[0] || "").includes("Copy kit/kit.css to src/kit.css unchanged.") && (asked[0] || "").includes("name: archmarshal-apps") && (asked[0] || "").includes("reference/checklist.md ——\n- kit copied") && /said no/.test(wNo.text) && !fs.existsSync(path.join(data, "skills", "archmarshal-apps")), asked[0]);
+  const wYes = await callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body, files: [{ path: "reference/checklist.md", text: "- kit copied\n" }] }, ctx("code"), yes);
+  const mineSkill = skills.installedSkills().find((s) => s.id === "archmarshal-apps");
+  ok("write: yes keeps it, on, marked as written by a chat", /kept and on/.test(wYes.text) && !!mineSkill?.enabled && mineSkill?.byChat === true && !mineSkill.source && fs.readFileSync(path.join(data, "skills", "archmarshal-apps", "reference", "checklist.md"), "utf8") === "- kit copied\n", wYes.text);
+  ok("write: what it wrote is a valid skill", skills.checkSkillFile(fs.readFileSync(path.join(data, "skills", "archmarshal-apps", "SKILL.md"), "utf8")).length === 0);
+  const listedMine = await callOwn("skills_list", {}, ctx("chat"));
+  ok("skills_list says it was written by a chat", /archmarshal-apps \(id archmarshal-apps\): on, written by a chat/.test(listedMine.text), listedMine.text);
+  const same = await callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body }, ctx("chat"), yes);
+  ok("write: the same text again changes nothing", /nothing to change/.test(same.text), same.text);
+
+  asked.length = 0;
+  const body2 = body.replace("2. Copy", "2. Read kit/README first.\n3. Copy");
+  await callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body2 }, ctx("chat"), async (q) => {
+    asked.push(q);
+    // (Changed by hand while the person reads: what they read isn't what would be written over.)
+    fs.appendFileSync(path.join(data, "skills", "archmarshal-apps", "SKILL.md"), "\nBy hand.\n");
+    return true;
+  }).then(() => ok("write: a skill changed while asked isn't written over", false), (e) => ok("write: a skill changed while asked isn't written over", /changed since the user was asked/.test((e as Error).message), (e as Error).message));
+  ok("write: changing one shows a diff, not the whole text", /^Change the skill "archmarshal-apps"/.test(asked[0] || "") && (asked[0] || "").includes("+ 2. Read kit/README first.") && (asked[0] || "").includes("- 2. Copy kit/kit.css") && !(asked[0] || "").includes("1. Read docs/ui.md first.\n2. Copy"), asked[0]);
+  asked.length = 0;
+  const changed = await callOwn("skill_write", { name: "archmarshal-apps", description: desc, text: body2 }, ctx("chat"), yes);
+  ok("write: yes changes it; its other files stay", /changed and on/.test(changed.text) && fs.readFileSync(path.join(data, "skills", "archmarshal-apps", "SKILL.md"), "utf8").includes("Read kit/README first") && fs.existsSync(path.join(data, "skills", "archmarshal-apps", "reference", "checklist.md")) && (asked[0] || "").includes("- By hand."), changed.text);
+  ok("the guide says skills are written only through skill_write", /only through skill_write, never by writing its files/.test(sk.skillsGuide("chat")) && !/skill_write/.test(sk.skillsGuide("talk")));
 }
 
 main().catch((e) => { failed++; console.log("FAILED", e); }).finally(async () => {

@@ -433,7 +433,7 @@
     "empty": "The model returned nothing.",
     "error": "Couldn't sharpen. Your message is unchanged. {{error}}",
     "busyTip": "Sharpening…",
-    "tip": "Sharpen into a clear request",
+    "tip": "Sharpen: reads the project and what you name, then turns your message into clear steps",
     "done": "Sharpened. Edit it, then send.",
     "undoTip": "Undo (Ctrl+Z)"
   },

@@ -64,8 +64,9 @@ async function reaches(host: string): Promise<boolean> {
 let tools = { tailscale: [BIN], winget: ["winget"], open: openInBrowser, reaches, patience: 150_000 };
 export function useTools(t: Partial<typeof tools>) { tools = { ...tools, ...t }; }
 /** Tailscale on this computer: installed, signed in and connected (state "Running"), its name in the person's own
- *  network, and whether it passes requests on here. */
-function tailscale(): Promise<Tailscale> {
+ *  network, and whether it passes requests on here: to `port`, this copy's page (0: wherever to). Another copy of
+ *  Archmarshal on this computer may have set it up for itself, and isn't running now: the phone then gets a white page. */
+function tailscale(port = 0): Promise<Tailscale> {
   const [bin, ...pre] = tools.tailscale;
   const run = (args: string[]) => new Promise<string | null>((done) => execFile(bin, [...pre, ...args], { windowsHide: true, timeout: 8000 }, (e, out) => done(out ? String(out) : e ? null : "")));
   return Promise.all([run(["status", "--json"]), run(["serve", "status", "--json"])]).then(([status, serve]) => {
@@ -75,7 +76,10 @@ function tailscale(): Promise<Tailscale> {
     if (state !== "Running") name = "";
     // (Its own entry, on 443: the same config holds the Funnel for sharing Drive folders, on 8443, server/share/funnel.ts.)
     let serving = false;
-    try { serving = !!name && !!JSON.parse(serve || "{}")?.Web?.[`${name}:443`]; } catch { /* no config */ }
+    try {
+      const to = name && JSON.parse(serve || "{}")?.Web?.[`${name}:443`]?.Handlers?.["/"]?.Proxy;
+      serving = !!to && (!port || Number(new URL(String(to)).port) === port);
+    } catch { /* no config */ }
     return { installed, state, name, serving };
   });
 }
@@ -109,22 +113,22 @@ function watch([cmd, ...pre]: string[], args: string[], ms = LONG): Promise<void
     child.on("close", (code) => { clearTimeout(end); code === 0 ? done() : fail(new Error(out.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `${cmd} stopped (${code})`)); });
   });
 }
-async function until(test: (t: Tailscale) => boolean, ms: number): Promise<Tailscale> {
+async function until(port: number, test: (t: Tailscale) => boolean, ms: number): Promise<Tailscale> {
   const began = Date.now();
-  for (;;) { const t = await tailscale(); if (test(t) || Date.now() - began > ms) return t; await pause(2000); }
+  for (;;) { const t = await tailscale(port); if (test(t) || Date.now() - began > ms) return t; await pause(2000); }
 }
 async function runSetup(port: number) {
   const go = (step: Step) => { setup = { step, at: Date.now() }; };
   try {
     const s = read(); if (!s.on) { s.on = true; write(s); }
-    let t = await tailscale();
+    let t = await tailscale(port);
     if (!t.installed) {
       if (process.platform !== "win32") throw new Error("Install Tailscale from tailscale.com/download, then press Set up again.");
       go("install");
       await watch(tools.winget, ["install", "--id", "Tailscale.Tailscale", "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]).catch((e: Error) => {
         throw new Error((e as NodeJS.ErrnoException).code === "ENOENT" ? "Windows can't install it by itself here. Install Tailscale from tailscale.com/download, then press Set up again." : `Tailscale wasn't installed (was Windows' prompt allowed?). ${e.message}`);
       });
-      t = await until((x) => x.state !== "", 90_000);
+      t = await until(port, (x) => x.state !== "", 90_000);
     }
     const signIn = async (again: boolean) => {
       go("signin");
@@ -132,7 +136,7 @@ async function runSetup(port: number) {
       // Tailscale's servers: down and up, which asks to sign in again.)
       if (again) await watch(tools.tailscale, ["down"], 30_000);
       await watch(tools.tailscale, [!again && t.state !== "Stopped" ? "login" : "up"]);
-      t = await until((x) => !!x.name, 60_000);
+      t = await until(port, (x) => !!x.name, 60_000);
       if (!t.name) throw new Error("Tailscale isn't connected yet. Open Tailscale, check you're signed in, then press Set up again.");
     };
     const serve = async () => {
@@ -149,7 +153,7 @@ async function runSetup(port: number) {
     await serve();
     if (!(await answers())) {
       await signIn(true);
-      t = await tailscale();
+      t = await tailscale(port);
       await serve();
       if (!(await answers())) throw new Error(`Tailscale is set up, but https://${t.name} doesn't answer. Open Tailscale, sign out and in again, then press Set up again.`);
     }
@@ -182,7 +186,7 @@ export async function handleRemote(req: IncomingMessage, res: ServerResponse, p:
   // The rest only on this computer.
   if (!local) { json(403, { error: "This is set on the computer itself." }); return true; }
   const s = read();
-  if (p === "/api/remote" && method === "GET") { json(200, { on: s.on, devices: s.devices.map(({ key: _k, ...d }) => d), pairing: pairing && Date.now() < pairing.until ? { until: pairing.until } : null, setup, tailscale: await tailscale() }); return true; }
+  if (p === "/api/remote" && method === "GET") { json(200, { on: s.on, devices: s.devices.map(({ key: _k, ...d }) => d), pairing: pairing && Date.now() < pairing.until ? { until: pairing.until } : null, setup, tailscale: await tailscale(Number(/:(\d+)$/.exec(req.headers.host || "")?.[1]) || 0) }); return true; }
   if (p === "/api/remote" && method === "PUT") { s.on = (await body())?.on === true; if (!s.on) pairing = null; write(s); json(200, { on: s.on }); return true; }
   if (p === "/api/remote/pair" && method === "POST") {
     if (!s.on) { json(409, { error: "Switch on phone access first." }); return true; }

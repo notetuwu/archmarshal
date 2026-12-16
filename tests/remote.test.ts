@@ -96,3 +96,27 @@ test("signing in again when Tailscale's servers dropped this computer", async ()
   delete process.env.FAKE_DROPPED;
   fs.rmSync(data, { recursive: true, force: true });
 });
+
+test("Tailscale passing requests on to another copy of Archmarshal", async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "remote-"));
+  process.env.FAKE_TS = path.join(data, "fake-ts.json");
+  fs.writeFileSync(process.env.FAKE_TS, JSON.stringify({ installed: true, state: "Running", https: true, serving: true, servePort: 5180, reaches: true }));
+  const { handleRemote, useTools } = await import("../server/remote");
+  const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs"), state = () => JSON.parse(fs.readFileSync(process.env.FAKE_TS!, "utf8"));
+  useTools({ tailscale: [process.execPath, fake, "tailscale"], open: () => {}, reaches: async () => true, patience: 600 });
+  const call = async (url: string, method: string, host: string, body: object = {}) => {
+    let sent = "";
+    const res = { writeHead: () => res, end: (b?: string) => { sent = b || ""; } } as any;
+    await handleRemote({ url, method, headers: { host } } as any, res, url, true, async () => body);
+    return JSON.parse(sent);
+  };
+  assert.equal((await call("/api/remote", "GET", "localhost:5180")).tailscale.serving, true, "the copy it leads to");
+  assert.equal((await call("/api/remote", "GET", "127.0.0.1:5190")).tailscale.serving, false, "not this one: Set up is offered");
+  await call("/api/remote/setup", "POST", "127.0.0.1:5190", { port: 5190 });
+  let r: any;
+  for (let i = 0; i < 100; i++) { r = await call("/api/remote", "GET", "127.0.0.1:5190"); if (r.setup.step === "done" || r.setup.step === "failed") break; await new Promise((ok) => setTimeout(ok, 100)); }
+  assert.equal(r.setup.step, "done", r.setup.error);
+  assert.equal(state().servePort, 5190, "led here by Set up");
+  assert.equal(r.tailscale.serving, true);
+  fs.rmSync(data, { recursive: true, force: true });
+});

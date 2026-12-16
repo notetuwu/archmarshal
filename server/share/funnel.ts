@@ -84,7 +84,7 @@ function watch([cmd, ...pre]: string[], args: string[], ms = LONG): Promise<void
       // (Tailscale's own link for HTTPS (/f/serve) can land on its sign-in page: its DNS page has that switch. The
       // link for Funnel (/f/funnel) is the page that allows Funnel itself, and is opened as it is.)
       const show = link && /login\.tailscale\.com\/f\/serve/.test(link) ? HTTPS_PAGE : link;
-      if (show && setup && show !== setup.link) { setup.link = show; tools.open(show); }
+      if (show && setup && show !== setup.link) { setup.link = show; void Promise.resolve(tools.open(show)).catch((e) => console.error("The browser couldn't be opened:", e.message)); }
     };
     child.stdout.on("data", read); child.stderr.on("data", read);
     child.on("error", (e) => { clearTimeout(end); fail(e); });

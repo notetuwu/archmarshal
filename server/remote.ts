@@ -102,7 +102,7 @@ function watch([cmd, ...pre]: string[], args: string[], ms = LONG): Promise<void
       out = (out + b.toString()).slice(-4000);
       const link = out.match(/https:\/\/login\.tailscale\.com\/\S+/g)?.pop();
       const show = link && /login\.tailscale\.com\/f\//.test(link) ? HTTPS_PAGE : link;
-      if (show && setup && show !== setup.link) { setup.link = show; tools.open(show); }
+      if (show && setup && show !== setup.link) { setup.link = show; void Promise.resolve(tools.open(show)).catch((e) => console.error("The browser couldn't be opened:", e.message)); }
     };
     child.stdout.on("data", read); child.stderr.on("data", read);
     child.on("error", (e) => { clearTimeout(end); fail(e); });

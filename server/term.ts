@@ -239,8 +239,21 @@ const reaper = setInterval(() => {
   for (const [id, s] of sessions) if (!s.alive && s.clients.size === 0 && s.deadAt && now - s.deadAt > FORGIVE) sessions.delete(id);
 }, 60_000);
 reaper.unref?.();
+/** Ends every shell (and what it started), for a server that's about to exit. On Windows not with the pty's own kill:
+ *  that forks node-pty's helper with this program (in the installed app Archmarshal.exe, which started a whole second
+ *  Archmarshal in its place), then closes the console, which can hang for ever; the old version stuck there and an
+ *  update's swap waited on it for ever. taskkill ends the shells' trees, and their consoles go with them. */
+export function endAllShells() {
+  const list = [...sessions.values()];
+  sessions.clear();
+  if (process.platform !== "win32") { for (const s of list) { try { s.pty.kill(); } catch { /* gone */ } } return; }
+  const pids = list.filter((s) => s.alive).map((s) => s.pty.pid).filter(Boolean);
+  if (pids.length) {
+    try { cp.spawnSync("taskkill", ["/T", "/F", ...pids.flatMap((p) => ["/PID", String(p)])], { windowsHide: true, stdio: "ignore", timeout: 5000 }); } catch { /* gone */ }
+  }
+}
 // The shells end with the server (a rebuild, a stop); nothing of them is left running.
-process.on("exit", () => { for (const s of sessions.values()) { try { s.pty.kill(); } catch { /* gone */ } } });
+process.on("exit", endAllShells);
 
 /** Types the saved terminal's password (and Enter) into its session, when the person presses Enter at a password
  *  question. The password never goes to the page — only the fact that it was typed, or that there is none. */

@@ -185,7 +185,9 @@ async function install(i: UpdateInfo) {
       `$app = ${q(path.join(HOME, "app"))}`,
       "$all = @(Get-CimInstance Win32_Process)",
       `$kids = @(); $next = @(${process.pid}); while ($next.Count) { $found = @($all | Where-Object { $next -contains $_.ParentProcessId -and $_.ProcessId -ne $PID }); $kids += $found; $next = @($found | ForEach-Object { $_.ProcessId }) }`,
-      `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }`,
+      // (One that hasn't closed after a minute is stuck closing (seen: a terminal's console that wouldn't close), and is
+      // ended: waiting for it for ever left the update undone and that version running.)
+      `$waited = 0; while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { if ($waited -ge 300) { "The version before didn't close by itself: ending it"; Stop-Process -Id ${process.pid} -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1; break }; $waited++; Start-Sleep -Milliseconds 200 }`,
       // First what runs from the app folder (a code chat's Claude Code, a language server); then, if a move still
       // fails, the rest of what the old version left running. Each is named in this log.
       "function Stop-One($p, $why) { if (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue) { \"Ending $($p.Name) ($($p.ProcessId)): $why\"; Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } }",

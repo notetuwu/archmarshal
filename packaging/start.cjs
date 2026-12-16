@@ -61,7 +61,7 @@ async function main() {
 }
 
 /** Started as Node by the server itself (server/code/editor.ts: a language server, when there's no Node on the
- *  PATH; and whatever that one starts, as the setting is passed on): runs the script named after the program's own
+ *  PATH; and whatever that one starts, as the setting is passed on; or forked): runs the script named after the program's own
  *  path, as `node script args…` would. Options for Node before the script (what a fork passes on) are left out. */
 function runAsNode() {
   const args = process.argv.slice(1);
@@ -73,7 +73,10 @@ function runAsNode() {
   else require("node:module").createRequire(script)(script);
 }
 
-if (process.env.ARCHMARSHAL_AS_NODE === "1") runAsNode();
+// (Forked, with a channel to its parent: something of the server's ran `fork(script)`, which runs the program it is
+// in, this one. node-pty does, for a helper, when a terminal closes on Windows; started as Archmarshal that came up as
+// a whole second copy, in place of the one closing for an update.)
+if (process.env.ARCHMARSHAL_AS_NODE === "1" || typeof process.send === "function") runAsNode();
 else main().catch((e) => {
   try { fs.appendFileSync(path.join(dataFolder(), "logs", "app.log"), `Could not start: ${e && e.stack || e}\n`); } catch { /* nowhere to say it */ }
   process.exit(1);

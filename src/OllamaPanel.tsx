@@ -8,6 +8,7 @@ import i18n from "i18next";
 import { Trans, useTranslation } from "react-i18next";
 import { api, post } from "./api";
 import { formatNumber } from "./i18n/format";
+import { ProgramUpdate } from "./ProgramUpdate";
 
 interface Pull { name: string; status: string; total: number; completed: number; error?: string; done: boolean }
 interface Install { phase: "idle" | "running" | "done" | "error"; log: string[]; error: string; command: string; canRun: boolean }
@@ -31,6 +32,7 @@ export function OllamaPanel({ onChanged, children }: { onChanged: () => void; ch
   const load = useCallback(() => api<Info>("/api/ollama").then(setInfo).catch(() => {}), []);
   useEffect(() => { load(); api<{ models: Rec[] }>("/api/ollama/recommend").then((r) => setRecs(r.models)).catch(() => setRecs([])); }, [load]);
 
+  const updated = useCallback(() => { load(); onChanged(); }, [load, onChanged]);
   // While something downloads or Ollama installs: look every second; when it's done, the model list is read again.
   const busy = !!info && (info.pulls.some((p) => !p.done) || info.install.phase === "running");
   useEffect(() => {
@@ -68,6 +70,7 @@ export function OllamaPanel({ onChanged, children }: { onChanged: () => void; ch
       </span>
       <small>{info.remote ? t("ollama.remote", { url: info.url }) : info.gpu ? <><Cpu style={{ verticalAlign: "-0.15em" }} /> {info.gpu.name} · {t("strata.gb", { size: formatNumber(info.gpu.memGb) })}</> : t("ollama.noGpu")}</small>
     </div>
+    {info.installed && !info.remote && <ProgramUpdate api="/api/ollama" name="Ollama" onDone={updated} />}
     {!info.installed && !info.remote && (
       <div className="box inset">
         <b>{t("ollama.install")}</b>

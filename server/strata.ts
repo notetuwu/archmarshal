@@ -9,17 +9,21 @@
 //   strata launch --family F --model M --plan --output json   what that would do and download; changes nothing
 //   strata launch --stop                                  stop what it serves
 //   strata models list --installed --output json          the models set up on this computer
+//   strata update --check --output json                   what the signed update feed offers that is newer
+//   strata update --yes --output jsonl                    get and put in place a newer Terminal and engine
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gpuInfo } from "./ollama";
+import { programUpdate } from "./program-update";
 import { DATA, readSettings, writeSettings } from "./store";
 import { REPO, SUGGESTED, getFile, listRepo } from "./strata-hf";
 import { cardHeld, gameMode, heldWords } from "./gamestate";
 import { loadedLocal, roomForStrata } from "./local";
 import { runStates } from "./runs";
 import { limitBytes, proxyRate, strataProxy } from "./strata-net";
+import { compareVersions } from "../shared/update";
 import type { StrataDownload, StrataState, StrataStatus } from "../shared/strata";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -128,6 +132,18 @@ const CATALOG_PY = [
   "keys = ('family', 'family_title', 'model', 'id', 'about', 'download_gb', 'verdict', 'words', 'installed', 'recommended', 'offered', 'experimental', 'custom')",
   "print(json.dumps([{k: getattr(r, k, None) for k in keys} for r in Catalog().rows()]))",
 ].join("\n");
+/** `strata update` puts a newer Terminal beside the installed one (components/control), and the command hands over to
+ *  it (strata_cli/handover.py): its catalog is the one to read then. */
+function newerControl(root: string): string {
+  if (!root) return root;
+  try {
+    const own = process.platform === "win32" ? path.join(process.env.LOCALAPPDATA || "", "Strata") : path.join(os.homedir(), ".local", "share", "strata");
+    const base = path.join(process.env.STRATA_COMPONENTS_DIR || path.join(own, "components"), "control");
+    const folder = path.join(base, path.basename(String(JSON.parse(fs.readFileSync(path.join(base, "active.json"), "utf8").replace(/^﻿/, "")).folder)));
+    const version = (dir: string) => fs.readFileSync(path.join(dir, "VERSION"), "utf8").trim();
+    return compareVersions(version(folder), version(root)) > 0 && fs.existsSync(path.join(folder, "strata.py")) ? folder : root;
+  } catch { return root; }
+}
 const FALLBACK: CatalogModel[] = [
   ["Compact", 34.5, "the smallest build: for a 12 to 16 GB graphics card"], ["Balanced", 45.7, "the middle build: for a 24 GB graphics card"], ["Ultra", 50.7, "the best quality: for a card of 32 GB or more"],
 ].map(([model, sizeGb, about]) => ({ family: "qwen4-35b-a3b", familyTitle: "Qwen Qwen4-35B-A3B", model: String(model), id: `qwen4-35b-a3b-${String(model).toLowerCase()}`, about: String(about), sizeGb: Number(sizeGb), fit: "", fitWords: "", installed: false, recommended: false, experimental: false }));
@@ -141,6 +157,7 @@ async function catalog(): Promise<{ models: CatalogModel[]; whole: boolean }> {
   const bin = strataBin();
   let root = "";
   try { root = bin ? path.join(path.dirname(fs.realpathSync(bin)), "..") : ""; } catch { /* a link to nowhere: no catalog */ }
+  root = newerControl(root);
   const python = [path.join(root, "python", "python.exe"), path.join(root, "python", "bin", "python3"), path.join(root, "python", "bin", "python")].find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
   let rows: any[] = [];
   if (python) rows = await new Promise<any[]>((resolve) => {
@@ -339,20 +356,25 @@ if (live.job?.phase === "running") watchJob(live.job);
 /** A start of Strata's that goes on without this server knowing of it (the server was started again meanwhile, while
  *  developing or after a crash; Strata's own program keeps downloading and starting): taken up again as the job, so
  *  Settings and the chats show how far it is, until that program ends. */
-function adoptRunning() {
+/** A start of this Strata's that runs as a program now ("pid|command line"), "" when none: the one in STRATA_DATA_DIR
+ *  when that's set, so a copy of Archmarshal for trying things out never sees the real one's. Windows only. */
+function launchProcess(): Promise<string> {
   const bin = strataBin();
-  if (process.platform !== "win32" || live.job || !bin) return;
-  // (Only a start of this Strata, the one in STRATA_DATA_DIR when that's set: a copy of Archmarshal for trying things
-  // out never takes up the real one's download.)
+  if (process.platform !== "win32" || !bin) return Promise.resolve("");
   const home = path.dirname(path.dirname(bin)).toLowerCase();
   const ps = "Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -like '*strata.py*launch*' -and $_.CommandLine -notlike '*--stop*' -and $_.CommandLine -notlike '*--plan*' } | ForEach-Object { \"$($_.ProcessId)|$($_.CommandLine)\" }";
-  const child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true });
-  let out = "";
-  child.stdout.on("data", (d) => { out += d; });
-  child.on("error", () => {});
-  child.on("close", () => {
-    const ours = out.split(/\r?\n/).find((l) => l.toLowerCase().includes(home)) || "";
-    const [pidText, line = ""] = ours.trim().split("|"), pid = Number(pidText);
+  return new Promise((resolve) => {
+    const child = spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true });
+    let out = "";
+    child.stdout.on("data", (d) => { out += d; });
+    child.on("error", () => resolve(""));
+    child.on("close", () => resolve((out.split(/\r?\n/).find((l) => l.toLowerCase().includes(home)) || "").trim()));
+  });
+}
+function adoptRunning() {
+  if (live.job) return;
+  void launchProcess().then((ours) => {
+    const [pidText, line = ""] = ours.split("|"), pid = Number(pidText);
     const family = /--family\s+(\S+)/.exec(line)?.[1] || "", model = /--model\s+(\S+)/.exec(line)?.[1] || "";
     if (!pid || !model || live.job) return;
     const mine: Job = live.job = { family, model, phase: "running", line: "Going on with the start that was under way…", pct: null, file: "", done: 0, total: 0, rate: 0, log: [], error: "", started: Date.now() };
@@ -453,6 +475,7 @@ export async function strataNow(): Promise<string[]> {
 }
 /** Why Strata's model can't be taken out now; "" when it can. */
 export async function strataInUse(): Promise<string> {
+  if (strataUpdate.running()) return "is being updated";
   if (live.job?.phase === "running") return "is just being started";
   return (await strataUse())?.busy || chatsAtWork() ? "is answering something" : "";
 }
@@ -472,6 +495,7 @@ async function isHere(family: string, model: string): Promise<boolean> {
 }
 /** Starts the model last run here, if Strata is installed and serves nothing. For the start of Archmarshal. */
 export async function ensureStrata() {
+  if (strataUpdate.running()) return;
   const [family, model] = readSettings().ai.strataModel.split("/");
   // (One that was taken away since would be downloaded again, gigabytes nobody asked for.)
   if (!model || !(await isHere(family, model)) || !localPort() || !strataBin() || live.job?.phase === "running" || await up() || (await loadedLocal()).length) return;
@@ -514,6 +538,7 @@ export async function strataReady(model: string, signal?: AbortSignal): Promise<
   for (;;) {
     if (signal?.aborted) throw new Error("Stopped");
     if (Date.now() > until) throw new Error(`Strata didn't get to start ${model} in 20 minutes. Look at Settings → Local models → Strata.`);
+    if (strataUpdate.running()) { await strataUpdate.settled(signal); continue; }
     if (live.job?.phase === "running") { await pause(1000); continue; }
     let names = await serving();
     if (!names.length && await up()) names = await serving(6000);
@@ -551,7 +576,7 @@ const idle: { since: number; timer?: ReturnType<typeof setInterval> } = ((global
  *  Settings says to keep it). "Use" is what Strata itself counts, so the trip planner's requests count like a chat's. */
 async function stopsAt(): Promise<number> {
   const mins = readSettings().ai.strataIdle;
-  if (!mins || !localPort() || live.job?.phase === "running") { idle.since = 0; return 0; }
+  if (!mins || !localPort() || strataUpdate.running() || live.job?.phase === "running") { idle.since = 0; return 0; }
   const use = await strataUse();
   if (!use) { idle.since = 0; return 0; }
   const now = Date.now();
@@ -601,6 +626,99 @@ function installStrata() {
     install.error = code === 0 ? "The installer finished, but Strata wasn't found. Try the installer from its releases page." : install.log.slice(-1)[0] || `The installer stopped (exit code ${code}).`;
   });
 }
+
+// ---- Updating Strata ----------------------------------------------------------------------------------------------------
+// Strata's own updater: it reads the signed feed of its latest release, puts a newer Terminal and engine beside the ones
+// that are there, and switches only after they started. Models and settings are untouched.
+
+/** What `update --check` says is newer: the Terminal ("build", what `--version` calls it) and the engines. */
+export function strataNewer(report: any): string[] {
+  const out: string[] = [];
+  if (report?.control?.status === "available") out.push(`build ${report.control.offered}`);
+  if (report?.engine?.status === "available") out.push(`engine ${report.engine.offered?.version}`);
+  for (const s of Array.isArray(report?.shape_engines) ? report.shape_engines : []) if (s?.status === "available") out.push(`${s.title || s.shape} engine ${s.offered}`);
+  return out;
+}
+/** "0.2.29 (build 0.1.78)", as `--version` says both. */
+const fullVersion = async () => {
+  const said = (await strata(["--version"], 15_000)).out;
+  const own = said.match(/\d+\.\d+\.\d+/)?.[0] || "", build = said.match(/build ([\d.]+)/)?.[1];
+  return own && build ? `${own} (build ${build})` : own;
+};
+/** Why an update's command failed, in Strata's words. */
+const saidWrong = (d: any, r: { code: number; out: string; err: string }) =>
+  String(d?.error?.message || (Array.isArray(d?.results) ? d.results.filter((x: any) => x?.status === "failed").map((x: any) => x.error).join(" ") : "")
+    || r.err.trim().slice(-400) || r.out.trim().slice(-400) || `Strata stopped (exit code ${r.code}).`);
+
+/** `strata update`, telling each step; throws what went wrong. */
+function runUpdate(tell: (step: string, pct: number | null) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawnStrata(["update", "--yes", "--output", "jsonl"]);
+    let buffer = "", out = "", err = "", stuck: ReturnType<typeof setTimeout>;
+    // (Its test start of a new version can take ten minutes on a slow virus scanner: stopped only after 20 of silence.)
+    const alive = () => { clearTimeout(stuck); stuck = setTimeout(() => { err = "Strata's update said nothing for 20 minutes, so it was stopped."; killTree(child); }, 20 * 60_000); };
+    alive();
+    child.stdout?.on("data", (c: Buffer) => {
+      alive();
+      const text = c.toString("utf8");
+      out = (out + text).slice(-20_000);
+      const lines = (buffer + text).split(/\r?\n/);
+      buffer = lines.pop()!;
+      for (const line of lines) {
+        const e = jsonOf(line);
+        if (e?.event === "progress") tell(e.label ? `Downloading ${e.label}…` : "Downloading…", Number.isFinite(Number(e.percent)) ? Number(e.percent) : null);
+        else if (e?.event && e.message) tell(String(e.message), null);
+      }
+    });
+    child.stderr?.on("data", (c: Buffer) => { alive(); err = (err + c.toString("utf8")).slice(-4000); });
+    child.on("error", (e) => { clearTimeout(stuck); reject(e); });
+    child.on("close", (code) => {
+      clearTimeout(stuck);
+      const d = jsonOf(out);
+      if (code === 0 && d?.ok !== false) return resolve();
+      reject(new Error(saidWrong(d, { code: code ?? -1, out, err })));
+    });
+  });
+}
+
+export const strataUpdate = programUpdate({
+  key: "strata",
+  managed: () => !!strataBin() && !!localPort(),
+  canRun: true,
+  command: "strata update",
+  installed: fullVersion,
+  async versions() {
+    const installed = await fullVersion(), r = await strata(["update", "--check", "--output", "json"], 90_000), d = jsonOf(r.out);
+    if (!d?.ok) throw new Error(saidWrong(d, r));
+    const newer = strataNewer(d);
+    return { installed, latest: newer.join(", "), newer: newer.length > 0 };
+  },
+  async blocked() {
+    if (install.phase === "running") return "Strata is being installed.";
+    if (live.stopping) return "Strata is stopping its model. Try again in a moment.";
+    const job = live.job;
+    if (job?.phase === "running") return `Strata is ${job.file ? "downloading" : "starting"} ${jobName(job)}. Update when it's done, or cancel it.`;
+    // (One started in a terminal or by Strata's own app: seen by its file growing, or its program running.)
+    const file = downloadNow(await strataModelsDir(), 0)?.file;
+    if (file && !(job?.phase === "paused" && job.file === file)) return "Strata is downloading a model. Update when it's done.";
+    if (await launchProcess()) return "Strata is getting or starting a model. Update when it's done.";
+    if (chatsAtWork()) return "A chat is working with Strata. Update when it's done, or stop it.";
+    if ((await strataUse())?.busy) return "Strata is answering a request. Update when it's done.";
+    return "";
+  },
+  async update(tell) {
+    // The model that's loaded is taken out for it, and started again afterwards, also when the update failed.
+    const served = (await serving())[0] || "", spec = served ? await specOf(served) : null;
+    if (served) { tell(`Stopping ${served}…`, null); await stopStrata(); }
+    try {
+      tell("Updating…", null);
+      await runUpdate(tell);
+    } finally {
+      version = null; installedCache = null; catalogCache = null; dataDir = null; ctxPlans.clear();
+      if (spec && !cardHeld()) launch(spec.family, spec.model, false, served);
+    }
+  },
+});
 
 // ---- Taking a model away ---------------------------------------------------------------------------------------------------
 
@@ -708,6 +826,7 @@ export async function handleStrata(method: string, p: string, body: any, send: S
       install: { ...install, command: INSTALL_COMMAND, canRun: process.platform === "win32" },
     });
   }
+  if (method === "GET" && p === "/api/strata/update") return send(200, await strataUpdate.status());
   // The little that changes from second to second, for the line above a chat's message box while a model starts.
   if (method === "GET" && p === "/api/strata/now") {
     const status = await strataStatus(), job = live.job;
@@ -719,6 +838,12 @@ export async function handleStrata(method: string, p: string, body: any, send: S
     });
   }
   if (method !== "POST") return send(404, { error: "Not found" });
+  if (p === "/api/strata/update") {
+    const why = await strataUpdate.start();
+    return why ? send(409, { error: why }) : send(202, { ok: true });
+  }
+  if (p === "/api/strata/update/check") return send(200, await strataUpdate.status(true));
+  if (strataUpdate.running() && p !== "/api/strata/context-plan") return send(409, { error: "Strata is being updated." });
   if (p === "/api/strata/install") {
     if (process.platform !== "win32") return send(400, { error: `Run this in a terminal: ${INSTALL_COMMAND}` });
     installStrata();

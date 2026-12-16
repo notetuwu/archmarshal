@@ -12,6 +12,7 @@ import { api, post } from "./api";
 import { formatNumber, formatTime } from "./i18n/format";
 import { strataLook, useStrataNow } from "./StrataStart";
 import { downloadLine, gbs, pct, share, stateWords } from "./strataWords";
+import { ProgramUpdate } from "./ProgramUpdate";
 import type { StrataStatus } from "../shared/strata";
 
 /** file, done, total, rate: the file downloading now, its bytes here and in all, and bytes a second. */
@@ -132,6 +133,7 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
     if (first.current) { first.current = false; return; }
     load(); onChanged();
   }, [turn, load, onChanged]);
+  const updated = useCallback(() => { load(); onChanged(); strataLook(); }, [load, onChanged]);
   // While Strata installs: look every second.
   const installing = info?.install.phase === "running";
   useEffect(() => {
@@ -231,6 +233,7 @@ export function StrataPanel({ onChanged, idle, children }: { onChanged: () => vo
         </div>
       )}
       {info.installed && !info.managed && <span className="muted small">{t("strata.remote")}</span>}
+      {info.installed && info.managed && <ProgramUpdate api="/api/strata" name="Strata" onDone={updated} />}
       {/* A download under way or paused: how far, how fast, how long still, and its buttons. */}
       {info.installed && dl && <div className="strata-dl">
         <i className="strata-bar"><em className={dl.paused ? "paused" : ""} style={{ width: `${share(dl)}%` }} /></i>

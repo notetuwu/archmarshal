@@ -5,6 +5,8 @@
 // $STRATA_DATA_DIR/fake.json. Installed: qwen4-35b-a3b-balanced and -compact; Ultra is "downloaded" (chunk files
 // written into $STRATA_DATA_DIR/Strata-data/models, FAKE_STRATA_GBPS GB a second, 1 by default; it goes on where a
 // paused one was) when launched.
+// `update --check` offers a newer build until `update --yes` has "installed" it; FAKE_STRATA_UPDATE=fail makes that
+// fail. `"busy": true` in fake.json makes the served model say it's answering.
 // A launched model answers /health at once and is "loaded" after FAKE_STRATA_LOAD_S seconds (8 by default).
 import fs from "node:fs";
 import http from "node:http";
@@ -19,7 +21,23 @@ const write = (s) => fs.writeFileSync(stateFile, JSON.stringify(s));
 const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : ""; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-if (args[0] === "--version") { console.log("strata 0.2.29 (build 0.1.78; fake)"); process.exit(0); }
+if (args[0] === "--version") { console.log(`strata 0.2.29 (build ${read().build || "0.1.78"}; fake)`); process.exit(0); }
+if (args[0] === "update" && args.includes("--check")) {
+  const build = read().build || "0.1.78";
+  console.log(JSON.stringify({ ok: true, control: { installed: build, offered: "0.1.82", status: build === "0.1.82" ? "current" : "available" }, engine: { status: "current" }, shape_engines: [] }));
+  process.exit(0);
+}
+if (args[0] === "update") {
+  console.log(JSON.stringify({ event: "progress", label: "Control", percent: 50, done: 1, total: 2 }));
+  await sleep(Number(process.env.FAKE_STRATA_UPDATE_S || 1) * 1000);
+  if (process.env.FAKE_STRATA_UPDATE === "fail") {
+    console.log(JSON.stringify({ ok: false, results: [{ component: "control", status: "failed", error: "The test start failed." }], exit_code: 6 }));
+    process.exit(6);
+  }
+  write({ ...read(), build: "0.1.82" });
+  console.log(JSON.stringify({ ok: true, results: [{ component: "control", status: "updated" }], exit_code: 0 }));
+  process.exit(0);
+}
 if (args[0] === "models" && args[1] === "list") {
   console.log(JSON.stringify({ models: read().installed.map((id) => ({ id, install_dir: path.join(data, "configs") })) }));
   process.exit(0);
@@ -34,7 +52,7 @@ if (args[0] === "serve") {
     const json = (b) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(b)); };
     if (req.url === "/health") return json({ status: "ok", model, loaded: loaded(), max_context: 131072, service: "strata" });
     if (req.url === "/v1/models") return json({ object: "list", data: loaded() ? [{ id: model, object: "model" }] : [] });
-    if (req.url === "/metrics") return json({ live: { state: "idle", queued: 0 }, requests: [] });
+    if (req.url === "/metrics") return json({ live: { state: read().busy ? "generating" : "idle", queued: 0 }, requests: [] });
     res.writeHead(404); res.end();
   }).listen(port, "127.0.0.1");
 } else if (args[0] === "launch" && args.includes("--stop")) {

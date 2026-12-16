@@ -8,7 +8,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lines } from "./ai";
+import { programUpdate } from "./program-update";
+import { runStates } from "./runs";
 import { DATA, readSettings } from "./store";
+import { compareVersions } from "../shared/update";
 
 const url = () => readSettings().ai.ollamaUrl;
 /** The address was pointed at another computer: nothing here installs, starts or sizes it for this graphics card. */
@@ -44,6 +47,11 @@ let starting: Promise<boolean> | null = null, lastTry = 0;
 /** Makes sure Ollama answers: starts it if it's installed but not running (at most every 2 minutes). Waits up to ~15 s.
  *  By itself it is only started when Settings says so; `asked` is the person asking for it (Start, or a download). */
 export function ensureOllama(asked = false): Promise<boolean> {
+  // (While it's being updated nothing starts it: its files are being replaced.)
+  if (ollamaUpdate.running()) return ollamaUpdate.settled().then(() => ensureOllama(asked));
+  return startOllama(asked);
+}
+function startOllama(asked: boolean): Promise<boolean> {
   if (starting) return starting;
   starting = (async () => {
     if (await running()) return true;
@@ -232,13 +240,112 @@ function installOllama() {
   });
 }
 
+// ---- Updating Ollama ------------------------------------------------------------------------------------------------
+// The same command that installs it: it downloads ollama.com's signed installer and runs it silently, which closes
+// Ollama, puts the new version in place and starts it again. Models and settings are kept.
+
+/** What an update reaches outside for; the tests put their own here. */
+export const ollamaSystem = {
+  launcher: ollamaLauncher,
+  /** The version of the program on the disk (it answers this also when its server doesn't run). */
+  programVersion: (): Promise<string> => new Promise((resolve) => {
+    const launcher = ollamaLauncher();
+    if (!launcher) return resolve("");
+    const exe = launcher[0] === "open" ? "/Applications/Ollama.app/Contents/Resources/ollama" : launcher[0].replace(/ollama app\.exe$/i, "ollama.exe");
+    execFile(exe, ["--version"], { timeout: 10_000, windowsHide: true }, (_err, out, warn) => {
+      const said = `${out}\n${warn}`;
+      resolve((said.match(/client version is (\d+\.\d+\.\d+)/) || said.match(/version is (\d+\.\d+\.\d+)/))?.[1] || "");
+    });
+  }),
+  /** Runs the install command in a hidden window, telling each line it prints; its exit code. */
+  install: (onLine: (line: string) => void): Promise<number> => new Promise((resolve, reject) => {
+    // (PSModulePath from a newer PowerShell keeps Windows PowerShell from checking the installer's signature; the other
+    // two would pin an old version or uninstall.)
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PSModulePath|OLLAMA_VERSION|OLLAMA_UNINSTALL)$/i.test(k)));
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", INSTALL_COMMAND], { windowsHide: true, env });
+    const keep = (chunk: Buffer) => { for (const line of chunk.toString("utf8").split(/[\r\n]+/)) if (line.trim() && !/^(#< CLIXML|<Objs)/.test(line)) onLine(line.trim()); };
+    const stuck = setTimeout(() => { child.kill(); reject(new Error("The installer didn't finish in 30 minutes, so it was stopped.")); }, 30 * 60_000);
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    child.on("error", (e) => { clearTimeout(stuck); reject(e); });
+    child.on("close", (code) => { clearTimeout(stuck); resolve(code ?? -1); });
+  }),
+};
+
+async function latestOllama(): Promise<string> {
+  const res = await fetch("https://api.github.com/repos/ollama/ollama/releases/latest", { headers: { "User-Agent": "local-model-manager", Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw new Error(`GitHub: HTTP ${res.status}`);
+  const v = String(((await res.json()) as any)?.tag_name || "").replace(/^v/, "");
+  if (!/^\d+\.\d+\.\d+$/.test(v)) throw new Error("GitHub didn't say which version is the latest.");
+  return v;
+}
+
+const installedOllama = async () => ((await running()) ? String(((await ollama("/api/version").then((r) => r.json()).catch(() => ({}))) as any).version || "") : "") || ollamaSystem.programVersion();
+
+/** A download of Ollama's that this server didn't start (its app, `ollama pull` in a terminal): a partial file of a
+ *  model written in the last two minutes. */
+function downloadingElsewhere(): boolean {
+  const dir = path.join(process.env.OLLAMA_MODELS || path.join(os.homedir(), ".ollama", "models"), "blobs");
+  try { return fs.readdirSync(dir).some((n) => n.includes("-partial") && Date.now() - fs.statSync(path.join(dir, n)).mtimeMs < 120_000); } catch { return false; }
+}
+
+export const ollamaUpdate = programUpdate({
+  key: "ollama",
+  managed: () => !remote() && !!ollamaSystem.launcher(),
+  canRun: process.platform === "win32",
+  command: INSTALL_COMMAND,
+  installed: installedOllama,
+  async versions() {
+    const [installed, latest] = await Promise.all([installedOllama(), latestOllama()]);
+    if (!installed) throw new Error("Ollama didn't say which version it is.");
+    return { installed, latest, newer: compareVersions(latest, installed) > 0 };
+  },
+  async blocked() {
+    if (install.phase === "running") return "Ollama is being installed.";
+    const pulling = [...pulls.values()].find((p) => !p.done);
+    if (pulling) return `${pulling.name} is downloading. Update when it's done, or cancel it.`;
+    if (downloadingElsewhere()) return "Ollama is downloading a model. Update when it's done.";
+    if (runStates().some((r) => (r.state === "working" || r.state === "waiting") && (!r.model || r.model.startsWith("ollama::")))) return "A chat is working. Update when it's done, or stop it.";
+    return "";
+  },
+  async update(tell) {
+    const before = await installedOllama(), ran = await running();
+    const want = await latestOllama().catch(() => "");
+    const log: string[] = [];
+    tell("Downloading the installer…", null);
+    const code = await ollamaSystem.install((line) => {
+      log.push(line.slice(0, 300));
+      log.splice(0, Math.max(0, log.length - 30));
+      const pct = line.match(/(\d{1,3}(?:\.\d+)?)\s?%/);
+      tell(pct ? "Downloading the installer…" : line, pct ? Math.min(100, Number(pct[1])) : null);
+    });
+    if (code !== 0) throw new Error(log.slice(-3).join(" ") || `The installer stopped (exit code ${code}).`);
+    const after = await ollamaSystem.programVersion();
+    if (!after || (after === before && want && compareVersions(want, after) > 0)) throw new Error(`The installer finished, but Ollama is still ${after || "not found"}. ${log.slice(-2).join(" ")}`.trim());
+    // (The installer starts Ollama itself; one that ran before and hasn't come back in a while is started.)
+    if (ran) {
+      tell("Starting Ollama…", null);
+      for (let i = 0; i < 20 && !(await running()); i++) await new Promise((r) => setTimeout(r, 500));
+      if (!(await running()) && !(await startOllama(true))) throw new Error(`Ollama was updated to ${after}, but didn't start again. Start it above.`);
+    }
+  },
+});
+
 type Send = (status: number, body: unknown) => void;
 /** /api/ollama…: see the top of the file. `body` is the request's JSON (null for a GET). */
 export async function handleOllama(method: string, p: string, query: URLSearchParams, body: any, send: Send) {
   const name = String(body?.name || "").trim();
+  if (method === "GET" && p === "/api/ollama/update") return send(200, await ollamaUpdate.status());
+  if (method === "POST" && p === "/api/ollama/update/check") return send(200, await ollamaUpdate.status(true));
+  if (method === "POST" && p === "/api/ollama/update") {
+    const why = await ollamaUpdate.start();
+    return why ? send(409, { error: why }) : send(202, { ok: true });
+  }
+  if (method !== "GET" && ollamaUpdate.running()) return send(409, { error: "Ollama is being updated." });
   if (method === "GET" && p === "/api/ollama") {
     const far = remote();
-    const up = far ? await fetch(`${url()}/api/tags`, { signal: AbortSignal.timeout(6000) }).then((r) => r.ok, () => false) : await ensureOllama();
+    // (The page doesn't wait for an update: it only looks.)
+    const up = far ? await fetch(`${url()}/api/tags`, { signal: AbortSignal.timeout(6000) }).then((r) => r.ok, () => false) : ollamaUpdate.running() ? await running() : await ensureOllama();
     const [version, tags, ps, gpu] = await Promise.all([
       up ? ollama("/api/version").then((r) => r.json()).then((j: any) => String(j.version || "")).catch(() => "") : "",
       up ? ollama("/api/tags").then((r) => r.json()).catch(() => ({ models: [] })) : { models: [] },

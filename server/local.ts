@@ -4,7 +4,7 @@
 // app asks here first, and Archmarshal's own chats do too: the model that was picked takes the place of the one that is
 // loaded, once that one is out and only when a person asked for an answer. Work that starts by itself changes nothing.
 import { askModel, findModel, isLocalUrl, listModels, providers, type Answer } from "./ai";
-import { ensureOllama } from "./ollama";
+import { ensureOllama, ollamaUpdate } from "./ollama";
 import { cardHeld, heldWords } from "./gamestate";
 import { readSettings } from "./store";
 import { runStates } from "./runs";
@@ -71,6 +71,11 @@ let turn: Promise<unknown> = Promise.resolve();
  *  itself never changes what is loaded). One request is looked at at a time, so two that come together can't both load. */
 export async function roomFor(provider: Provider, model: string, auto = false): Promise<void> {
   if (!provider.local) return;
+  // (Ollama being updated is closed and started again: a request waits for that, work of its own doesn't.)
+  if (provider.kind === "ollama" && ollamaUpdate.running()) {
+    if (auto) throw new LocalBusy("Ollama is being updated.");
+    await ollamaUpdate.settled();
+  }
   const mine = turn.then(async () => {
     const isMine = (l: Loaded) => l.providerId === provider.id && same(l.model, model);
     if (provider.kind === "ollama" && ((await getJson(`${provider.baseUrl}/api/ps`))?.models || []).some((m: any) => same(String(m?.name || ""), model))) return;

@@ -1378,5 +1378,18 @@
     },
     "checkAgain": "Check again",
     "onComputer": "Phone access is set up on the computer itself: open Settings → Phone there."
+  },
+  "programUpdate": {
+    "version": "Version {{version}}",
+    "unknown": "Version unknown",
+    "available": "Update available: {{version}}",
+    "current": "Up to date",
+    "unchecked": "Couldn't check for updates: {{error}}",
+    "update": "Update",
+    "updating": "Updating…",
+    "done": "{{name}} is updated.",
+    "failed": "Update failed: {{error}}",
+    "check": "Check for updates",
+    "manual": "Run <code>{{command}}</code> in a terminal to update."
   }
 }

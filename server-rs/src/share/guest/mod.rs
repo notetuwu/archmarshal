@@ -16,11 +16,10 @@
 // Every request: its Host, Origin and where the browser says it comes from are checked first.
 //
 // The parts: handle.rs (one request), checks.rs (where it comes from), files.rs (the page and its rules), send.rs
-// (answers and files), upload.rs (uploads streamed on), link.rs (the pipes to Archmarshal), main.rs (the process).
+// (answers and files), upload.rs (uploads streamed on), link.rs (the pipes to Archmarshal); the process itself is front_child.rs.
 pub mod checks;
 pub mod files;
 pub mod handle;
 pub mod link;
-pub mod main;
 pub mod send;
 pub mod upload;

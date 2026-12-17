@@ -37,15 +37,10 @@ pub async fn handle_drive_shares(req: &Rc<Req>, local: bool) -> Handled {
     todo!()
 }
 pub use api::mail::wire_share_mail;
+pub use front_child::guest_main;
 pub use funnel::close_funnel;
 pub use funnel::restore_funnel;
 /// The port the API listens on, told once it does.
 pub use server::{api_port, set_api_port, shares_changed, stop_share_server};
 /// A folder of a drive was moved or renamed: its shares follow.
-pub fn follow_move(drive: &str, from: &str, to: &str) {
-    todo!()
-}
-/// The guests' program itself (`archmarshal --locked guest`): started locked, speaks over its pipes.
-pub fn guest_main() {
-    todo!()
-}
+pub use store::follow_move;

@@ -36,28 +36,11 @@ pub mod wire;
 pub async fn handle_drive_shares(req: &Rc<Req>, local: bool) -> Handled {
     todo!()
 }
-pub fn wire_share_mail() {
-    todo!()
-}
-pub async fn close_funnel() {
-    todo!()
-}
-pub async fn restore_funnel() {
-    todo!()
-}
+pub use api::mail::wire_share_mail;
+pub use funnel::close_funnel;
+pub use funnel::restore_funnel;
 /// The port the API listens on, told once it does.
-pub fn set_api_port(port: u16) {
-    todo!()
-}
-pub fn api_port() -> u16 {
-    todo!()
-}
-pub async fn stop_share_server() {
-    todo!()
-}
-pub async fn shares_changed() -> Res {
-    todo!()
-}
+pub use server::{api_port, set_api_port, shares_changed, stop_share_server};
 /// A folder of a drive was moved or renamed: its shares follow.
 pub fn follow_move(drive: &str, from: &str, to: &str) {
     todo!()

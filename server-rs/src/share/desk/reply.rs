@@ -32,13 +32,41 @@ pub struct Ask {
 /// for is about.
 #[derive(Clone, Debug)]
 pub enum Reply {
-    Json { status: u16, body: Value, cookies: Option<Vec<String>>, who: Option<String> },
-    File { full: String, download: bool, who: String },
-    Preview { full: String, who: String },
-    Bytes { bytes: Vec<u8>, kind: String, keep: u64, who: String },
-    List { folder: String, rel: String, q: String, folders: bool, upload: bool, may: GuestMay, who: String, etags: bool },
+    Json {
+        status: u16,
+        body: Value,
+        cookies: Option<Vec<String>>,
+        who: Option<String>,
+    },
+    File {
+        full: String,
+        download: bool,
+        who: String,
+    },
+    Preview {
+        full: String,
+        who: String,
+    },
+    Bytes {
+        bytes: Vec<u8>,
+        kind: String,
+        keep: u64,
+        who: String,
+    },
+    List {
+        folder: String,
+        rel: String,
+        q: String,
+        folders: bool,
+        upload: bool,
+        may: GuestMay,
+        who: String,
+        etags: bool,
+    },
     Code,
-    Body { who: String },
+    Body {
+        who: String,
+    },
 }
 
 /// An error written for a guest to read, with its status.

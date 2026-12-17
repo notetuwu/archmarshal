@@ -2,7 +2,7 @@
 import path from "node:path";
 import type { CodeAllow } from "../../shared/code";
 import { screenOf, type TurnRequest } from "../chat";
-import { readChat } from "../store";
+import { chatInfo } from "../store";
 import { talkOf } from "../talk";
 
 /** A turn as a page asks for it (the body of POST /api/chat and /api/runs), checked; or what's wrong with it. */
@@ -33,7 +33,7 @@ export function turnOf(b: any): TurnRequest | string {
         {
           folder: path.resolve(b.code.folder),
           allow: (["ask", "edits", "all", "plan"].includes(b.code.allow) ||
-          (b.code.allow === "loop" && typeof b.chatId === "string" && readChat(b.chatId)?.loop)
+          (b.code.allow === "loop" && typeof b.chatId === "string" && chatInfo(b.chatId)?.loop)
             ? b.code.allow
             : "ask") as CodeAllow,
         }

@@ -1,8 +1,7 @@
 // A visitor's question answered: invites, codes, signing out, the theme, and then (signed in) the guest's Drive and
 // their own links for apps.
 import fsp from "node:fs/promises";
-import path from "node:path";
-import { DATA } from "../../store";
+import { wallpaperFile } from "../../http/wallpaper";
 import { appVisitor, guestOf } from "../access";
 import { LIMITS, take } from "../limits";
 import { deliverMail } from "../mail";
@@ -112,13 +111,14 @@ export async function answer(a: Ask, url: URL, say: (who: string) => void): Prom
     return json(200, { email: g.email }, g.email, known === g.email ? undefined : [device(g.email)]);
   const wall = p.match(/^\/api\/wallpaper\/(dark|light)\.(jpe?g|png|webp|gif)$/);
   if (wall && method === "GET") {
-    const bytes = await fsp.readFile(path.join(DATA, `wallpaper-${wall[1]}.${wall[2]}`)).catch(() => {
-      throw no(404, "That file isn't there.");
-    });
+    // (A large one goes smaller and as WebP, as to the owner's page: http/wallpaper.ts.)
+    const f = await wallpaperFile(wall[1] as "dark" | "light", wall[2]);
+    const bytes = f && (await fsp.readFile(f.file).catch(() => null));
+    if (!f || !bytes) throw no(404, "That file isn't there.");
     return {
       do: "bytes",
       bytes,
-      type: wall[2].startsWith("jp") ? "image/jpeg" : `image/${wall[2]}`,
+      type: f.type,
       keep: 300,
       who: g.email,
     };

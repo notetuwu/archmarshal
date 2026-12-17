@@ -37,6 +37,11 @@ export class Busy extends Error {
   }
 }
 
+/** Two lists alike: most events leave them as they were (the same list, or none), so they're only written out to be
+ *  compared when they're two lists of the same length. */
+const sameList = (a?: object[], b?: object[]) =>
+  a === b || (!!a && !!b && a.length === b.length && JSON.stringify(a) === JSON.stringify(b));
+
 export function tell(chatId: string, patch: Partial<ChatRun>) {
   const had = states.get(chatId),
     now: ChatRun = { ...(had || { chatId, state: "idle", since: Date.now() }), ...patch };
@@ -48,8 +53,8 @@ export function tell(chatId: string, patch: Partial<ChatRun>) {
     had.state === now.state &&
     had.doing === now.doing &&
     had.since === now.since &&
-    JSON.stringify(had.queue || []) === JSON.stringify(now.queue || []) &&
-    JSON.stringify(had.helpers || []) === JSON.stringify(now.helpers || [])
+    sameList(had.queue, now.queue) &&
+    sameList(had.helpers, now.helpers)
   )
     return;
   states.set(chatId, now);

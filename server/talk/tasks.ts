@@ -3,7 +3,7 @@ import type { CodeAllow, CodeStep } from "../../shared/code";
 import type { Chat } from "../../shared/types";
 import * as projects from "../projects";
 import { lastAnswer, runStates } from "../runs";
-import { allChats, readChat } from "../store";
+import { type ChatInfo, chatInfo, chatInfos, readChat } from "../store";
 
 export const MAX_STARTS = 4;
 /** The tasks each conversation started (by its chat), as far as this server knows; read from the chats once. */
@@ -12,7 +12,7 @@ export function tasksOf(conductor: string): Set<string> {
   let s = started.get(conductor);
   if (!s) {
     s = new Set(
-      allChats()
+      chatInfos()
         .filter((c) => c.startedBy === conductor)
         .map((c) => c.id),
     );
@@ -40,7 +40,7 @@ export function whereOf(me: Chat) {
 /** The task a model means: by its id (or the start of it), or its title. */
 export function pick(conductor: string, said: unknown): Chat {
   const q = String(said || "").trim(),
-    all = [...tasksOf(conductor)].map((id) => readChat(id)).filter((c): c is Chat => !!c);
+    all = [...tasksOf(conductor)].map(chatInfo).filter((c): c is ChatInfo => !!c);
   if (!q) throw new Error("Say which task: its id or its title (tasks_list).");
   const hit =
     all.find((c) => c.id === q) ||
@@ -48,8 +48,9 @@ export function pick(conductor: string, said: unknown): Chat {
     all
       .filter((c) => c.id.startsWith(q) || c.title.toLowerCase().includes(q.toLowerCase()))
       .find((_, i, l) => l.length === 1);
-  if (!hit) throw new Error(`There is no task "${q.slice(0, 80)}". tasks_list shows the ones there are.`);
-  return hit;
+  const chat = hit && readChat(hit.id);
+  if (!chat) throw new Error(`There is no task "${q.slice(0, 80)}". tasks_list shows the ones there are.`);
+  return chat;
 }
 
 /** The step a task waits on the person for, if any (saved with the chat while it asks). */
@@ -98,8 +99,8 @@ export function newsOf(conductor: string, taskId: string): { text: string; title
  *  make a model on this computer read everything again whenever a task moves on (chat.ts, `note`). */
 export function tasksNow(me: Chat): string {
   const now = [...tasksOf(me.id)]
-    .map((id) => readChat(id))
-    .filter((c): c is Chat => !!c)
+    .map(chatInfo)
+    .filter((c): c is ChatInfo => !!c)
     .slice(-8)
     .map((c) => `- ${c.id.slice(0, 8)} "${c.title}": ${stateOf(c.id).state}`);
   return now.length ? `Your tasks so far:\n${now.join("\n")}` : "";

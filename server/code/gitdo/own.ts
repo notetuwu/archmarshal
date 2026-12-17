@@ -1,8 +1,8 @@
 // For Archmarshal's own tools (server/own/git), as `gitForOwn`: what they may read and do in a repository.
 // The same functions as the Source control tab's, so the same refusals and messages apply. Only these doings: nothing
 // that throws changes away, resets, deletes a branch, amends, merges or reverts is reachable from here.
-import fs from "node:fs";
 import { Bad, WIN, rootOf, at, git, busy } from "./run";
+import { fileStart } from "./file-start";
 import { why } from "./said";
 import { repoOf } from "./repo";
 import { status, branches } from "./status";
@@ -39,15 +39,9 @@ async function fileDiff(root: string, raw: unknown, staged: boolean, max: number
   const { full, rel } = at(root, raw);
   const tracked = (await git(root, ["ls-files", "--error-unmatch", "--", rel], { read: true, timeout: 5000 })).ok;
   if (!tracked && !staged) {
-    let text = "";
-    try {
-      const st = fs.statSync(full);
-      if (!st.isFile()) return "";
-      const buf = fs.readFileSync(full);
-      text = buf.subarray(0, 8000).includes(0) ? "(a binary file)" : lf(buf.toString("utf8"));
-    } catch {
-      return "";
-    }
+    const got = await fileStart(full, Infinity);
+    if (!got) return "";
+    const text = got.bytes.subarray(0, 8000).includes(0) ? "(a binary file)" : lf(got.bytes.toString("utf8"));
     return `(a new file, not in git yet)\n${text.length > max ? `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en")} more characters)` : text}`;
   }
   const r = await git(

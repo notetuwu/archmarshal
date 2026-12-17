@@ -5,7 +5,7 @@ import { findModel } from "../../ai";
 import { canCode } from "../../code/harness";
 import * as projects from "../../projects";
 import { projectsChanged, startRun } from "../../runs";
-import { newChat, readChat, readSettings, writeChat } from "../../store";
+import { chatInfo, newChat, readChat, readSettings, writeChat } from "../../store";
 import type { OwnContext, OwnResult, OwnTool, Proposal } from "../tools";
 import { Refused } from "../where";
 import { me, pickProject, turnFor } from "./pick";
@@ -111,7 +111,7 @@ export const start: OwnTool = {
       const t = turnOf(ctx.chatId);
       if (t.starts >= MAX_STARTS) throw new Refused(`At most ${MAX_STARTS} chats can be started in one turn.`);
       t.starts++;
-      const from = { chatId: self.id, title: readChat(self.id)?.title || self.title };
+      const from = { chatId: self.id, title: chatInfo(self.id)?.title || self.title };
       let id: string;
       if (pj)
         id = await projects.newProjectChat(pj.id, {

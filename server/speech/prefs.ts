@@ -18,7 +18,13 @@ export interface Prefs {
   rate: number;
   auto: boolean;
 }
+/** As last read or written (only Archmarshal writes the file): a sentence read aloud asks several times. */
+let kept: Prefs | null = null;
 export function prefs(): Prefs {
+  kept ??= readPrefs();
+  return { ...kept };
+}
+function readPrefs(): Prefs {
   let p: Partial<Prefs> = {};
   try {
     p = JSON.parse(fs.readFileSync(PREFS, "utf8"));
@@ -40,6 +46,7 @@ export function clampRate(r: unknown): number {
 }
 export function writePrefs(p: Prefs) {
   fs.mkdirSync(path.dirname(PREFS), { recursive: true });
+  kept = null;
   fs.writeFileSync(PREFS, JSON.stringify(p));
 }
 

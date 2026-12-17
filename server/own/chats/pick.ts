@@ -4,7 +4,7 @@ import type { CodeAllow } from "../../../shared/code";
 import type { Project } from "../../../shared/projects";
 import type { Chat } from "../../../shared/types";
 import * as projects from "../../projects";
-import { allChats, readChat, readSettings } from "../../store";
+import { type ChatInfo, chatInfos, readChat, readSettings } from "../../store";
 import type { OwnContext } from "../tools";
 import { Refused } from "../where";
 import { text, projectOf, modelOf } from "./helpers";
@@ -31,23 +31,26 @@ export function pickChat(me: Chat | null, said: unknown): Chat {
   if (!q) throw new Refused("Say which chat: its id or its title (chats_list).");
   const exact = readChat(q);
   if (exact) return exact;
-  const all = allChats(),
+  const all = chatInfos(),
     low = q.toLowerCase();
-  const near = (l: Chat[]) => [
+  const near = (l: ChatInfo[]) => [
     l.filter((c) => me && c.startedBy === me.id),
     l.filter((c) => me?.project && c.project === me.project),
     l,
   ];
-  const one = (l: Chat[]) => (l.length === 1 ? l[0] : undefined);
-  const byId = q.length >= 6 ? one(all.filter((c) => c.id.startsWith(q))) : undefined;
+  const one = (l: ChatInfo[]) => (l.length === 1 ? l[0] : undefined);
+  // (Found by its info, then read whole, as the callers want it.)
+  const whole = (c?: ChatInfo) => (c ? readChat(c.id) : null);
+  const byId = q.length >= 6 ? whole(one(all.filter((c) => c.id.startsWith(q)))) : null;
   if (byId) return byId;
   for (const l of near(all.filter((c) => c.title.toLowerCase() === low)))
     if (l.length) {
-      if (l.length === 1) return l[0];
+      const c = whole(one(l));
+      if (c) return c;
       break;
     }
   for (const l of near(all.filter((c) => c.title.toLowerCase().includes(low)))) {
-    const c = one(l);
+    const c = whole(one(l));
     if (c) return c;
   }
   const many = all.filter((c) => c.title.toLowerCase().includes(low)).length;

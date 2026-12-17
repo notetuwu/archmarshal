@@ -2,14 +2,14 @@
 // who waits for whom (the waiting itself too).
 import type { Chat } from "../../../shared/types";
 import { runDone, runStates } from "../../runs";
-import { readChat } from "../../store";
+import { type ChatInfo, chatInfo } from "../../store";
 import { Refused } from "../where";
 import { MAX_WAIT } from "./helpers";
 
 /** How many chats stand above this one (the one that started it, the one that started that…). */
 export function levelOf(chat: Chat): number {
   let n = 0;
-  for (let c: Chat | null = chat; c?.startedBy && n < 10; n++) c = readChat(c.startedBy);
+  for (let c: Chat | ChatInfo | null = chat; c?.startedBy && n < 10; n++) c = chatInfo(c.startedBy);
   return n;
 }
 /** How many messages from other chats this chat got since the user last wrote in it: chats that keep messaging each

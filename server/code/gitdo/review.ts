@@ -1,11 +1,11 @@
 // A review of the changes by a model: what Commit would commit, shown with numbered lines; it answers what's wrong.
-import fs from "node:fs";
 import path from "node:path";
 import { askModel, findModel } from "../../ai";
 import { readSettings } from "../../store";
 import { keptAway } from "../ask";
 import type { GitReview } from "../../../src/code/git-types";
 import { Bad, git } from "./run";
+import { fileStart } from "./file-start";
 import { why } from "./said";
 import { repoOf } from "./repo";
 import { status } from "./status";
@@ -77,17 +77,11 @@ export async function review(root: string, b: any): Promise<GitReview> {
   const parts = diff ? numbered(diff.out) : [];
   // (A file git doesn't know yet has no diff: all of it is new.)
   for (const f of fresh) {
+    // (Only as much as is shown is read: up to 4 bytes a letter, and "\r\n" counted once. A folder, or gone: left out.)
+    const got = await fileStart(path.join(root, f.path), 8 * MAX_REVIEW_NEW + 8000);
     let text = "";
-    try {
-      const full = path.join(root, f.path),
-        size = fs.statSync(full).size;
-      if (size < 2_000_000) {
-        const raw = fs.readFileSync(full);
-        if (!raw.subarray(0, 8000).includes(0)) text = lf(raw.toString("utf8")).slice(0, MAX_REVIEW_NEW);
-      }
-    } catch {
-      /* a folder, or gone */
-    }
+    if (got && got.size < 2_000_000 && !got.bytes.subarray(0, 8000).includes(0))
+      text = lf(got.bytes.toString("utf8")).slice(0, MAX_REVIEW_NEW);
     if (!text) continue;
     const lines = text.split("\n");
     parts.push({

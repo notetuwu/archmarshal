@@ -14,8 +14,7 @@
 //
 //   GET /api/talk/:chatId/tasks         → [{chatId, title, state, doing}]: the tasks this chat started
 //   GET /api/talk/:chatId/news/:taskId  → {text, title}: what the conductor is told of a task now
-import type { Chat } from "../../shared/types";
-import { readChat } from "../store";
+import { type ChatInfo, chatInfo } from "../store";
 import { newsOf, stateOf, tasksOf } from "./tasks";
 
 export { talkLogged } from "./log";
@@ -32,8 +31,8 @@ export function handleTalk(method: string, p: string, json: (status: number, bod
   if (!m || method !== "GET") return false;
   if (m[2] === "tasks") {
     const list = [...tasksOf(m[1])]
-      .map((id) => readChat(id))
-      .filter((c): c is Chat => !!c)
+      .map(chatInfo)
+      .filter((c): c is ChatInfo => !!c)
       .map((c) => ({ chatId: c.id, title: c.title, ...stateOf(c.id) }));
     json(200, list);
     return true;

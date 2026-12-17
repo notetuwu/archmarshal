@@ -5,6 +5,23 @@ import { type Mark, MAX_TEXT, Bad } from "./common";
 import { at } from "./inside";
 import { git, repoOf } from "./git";
 
+/** Whether a text file's first lines end in "\r\n" (read only the start, not all of it). */
+async function startsWithCrlf(full: string): Promise<boolean> {
+  const h = await fs.promises.open(full, "r").catch(() => null);
+  if (!h) return false; // (not here anymore)
+  try {
+    const st = await h.stat();
+    if (!st.isFile() || st.size > MAX_TEXT) return false;
+    const buf = Buffer.alloc(Math.min(st.size, 65_536)),
+      { bytesRead } = await h.read(buf, 0, buf.length, 0);
+    return buf.subarray(0, bytesRead).includes("\r\n");
+  } catch {
+    return false;
+  } finally {
+    await h.close().catch(() => {});
+  }
+}
+
 // ---- Git's history -----------------------------------------------------------------------------------------------------
 
 const COMMIT = "%H%x1f%h%x1f%s%x1f%an%x1f%at";
@@ -103,14 +120,8 @@ export async function show(root: string, query: URLSearchParams): Promise<GitSho
   ]);
   const bad = (t: string) => t.includes("\0") || t.length > MAX_TEXT * 2;
   if ((a.ok && bad(a.out)) || (b?.ok && bad(b.out))) return { ...out, binary: true };
-  // (The same line endings as the file here has, as with `head`.)
-  let crlf = false;
-  try {
-    const st = fs.statSync(f.full);
-    crlf = st.isFile() && st.size <= MAX_TEXT && fs.readFileSync(f.full).includes("\r\n");
-  } catch {
-    /* not here anymore */
-  }
+  // (The same line endings as the file here has, as with `head`: its start says which.)
+  const crlf = await startsWithCrlf(f.full);
   const fit = (t: string) => (crlf && !t.includes("\r\n") ? t.replace(/\n/g, "\r\n") : t);
   if (a.ok) out.text = fit(a.out);
   if (b?.ok) out.before = fit(b.out);

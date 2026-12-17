@@ -21,5 +21,6 @@ export {
 } from "./host";
 export { isPage } from "./names";
 export { projectOf } from "./project";
+export { sameProject } from "./same";
 export { Fence } from "./Fence";
 export { FilePanel } from "./FilePanel";

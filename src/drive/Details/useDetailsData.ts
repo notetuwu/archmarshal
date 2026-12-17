@@ -3,7 +3,7 @@
 // parent's listing. Each read again when files changed (`version`).
 import { useEffect, useState } from "react";
 import type { DriveActivityEvent, DriveEntry } from "../../../shared/drive";
-import { activityGet, get, q, shareCovering, type ShareView } from "../api";
+import { activityGet, listFolder, shareCovering, type ShareView } from "../api";
 import { GUEST } from "../guest";
 import type { DetailsInfo } from "./types";
 
@@ -65,7 +65,7 @@ export function useDetailsData(drive: string, info: DetailsInfo, isDir: boolean,
       return;
     }
     let live = true;
-    get<{ entries: DriveEntry[] }>(`/list${q(drive)}&dir=${encodeURIComponent(rel)}`).then(
+    listFolder(drive, rel).then(
       (r) => {
         if (live)
           setCounts({ dirs: r.entries.filter((e) => e.dir).length, files: r.entries.filter((e) => !e.dir).length });
@@ -86,7 +86,7 @@ export function useDetailsData(drive: string, info: DetailsInfo, isDir: boolean,
       return;
     }
     let live = true;
-    get<{ entries: DriveEntry[] }>(`/list${q(drive)}&dir=${encodeURIComponent(where)}`).then(
+    listFolder(drive, where).then(
       (r) => {
         if (live) setBgEntry(r.entries.find((e) => e.name === name) || null);
       },

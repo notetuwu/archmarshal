@@ -20,7 +20,8 @@ sharp.unblock({
 sharp.cache(false);
 
 /** One picture to draw. `square`: a thumbnail, cut to a square of `side`; else the whole picture, `side` on its longer
- *  side at most. `pixels`: a picture of more than this isn't unpacked (a small file can claim to be a huge one). */
+ *  side at most. `pixels`: a picture of more than this isn't unpacked (a small file can claim to be a huge one).
+ *  `webp`: a WebP (which keeps see-through parts) in place of a JPEG (the wallpaper, server/http/wallpaper.ts). */
 export interface Job {
   id: number;
   bytes: Uint8Array;
@@ -29,19 +30,17 @@ export interface Job {
   square: boolean;
   pixels: number;
   seconds: number;
+  webp?: boolean;
 }
 
-async function draw({ bytes, heic, side, square, pixels, seconds }: Job): Promise<Buffer> {
+async function draw({ bytes, heic, side, square, pixels, seconds, webp }: Job): Promise<Buffer> {
   const size = { fit: square ? ("cover" as const) : ("inside" as const), withoutEnlargement: true },
     quality = square ? 82 : 88;
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (!heic)
-    return sharp(buffer, { animated: false, limitInputPixels: pixels })
-      .rotate()
-      .resize(side, side, size)
-      .jpeg({ quality })
-      .timeout({ seconds })
-      .toBuffer();
+  if (!heic) {
+    const img = sharp(buffer, { animated: false, limitInputPixels: pixels }).rotate().resize(side, side, size);
+    return (webp ? img.webp({ quality: 82 }) : img.jpeg({ quality })).timeout({ seconds }).toBuffer();
+  }
   // (Neither sharp's own build, which reads AVIF only of that family, nor the browser can show HEIC: libheif, compiled to
   // WebAssembly.)
   const decode = require("heic-decode"),

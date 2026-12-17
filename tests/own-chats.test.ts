@@ -217,7 +217,7 @@ async function main() {
     /can't start more/,
   );
   ok("nothing asked for what's refused", asked.length === 0, asked.join(" | "));
-  const before = store.allChats().length;
+  const before = store.chatInfos().length;
   const notStarted = await callOwn(
     "chat_start",
     { message: "Say OK.", project: "[TEST] Alpha", model: "claude-code::haiku", title: "[TEST] would be" },
@@ -231,7 +231,11 @@ async function main() {
     ),
     asked[0],
   );
-  ok("start: no makes nothing", store.allChats().length === before && /said no/.test(notStarted.text), notStarted.text);
+  ok(
+    "start: no makes nothing",
+    store.chatInfos().length === before && /said no/.test(notStarted.text),
+    notStarted.text,
+  );
 
   // ---- Sending and stopping: asked, unless it's this chat's own work ----
   asked.length = 0;
@@ -360,7 +364,8 @@ async function main() {
       ctx("chat"),
       yes,
     );
-    const pear = store.allChats().find((c) => c.title === "[TEST] pear");
+    const pearId = store.chatInfos().find((c) => c.title === "[TEST] pear")?.id,
+      pear = pearId ? store.readChat(pearId) : null;
     ok(
       "start (plain, waited for): made, marked as from the asker, answered",
       !!pear &&

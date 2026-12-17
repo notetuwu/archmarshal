@@ -6,7 +6,7 @@ import type { GitFile, GitStatus } from "../../../src/code/git-types";
 import { keptAway } from "../../code/ask";
 import { gitForOwn as G } from "../../code/gitdo";
 import { projectList, readProject } from "../../projects";
-import { readChat } from "../../store";
+import { chatInfo, readChat } from "../../store";
 import type { OwnContext } from "../tools";
 import { Refused } from "../where";
 
@@ -46,7 +46,7 @@ export const FOLDER = str(
 export function projectFor(said: unknown, ctx: OwnContext): Project {
   const q = text(said, 500);
   if (!q) {
-    const mine = readChat(ctx.chatId)?.project,
+    const mine = chatInfo(ctx.chatId)?.project,
       p = mine ? readProject(mine) : null;
     if (p) return p;
     throw new Refused("Say which project: its name or id (projects_list lists them).");

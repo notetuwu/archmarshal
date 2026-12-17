@@ -3,14 +3,15 @@
 import { askConfirm } from "../Ask";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, Download, MessageCircleQuestion, TriangleAlert } from "lucide-react";
-import type { Action, Card, Row } from "../../shared/protocol";
+import { TriangleAlert } from "lucide-react";
+import type { Action, Card } from "../../shared/protocol";
 import type { ActionResult } from "../../shared/types";
 import { post } from "../api";
 import { screenNow } from "../appViews";
 import { Avatar } from "../Avatar";
 import { AppIcon } from "../icons";
 import { act, type CardHost } from "./act";
+import { CardButtons, CardRow } from "./CardRow";
 import { Chips } from "./Chips";
 import { MapView } from "./MapView";
 
@@ -54,67 +55,10 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
     }
     setBusy("");
   };
-  const Buttons = ({ actions, row }: { actions?: Action[]; row?: number }) =>
-    actions?.length ? (
-      <>
-        {actions.map((a, i) => {
-          const key = `${row ?? "c"}-${i}`,
-            small = row != null;
-          return (
-            <button
-              key={i}
-              className={small ? "link-btn" : `btn${a.primary ? " primary" : ""}`}
-              disabled={!!busy}
-              onClick={() => press(a, key, row, i)}
-            >
-              {a.do === "download" && <Download />}
-              {a.do === "ask" && <MessageCircleQuestion />}
-              {busy === key ? t("card.working") : a.label}
-              {(a.do === "open" || (a.do === "call" && a.primary)) && <ArrowRight />}
-            </button>
-          );
-        })}
-      </>
-    ) : null;
-
   const rows = card.rows || [],
     limit = card.rowsShown || 8,
     shown = all ? rows : rows.slice(0, limit);
   const top = Math.max(1, ...(card.bars || []).map((b) => Number(b.value) || 0));
-  const RowView = ({ r, i }: { r: Row; i: number }) => (
-    <li className={r.avatar ? "badged faced" : r.badge ? "badged" : ""}>
-      {r.avatar ? (
-        <Avatar name={String(r.avatar)} />
-      ) : (
-        r.badge && <span className="n">{String(r.badge).slice(0, 3)}</span>
-      )}
-      <div>
-        <div className="row-top">
-          <b className={r.quiet ? "quiet" : ""}>
-            {r.link && /^https?:\/\//i.test(r.link) ? (
-              <a href={r.link} target="_blank" rel="noreferrer">
-                {r.title}
-              </a>
-            ) : (
-              r.title
-            )}{" "}
-            <Chips chips={r.chips} />
-          </b>
-          {r.right && <span className="when">{r.right}</span>}
-        </div>
-        {r.sub && <span className="row-sub">{r.sub}</span>}
-        {(r.lines || []).filter(Boolean).map((l, n) => (
-          <small key={n}>{l}</small>
-        ))}
-        {!!r.actions?.length && (
-          <span className="trip-acts">
-            <Buttons actions={r.actions} row={i} />
-          </span>
-        )}
-      </div>
-    </li>
-  );
-
   return (
     <div className="card">
       <div className="card-head">
@@ -165,7 +109,7 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
           {rows.length > 0 && (
             <ol className={`stays${card.map ? "" : " wide"}`}>
               {shown.map((r, i) => (
-                <RowView key={i} r={r} i={i} />
+                <CardRow key={i} r={r} i={i} busy={busy} press={press} />
               ))}
             </ol>
           )}
@@ -189,7 +133,7 @@ export function CardView({ card: first, host }: { card: Card; host: CardHost }) 
             </small>
           )}
           <span className="fill" />
-          <Buttons actions={card.actions} />
+          <CardButtons actions={card.actions} busy={busy} press={press} />
         </div>
       )}
     </div>

@@ -1,9 +1,8 @@
 // Finding chats and reading one: chats_list and chat_read.
 import type { Project } from "../../../shared/projects";
-import type { Chat } from "../../../shared/types";
 import * as projects from "../../projects";
 import { lastAnswer } from "../../runs";
-import { allChats, listChats } from "../../store";
+import { type ChatInfo, chatInfos, listChats } from "../../store";
 import { askingOf, askWords } from "../../talk";
 import type { OwnTool } from "../tools";
 import { text, str, yes, stateOf, stateWords, modelOf, when, projectOf, quote } from "./helpers";
@@ -53,8 +52,8 @@ export const list: OwnTool = {
       for (const h of hits) if (h.snippet) snippets.set(h.id, h.snippet);
     }
     const want = text(a.state),
-      all = allChats();
-    const fit = (ids ? ids.map((id) => all.find((c) => c.id === id)).filter((c): c is Chat => !!c) : all).filter(
+      all = chatInfos();
+    const fit = (ids ? ids.map((id) => all.find((c) => c.id === id)).filter((c): c is ChatInfo => !!c) : all).filter(
       (c) => {
         if (only === "none" && c.project) return false;
         if (only && only !== "none" && c.project !== only.id) return false;
@@ -71,7 +70,7 @@ export const list: OwnTool = {
       const bits = [
         stateWords(c.id),
         c.project ? `project "${names.get(c.project) || "?"}"` : "no project",
-        ...(modelOf(c) ? [`model ${modelOf(c)}`] : []),
+        ...(c.model ? [`model ${c.model}`] : []),
         `last active ${when(c.updatedAt)}`,
         ...(c.startedBy ? [`started by ${c.startedBy === ctx.chatId ? "this chat" : `chat ${c.startedBy}`}`] : []),
         ...(c.place?.kind === "worktree" && !c.place.ended

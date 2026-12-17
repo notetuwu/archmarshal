@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { LoopRound } from "../../shared/loop";
 import { ports } from "../share";
-import { allChats, readChat } from "../store";
+import { chatInfo, chatInfos } from "../store";
 import { ACTIVE, cutTo, Failed, LOOPS, Stopped, WORKING, type Entry } from "./base";
 import { build } from "./build";
 import { check } from "./check";
@@ -159,17 +159,13 @@ function takeUp() {
   // (What's kept for chats that were deleted meanwhile, their pictures above all, goes.)
   try {
     for (const name of fs.readdirSync(LOOPS))
-      if (/^[\w-]{6,40}$/.test(name) && !readChat(name))
+      if (/^[\w-]{6,40}$/.test(name) && !chatInfo(name))
         fs.rmSync(path.join(LOOPS, name), { recursive: true, force: true });
   } catch {
     /* none yet */
   }
-  for (const chat of allChats()) {
-    if (
-      !chat.loop ||
-      !(ACTIVE.includes(chat.loop.status) || chat.loop.status === "paused") ||
-      entries.get(chat.id)?.driving
-    )
+  for (const chat of chatInfos()) {
+    if (!chat.loop || !(ACTIVE.includes(chat.loop) || chat.loop === "paused") || entries.get(chat.id)?.driving)
       continue;
     const e = entryOf(chat.id);
     if (!e || e.loop.status === "paused") continue;

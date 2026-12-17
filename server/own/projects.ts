@@ -6,7 +6,7 @@ import path from "node:path";
 import { places } from "../code/workspace";
 import { makeProject, projectList, renameProject } from "../projects";
 import { runStates } from "../runs";
-import { DATA, readChat } from "../store";
+import { DATA, chatInfo } from "../store";
 import type { OwnResult, OwnTool, Proposal } from "./tools";
 import { naturalPlaces, placeOf, Refused } from "./where";
 import { known, text, str, madeOf, changed, pick } from "./project-pick";
@@ -154,7 +154,7 @@ const chats: OwnTool = {
     const p = pick(a.project),
       runs = new Map(runStates().map((r) => [r.chatId, r]));
     const rows = p.chats
-      .map((id) => readChat(id))
+      .map((id) => chatInfo(id))
       .filter((c) => !!c && c.project === p.id)
       .slice(0, 40)
       .map((c) => {

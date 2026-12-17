@@ -2,7 +2,7 @@
 // app's own tools (own/tools.ts) and the other chats, each with its label in the tense it's in.
 import type { CodeStep } from "../../../shared/code";
 import { ownLabel } from "../../own/tools";
-import { readChat } from "../../store";
+import { chatInfo } from "../../store";
 import { cut, OURS, short } from "./common";
 import type { Tense } from "./describe";
 
@@ -103,7 +103,7 @@ export function describeOurs(step: CodeStep, tool: string, i: any, tense: Tense)
     // The other chats (own/chats.ts, which code chats had first): seen, messaged, started, shown as before.
     step.kind = "agent";
     const name = tool.slice(OURS.length),
-      title = typeof i.chat === "string" && i.chat ? short(readChat(i.chat)?.title || i.chat, 50) : "";
+      title = typeof i.chat === "string" && i.chat ? short(chatInfo(i.chat)?.title || i.chat, 50) : "";
     const w = CHAT_WORDS[name];
     step.label = !w
       ? name

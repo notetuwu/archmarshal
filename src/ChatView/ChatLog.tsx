@@ -1,23 +1,22 @@
 // The conversation: the messages (theirs, the loop's round marks, the answers), the question that waits at its end,
 // the foot with the message box, and the artifact panel beside it.
+import "./chatlog.css";
 import { useTranslation } from "react-i18next";
 import { VolumeX } from "lucide-react";
 import { FilePanel } from "../artifacts";
 import { HelperMapHost } from "../code/Helpers";
-import { roundTitle } from "../loop/loop";
-import { RoundMark } from "../loop/LoopParts";
 import { zipNameOf } from "./helpers";
-import { Answer } from "./Answer";
-import { Asked } from "./Asked";
 import { Composer } from "./Composer";
+import { MessageRow } from "./MessageRow";
 import type { ChatCtx } from "./useChat";
+import { useRowHost } from "./useRowHost";
 
 export function ChatLog({ c }: { c: ChatCtx }) {
   const { t } = useTranslation("chat");
   const { side, art, code, hidden, id, helperMap, quietChat, loop, loud, toggleLoud, log, stick, messages } = c;
-  const { canRetry, retry, canEdit, editing, setEditing, resend, apps, arts, hush, model, onOpenApp } = c;
-  const { onAppChanged, pick, send, canFork, forking, forkAt, readKey, toEnd, queued, notice, talk } = c;
+  const { canRetry, canEdit, editing, apps, arts, hush, canFork, forking, readKey, toEnd, queued, notice, talk } = c;
   const { setArtPanel, artFile, project, artShow, openFile, sawPage, closeArt, title } = c;
+  const { acts, host } = useRowHost(c);
   return (
     <div
       className={`chat${side ? " side" : ""}${art ? " with-art" : ""}${code.on ? " coding" : ""}`}
@@ -46,54 +45,26 @@ export function ChatLog({ c }: { c: ChatCtx }) {
             }}
           >
             <div className="chat-col">
-              {messages.map((m, i) =>
-                m.role === "user" ? (
-                  roundTitle(m.from) ? (
-                    <RoundMark key={i} m={m} />
-                  ) : (
-                    <Asked
-                      key={i}
-                      m={m}
-                      retry={canRetry(i) ? () => retry(i) : undefined}
-                      edit={
-                        canEdit(i)
-                          ? {
-                              on: editing === i,
-                              coding: code.on,
-                              start: () => setEditing(i),
-                              cancel: () => setEditing(null),
-                              send: (said) => resend(i, said),
-                            }
-                          : undefined
-                      }
-                    />
-                  )
-                ) : (
-                  <Answer
-                    key={i}
-                    at={i}
-                    m={m}
-                    apps={apps}
-                    arts={arts}
-                    quiet={hush}
-                    host={
-                      id.current
-                        ? {
-                            chatId: id.current,
-                            model,
-                            onOpenApp,
-                            onAppChanged,
-                            onFocus: pick,
-                            onSay: (t) => send(t, []),
-                          }
-                        : null
-                    }
-                    fork={canFork(i) ? { busy: forking, go: () => void forkAt(i) } : undefined}
-                    readKey={`${readKey}:${i}`}
-                    onGrow={toEnd}
-                  />
-                ),
-              )}
+              {messages.map((m, i) => (
+                <MessageRow
+                  key={i}
+                  m={m}
+                  at={i}
+                  acts={acts}
+                  retry={m.role === "user" && canRetry(i)}
+                  edit={m.role === "user" && canEdit(i)}
+                  editing={editing === i}
+                  coding={code.on}
+                  fork={m.role === "assistant" && canFork(i)}
+                  forking={forking}
+                  apps={apps}
+                  arts={arts}
+                  host={host}
+                  quiet={hush}
+                  readKey={readKey}
+                  onGrow={toEnd}
+                />
+              ))}
               {/* A question that waits for an answer is part of the conversation, at its end: the chat scrolls to it. */}
               {code.ask.dock}
             </div>

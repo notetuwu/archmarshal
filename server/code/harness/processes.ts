@@ -1,6 +1,7 @@
 // The harness's processes: ended with everything they started, all of them when the server ends; and the harness
 // started outside a turn, to be asked something (side).
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
+import { splitLines } from "./split-lines";
 
 /** The session to go on with isn't there (it was made with another model's config, or cleaned away). */
 export class NoSession extends Error {}
@@ -87,18 +88,14 @@ export function side(
   const stop = () => killTree(child);
   running.add(child);
   signal?.addEventListener("abort", stop);
-  child.stdout.on("data", (chunk) => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const text = buf.slice(0, i);
-      buf = buf.slice(i + 1);
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    buf = splitLines(buf, chunk, (text) => {
       try {
         onLine(JSON.parse(text), write, end);
       } catch {
         /* not JSON */
       }
-    }
+    });
   });
   child.stderr.on("data", (chunk) => {
     stderr = (stderr + chunk).slice(-4000);

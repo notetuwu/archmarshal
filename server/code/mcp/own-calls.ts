@@ -1,5 +1,5 @@
 // The calls of the browser's and the loop's tools.
-import { readChat } from "../../store";
+import { chatInfo } from "../../store";
 import { loopItem, loopListText, loopNote, loopSaysDone, loopShot } from "../../loop";
 import * as browser from "../browser";
 import { Refused, type Content, type Token } from "./common";
@@ -77,7 +77,7 @@ export async function ownCall(t: Token, name: string, a: any): Promise<string | 
     return null;
   }
   if (name.startsWith("loop_")) {
-    if (!loopListText(t.chatId) && !readChat(t.chatId)?.loop)
+    if (!loopListText(t.chatId) && !chatInfo(t.chatId)?.loop)
       throw new Refused("This chat isn't in Keep going: there is no checklist to note anything on.");
     if (name === "loop_note") {
       const text = String(a?.text || "").trim();

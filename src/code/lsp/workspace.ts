@@ -31,9 +31,10 @@ export class Files extends Workspace {
   ) {
     super(client);
   }
+  /** The files by keyOf(uri) (the first one of a key): getFile is asked for every request and notice of the server. */
+  private byKey = new Map<string, File>();
   getFile(uri: string) {
-    const k = keyOf(uri);
-    return this.files.find((f) => keyOf(f.uri) === k) ?? null;
+    return this.byKey.get(keyOf(uri)) ?? null;
   }
   syncFiles() {
     const out = [];
@@ -64,6 +65,8 @@ export class Files extends Workspace {
   }
   add(f: File) {
     this.files.push(f);
+    const k = keyOf(f.uri);
+    if (!this.byKey.has(k)) this.byKey.set(k, f);
     if (this.client.connected) {
       this.client.didOpen(f);
       this.conn.touched();
@@ -71,6 +74,12 @@ export class Files extends Workspace {
   }
   drop(f: File) {
     this.files = this.files.filter((x) => x !== f);
+    const k = keyOf(f.uri);
+    if (this.byKey.get(k) === f) {
+      const next = this.files.find((x) => keyOf(x.uri) === k);
+      if (next) this.byKey.set(k, next);
+      else this.byKey.delete(k);
+    }
     if (this.client.connected) this.client.didClose(f.uri);
   }
   updateFile(uri: string, update: TransactionSpec) {

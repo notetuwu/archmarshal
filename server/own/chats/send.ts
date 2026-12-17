@@ -1,6 +1,6 @@
 // Sending a chat a message (chat_send) and stopping one (chat_stop).
 import { queueRun, startRun, stopRun } from "../../runs";
-import { readChat } from "../../store";
+import { chatInfo } from "../../store";
 import type { OwnResult, OwnTool, Proposal } from "../tools";
 import { Refused } from "../where";
 import { text, str, said, yes, MAX_SENDS, MAX_HOPS, stateOf, modelOf, quote } from "./helpers";
@@ -58,7 +58,7 @@ export const send: OwnTool = {
       const t = turnOf(ctx.chatId);
       if (t.sends >= MAX_SENDS) throw new Refused(`That's more than ${MAX_SENDS} messages in one turn.`);
       t.sends++;
-      const from = { chatId: self.id, title: readChat(self.id)?.title || self.title };
+      const from = { chatId: self.id, title: chatInfo(self.id)?.title || self.title };
       // (Its own worker or task, at work: it reads it at its next step, as a conductor's word to its task always did.)
       if (mine && !wait && queueRun(c.id, `Message from ${from.title} (chat ${from.chatId}): ${message}`))
         return { text: `Told "${c.title}": it reads it at its next step.` };

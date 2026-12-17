@@ -1,7 +1,7 @@
 // Who last changed each line of a file (git blame), for the file's text as the editor has it now.
-import fs from "node:fs";
 import type { BlameCommit, GitBlame } from "../../../src/code/git-types";
 import { Bad, at, type Ran, git } from "./run";
+import { fileStart } from "./file-start";
 import { why } from "./said";
 import { repoOf } from "./repo";
 
@@ -18,13 +18,8 @@ export async function blame(root: string, b: any): Promise<GitBlame> {
   const { full, rel } = at(root, b?.path);
   if (typeof b?.text !== "string") throw new Bad(400, "Say what the file holds now.");
   if (b.text.length > 6_000_000) throw new Bad(413, "That file is too big to say who changed each line.");
-  let disk = "";
-  try {
-    const buf = fs.readFileSync(full);
-    disk = buf.subarray(0, 65536).toString("utf8");
-  } catch {
-    /* not on disk (yet): as git has it */
-  }
+  // (Not on disk yet: as git has it.)
+  const disk = (await fileStart(full, 65536))?.bytes.toString("utf8") ?? "";
   let text = lf(b.text);
   if (/\r\n/.test(disk)) text = text.replace(/\n/g, "\r\n");
   if (disk.startsWith(BOM)) text = BOM + text;

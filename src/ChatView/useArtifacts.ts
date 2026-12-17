@@ -1,7 +1,16 @@
 // The chat's artifacts: the big code blocks and named files of its answers, and the panel beside the conversation
 // that shows one (opened by a click, or by itself when one starts to be written in a wide window).
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ARTIFACT_WIDE, fileKey, isPage, projectOf, type OpenHow, type PanelShow } from "../artifacts";
+import {
+  ARTIFACT_WIDE,
+  fileKey,
+  isPage,
+  projectOf,
+  sameProject,
+  type OpenHow,
+  type PanelShow,
+  type Project,
+} from "../artifacts";
 import type { Props, Shown } from "./types";
 
 export function useArtifacts(side: Props["side"], messages: Shown[]) {
@@ -51,7 +60,13 @@ export function useArtifacts(side: Props["side"], messages: Shown[]) {
   /** The chat's project: the code blocks the answers gave a file name, by name (the latest block of a name is the
    *  file). The panel goes from file to file, and a page's preview takes its styles, scripts and links from them. */
   const scanned = useRef<Parameters<typeof projectOf>[1]>(new Map());
-  const project = useMemo(() => projectOf(side ? [] : messages, scanned.current), [side, messages]);
+  // (Kept as it was when the answer's new words changed none of its files: the answers aren't drawn again for them.)
+  const kept = useRef<Project | null>(null);
+  const project = useMemo(() => {
+    const now = projectOf(side ? [] : messages, scanned.current);
+    if (!kept.current || !sameProject(kept.current, now)) kept.current = now;
+    return kept.current;
+  }, [side, messages]);
   const projectNow = useRef(project);
   projectNow.current = project;
   const openFile = useCallback((fileId: string) => setArt(fileKey(fileId)), []);

@@ -7,6 +7,7 @@ import { limits, usageNotice } from "../limits";
 import { dropProxy } from "../proxy";
 import { DATA, readSettings, settingsView, writeSettings } from "../store";
 import { type Req, type Res, body, json } from "./respond";
+import { wallpaperFile } from "./wallpaper";
 
 export async function settingsRoutes(req: Req, res: Res, url: URL): Promise<boolean> {
   const { method } = req,
@@ -48,27 +49,26 @@ export async function settingsRoutes(req: Req, res: Res, url: URL): Promise<bool
               ? "gif"
               : null;
     if (!kind) return json(res, 400, { error: "That isn't a JPEG, PNG, WebP or GIF picture." });
-    for (const ext of ["jpg", "png", "webp", "gif"])
+    for (const ext of ["jpg", "png", "webp", "gif", "view.webp"])
       fs.rmSync(path.join(DATA, `wallpaper-${which}.${ext}`), { force: true });
     fs.mkdirSync(DATA, { recursive: true });
     fs.writeFileSync(path.join(DATA, `wallpaper-${which}.${kind}`), buf, { mode: 0o600 });
+    void wallpaperFile(which, kind); // (its smaller copy made now, before the page asks)
     return json(res, 200, { url: `/api/wallpaper/${which}.${kind}` });
   }
-  if (method === "GET" && /^\/api\/wallpaper\/(dark|light)\.(jpe?g|png|webp|gif)$/.test(p)) {
-    const [, which, ext] = p.match(/^\/api\/wallpaper\/(dark|light)\.(jpe?g|png|webp|gif)$/)!;
-    const f = path.join(DATA, `wallpaper-${which}.${ext}`);
-    if (!fs.existsSync(f)) return json(res, 404, { error: "No picture of that one is kept." });
-    const type = ext.startsWith("jpg") || ext === "jpeg" ? "image/jpeg" : `image/${ext}`;
+  // (A large one goes smaller and as WebP: wallpaper.ts.)
+  const wall = method === "GET" && p.match(/^\/api\/wallpaper\/(dark|light)\.(jpe?g|png|webp|gif)$/);
+  if (wall) {
+    const f = await wallpaperFile(wall[1] as "dark" | "light", wall[2]);
+    if (!f) return json(res, 404, { error: "No picture of that one is kept." });
     res.writeHead(200, {
-      "Content-Type": type,
-      "Content-Length": fs.statSync(f).size,
+      "Content-Type": f.type,
+      "Content-Length": f.size,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, max-age=300",
     });
-    {
-      fs.createReadStream(f).pipe(res);
-      return true;
-    }
+    fs.createReadStream(f.file).pipe(res);
+    return true;
   }
   // How much of each connected AI is left (the Claude plan, a Gemini key's limits, OpenRouter's credit).
   if (p === "/api/limits" && method === "GET") return json(res, 200, await limits(url.searchParams.has("fresh")));

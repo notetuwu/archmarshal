@@ -1,6 +1,6 @@
 // A part of an answer that isn't a step: its text (Markdown, with its code blocks as artifacts when big, and a
 // report's citations as links), or the note that older messages were summarized.
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import Markdown from "react-markdown";
 import { useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
@@ -27,6 +27,16 @@ function cite(text: string, sources: WebSource[]) {
 /** (Made once: a new list each time would be a new set of plugins to the reader.) */
 const PLUGINS = [remarkGfm];
 
+/** The Markdown read and drawn, again only when the text changed (not when the artifacts' host did: its code blocks
+ *  take that from the context). */
+const Text = memo(function Text({ text }: { text: string }) {
+  return (
+    <Markdown remarkPlugins={PLUGINS} components={MD}>
+      {text}
+    </Markdown>
+  );
+});
+
 /** The text of an answer. Its code blocks are told where they are (which part, its text, whether it's still being
  *  written), so the big ones can be artifacts. */
 function TextPart({ text, at, live, arts }: { text: string; at: string; live: boolean; arts: Arts }) {
@@ -34,9 +44,7 @@ function TextPart({ text, at, live, arts }: { text: string; at: string; live: bo
   return (
     <div className="md">
       <Artifacts.Provider value={host}>
-        <Markdown remarkPlugins={PLUGINS} components={MD}>
-          {text}
-        </Markdown>
+        <Text text={text} />
       </Artifacts.Provider>
     </div>
   );

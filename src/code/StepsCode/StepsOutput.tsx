@@ -17,12 +17,15 @@ export function StepsOutput({
   command,
   output,
   live,
+  loading,
 }: {
   title: string;
   kind?: CodeStep["kind"];
   command?: string;
   output?: string;
   live?: boolean;
+  /** Its full texts are still being asked for (it shows them cut meanwhile; nothing to copy or unfold yet). */
+  loading?: boolean;
 }) {
   const { t } = useTranslation("code");
   const shell = kind === "run",
@@ -31,7 +34,7 @@ export function StepsOutput({
   const lines = useMemo(() => (text ? text.split("\n") : []), [text]);
   const [all, setAll] = useState(false);
   const [copied, copy] = useCopy(command || text);
-  const long = lines.length > FOLD + 4,
+  const long = !loading && lines.length > FOLD + 4,
     cut = long && !all;
   const shown = !cut ? text : (shell ? lines.slice(-FOLD) : lines.slice(0, FOLD)).join("\n");
   const more = long && (
@@ -49,6 +52,7 @@ export function StepsOutput({
           className="icon-btn"
           title={copied ? t("common:actions.copied") : command ? t("stepsCode.copyCommand") : t("common:actions.copy")}
           onClick={copy}
+          disabled={loading}
         >
           {copied ? <Check /> : <Copy />}
         </button>
@@ -65,7 +69,9 @@ export function StepsOutput({
       )}
       {shell && more}
       {text ? (
-        <pre className={`steps-out${cut ? (shell ? " cut-top" : " cut") : ""}`}>{shown}</pre>
+        <pre className={`steps-out${cut ? (shell ? " cut-top" : " cut") : ""}`} aria-busy={loading || undefined}>
+          {shown}
+        </pre>
       ) : shell && !live ? (
         <div className="steps-none">{t("stepsCode.noOutput")}</div>
       ) : null}

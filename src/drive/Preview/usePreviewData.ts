@@ -2,7 +2,7 @@
 // loaded from the file, or the server's preview of anything not drawn from the file itself (server/drive/preview/).
 import { useEffect, useState } from "react";
 import type { DriveEntry, DrivePreview } from "../../../shared/drive";
-import { fileUrl, get, q } from "../api";
+import { fileUrl, get, listFolder, q } from "../api";
 
 const ASKED = new Set(["image", "video", "pdf"]); // (drawn from the file itself; the rest is asked of the server)
 
@@ -19,7 +19,7 @@ export function usePreviewData(drive: string, rel: string, isDir: boolean, kind:
     setFace("");
     let live = true;
     if (isDir) {
-      get<{ entries: DriveEntry[] }>(`/list${q(drive)}&dir=${encodeURIComponent(rel)}`).then(
+      listFolder(drive, rel).then(
         (r) => {
           if (live) setListed({ rel, entries: r.entries });
         },

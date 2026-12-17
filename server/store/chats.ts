@@ -1,11 +1,10 @@
-// Chats, one JSON file each in data/chats: read, written, made, deleted, listed and searched.
+// Chats, one JSON file each in data/chats: read, written, made, deleted, listed and searched. Lists come from the index
+// (chat-index.ts), which writeChat and deleteChat keep up to date; only readChat reads a whole chat.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import type { Chat, ChatSummary } from "../../shared/types";
-import { CHATS } from "./paths";
-
-const chatFile = (id: string) => (/^[\w-]{6,40}$/.test(id) ? path.join(CHATS, `${id}.json`) : null);
+import { chatInfos, chatTexts, noteDeleted, noteWritten } from "./chat-index";
+import { CHATS, chatFile } from "./paths";
 
 export function readChat(id: string): Chat | null {
   const f = chatFile(id);
@@ -20,6 +19,7 @@ export function writeChat(chat: Chat) {
   if (!f) return;
   fs.mkdirSync(CHATS, { recursive: true });
   fs.writeFileSync(f, JSON.stringify(chat));
+  noteWritten(chat);
 }
 export function newChat(): Chat {
   const now = Date.now();
@@ -27,30 +27,18 @@ export function newChat(): Chat {
 }
 export function deleteChat(id: string) {
   const f = chatFile(id);
-  if (f) fs.rmSync(f, { force: true });
+  if (!f) return;
+  fs.rmSync(f, { force: true });
+  noteDeleted(id);
 }
-
-export function allChats(): Chat[] {
-  if (!fs.existsSync(CHATS)) return [];
-  return fs
-    .readdirSync(CHATS)
-    .filter((f) => f.endsWith(".json"))
-    .flatMap((f) => {
-      const c = readChat(f.slice(0, -5));
-      return c ? [c] : [];
-    })
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-}
-const textOf = (c: Chat) =>
-  c.messages.map((m) => m.text || (m.parts || []).map((p) => (p.type === "text" ? p.text : "")).join(" "));
 
 /** The chats, newest first; with `q`, only those that mention it (in the title or a message), with the line it's in. */
 export function listChats(q = ""): ChatSummary[] {
   const needle = q.trim().toLowerCase();
-  return allChats().flatMap((c): ChatSummary[] => {
+  return chatInfos().flatMap((c): ChatSummary[] => {
     const sum = { id: c.id, title: c.title, updatedAt: c.updatedAt };
     if (!needle) return [sum];
-    const hit = textOf(c).find((t) => t.toLowerCase().includes(needle));
+    const hit = chatTexts(c.id).find((t) => t.toLowerCase().includes(needle));
     if (!hit && !c.title.toLowerCase().includes(needle)) return [];
     if (!hit) return [sum];
     const at = hit.toLowerCase().indexOf(needle),

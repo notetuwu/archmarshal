@@ -46,6 +46,9 @@ export interface CodeStep {
   command?: string;
   /** What came back (a command's output, a search's hits), cut to about 20,000 characters. */
   output?: string;
+  /** Only in what the page is sent (shared/step-cut.ts): `output` and `command` were cut to their start and end, and
+   *  these are their full lengths. GET /api/chats/<chat>/steps/<step> answers them in full. Never on disk. */
+  cut?: { output?: number; command?: number };
   /** An edit or a new file: each replaced text and what replaced it ("" for a new file's `old`), each cut to about
    *  20,000 characters; and how many lines went in and out. */
   changes?: { old: string; new: string }[];

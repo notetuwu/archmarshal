@@ -2,7 +2,7 @@
 // answer the model reads.
 import crypto from "node:crypto";
 import type { TermInfo } from "../../../shared/term";
-import { readChat } from "../../store";
+import { chatInfo } from "../../store";
 import { termOutput, termSessions, termTap, termType, termUse } from "../../term";
 import type { OwnResult } from "../tools";
 import { Refused } from "../where";
@@ -81,7 +81,7 @@ export async function runIn(
     settle = done;
   });
   // (The tab wears the chat's mark while its command runs, and after it: who typed in it last.)
-  const who = chatId ? { id: chatId, title: readChat(chatId)?.title || "A chat" } : null;
+  const who = chatId ? { id: chatId, title: chatInfo(chatId)?.title || "A chat" } : null;
   const through = () => {
     running.delete(s.id);
     if (who) termUse(s.id, who, false);

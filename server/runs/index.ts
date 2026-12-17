@@ -18,6 +18,7 @@ export { helpersIn } from "./events";
 export { startRun } from "./start";
 export {
   lastAnswer,
+  liveStep,
   projectsChanged,
   queueRun,
   runDone,

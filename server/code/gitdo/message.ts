@@ -1,8 +1,8 @@
 // A message for the commit, written by a model after this repository's own commits.
-import fs from "node:fs";
 import path from "node:path";
 import { askModel, findModel } from "../../ai";
 import { keptAway } from "../ask";
+import { fileStart } from "./file-start";
 import { Bad, git } from "./run";
 import { repoOf } from "./repo";
 import { status } from "./status";
@@ -111,20 +111,16 @@ export async function message(root: string, b: any): Promise<{ message: string }
   if (diff.length > MAX_DIFF)
     diff = `${diff.slice(0, MAX_DIFF)}\n… (the rest of the diff is left out: ${(diff.length - MAX_DIFF).toLocaleString("en")} more characters)`;
   // (A file git doesn't know yet has no diff: its start is shown instead.)
-  const added = fresh.slice(0, 12).map((f) => {
-    let text = "";
-    try {
-      const full = path.join(root, f.path),
-        size = fs.statSync(full).size;
-      if (size < 400_000) {
-        const raw = fs.readFileSync(full);
-        if (!raw.subarray(0, 4000).includes(0)) text = raw.toString("utf8").slice(0, MAX_NEW);
-      }
-    } catch {
-      /* a folder, or gone */
-    }
-    return `New file ${f.path}${text ? `:\n${text}${text.length >= MAX_NEW ? "\n…" : ""}` : ""}`;
-  });
+  const added = await Promise.all(
+    fresh.slice(0, 12).map(async (f) => {
+      // (Only as much as is shown is read: up to 4 bytes a letter. A folder, or gone: named only.)
+      const got = await fileStart(path.join(root, f.path), 4 * MAX_NEW + 4000);
+      let text = "";
+      if (got && got.size < 400_000 && !got.bytes.subarray(0, 4000).includes(0))
+        text = got.bytes.toString("utf8").slice(0, MAX_NEW);
+      return `New file ${f.path}${text ? `:\n${text}${text.length >= MAX_NEW ? "\n…" : ""}` : ""}`;
+    }),
+  );
   const before = (await git(root, ["log", "-8", "--format=%s"], { read: true, loose: true })).out.trim();
   const left = all.length - shown.length;
   const answer = await askModel({

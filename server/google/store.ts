@@ -48,18 +48,26 @@ export const fakeMail = () =>
   (fake ||= import(/* @vite-ignore */ pathToFileURL(path.join(process.cwd(), "tests", "mail-fake.ts")).href));
 const FAKE_ACCOUNTS: Account[] = [{ email: "you@example.com", refresh: "-", write: true }];
 
+/** The file as last read or written (only Archmarshal writes it): read once, not on every question. Each caller gets a
+ *  copy of its own, so one that changes what it got changes nothing until it writes. */
+let kept: Saved | null = null;
 export function read(): Saved {
   if (FAKE) return { client: { id: "fake", secret: "fake" }, gmail: FAKE_ACCOUNTS };
-  try {
-    return JSON.parse(fs.readFileSync(FILE, "utf8")) || {};
-  } catch {
-    return {};
+  if (!kept) {
+    try {
+      kept = JSON.parse(fs.readFileSync(FILE, "utf8")) || {};
+    } catch {
+      kept = {};
+    }
   }
+  return structuredClone(kept!);
 }
 export function write(s: Saved) {
   if (FAKE) return;
   fs.mkdirSync(DATA, { recursive: true });
+  kept = null;
   fs.writeFileSync(FILE, JSON.stringify(s, null, 2), { mode: 0o600 });
+  kept = structuredClone(s);
 }
 export const client = () => {
   const c = read().client;

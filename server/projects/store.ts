@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { readChat } from "../store";
+import { chatInfo } from "../store";
 import type { Project } from "../../shared/projects";
 import { DIR, Bad } from "./common";
 
@@ -51,7 +51,7 @@ export function need(id: string): Project {
 export function nextColor(p: Project): number {
   const used = new Array(8).fill(0);
   for (const id of p.chats) {
-    const c = readChat(id);
+    const c = chatInfo(id);
     if (c && typeof c.color === "number") used[((c.color % 8) + 8) % 8]++;
   }
   return used.indexOf(Math.min(...used));

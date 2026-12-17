@@ -1,6 +1,8 @@
 // A small zip reader for office files and zips (node:zlib, no package): the central directory, then one entry at a time.
 import fsp from "node:fs/promises";
+import { promisify } from "node:util";
 import zlib from "node:zlib";
+const inflateRaw = promisify(zlib.inflateRaw);
 export const PART_MAX = 8 * 1024 * 1024;
 /** How much of an unpacked part the patterns below look at: a preview needs the beginning, and the lazy patterns must
  *  never get a crafted file large enough to keep the server busy (a guest may upload one, then preview it). */
@@ -63,7 +65,8 @@ export async function zipRead(fh: fsp.FileHandle, e: ZipEntry): Promise<string |
   const data = Buffer.alloc(e.csize);
   await fh.read(data, 0, e.csize, e.offset + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28));
   try {
-    return (e.method === 8 ? zlib.inflateRawSync(data, { maxOutputLength: PART_MAX }) : data)
+    // (Unpacked on libuv's threads: a big part doesn't hold up the server meanwhile.)
+    return (e.method === 8 ? await inflateRaw(data, { maxOutputLength: PART_MAX }) : data)
       .toString("utf8")
       .slice(0, XML_MAX);
   } catch {

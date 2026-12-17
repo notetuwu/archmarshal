@@ -12,11 +12,14 @@ import { StepsChecklist } from "./StepsChecklist";
 import { changed, shotOf } from "./step-kinds";
 import { StepsChange } from "./StepsChange";
 import { StepsOutput } from "./StepsOutput";
+import { useFullStep } from "./useFullStep";
 
 /** What a step shows when opened. One that waits to be allowed shows it inside the card that asks. */
 export function StepMore({ s, approving }: { s: CodeStep; approving: boolean }) {
   const { t } = useTranslation("code");
   const host = useContext(StepsHost);
+  // (Long ones come cut with the chat: asked for in full now that it's open.)
+  const { output, command, loading } = useFullStep(s);
   const names: Partial<Record<CodeStep["kind"], string>> = {
     run: t("stepsCode.card.run"),
     search: t("stepsCode.card.search"),
@@ -32,14 +35,17 @@ export function StepMore({ s, approving }: { s: CodeStep; approving: boolean }) 
     ) : changed(s) ? (
       <>
         <StepsChange step={s} open={host.open} root={host.folder} />
-        {s.status === "error" && s.output && <StepsOutput title={t("stepsCode.card.output")} output={s.output} />}
+        {s.status === "error" && output && (
+          <StepsOutput title={t("stepsCode.card.output")} output={output} loading={loading} />
+        )}
       </>
-    ) : s.command || s.output ? (
+    ) : command || output ? (
       <StepsOutput
         title={(s.kind === "read" && s.file) || names[s.kind] || s.tool}
         kind={s.kind}
-        command={s.command}
-        output={s.output}
+        command={command}
+        output={output}
+        loading={loading}
         live={s.status === "running" || s.status === "asking"}
       />
     ) : null;

@@ -1,6 +1,6 @@
 // The terminal drawer's buttons at the right of its bar: a note when something failed, find, save, split, the menu of
 // shells for a new terminal, maximize and fold.
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Check,
@@ -62,8 +62,12 @@ export function DrawerActions({
     };
   }, [menu]);
 
-  const remember = stored("term-shells", {} as Record<string, string>);
-  const usual = remember[folder] || stored("term-shell", "");
+  // The shell last picked (for this folder, else at all): it's ticked in the menu, so it's read when the menu opens
+  // (a pick, which closes the menu, is what changes it), not at every drawing of the bar.
+  const usual = useMemo(
+    () => (menu ? stored("term-shells", {} as Record<string, string>)[folder] || stored("term-shell", "") : ""),
+    [menu, folder],
+  );
   const shown = tabs.find((t) => t.id === active);
   const isSplit = panes.length > 1;
   return (

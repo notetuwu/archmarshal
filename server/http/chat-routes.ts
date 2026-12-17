@@ -4,9 +4,10 @@ import type { ChatEvent } from "../../shared/types";
 import { findModel } from "../ai";
 import { compactChat, contextUse, forkChat } from "../chat";
 import { deleteChatFully, newProjectChat, readProject } from "../projects";
-import { runStates, startRun, turnOf, watchRun } from "../runs";
+import { liveStep, runStates, startRun, turnOf, watchRun } from "../runs";
 import { compactCode } from "../code/harness";
 import { listChats, readChat, writeChat } from "../store";
+import { chatForPage, stepIn } from "../../shared/step-cut";
 import { type Req, type Res, body, json } from "./respond";
 
 export async function chatRoutes(req: Req, res: Res, url: URL): Promise<boolean> {
@@ -74,8 +75,16 @@ export async function chatRoutes(req: Req, res: Res, url: URL): Promise<boolean>
     const c = readChat(one[1]),
       found = findModel(url.searchParams.get("model") || "");
     return c
-      ? json(res, 200, { ...c, history: undefined, ...(found ? { context: contextUse(c, found.provider) } : {}) })
+      ? json(res, 200, { ...chatForPage(c), ...(found ? { context: contextUse(c, found.provider) } : {}) })
       : json(res, 404, { error: "No such chat" });
+  }
+  // One step's output and command in full, which the chat above was sent cut (shared/step-cut.ts): from the turn that
+  // runs now, else from the chat on disk.
+  const step = p.match(/^\/api\/chats\/([\w-]+)\/steps\/([^/]+)$/);
+  if (step && method === "GET") {
+    const id = decodeURIComponent(step[2]),
+      s = liveStep(step[1], id) || stepIn(readChat(step[1]) || { messages: [] }, id);
+    return s ? json(res, 200, { output: s.output, command: s.command }) : json(res, 404, { error: "No such step" });
   }
   // (Everything of it: its copy, its project's list, Keep going's pictures, its browser. Refused while it works.)
   if (one && method === "DELETE") {

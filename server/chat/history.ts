@@ -1,7 +1,7 @@
 // A chat's messages and the model's history of them: what a retry replaces, forking a chat, answers cut off.
 import path from "node:path";
 import type { Chat, ChatMessage, ModelMessage } from "../../shared/types";
-import { allChats, newChat, writeChat } from "../store";
+import { chatInfos, newChat, readChat, writeChat } from "../store";
 
 /** An answer that got nothing of it: empty (no text and no steps), cut off by the server stopping, or stopped part
  *  way. What a retry (TurnRequest.retry) replaces. */
@@ -109,9 +109,10 @@ export function forkChat(chat: Chat, at: number, into = newChat()): Chat {
  *  down): their turn never ended, so they're marked as cut off, and the model's history is made whole again. Run once,
  *  as the server starts. */
 export function markCutOff() {
-  for (const c of allChats()) {
-    const m = c.messages.at(-1);
-    if (m?.role !== "assistant" || !m.writing) continue;
+  for (const info of chatInfos().filter((x) => x.writing)) {
+    const c = readChat(info.id),
+      m = c?.messages.at(-1);
+    if (!c || m?.role !== "assistant" || !m.writing) continue;
     delete m.writing;
     m.cut = true;
     for (const p of m.parts || [])

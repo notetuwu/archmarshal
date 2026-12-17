@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { askModel, findModel } from "./ai";
-import { readChat } from "./store";
+import { chatInfo } from "./store";
 import { officeOf, ROOM_COLOURS, ROOM_KINDS, type OfficeRoom } from "../shared/office";
 import type { Project } from "../shared/projects";
 
@@ -62,7 +62,7 @@ export async function suggestRooms(
     return { status: 400, error: "Pick a model first: the one the project's chats start with suggests the rooms." };
   const titles = p.chats
     .slice(0, 80)
-    .map((id) => readChat(id)?.title?.replace(/\s+/g, " ").slice(0, 100))
+    .map((id) => chatInfo(id)?.title?.replace(/\s+/g, " ").slice(0, 100))
     .filter(Boolean);
   const answer = await askModel({
     ...found,

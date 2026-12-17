@@ -1,6 +1,6 @@
 // Strata as its tools need it: the chats working with its model (and the guard for them), how it stands, and the
 // context size and thinking a model says.
-import { readChat } from "../../store";
+import { chatInfo } from "../../store";
 import { reach } from "../reach";
 import type { OwnContext } from "../tools";
 import { Refused } from "../where";
@@ -11,7 +11,7 @@ export function onStrata(): { id: string; title: string }[] {
   return reach
     .runs()
     .filter((r) => (r.state === "working" || r.state === "waiting") && (!r.model || r.model.startsWith("strata::")))
-    .map((r) => ({ id: r.chatId, title: readChat(r.chatId)?.title || "a chat" }));
+    .map((r) => ({ id: r.chatId, title: chatInfo(r.chatId)?.title || "a chat" }));
 }
 export const saidChats = (list: { id: string; title: string }[], me: string) =>
   list.map((c) => (c.id === me ? "this very chat" : `"${c.title}"`)).join(", ");

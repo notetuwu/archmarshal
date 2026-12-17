@@ -1,4 +1,5 @@
 // What a review of the changes found, under the message box (Review changes, useReview.ts).
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, LoaderCircle, RefreshCw, ScanEye, Square, TriangleAlert, X } from "lucide-react";
 import { formatList } from "../../i18n/format";
@@ -25,7 +26,8 @@ export function Review({
 }) {
   const { t } = useTranslation("codeTools");
   const { r } = rev;
-  const known = new Set(r?.files || []);
+  const files = r?.files;
+  const known = useMemo(() => new Set(files || []), [files]);
   const what = rev.staged ? t("git.review.staged") : t("git.review.all");
   const left = r ? formatList(r.left.slice(0, 4).map(baseName), "unit") + (r.left.length > 4 ? ", …" : "") : "";
   return (

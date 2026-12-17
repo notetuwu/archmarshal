@@ -2,6 +2,8 @@
 import type http from "node:http";
 import crypto from "node:crypto";
 import type { ChatRun } from "../../shared/projects";
+import type { CodeStep } from "../../shared/code";
+import { eventForPage } from "../../shared/step-cut";
 import type { ChatEvent } from "../../shared/types";
 import { readChat } from "../store";
 import { keep } from "./events";
@@ -38,6 +40,12 @@ export function tellTurn(chatId: string, ev: ChatEvent): boolean {
   keep(run.events, ev);
   for (const w of run.watchers) w(ev);
   return true;
+}
+
+/** A step of the turn that runs now in that chat, as it stands (whole), by its id. */
+export function liveStep(chatId: string, id: string): CodeStep | undefined {
+  const ev = live.get(chatId)?.events.findLast((e) => e.type === "code" && e.part.id === id);
+  return ev?.type === "code" ? ev.part : undefined;
 }
 
 /** What each chat that has run is doing. */
@@ -92,9 +100,10 @@ export function watchRun(chatId: string, req: http.IncomingMessage, res: http.Se
       "Cache-Control": "no-cache",
       "X-Accel-Buffering": "no",
     });
+  // (Its steps' long outputs cut, as in the chat a page reads: a step asks for them in full when it's opened.)
   const write = (ev: ChatEvent) => {
     try {
-      res.write(`${JSON.stringify(ev)}\n`);
+      res.write(`${JSON.stringify(eventForPage(ev))}\n`);
     } catch {
       /* the page is gone */
     }

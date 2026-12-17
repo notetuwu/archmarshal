@@ -1,0 +1,13 @@
+/* The conversation's long parts are laid out and painted only near the window: an answer out of sight, or a step of
+   a long trail, is skipped by the browser until it scrolls near (its last size is kept for the scroll bar). The last
+   messages, and a step at work, always are: they change, and what they open may reach outside them. */
+.chat-log > .chat-col > .rc-msg.ai:not(:nth-last-child(-n + 4)) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+  overflow-clip-margin: 16px;
+}
+.chat-log .steps-trail > .trail-step:not(.now):not(:nth-last-child(-n + 3)) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26px;
+  overflow-clip-margin: 8px;
+}

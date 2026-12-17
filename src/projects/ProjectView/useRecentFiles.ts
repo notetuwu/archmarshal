@@ -5,6 +5,15 @@ import type { ProjectLayout, ProjectSummary } from "../../../shared/projects";
 import { codeOf, flushLayout, saveLayout } from "../keep";
 import { filesIn } from "./files-in";
 
+/** What the code view keeps for a folder, as the browser holds it (codeOf reads the same keys). */
+function rawCode(folder: string) {
+  try {
+    return ["code-panes:" + folder, "code-side-w", "code-chat-w"].map((k) => localStorage.getItem(k)).join("\n");
+  } catch {
+    return "";
+  }
+}
+
 /** `frontFile`, `tellFront`: the file in front in the code view, and what tells where the person is (useFront.ts);
  *  `hiddenNow`, `sightNow`: whether the page is hidden and the chats in sight (useSight.ts). */
 export function useRecentFiles({
@@ -29,20 +38,22 @@ export function useRecentFiles({
   const filesNow = useRef(recentFiles),
     lookFiles = useRef<() => void>(() => {});
   useEffect(() => {
-    let was = "",
+    let was: string | null = null,
+      before: unknown = undefined,
       first = true;
     const look = () => {
-      const code = codeOf(project.folder),
-        text = JSON.stringify(code);
+      // (What the code view keeps is compared as the browser holds it, as text: only read when it changed.)
+      const raw = rawCode(project.folder);
+      if (raw === was) return tellFront.current();
+      was = raw;
+      const code = codeOf(project.folder);
       frontFile.current = filesIn(code.panes, true)[0] || "";
       tellFront.current();
-      if (text === was) return;
-      const before = was ? (JSON.parse(was) as ReturnType<typeof codeOf>).panes : undefined;
-      was = text;
-      const open = filesIn(code.panes),
-        front = filesIn(code.panes, true),
-        had = new Set(filesIn(before)),
+      const had = new Set(filesIn(before)),
         hadFront = new Set(filesIn(before, true));
+      before = code.panes;
+      const open = filesIn(code.panes),
+        front = filesIn(code.panes, true);
       const list = filesNow.current,
         now = Date.now(),
         known = new Set(list.map((f) => f.path));

@@ -21,20 +21,28 @@ export interface State {
   devices: Device[];
 }
 export const hash = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
-export function read(): State {
+/** The file as last read or written (only Archmarshal writes it): read once, not on every request from a phone. */
+let kept: State | null = null;
+function peek(): State {
+  if (kept) return kept;
   try {
     const s = JSON.parse(fs.readFileSync(FILE, "utf8"));
-    return {
+    kept = {
       on: s.on === true,
       devices: Array.isArray(s.devices) ? s.devices.filter((d: Device) => d && typeof d.key === "string") : [],
     };
   } catch {
-    return { on: false, devices: [] };
+    kept = { on: false, devices: [] };
   }
+  return kept;
 }
+/** The state, a copy of the caller's own to change and write. */
+export const read = (): State => structuredClone(peek());
 export function write(s: State) {
   fs.mkdirSync(DATA, { recursive: true });
+  kept = null;
   fs.writeFileSync(FILE, JSON.stringify(s, null, 2), { mode: 0o600 });
+  kept = structuredClone(s);
 }
 
 const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -62,12 +70,13 @@ let lastSeenWrite = 0;
 /** The paired device a request comes from (with phone access on), else null. Its page's own requests only: one that
  *  names another site as its origin is refused, whatever cookie it carries. */
 export function deviceOf(req: IncomingMessage): Device | null {
-  const s = read(),
-    key = cookieOf(req);
-  if (!s.on || !key) return null;
+  const key = cookieOf(req);
+  if (!peek().on || !key) return null;
   const origin = req.headers.origin;
   if (origin && origin.replace(/^https?:\/\//, "") !== req.headers.host) return null;
-  const d = s.devices.find((x) => crypto.timingSafeEqual(Buffer.from(x.key), Buffer.from(hash(key))));
+  const s = read(),
+    mine = Buffer.from(hash(key)),
+    d = s.devices.find((x) => crypto.timingSafeEqual(Buffer.from(x.key), mine));
   if (d && Date.now() - lastSeenWrite > 60_000) {
     lastSeenWrite = Date.now();
     d.seen = Date.now();

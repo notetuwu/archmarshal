@@ -450,7 +450,7 @@ describe("the share server", () => {
         );
         assert.ok(!/drive\/routes/.test(src), `${f} doesn't import the drive's routes`);
         assert.ok(
-          !/readSettings|writeSettings|allChats|readChat|handleRemote|deviceOf|listModels/.test(src),
+          !/readSettings|writeSettings|chatInfos|readChat|handleRemote|deviceOf|listModels/.test(src),
           `${f} touches none of those`,
         );
       }

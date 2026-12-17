@@ -4,7 +4,7 @@ import type { LoopItem } from "../../shared/loop";
 import type { ModelMessage } from "../../shared/types";
 import { readProject } from "../projects";
 import { folderFacts } from "../sharpen";
-import { readChat } from "../store";
+import { chatInfo, readChat } from "../store";
 import { cutTo, type Entry } from "./base";
 import { ask, attempts, jsonIn } from "./model";
 import { doing, save, set } from "./state";
@@ -36,7 +36,7 @@ function planFromGoal(goal: string): string[] {
 
 /** What the project is called (the copy's own folder is named after the chat). */
 export const projectName = (e: Entry) => {
-  const id = readChat(e.chatId)?.project,
+  const id = chatInfo(e.chatId)?.project,
     p = id ? readProject(id) : null;
   return p ? path.basename(p.folder) || p.name : "";
 };

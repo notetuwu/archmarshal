@@ -1,6 +1,6 @@
 // One tool call: Archmarshal's own tools, deep research, the browser's and the loop's, and the models list.
 import { listModels } from "../../ai";
-import { readChat } from "../../store";
+import { chatInfo } from "../../store";
 import { isOwnMcp, ownMcpCall, OwnRefused } from "../../own/tools";
 import { unaskedChatTools } from "../../own/chats";
 import { askStep } from "../harness";
@@ -10,7 +10,7 @@ import { ownCall } from "./own-calls";
 export async function call(t: Token, name: string, a: any, useId = ""): Promise<string | Content[]> {
   // Archmarshal's own tools: what changes something asks the person in this call's step (harness.askStep); in Keep
   // going nobody is asked, and only what needs no asking is done.
-  const loop = !!readChat(t.chatId)?.loop;
+  const loop = !!chatInfo(t.chatId)?.loop;
   if (isOwnMcp(name) && (!loop || unaskedChatTools.includes(name))) {
     try {
       return await ownMcpCall(
@@ -44,7 +44,7 @@ export async function call(t: Token, name: string, a: any, useId = ""): Promise<
   }
   const own = await ownCall(t, name, a);
   if (own !== null) return own;
-  if (!readChat(t.chatId)?.project) throw new Refused("This chat isn't part of a project (any more).");
+  if (!chatInfo(t.chatId)?.project) throw new Refused("This chat isn't part of a project (any more).");
   if (name === "models_list") {
     const list = (await listModels()).models;
     // (Only the ones a chat of a project can work with: the others would only be noise to read.)

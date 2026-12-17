@@ -19,7 +19,16 @@ export function useGamePlay(
   useEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
     let frame = 0,
-      last = performance.now();
+      last = performance.now(),
+      shownScore = -1;
+    // The theme's colours are read once, and again only when the theme changes (it's set on the root element, or
+    // follows the system's light or dark): reading them each frame made the browser work out the styles 60 times a second.
+    let paint: ReturnType<typeof colors> | null = null;
+    const anew = () => (paint = null);
+    const themed = new MutationObserver(anew);
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-scheme"] });
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    dark.addEventListener("change", anew);
     const loop = (t: number) => {
       const { game: g, status: s } = now.current;
       if (s === "playing") {
@@ -41,12 +50,16 @@ export function useGamePlay(
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      g.draw(ctx, colors());
-      setScore(g.score);
+      g.draw(ctx, (paint ??= colors()));
+      if (g.score !== shownScore) setScore((shownScore = g.score));
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      themed.disconnect();
+      dark.removeEventListener("change", anew);
+    };
   }, []);
 
   const pause = () => {

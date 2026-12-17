@@ -103,6 +103,7 @@ export function useSuggestions(value: string, caret: number, enabled: boolean, a
         hint: t(h),
         more: true,
       }));
-  }, [enabled, people, labels, token, value, t]); // eslint-disable-line react-hooks/exhaustive-deps -- (word and op come from token)
+    // (The lists come anew with each drawing of the bar: compared by what they hold. Word and op come from token.)
+  }, [enabled, people, accounts.join("\n"), labels.join("\n"), token, value, t]); // eslint-disable-line react-hooks/exhaustive-deps
   return { items, word, token, start };
 }

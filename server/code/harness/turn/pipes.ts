@@ -2,6 +2,7 @@
 // that isn't there any more (NoSession: run.ts starts afresh), or the turn's answer.
 import { plainError } from "../models";
 import { NoSession } from "../processes";
+import { splitLines } from "../split-lines";
 import { finish } from "./life";
 import { line } from "./lines";
 import type { Turn } from "./state";
@@ -9,14 +10,11 @@ import type { Turn } from "./state";
 /** Listens to the harness of a turn until it ends. */
 export function listen(t: Turn) {
   const { r, child, resume, steps, how } = t;
-  child.stdout.on("data", (chunk) => {
-    t.buf += chunk;
-    let i;
-    while ((i = t.buf.indexOf("\n")) >= 0) {
-      const text = t.buf.slice(0, i);
-      t.buf = t.buf.slice(i + 1);
+  // (Decoded as a stream: a letter split between two chunks stays whole.)
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    t.buf = splitLines(t.buf, chunk, (text) => {
       if (!t.settled) line(t, text);
-    }
+    });
   });
   child.stderr.on("data", (chunk) => {
     t.stderr = (t.stderr + chunk).slice(-4000);

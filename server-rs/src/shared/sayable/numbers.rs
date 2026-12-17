@@ -1,6 +1,7 @@
 // Whole numbers, ordinals and years as words, in English and German.
 use super::lang::Lang;
 
+#[rustfmt::skip]
 pub const EN1: [&str; 20] = [
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
     "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
@@ -35,11 +36,13 @@ pub fn en_int(mut n: u64) -> String {
     }
     parts.join(" ")
 }
+#[rustfmt::skip]
 pub const DE1: [&str; 20] = [
     "null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
     "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn",
 ];
-const DE10: [&str; 10] = ["", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
+const DE10: [&str; 10] =
+    ["", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
 pub fn de99(n: u64) -> String {
     if n < 20 {
         return DE1[n as usize].into();
@@ -70,8 +73,11 @@ fn de999(n: u64, before: bool) -> String {
     };
     head + &tail
 }
-const DE_BIG: [(u64, &str, &str); 3] =
-    [(1_000_000_000_000, "Billion", "Billionen"), (1_000_000_000, "Milliarde", "Milliarden"), (1_000_000, "Million", "Millionen")];
+const DE_BIG: [(u64, &str, &str); 3] = [
+    (1_000_000_000_000, "Billion", "Billionen"),
+    (1_000_000_000, "Milliarde", "Milliarden"),
+    (1_000_000, "Million", "Millionen"),
+];
 pub fn de_int(mut n: u64) -> String {
     if n == 0 {
         return "null".into();
@@ -97,7 +103,13 @@ pub fn de_int(mut n: u64) -> String {
             1 => "eintausend".into(),
             _ => format!("{}tausend", de999(t, true)),
         };
-        let tail = if r == 1 && t > 0 { " eins".into() } else if r > 0 { de999(r, false) } else { String::new() };
+        let tail = if r == 1 && t > 0 {
+            " eins".into()
+        } else if r > 0 {
+            de999(r, false)
+        } else {
+            String::new()
+        };
         words.push(head + &tail);
     }
     words.join(" ")
@@ -152,8 +164,10 @@ pub fn ordinal(n: u64, lang: Lang, end: &str) -> String {
     }
     let r = n % 100;
     if r > 0 && r < 20 {
-        const STEM: [&str; 13] =
-            ["", "erst", "zweit", "dritt", "viert", "fünft", "sechst", "siebt", "acht", "neunt", "zehnt", "elft", "zwölft"];
+        const STEM: [&str; 13] = [
+            "", "erst", "zweit", "dritt", "viert", "fünft", "sechst", "siebt", "acht", "neunt", "zehnt", "elft",
+            "zwölft",
+        ];
         let stem = STEM.get(r as usize).map_or_else(|| format!("{}t", DE1[r as usize]), |s| s.to_string());
         let head = if n >= 100 { de_int(n - r) } else { String::new() };
         return format!("{head}{stem}{end}");

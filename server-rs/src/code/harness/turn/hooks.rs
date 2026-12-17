@@ -47,9 +47,7 @@ pub fn hook(t: &Rc<Turn>, ev: &Value) {
     // Plan mode (still: an approved plan ends it): a command that only reads runs; another is refused, with why.
     let look = (t.allow.get() == CodeAllow::Plan && event == "PreToolUse" && is_shell(&tool) && !settled)
         .then(|| plan_look(t, &tool, &i["tool_input"]));
-    let decide = |decision: &str, reason: &str| {
-        json!({ "hookSpecificOutput": { "hookEventName": event, "permissionDecision": decision, "permissionDecisionReason": reason } })
-    };
+    let decide = |decision: &str, reason: &str| json!({ "hookSpecificOutput": { "hookEventName": event, "permissionDecision": decision, "permissionDecisionReason": reason } });
     let answer = match (&told, &look) {
         (Some(n), _) if event == "PreToolUse" && n.deny => decide("deny", &n.say),
         (_, Some(Some(no))) => decide("deny", no),

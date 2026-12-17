@@ -6,13 +6,17 @@
 /// work among many ("swarm"), it divides the work and hands the pieces out one after another.
 pub fn helpers_local(n: i64) -> String {
     let at_once = if n > 1 {
-        format!(", which is set up to work on {n} things at once: have at most {n} helpers at work at the same time (start them in one message so they run side by side), and wait for their reports before starting more")
+        format!(
+            ", which is set up to work on {n} things at once: have at most {n} helpers at work at the same time (start them in one message so they run side by side), and wait for their reports before starting more"
+        )
     } else {
         ", which works on one thing at a time, so start one helper, wait for what it reports, then start the next: several at once are no faster and only wait for each other".into()
     };
     let turn = if n > 1 { "" } else { " in turn" };
     let pieces = if n > 1 { format!("{n} at a time") } else { "one after another".into() };
-    format!(" You can start helpers (the Task tool). They are this same model on this computer{at_once}. A helper is worth it when a piece of the work stands by itself and would otherwise fill your own context (searching a large codebase, reading many files to answer one question, a side task with its own checks): tell it everything it needs, since it knows nothing of this conversation, and what to report back. When the user asks you to split work among several helpers or to swarm it, do exactly that{turn}: write down the pieces as a to-do list first, hand them to helpers {pieces}, check what each reports, and put the results together yourself. Small things you simply do yourself.")
+    format!(
+        " You can start helpers (the Task tool). They are this same model on this computer{at_once}. A helper is worth it when a piece of the work stands by itself and would otherwise fill your own context (searching a large codebase, reading many files to answer one question, a side task with its own checks): tell it everything it needs, since it knows nothing of this conversation, and what to report back. When the user asks you to split work among several helpers or to swarm it, do exactly that{turn}: write down the pieces as a to-do list first, hand them to helpers {pieces}, check what each reports, and put the results together yourself. Small things you simply do yourself."
+    )
 }
 /// For a model on this computer: it thinks fast but shallow, so it's asked to aim before it works, to keep to what was
 /// asked, and to stop once it can answer. Short on purpose: long instructions hurt a small model. (Measured on
@@ -57,7 +61,9 @@ pub fn swarm(local: bool, n: i64) -> String {
     } else {
         ", one after another (this computer works on one thing at a time)".to_string()
     };
-    format!("\n\n(From the app: the user asked for this message's work to be split among helpers (\"swarm it\"). Do it this way. 1. Before anything else, write the request as a to-do list (TodoWrite): one item for each piece that stands by itself, with every detail the user gave for it, in their words. 2. Hand the pieces to helpers with the Task tool{how}. A helper knows nothing of this conversation: give each the files it concerns, the exact names, classes and values to use, what to check before it reports (start the app and look at it, for anything that shows), and to report what it changed and what it couldn't do. 3. Don't do those pieces yourself while helpers have them. 4. When they report, check each against the list, finish or fix what's missing, and answer with what was done and what wasn't.)")
+    format!(
+        "\n\n(From the app: the user asked for this message's work to be split among helpers (\"swarm it\"). Do it this way. 1. Before anything else, write the request as a to-do list (TodoWrite): one item for each piece that stands by itself, with every detail the user gave for it, in their words. 2. Hand the pieces to helpers with the Task tool{how}. A helper knows nothing of this conversation: give each the files it concerns, the exact names, classes and values to use, what to check before it reports (start the app and look at it, for anything that shows), and to report what it changed and what it couldn't do. 3. Don't do those pieces yourself while helpers have them. 4. When they report, check each against the list, finish or fix what's missing, and answer with what was done and what wasn't.)"
+    )
 }
 /// Added to a message sent with deep research on.
 pub const RESEARCH: &str = "\n\n(From the app: the user switched on deep research for this message. Work like this. 1. Look at the files in the folder that bear on the question, only as far as needed to know what matters here: what the project is, the versions and tools it uses, how it does this now. 2. Call deep_research once, with the question and, as context, those facts in a few sentences. It searches the web and takes minutes. 3. Answer from its notes and from the project: what was found, and what it means for this project, naming the files it concerns. Put the number of the source in square brackets after each statement from the web, like [2]. No list of sources at the end: the app shows it. Change no files unless the message asks for it.)";

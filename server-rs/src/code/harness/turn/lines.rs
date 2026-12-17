@@ -215,7 +215,8 @@ fn streamed(t: &Rc<Turn>, ev: &Value) {
             if let Some(text) = d["text"].as_str().filter(|s| !s.is_empty()) {
                 // (Text after a pause for another request to the model, with no step in between: a new paragraph.)
                 let gap = t.s.borrow().gap;
-                let after_text = matches!(t.r.parts.borrow().last(), Some(Part::Text { text }) if !js::trim(text).is_empty());
+                let after_text =
+                    matches!(t.r.parts.borrow().last(), Some(Part::Text { text }) if !js::trim(text).is_empty());
                 if gap && after_text {
                     (t.r.grow)(Flow::Text, &format!("\n\n{text}"));
                 } else {
@@ -253,7 +254,10 @@ fn assistant(t: &Rc<Turn>, ev: &Value) {
                 let v = js::number(&usage[k]);
                 if v.is_nan() { 0.0 } else { v }
             };
-            let used = n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens") + n("output_tokens");
+            let used = n("input_tokens")
+                + n("cache_read_input_tokens")
+                + n("cache_creation_input_tokens")
+                + n("output_tokens");
             let last = t.s.borrow().last_used;
             if used > 0.0 && (used - last as f64).abs() > was.budget as f64 / 200.0 {
                 t.s.borrow_mut().last_used = used as i64;

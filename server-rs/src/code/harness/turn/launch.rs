@@ -115,14 +115,9 @@ pub fn launch(r: &CodeRun, bin: &str, resume: Option<&str>, on_picture: Rc<dyn F
     }
     drop(chat);
     match made.and_then(|()| processes::start(bin, &args, &r.folder, &env)) {
-        Ok(harness) => Ok(Launched {
-            harness,
-            forget: Box::new(move || forget_now(&temp, &mcp)),
-            scope,
-            how,
-            first,
-            local,
-        }),
+        Ok(harness) => {
+            Ok(Launched { harness, forget: Box::new(move || forget_now(&temp, &mcp)), scope, how, first, local })
+        }
         Err(e) => {
             forget_now(&temp, &mcp);
             bail!("Claude Code couldn't be started: {}", e.message)

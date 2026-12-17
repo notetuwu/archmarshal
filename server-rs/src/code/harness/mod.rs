@@ -37,8 +37,8 @@ mod turn;
 
 pub use asking::{approve, ask_step, set_mode, try_ask_step};
 pub use commands::{HarnessCommand, harness_commands};
-pub use compact::{Compacted, compact_code};
 pub use common::CodeRun;
+pub use compact::{Compacted, compact_code};
 pub use models::can_code;
 pub use processes::end_all;
 pub use run::run_code;

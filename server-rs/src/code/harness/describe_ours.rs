@@ -64,9 +64,7 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
         let whole = if i["full"] == Value::Bool(true) { "whole " } else { "" };
         let label = match name {
             "open" => Some(three(["Open", "Opening", "Opened"], &|v| format!("{v} {at}"))),
-            "screenshot" => {
-                Some(three(["Take", "Taking", "Took"], &|v| format!("{v} a picture of the {whole}page")))
-            }
+            "screenshot" => Some(three(["Take", "Taking", "Took"], &|v| format!("{v} a picture of the {whole}page"))),
             "click" => Some(three(["Click", "Clicking", "Clicked"], &|v| {
                 let what = if truthy("text") {
                     q(&i["text"], 40)
@@ -164,7 +162,10 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
                 "chat_start" => format!(
                     "{}{}{}",
                     w[t],
-                    i["title"].as_str().filter(|s| !s.is_empty()).map_or(String::new(), |s| format!(": {}", short(s, 50))),
+                    i["title"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map_or(String::new(), |s| format!(": {}", short(s, 50))),
                     if waits { " (waiting for it)" } else { "" }
                 ),
                 "chat_send" => format!("{} {title_or}{}", w[t], if waits { " (waiting for its answer)" } else { "" }),

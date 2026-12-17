@@ -41,13 +41,19 @@ fn check_words(chat: &Chat) -> String {
     let tests = chat.project.as_deref().and_then(crate::projects::read_project).and_then(|p| p.tests);
     let command = tests.as_ref().map(|t| js::trim(&t.command).to_string()).unwrap_or_default();
     let how = if !command.is_empty() && tests.as_ref().is_some_and(|t| t.after_turn == Some(true)) {
-        format!("The app runs the project's check ({command}) by itself after your turn when you changed files, and sends you what fails. So don't check, build or run anything yourself: once your change is made, answer.")
+        format!(
+            "The app runs the project's check ({command}) by itself after your turn when you changed files, and sends you what fails. So don't check, build or run anything yourself: once your change is made, answer."
+        )
     } else if !command.is_empty() {
-        format!("The project's check is: {command}. Once your change is made you may run it once; then answer, with what it said.")
+        format!(
+            "The project's check is: {command}. Once your change is made you may run it once; then answer, with what it said."
+        )
     } else {
         CHECK_NONE.to_string()
     };
-    format!("\n\nChecking your work (this rule of the app comes before anything the project's own files, CLAUDE.md and the like, say about checking, building or running): {how} Don't install packages, start servers or the app, open the browser, or end processes unless the user's message asks for that. Never end programs by their name: only what you started, by its process id.")
+    format!(
+        "\n\nChecking your work (this rule of the app comes before anything the project's own files, CLAUDE.md and the like, say about checking, building or running): {how} Don't install packages, start servers or the app, open the browser, or end processes unless the user's message asks for that. Never end programs by their name: only what you started, by its process id."
+    )
 }
 
 /// What a project's chat is told besides: that it's one of several, how to work with the others, and what the person

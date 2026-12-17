@@ -43,7 +43,12 @@ fn run_of(folder: &str, events: Rc<RefCell<Vec<ChatEvent>>>) -> CodeRun {
         folder: folder.into(),
         allow: CodeAllow::Ask,
         found: crate::ai::Found {
-            provider: Provider { id: "claude".into(), kind: ProviderKind::Claude, name: "Claude".into(), ..Default::default() },
+            provider: Provider {
+                id: "claude".into(),
+                kind: ProviderKind::Claude,
+                name: "Claude".into(),
+                ..Default::default()
+            },
             model: "default".into(),
         },
         signal: Signal::new(),
@@ -79,7 +84,8 @@ fn a_turn_with_a_command_asked() {
         go(async move {
             for _ in 0..200 {
                 sleep(50).await;
-                let asking = parts.borrow().iter().any(|p| matches!(p, Part::Code(s) if s.status == StepStatus::Asking));
+                let asking =
+                    parts.borrow().iter().any(|p| matches!(p, Part::Code(s) if s.status == StepStatus::Asking));
                 if asking {
                     assert!(approve(&json!({ "chatId": "test-chat-1", "stepId": "t1", "allow": true })));
                     return;
@@ -90,13 +96,18 @@ fn a_turn_with_a_command_asked() {
         once(&r, &bin, None, picked).await.unwrap();
         let parts = r.parts.borrow();
         let Part::Code(step) = &parts[1] else { panic!("{parts:?}") };
-        assert_eq!((step.label.as_str(), step.status, step.output.as_deref()), ("Ran ls -la", StepStatus::Done, Some("a.txt\nb.txt")));
+        assert_eq!(
+            (step.label.as_str(), step.status, step.output.as_deref()),
+            ("Ran ls -la", StepStatus::Done, Some("a.txt\nb.txt"))
+        );
         assert_eq!(parts[0], Part::text("Looking. "));
         assert_eq!(parts.last(), Some(&Part::text("\n\nTwo files.")));
         let code = r.chat.borrow().code.clone().unwrap();
         assert_eq!(code.session.as_deref(), Some("fake-session"));
         assert_eq!(code.context.map(|c| c.used), Some(1234));
-        assert!(events.borrow().iter().any(|e| matches!(e, ChatEvent::Code { part } if part.status == StepStatus::Asking)));
+        assert!(
+            events.borrow().iter().any(|e| matches!(e, ChatEvent::Code { part } if part.status == StepStatus::Asking))
+        );
     });
 }
 

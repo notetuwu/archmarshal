@@ -40,9 +40,7 @@ fn read(ev: &Value) -> Vec<HarnessCommand> {
     all.iter()
         .filter(|c| {
             let builtin = js::truthy(&c["builtin"]);
-            c["name"].as_str().is_some_and(|n| {
-                re!(r"^[\w:.-]{1,60}$").is_match(n) && (!builtin || TASKS.contains(&n))
-            })
+            c["name"].as_str().is_some_and(|n| re!(r"^[\w:.-]{1,60}$").is_match(n) && (!builtin || TASKS.contains(&n)))
         })
         .map(|c| {
             let about = if js::truthy(&c["menuDescription"]) { &c["menuDescription"] } else { &c["description"] };
@@ -79,7 +77,9 @@ async fn ask(bin: String, folder: String, found: Found, key: String, said: onesh
         return;
     };
     let (input, pid) = (h.input.clone(), h.pid);
-    input.write(&json!({ "type": "control_request", "request_id": "initialize", "request": { "subtype": "initialize" } }));
+    input.write(
+        &json!({ "type": "control_request", "request_id": "initialize", "request": { "subtype": "initialize" } }),
+    );
     let mut said = Some(said);
     let mut got = false;
     h.follow(|line| {

@@ -155,9 +155,11 @@ pub fn rule_of(q: &Value) -> Rule {
         return Rule { tool, ..Rule::default() };
     }
     let command = command(q);
-    let hints = q["permission_suggestions"].as_array().into_iter().flatten().filter_map(|s| {
-        (s["type"] == "addRules").then(|| s["rules"].as_array()).flatten()
-    });
+    let hints = q["permission_suggestions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| (s["type"] == "addRules").then(|| s["rules"].as_array()).flatten());
     let hint = hints.flatten().find_map(|h| {
         let content = h["ruleContent"].as_str().filter(|_| h["toolName"] == tool.as_str())?;
         let m = re!(r"^(.+?)(:| )\*$").captures(content)?;

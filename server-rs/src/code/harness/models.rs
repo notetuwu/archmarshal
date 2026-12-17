@@ -44,9 +44,8 @@ pub type Env = IndexMap<String, String>;
 pub fn point_at(found: &Found) -> (Env, Vec<String>) {
     let how = how_of(&found.provider);
     let ai = crate::store::read_settings().ai.clone();
-    let mut env: Env = std::env::vars_os()
-        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-        .collect();
+    let mut env: Env =
+        std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
     let set = |env: &mut Env, pairs: &[(&str, &str)]| {
         for (k, v) in pairs {
             env.insert(k.to_string(), v.to_string());

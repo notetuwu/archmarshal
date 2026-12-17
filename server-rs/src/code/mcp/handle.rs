@@ -137,12 +137,13 @@ async fn answer(t: &Rc<Token>, m: &Value) -> Value {
                 Ok(Said::Text(s)) => result(m, json!({ "content": [{ "type": "text", "text": s }] })),
                 Ok(Said::Blocks(b)) => result(m, json!({ "content": b })),
                 Err(e) => {
-                    let text =
-                        if e.is("Refused") { e.message } else { format!("That didn't work: {}", e.message) };
+                    let text = if e.is("Refused") { e.message } else { format!("That didn't work: {}", e.message) };
                     result(m, json!({ "content": [{ "type": "text", "text": text }], "isError": true }))
                 }
             }
         }
-        _ => json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": format!("Method not found: {}", method) } }),
+        _ => {
+            json!({ "jsonrpc": "2.0", "id": m["id"], "error": { "code": -32601, "message": format!("Method not found: {}", method) } })
+        }
     }
 }

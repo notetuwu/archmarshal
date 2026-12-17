@@ -61,6 +61,50 @@ mod windows {
             assert!(!hidden(&s, no), "{no}");
         }
     }
+    /// Windows' own short name of a file, when the disk makes them.
+    fn short_name(p: &std::path::Path) -> Option<String> {
+        use ::windows::Win32::Storage::FileSystem::GetShortPathNameW;
+        let wide: Vec<u16> = p.as_os_str().to_string_lossy().encode_utf16().chain(Some(0)).collect();
+        let mut buf = vec![0u16; 1024];
+        // SAFETY: `wide` ends with a 0; the buffer's length is what it's told.
+        let n = unsafe { GetShortPathNameW(::windows::core::PCWSTR(wide.as_ptr()), Some(&mut buf)) } as usize;
+        let short = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
+        (n > 0 && short.contains('~')).then_some(short)
+    }
+    #[test]
+    fn short_names_on_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("project folder");
+        std::fs::create_dir_all(folder.join("secrets-of-the-app")).unwrap();
+        for f in [".env", "credentials.json", "secrets-of-the-app/token.txt"] {
+            std::fs::write(folder.join(f), "x").unwrap();
+        }
+        let s = Scope {
+            folder: files::text(&folder),
+            hide: vec!["**/.env".into(), "credentials.json".into(), "secrets-of-the-app/**".into()],
+            roots: vec![files::text(&folder)],
+            ..Default::default()
+        };
+        let mut looked = 0;
+        for f in [".env", "credentials.json", "secrets-of-the-app/token.txt"] {
+            let Some(short) = short_name(&folder.join(f)) else { continue };
+            looked += 1;
+            assert!(hidden(&s, &short), "{short}");
+            let name = short.rsplit('\\').next().unwrap().to_string();
+            assert!(hidden(&s, &name) || f.contains('/'), "{name}");
+            assert!(hidden(&s, &format!("{short}::$DATA")), "{short}::$DATA");
+            assert!(command_names_hidden(&s, &format!("type {short}")), "type {short}");
+        }
+        // (The folder itself by its short name, as a temporary folder often is.)
+        if let Some(short) = short_name(&folder) {
+            let s = Scope { folder: short.clone(), roots: vec![short], ..s.clone() };
+            assert!(hidden(&s, &files::text(folder.join(".env"))));
+            assert!(hidden(&s, ".env"));
+        }
+        // (A disk that makes no short names has nothing to look up.)
+        eprintln!("short names looked at: {looked}");
+        assert!(!hidden(&s, "README~1.MD"));
+    }
     #[test]
     fn a_share_as_the_folder() {
         let s = scope(r"\\server\share\proj", None);

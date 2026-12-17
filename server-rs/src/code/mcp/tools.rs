@@ -68,7 +68,10 @@ fn own_for(chat: Option<&Chat>) -> Vec<Value> {
     let all = crate::own::own_mcp_tools();
     if chat.is_some_and(|c| c.r#loop.is_some()) {
         let unasked = crate::own::unasked_chat_tools();
-        return all.into_iter().filter(|t| t["name"].as_str().is_some_and(|n| unasked.iter().any(|u| u == n))).collect();
+        return all
+            .into_iter()
+            .filter(|t| t["name"].as_str().is_some_and(|n| unasked.iter().any(|u| u == n)))
+            .collect();
     }
     all
 }

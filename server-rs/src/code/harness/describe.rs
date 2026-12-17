@@ -54,7 +54,8 @@ pub fn describe(step: &mut CodeStep, folder: &str, input: &Value, tense: Tense) 
         if what.is_empty() { v.to_string() } else { format!("{v} {what}") }
     };
     // (Relative to the folder; in one of the project's other folders: under that folder's name, with it as `root`.)
-    let named = ["file_path", "notebook_path", "path"].iter().map(|k| &i[*k]).find(|v| !v.is_null()).unwrap_or(&Value::Null);
+    let named =
+        ["file_path", "notebook_path", "path"].iter().map(|k| &i[*k]).find(|v| !v.is_null()).unwrap_or(&Value::Null);
     let at = SCOPES.with_borrow(|s| place_of(s.get(&scope_key(folder)), folder, named));
     let file = at.as_ref().map(|a| a.file.clone());
     step.root = at.and_then(|a| a.root);

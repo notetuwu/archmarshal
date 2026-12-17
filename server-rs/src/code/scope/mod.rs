@@ -87,8 +87,10 @@ pub fn hidden(scope: &Scope, file: &str) -> bool {
     // (Git Bash writes a drive as /c/…)
     let file = if WIN { re!(r"^/([a-zA-Z])/").replace(file, "$1:/").into_owned() } else { file.to_string() };
     let full = paths::resolve_in(&paths::plain(&scope.folder), &paths::plain(&file));
+    // (Each name as Windows opens it, and short 8.3 names made long, so that the patterns see the file itself.)
+    let full = paths::long_names(&paths::opened(&full));
     for root in &scope.roots {
-        let root = paths::resolve_in(".", &paths::plain(root));
+        let root = paths::long_names(&paths::resolve_in(".", &paths::plain(root)));
         let Some(rel) = paths::inside(&root, &full, true) else { continue };
         if scope.hide.iter().any(|p| matcher::test(p, &rel)) {
             return true;

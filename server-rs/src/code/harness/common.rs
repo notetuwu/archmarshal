@@ -25,7 +25,11 @@ pub struct CodeRun {
 pub const CUT: usize = 20_000;
 pub fn cut(s: &str, n: usize) -> String {
     let len = js::len(s);
-    if len > n { format!("{}\n… ({} more characters)", js::cut(s, n), js::grouped((len - n) as f64)) } else { s.into() }
+    if len > n {
+        format!("{}\n… ({} more characters)", js::cut(s, n), js::grouped((len - n) as f64))
+    } else {
+        s.into()
+    }
 }
 /// On one line, at most `n` long (80 is the usual).
 pub fn short(s: &str, n: usize) -> String {

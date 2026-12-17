@@ -32,7 +32,8 @@ pub fn edit<R>(t: &Turn, id: &str, f: impl FnOnce(&mut CodeStep) -> R) -> Option
         Some(Part::Code(p)) if p.id.is_empty() => *p = s,
         // (Moved meanwhile: found again.)
         _ => {
-            if let Some(Part::Code(p)) = parts.iter_mut().rev().find(|p| matches!(p, Part::Code(x) if x.id.is_empty())) {
+            if let Some(Part::Code(p)) = parts.iter_mut().rev().find(|p| matches!(p, Part::Code(x) if x.id.is_empty()))
+            {
                 *p = s;
             }
         }

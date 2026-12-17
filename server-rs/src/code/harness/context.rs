@@ -62,24 +62,32 @@ pub fn context_of(u: &Value) -> Option<ContextUse> {
         }
         let id = js::text(&c["id"]);
         let all = n(&c["tokens"]);
-        let said =
-            n(&b["userMessageTokens"]) + n(&b["assistantMessageTokens"]) + n(&b["toolCallTokens"]) + n(&b["toolResultTokens"]);
+        let said = n(&b["userMessageTokens"])
+            + n(&b["assistantMessageTokens"])
+            + n(&b["toolCallTokens"])
+            + n(&b["toolResultTokens"]);
         if id == "messages" && said > 0 && said <= all {
             // The conversation, by what it's made of; what the tools returned, by tool.
-            let mut by_tool = of_list(&b["toolCallsByType"], tool_name, |t| n(&t["callTokens"]) + n(&t["resultTokens"]));
+            let mut by_tool =
+                of_list(&b["toolCallsByType"], tool_name, |t| n(&t["callTokens"]) + n(&t["resultTokens"]));
             by_tool.retain(|t| !t.name.is_empty() && t.tokens != 0);
             by_tool.sort_by(|x, y| y.tokens.cmp(&x.tokens));
             by_tool.truncate(8);
             // (What the harness itself puts between the messages: reminders, lists of what there is. Its copy of the
             // instructions is counted with those, not here.)
-            let mut notes = of_list(&b["attachmentsByType"], |t| js::text(&t["name"]).replace('_', " "), |t| n(&t["tokens"]));
+            let mut notes =
+                of_list(&b["attachmentsByType"], |t| js::text(&t["name"]).replace('_', " "), |t| n(&t["tokens"]));
             notes.retain(|t| !t.name.is_empty() && t.tokens != 0 && t.name != "prompt snapshot");
             notes.truncate(8);
             let added = notes.iter().map(|t| t.tokens).sum::<i64>().min(all - said);
             let rows = [
                 ("Your messages", n(&b["userMessageTokens"]), vec![]),
                 ("Answers", n(&b["assistantMessageTokens"]), vec![]),
-                ("Steps (commands, files read, what came back)", n(&b["toolCallTokens"]) + n(&b["toolResultTokens"]), by_tool),
+                (
+                    "Steps (commands, files read, what came back)",
+                    n(&b["toolCallTokens"]) + n(&b["toolResultTokens"]),
+                    by_tool,
+                ),
                 ("Claude Code's notes to the model", added, notes),
                 ("The rest of the conversation", all - said - added, vec![]),
             ];
@@ -108,7 +116,9 @@ pub fn context_of(u: &Value) -> Option<ContextUse> {
         };
         let name = match part_name(&id) {
             Some(p) => p.to_string(),
-            None if re!(r"(?i)^mcp.*instructions").is_match(&js::text(&c["name"])) => "How to use the app's tools".into(),
+            None if re!(r"(?i)^mcp.*instructions").is_match(&js::text(&c["name"])) => {
+                "How to use the app's tools".into()
+            }
             None if js::truthy(&c["name"]) => js::text(&c["name"]),
             None => id.clone(),
         };

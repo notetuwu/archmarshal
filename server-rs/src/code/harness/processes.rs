@@ -54,8 +54,7 @@ pub fn start(bin: &str, args: &[String], cwd: &str, env: &Env) -> Res<Harness> {
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = proc::own_group(&mut c).spawn()?;
     let pid = child.id().unwrap_or(0);
-    let (Some(mut stdin), Some(out), Some(err)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
-    else {
+    let (Some(mut stdin), Some(out), Some(err)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
         proc::kill_tree(pid);
         bail!("its input and output couldn't be opened");
     };
@@ -80,7 +79,13 @@ pub fn keep_tail(kept: &mut String, chunk: &[u8]) {
 }
 /// The last line of its errors that's its own words (not the harness's debug lines).
 pub fn last_said(stderr: &str) -> String {
-    re!(r"\r?\n").split(stderr).map(js::trim).filter(|l| !l.is_empty() && !l.starts_with("[claude-code:")).last().unwrap_or("").into()
+    re!(r"\r?\n")
+        .split(stderr)
+        .map(js::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("[claude-code:"))
+        .last()
+        .unwrap_or("")
+        .into()
 }
 
 impl Harness {

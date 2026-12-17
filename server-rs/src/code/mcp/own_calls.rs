@@ -52,7 +52,11 @@ async fn screenshot(t: &Token, full: bool) -> Res<Said> {
     let shot = late(browser::screenshot(&t.chat_id, full)).await?;
     // (Kept for the round, and for the step in the chat to show: served at /api/loop/<chat>/shot/<name>.)
     let named = if shot.title.is_empty() { &shot.url } else { &shot.title };
-    let kept = crate::loops::loop_shot(&t.chat_id, &shot.png, &format!("{named}{}", if full { " (the whole page)" } else { "" }));
+    let kept = crate::loops::loop_shot(
+        &t.chat_id,
+        &shot.png,
+        &format!("{named}{}", if full { " (the whole page)" } else { "" }),
+    );
     let data = base64::engine::general_purpose::STANDARD.encode(&shot.image);
     // (Handed over first, and the answer held back a moment: the harness takes in what waits for the model when a
     // tool has answered, so the picture is there by then and reaches the model together with this answer.)

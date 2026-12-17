@@ -80,14 +80,17 @@ pub async fn folder_map(folder: &str) -> String {
     let mut counts: IndexMap<String, usize> = IndexMap::new();
     for f in &files {
         let parts: Vec<&str> = f.split('/').collect();
-        let key =
-            if parts.len() > 1 { format!("{}/", parts[..2.min(parts.len() - 1)].join("/")) } else { f.clone() };
+        let key = if parts.len() > 1 { format!("{}/", parts[..2.min(parts.len() - 1)].join("/")) } else { f.clone() };
         *counts.entry(key).or_default() += 1;
     }
     let rows: Vec<String> = counts
         .iter()
         .take(MAX)
-        .map(|(k, n)| if k.ends_with('/') { format!("{k} ({n} file{})", if *n == 1 { "" } else { "s" }) } else { k.clone() })
+        .map(
+            |(k, n)| {
+                if k.ends_with('/') { format!("{k} ({n} file{})", if *n == 1 { "" } else { "s" }) } else { k.clone() }
+            },
+        )
         .collect();
     let more = if counts.len() > MAX { format!("\n… and {} more", counts.len() - MAX) } else { String::new() };
     format!(

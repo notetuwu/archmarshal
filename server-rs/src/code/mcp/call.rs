@@ -67,7 +67,10 @@ pub async fn call(t: &Rc<Token>, name: &str, a: &Value, use_id: &str) -> Res<Sai
             .collect();
         let rows = if rows.is_empty() { "No model here can work in a folder.".to_string() } else { rows.join("\n") };
         let more = if list.len() > can.len() {
-            format!("\n({} more models are set up that can't work in a folder: not for chat_start.)", list.len() - can.len())
+            format!(
+                "\n({} more models are set up that can't work in a folder: not for chat_start.)",
+                list.len() - can.len()
+            )
         } else {
             String::new()
         };

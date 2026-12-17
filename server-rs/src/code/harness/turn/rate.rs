@@ -110,7 +110,8 @@ pub fn start_rate(t: &Rc<Turn>) -> Timer {
         go(async move {
             let Some(t) = t.upgrade() else { return };
             let chars = std::mem::take(&mut t.s.borrow_mut().chars);
-            let (mut tok_s, mut doing, mut slow) = (if chars >= 40 { (chars as f64 / 4.0 + 0.5).floor() as i64 } else { 0 }, String::new(), String::new());
+            let (mut tok_s, mut doing, mut slow) =
+                (if chars >= 40 { (chars as f64 / 4.0 + 0.5).floor() as i64 } else { 0 }, String::new(), String::new());
             if t.how == How::Strata {
                 (tok_s, doing, slow) = strata(&seen).await;
             }
@@ -137,7 +138,11 @@ pub fn start_rate(t: &Rc<Turn>) -> Timer {
                 s.last_slow = slow.clone();
                 let rate = if s.last_rate > 0 { s.last_rate as f64 } else { 0.0 };
                 drop(s);
-                (t.r.send)(ChatEvent::Rate { tok_s: rate, doing: Some(doing), slow: (!slow.is_empty()).then_some(slow) });
+                (t.r.send)(ChatEvent::Rate {
+                    tok_s: rate,
+                    doing: Some(doing),
+                    slow: (!slow.is_empty()).then_some(slow),
+                });
             }
         });
     })

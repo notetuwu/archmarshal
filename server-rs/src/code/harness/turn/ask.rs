@@ -70,9 +70,8 @@ pub async fn ask(t: Rc<Turn>, ev: Value) {
     let judged = (mode == CodeAllow::Loop || (mode == CodeAllow::Edits && !t.first)) && !question && !plan && !names;
     let verdict = judged.then(|| {
         let scope = t.scope.clone();
-        let trusted = ALLOWED.with_borrow(|a| {
-            a.get(&chat_id).into_iter().flatten().filter_map(|x| x.program.clone()).collect()
-        });
+        let trusted =
+            ALLOWED.with_borrow(|a| a.get(&chat_id).into_iter().flatten().filter_map(|x| x.program.clone()).collect());
         let edits = mode == CodeAllow::Edits;
         let mut writable = vec![];
         if edits {
@@ -240,7 +239,9 @@ pub async fn ask(t: Rc<Turn>, ev: Value) {
             Some(say) => format!(", and wrote: {say}\n"),
             None => ". ".into(),
         };
-        reply(deny(format!("The person said no to this{more}Don't try to get it done another way: go on without it, or ask them what they'd like instead.")));
+        reply(deny(format!(
+            "The person said no to this{more}Don't try to get it done another way: go on without it, or ask them what they'd like instead."
+        )));
     }
     show(&t, &id);
     (r.save)();

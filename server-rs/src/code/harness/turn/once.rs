@@ -33,7 +33,10 @@ pub async fn once(r: &CodeRun, bin: &str, resume: Option<String>, picked_up: Rc<
             if t.s.borrow().closing || t.settled() {
                 return;
             }
-            let text = format!("(From the app, not from the person: this is the picture browser_screenshot just took, {}. Look at it and go on with what you were doing.)", p.name);
+            let text = format!(
+                "(From the app, not from the person: this is the picture browser_screenshot just took, {}. Look at it and go on with what you were doing.)",
+                p.name
+            );
             say(
                 &t,
                 vec![
@@ -133,7 +136,10 @@ fn open_inbox(t: &Rc<Turn>, inbox: &Rc<crate::runs::Inbox>) {
                 let Some(t) = w.upgrade() else { return false };
                 let uuid = {
                     let s = t.s.borrow();
-                    s.untaken.iter().find(|u| s.sent.get(*u).is_some_and(|q| q.as_ref().is_some_and(|q| q.id == id))).cloned()
+                    s.untaken
+                        .iter()
+                        .find(|u| s.sent.get(*u).is_some_and(|q| q.as_ref().is_some_and(|q| q.id == id)))
+                        .cloned()
                 };
                 let Some(uuid) = uuid else { return false };
                 let said = control(&t, json!({ "subtype": "cancel_async_message", "message_uuid": uuid }), 5000).await;

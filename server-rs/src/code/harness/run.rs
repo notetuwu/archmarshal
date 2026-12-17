@@ -29,7 +29,8 @@ fn record(r: &CodeRun, from: usize, always: bool) {
                 _ => None,
             })
             .collect();
-        let text: Vec<&str> = mine.iter().filter_map(|p| if let Part::Text { text } = p { Some(text.as_str()) } else { None }).collect();
+        let text: Vec<&str> =
+            mine.iter().filter_map(|p| if let Part::Text { text } = p { Some(text.as_str()) } else { None }).collect();
         (js::trim(&text.join("\n\n")).to_string(), did)
     };
     let mut chat = r.chat.borrow_mut();
@@ -48,7 +49,11 @@ fn record(r: &CodeRun, from: usize, always: bool) {
             let more = if did.len() > 30 { "; …" } else { "" };
             format!("\n\n(Done in {}: {}{more})", r.folder, did[..did.len().min(30)].join("; "))
         };
-        chat.history.push(ModelMessage { role: ModelRole::Assistant, content: format!("{said}{done}"), ..Default::default() });
+        chat.history.push(ModelMessage {
+            role: ModelRole::Assistant,
+            content: format!("{said}{done}"),
+            ..Default::default()
+        });
     }
 }
 

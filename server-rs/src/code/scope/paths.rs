@@ -59,6 +59,14 @@ pub fn parts(p: &str, opened: bool) -> (String, Vec<String>) {
     }
     (start, names)
 }
+/// A resolved path with each name as Windows opens it.
+pub fn opened(p: &str) -> String {
+    if !WIN {
+        return p.to_string();
+    }
+    let (start, names) = parts(p, true);
+    format!("{start}\\{}", names.join("\\"))
+}
 fn as_opened(name: &str) -> String {
     let base = name.split(':').next().unwrap_or(name);
     let trimmed = base.trim_end_matches(['.', ' ']);
@@ -80,4 +88,52 @@ pub fn inside(root: &str, full: &str, opened: bool) -> Option<String> {
     // kept from the model, where "..env" inside the folder is inside.)
     let rel = fnames[rn.len()..].join("/");
     (opened || !rel.starts_with("..")).then_some(rel)
+}
+
+/// A path whose names may be short 8.3 ones ("SECRET~1.KEY", "ENV~1"): as Windows knows it by its long names, for the
+/// part of it that's on the disk. (The TypeScript didn't look, so "type ENV~1" got at .env.) Only a path with a "~"
+/// in it is looked up.
+pub fn long_names(full: &str) -> String {
+    #[cfg(windows)]
+    if full.contains('~') {
+        return win::long(full);
+    }
+    full.to_string()
+}
+#[cfg(windows)]
+mod win {
+    use windows::Win32::Storage::FileSystem::GetLongPathNameW;
+    use windows::core::PCWSTR;
+
+    fn ask(p: &str) -> Option<String> {
+        let wide: Vec<u16> = p.encode_utf16().chain(Some(0)).collect();
+        let mut buf = vec![0u16; 512];
+        loop {
+            // SAFETY: `wide` ends with a 0 and outlives the call; the buffer's length is what it's told.
+            let n = unsafe { GetLongPathNameW(PCWSTR(wide.as_ptr()), Some(&mut buf)) } as usize;
+            if n == 0 || n > 32_768 {
+                return None;
+            }
+            if n < buf.len() {
+                return Some(String::from_utf16_lossy(&buf[..n]));
+            }
+            buf = vec![0u16; n + 1];
+        }
+    }
+    /// The longest start of it that's on the disk, made long; the rest as written.
+    pub fn long(full: &str) -> String {
+        let (mut head, mut rest) = (full.to_string(), String::new());
+        loop {
+            if let Some(l) = ask(&head) {
+                return format!("{l}{rest}");
+            }
+            match head.rfind('\\') {
+                Some(at) if at > 3 => {
+                    rest = format!("{}{rest}", &head[at..]);
+                    head.truncate(at);
+                }
+                _ => return full.to_string(),
+            }
+        }
+    }
 }

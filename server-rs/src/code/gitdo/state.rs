@@ -10,7 +10,7 @@ thread_local! {
     /// Whether the person has their own way of running ssh (then theirs is used as it is). None: not asked yet.
     pub static SSH_OWN: Cell<Option<bool>> = const { Cell::new(None) };
     /// The reviews under way, by the page's id: stopping one ends the model's answer.
-    pub static REVIEWS: RefCell<HashMap<String, Signal>> = RefCell::default();
+    pub static REVIEWS: RefCell<HashMap<String, (u64, Signal)>> = RefCell::default();
 }
 
 /// The key a repository is kept under in BUSY.

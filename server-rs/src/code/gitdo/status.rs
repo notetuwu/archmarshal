@@ -128,10 +128,9 @@ pub async fn status(root: &str) -> Res<GitStatus> {
 pub async fn branches(root: &str) -> Res<GitBranches> {
     repo_of(root).await?;
     let format = "--format=%(refname)%1f%(HEAD)%1f%(upstream:short)%1f%(upstream:track)%1f%(committerdate:unix)%1f%(objectname:short)%1f%(subject)";
-    let (r, t) = tokio::join!(
-        git(root, &["for-each-ref", "--sort=-committerdate", format, "refs/heads", "refs/remotes"], rd(10_000)),
-        git(root, &["tag", "--list", "--sort=-creatordate"], rd(10_000)),
-    );
+    let refs = ["for-each-ref", "--sort=-committerdate", format, "refs/heads", "refs/remotes"];
+    let tags = ["tag", "--list", "--sort=-creatordate"];
+    let (r, t) = tokio::join!(git(root, &refs, rd(10_000)), git(root, &tags, rd(10_000)));
     if !r.ok {
         return Err(why(&r, "Reading the branches"));
     }

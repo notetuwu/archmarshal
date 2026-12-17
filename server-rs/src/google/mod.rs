@@ -1,9 +1,52 @@
-// Stub: the functions of server/google other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
+// Google, for Gmail: the person's own sign-in ID (a free OAuth client from the Google Cloud Console, as in the trip
+// planner, whose way of doing this it follows) and the Gmail accounts connected with it: for the portal's own Mail
+// (reading, organising, sending what the person writes), and read-only for the apps opened inside, which use these
+// accounts instead of connecting their own (app_share).
+//
+// Sign-in is Google's flow for desktop apps: the browser opens Google's page, and Google sends it back to a one-off
+// server on this computer (127.0.0.1, a free port) with a code, which is swapped for a token. PKCE and a random
+// `state` make sure only the sign-in started here is accepted.
+//
+// Safety: the tokens are kept in data/google.json and never go to the page. An embedded app's server gets a
+// short-lived access token for one account when it asks (never the stored sign-in), and that token can only read.
+// The permission asked for is Gmail's "modify": read, label, move to the bin, send. Nothing can be deleted for good.
+// An email is only ever sent by send_mail, which only the Mail page's Send button reaches (and its Unsubscribe button,
+// for a sender that asks to be written to for that: subscriptions). The chat's mail_send has the page press Send
+// for the email its window shows, and only after the person said yes to it (apps/mail).
+// (An account connected before Mail could send has the read-only permission, until it's connected again.)
+//
+// A failure for want of a sign-in has the kind "SignedOut". With MAIL_FAKE=1 a made-up mailbox stands in for Gmail
+// (fake/), for tests.
+//
+// The parts: store.rs (the sign-in ID and accounts), signin.rs, token.rs, gmail.rs (the API), parse.rs,
+// messages.rs, full.rs, threads.rs, contacts.rs, and for writing mime.rs, compose.rs and send.rs.
 use serde::{Deserialize, Serialize};
+
+mod compose;
+mod contacts;
+pub mod fake;
+mod full;
+pub(crate) mod gmail;
+mod messages;
+mod mime;
+pub(crate) mod parse;
+mod send;
+mod signin;
+mod store;
+#[cfg(test)]
+mod tests;
+mod threads;
+mod token;
+
+pub use contacts::contacts;
+pub use full::{Full, full_mail};
+pub use gmail::gmail_api;
+pub use messages::{Mail, list_mail, mail_attachment, mail_inline, read_mail, search_mail};
+pub use send::{delete_draft, read_draft, save_draft, send_mail};
+pub use signin::{google_status, start_gmail_sign_in};
+pub use store::{client_for_copy, cloud_account, drive_account, gmail_accounts, parse_client, set_drive_account};
+pub use threads::{BOXES, list_labels, list_threads, move_thread, read_thread, unread_count};
+pub use token::{gmail_sign_out, gmail_token, set_client};
 
 #[derive(Clone, Debug, Default)]
 pub struct Client {
@@ -109,82 +152,4 @@ pub enum TokenFor {
     Read,
     Drive,
     Cloud,
-}
-pub async fn contacts(email: &str) -> Res<Vec<Contact>> {
-    todo!()
-}
-/// `init`: the method and the JSON to send. A signed-out account fails with the kind "SignedOut".
-pub async fn gmail_api(email: &str, path_and_query: &str, init: Option<(&str, Option<Value>)>) -> Res<Value> {
-    todo!()
-}
-pub async fn mail_attachment(email: &str, id: &str, n: usize) -> Res<MailFile> {
-    todo!()
-}
-pub async fn mail_inline(email: &str, id: &str, cid: &str) -> Res<MailFile> {
-    todo!()
-}
-/// Answers { id, threadId }.
-pub async fn send_mail(email: &str, o: &Outgoing) -> Res<Value> {
-    todo!()
-}
-/// Answers { draftId, messageId, files }.
-pub async fn save_draft(email: &str, o: &Outgoing) -> Res<Value> {
-    todo!()
-}
-pub async fn delete_draft(email: &str, id: &str) -> Res {
-    todo!()
-}
-pub async fn read_draft(email: &str, message_id: &str) -> Res<Value> {
-    todo!()
-}
-/// GoogleStatus, as the page gets it.
-pub fn google_status() -> Value {
-    todo!()
-}
-/// The address to sign in at.
-pub async fn start_gmail_sign_in(with_drive: bool, with_cloud: bool) -> Res<String> {
-    todo!()
-}
-pub fn client_for_copy() -> Option<Client> {
-    todo!()
-}
-pub fn gmail_accounts() -> Vec<MailAccount> {
-    todo!()
-}
-pub fn drive_account() -> String {
-    todo!()
-}
-pub fn cloud_account() -> String {
-    todo!()
-}
-pub fn set_drive_account(email: &str) -> Res {
-    todo!()
-}
-pub fn parse_client(id_text: &Value, secret_text: &Value) -> Res<Client> {
-    todo!()
-}
-pub async fn list_threads(email: &str, o: ThreadsAsked) -> Res<Threads> {
-    todo!()
-}
-pub async fn unread_count(email: &str) -> Res<i64> {
-    todo!()
-}
-pub async fn list_labels(email: &str) -> Res<Vec<Label>> {
-    todo!()
-}
-/// A conversation with its messages, as the page gets it.
-pub async fn read_thread(email: &str, id: &str, by_message: bool) -> Res<Value> {
-    todo!()
-}
-pub async fn move_thread(email: &str, id: &str, action: &str) -> Res {
-    todo!()
-}
-pub async fn set_client(next: Option<Client>) -> Res {
-    todo!()
-}
-pub async fn gmail_sign_out(email: &str) -> Res {
-    todo!()
-}
-pub async fn gmail_token(email: &str, only: TokenFor) -> Res<Token> {
-    todo!()
 }

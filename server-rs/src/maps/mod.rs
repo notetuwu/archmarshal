@@ -12,6 +12,7 @@
 // queue (a download under way stops for them and goes on afterwards), and don't wait for the night hours or a pause.
 //
 // Kept in DATA/maps.json. A download under way when the server stops goes on from where it was when it starts again.
+mod budget;
 mod disks;
 mod fetch;
 mod jobs;
@@ -21,7 +22,9 @@ mod plan;
 mod pmtiles;
 mod pmtiles_format;
 mod queue;
+mod queued;
 mod routes;
+mod routes_areas;
 mod routes_photon;
 mod routes_queue;
 mod routes_settings;

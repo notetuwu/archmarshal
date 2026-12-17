@@ -232,4 +232,5 @@ fn private_names() {
 }
 
 mod files;
+mod pictures;
 mod routes;

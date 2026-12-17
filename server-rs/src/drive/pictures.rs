@@ -36,33 +36,33 @@ const IDLE: u64 = 60_000;
 const SECONDS: u64 = 20;
 const HEIC_MS: u64 = 120_000;
 
-struct Waiting {
-    wish: Rc<Wish>,
-    alone: bool,
-    done: oneshot::Sender<Res<Vec<u8>>>,
-    late: Option<Timer>,
+pub(super) struct Waiting {
+    pub(super) wish: Rc<Wish>,
+    pub(super) alone: bool,
+    pub(super) done: oneshot::Sender<Res<Vec<u8>>>,
+    pub(super) late: Option<Timer>,
 }
-struct Child {
-    locked: Rc<Locked>,
-    send: mpsc::UnboundedSender<Vec<u8>>,
+pub(super) struct Child {
+    pub(super) locked: Rc<Locked>,
+    pub(super) send: mpsc::UnboundedSender<Vec<u8>>,
 }
 #[derive(Default)]
-struct Pics {
-    child: Option<task::Shared<Result<Rc<Child>, Fail>>>,
+pub(super) struct Pics {
+    pub(super) child: Option<task::Shared<Result<Rc<Child>, Fail>>>,
     /// Which start it is: one that ends late says nothing of the next.
-    run: u64,
-    line: VecDeque<Waiting>,
-    on: HashMap<u64, Waiting>,
-    seq: u64,
-    idle: Option<Timer>,
+    pub(super) run: u64,
+    pub(super) line: VecDeque<Waiting>,
+    pub(super) on: HashMap<u64, Waiting>,
+    pub(super) seq: u64,
+    pub(super) idle: Option<Timer>,
 }
 thread_local! {
     static ALL: RefCell<[Pics; 2]> = RefCell::default();
 }
-fn with<T>(whose: Whose, f: impl FnOnce(&mut Pics) -> T) -> T {
+pub(super) fn with<T>(whose: Whose, f: impl FnOnce(&mut Pics) -> T) -> T {
     ALL.with_borrow_mut(|a| f(&mut a[whose as usize]))
 }
-fn unreadable() -> Fail {
+pub(super) fn unreadable() -> Fail {
     Fail::new("That picture couldn't be read.")
 }
 
@@ -74,7 +74,7 @@ pub async fn draw(whose: Whose, wish: Wish) -> Res<Vec<u8>> {
     got.await.unwrap_or_else(|_| Err(unreadable()))
 }
 
-fn next(whose: Whose) {
+pub(super) fn next(whose: Whose) {
     let mut handed = vec![];
     with(whose, |p| {
         if let Some(t) = p.idle.take() {
@@ -106,7 +106,7 @@ async fn hand(whose: Whose, id: u64) {
     let child = match child {
         Some(c) => c,
         None => {
-            let c = task::shared(start(whose));
+            let c = task::shared(super::pictures_run::start(whose));
             with(whose, |p| p.child = Some(c.clone()));
             c
         }
@@ -140,99 +140,13 @@ async fn hand(whose: Whose, id: u64) {
 }
 
 /// One is over: out of the list, and the next ones go.
-fn end(whose: Whose, id: u64) -> Option<Waiting> {
+pub(super) fn end(whose: Whose, id: u64) -> Option<Waiting> {
     let w = with(whose, |p| p.on.remove(&id))?;
     if let Some(t) = &w.late {
         t.stop();
     }
     go(async move { next(whose) });
     Some(w)
-}
-
-async fn start(whose: Whose) -> Result<Rc<Child>, Fail> {
-    let run = with(whose, |p| {
-        p.run += 1;
-        p.run
-    });
-    let got = start_locked(Program::Pictures, LockOpts { memory: 512 }).await;
-    let locked = match got {
-        Ok(l) => l,
-        Err(e) => {
-            with(whose, |p| p.child = None);
-            return Err(e);
-        }
-    };
-    let Some((mut input, mut output)) = locked.pipes() else {
-        locked.kill();
-        with(whose, |p| p.child = None);
-        return Err(unreadable());
-    };
-    let (send, mut queue) = mpsc::unbounded_channel::<Vec<u8>>();
-    go(async move {
-        while let Some(f) = queue.recv().await {
-            if input.write_all(&f).await.is_err() {
-                break;
-            }
-        }
-    });
-    let l2 = locked.clone();
-    go(async move {
-        // Its answers, as they come.
-        while let Ok((head, body)) = read(&mut output).await {
-            let m: Value = serde_json::from_slice(&head).unwrap_or_default();
-            let Some(w) = end(whose, m["id"].as_u64().unwrap_or(0)) else { continue };
-            let got = match m["error"].as_str() {
-                None => Ok(body),
-                Some(e) => Err(Fail::new(if e.is_empty() { "That picture couldn't be read." } else { e })),
-            };
-            let _ = w.done.send(got);
-        }
-        l2.kill();
-        l2.ended().await;
-        down(whose, run);
-    });
-    Ok(Rc::new(Child { locked, send }))
-}
-async fn read(from: &mut tokio::process::ChildStdout) -> std::io::Result<(Vec<u8>, Vec<u8>)> {
-    let n = from.read_u32_le().await? as usize;
-    let mut head = vec![0; n.min(1 << 20)];
-    from.read_exact(&mut head).await?;
-    let n = from.read_u32_le().await? as usize;
-    let mut body = vec![0; n.min(256 << 20)];
-    from.read_exact(&mut body).await?;
-    Ok((head, body))
-}
-
-/// It went down (or was ended): those it was making go again, each alone, or fail when they were alone already.
-fn down(whose: Whose, run: u64) {
-    let was = with(whose, |p| {
-        if p.run != run {
-            return vec![];
-        }
-        p.child = None;
-        let mut was: Vec<(u64, Waiting)> = p.on.drain().collect();
-        was.sort_by_key(|w| w.0);
-        was
-    });
-    let n = was.len();
-    let mut again = vec![];
-    for (_, mut w) in was {
-        if let Some(t) = w.late.take() {
-            t.stop();
-        }
-        if w.alone || n == 1 {
-            let _ = w.done.send(Err(unreadable()));
-        } else {
-            w.alone = true;
-            again.push(w);
-        }
-    }
-    with(whose, |p| {
-        for w in again.into_iter().rev() {
-            p.line.push_front(w);
-        }
-    });
-    next(whose);
 }
 
 /// Ends the program (by itself it ends after a minute with nothing to do, and with Archmarshal).

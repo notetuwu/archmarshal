@@ -6,13 +6,17 @@
 // folder_colours.rs's.
 mod activity;
 mod draw;
+mod drives;
 mod files;
 mod files_write;
 mod folder_colours;
 mod kinds;
+mod listing;
+mod names;
 mod notes;
 mod pictures;
 mod pictures_main;
+mod pictures_run;
 mod preview;
 mod private;
 mod routes;

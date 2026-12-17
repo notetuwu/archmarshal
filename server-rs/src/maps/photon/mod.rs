@@ -13,11 +13,13 @@
 mod jar;
 mod java;
 mod leftover;
+mod now;
 mod run;
 
 pub use jar::{get_jar, jar_in};
 pub use java::{find_java, install_java, java_major, portable_java, tar};
-pub use run::{PhotonStart, end_all, photon_clear, photon_error, photon_now, start_photon, stop_photon};
+pub use now::{end_all, photon_clear, photon_error, photon_now, stop_photon};
+pub use run::{PhotonStart, start_photon};
 use std::path::{Path, PathBuf};
 
 /// The Java Photon 1.x needs at least.

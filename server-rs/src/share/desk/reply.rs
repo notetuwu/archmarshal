@@ -64,6 +64,14 @@ pub enum Reply {
         etags: bool,
     },
     Code,
+    /// A file opened on Archmarshal's side for the front to read (desk/sent.rs): its number, size and headers.
+    Opened {
+        id: u64,
+        size: u64,
+        headers: Vec<(String, String)>,
+        ranges: bool,
+        who: Option<String>,
+    },
     Body {
         who: String,
     },

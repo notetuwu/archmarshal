@@ -82,6 +82,9 @@ impl Mux {
         self.chans.borrow_mut().insert(id, c.clone());
         c
     }
+    pub fn has(&self, id: u32) -> bool {
+        self.chans.borrow().contains_key(&id)
+    }
     pub fn forget(&self, id: u32) {
         self.chans.borrow_mut().remove(&id);
     }

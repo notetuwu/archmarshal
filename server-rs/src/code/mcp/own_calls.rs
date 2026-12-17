@@ -50,37 +50,35 @@ async fn browser_call(t: &Token, name: &str, a: &Value) -> Res<Option<Said>> {
 /// A picture of the page: kept for the round (and for the step to show), and given to the model.
 async fn screenshot(t: &Token, full: bool) -> Res<Said> {
     let shot = late(browser::screenshot(&t.chat_id, full)).await?;
-    let (head, look) = shot.text.split_once("\n\n").unwrap_or((&shot.text, ""));
-    let head = head.strip_suffix('.').unwrap_or(head);
-    // (The page's title, or else its address, names the picture.)
-    let title = re!(r"(?s)^A picture of “(.*?)” \(").captures(head).and_then(|m| m.get(1)).map(|m| m.as_str());
-    let url = re!(r"\(([^()]*)\):").captures(head).and_then(|m| m.get(1)).map(|m| m.as_str());
-    let of = format!("{}{}", title.or(url).unwrap_or(""), if full { " (the whole page)" } else { "" });
     // (Kept for the round, and for the step in the chat to show: served at /api/loop/<chat>/shot/<name>.)
-    let kept = crate::loops::loop_shot(&t.chat_id, &shot.png, &of);
-    let data = base64::engine::general_purpose::STANDARD.encode(&shot.png);
+    let named = if shot.title.is_empty() { &shot.url } else { &shot.title };
+    let kept = crate::loops::loop_shot(&t.chat_id, &shot.png, &format!("{named}{}", if full { " (the whole page)" } else { "" }));
+    let data = base64::engine::general_purpose::STANDARD.encode(&shot.image);
     // (Handed over first, and the answer held back a moment: the harness takes in what waits for the model when a
     // tool has answered, so the picture is there by then and reaches the model together with this answer.)
     if let Some(apart) = &t.apart {
         let name = if kept.is_empty() { "the picture".to_string() } else { kept.clone() };
-        apart(NamedPicture { name, data: data.clone(), kind: "image/png".into() });
+        apart(NamedPicture { name, data: data.clone(), kind: shot.kind.clone() });
         sleep(400).await;
     }
+    let title = if shot.title.is_empty() { String::new() } else { format!("“{}” ", shot.title) };
     let mut blocks = vec![json!({
         "type": "text",
         "text": format!(
-            "{head}.{}{}",
+            "A picture of {title}({}): {}.{}{}",
+            shot.url,
+            shot.note,
             if kept.is_empty() { String::new() } else { format!(" (kept as {kept})") },
             if t.apart.is_some() { " The picture itself comes with this answer, as a message from the app." } else { "" }
         ),
     })];
     if t.apart.is_none() {
-        blocks.push(json!({ "type": "image", "data": data, "mimeType": "image/png" }));
+        blocks.push(json!({ "type": "image", "data": data, "mimeType": shot.kind }));
     }
-    if !look.is_empty() {
+    if !shot.look.is_empty() {
         blocks.push(json!({
             "type": "text",
-            "text": format!("Measured on the page (this holds whether or not you can see the picture):\n{look}"),
+            "text": format!("Measured on the page (this holds whether or not you can see the picture):\n{}", shot.look),
         }));
     }
     Ok(Said::Blocks(blocks))

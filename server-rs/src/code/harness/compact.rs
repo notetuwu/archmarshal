@@ -33,8 +33,7 @@ pub async fn compact_code(chat: &ChatRef, found: &Found, signal: &Signal, keep: 
     let (Some(bin), Some(how)) = (bin, how) else {
         bail!("This model can't work in a folder, so there is nothing of Claude Code's to summarize.");
     };
-    let snapshot = chat.borrow().clone();
-    let Some(code) = snapshot.code.clone().filter(|c| c.session.is_some()) else {
+    let Some(code) = chat.borrow().code.clone().filter(|c| c.session.is_some()) else {
         bail!("This chat hasn't worked in its folder yet: there is nothing to summarize.");
     };
     reach(found, Some(signal)).await?;
@@ -42,6 +41,7 @@ pub async fn compact_code(chat: &ChatRef, found: &Found, signal: &Signal, keep: 
     let first = matches!(how, How::Plan | How::Anthropic);
     let local = matches!(how, How::Strata | How::Ollama);
     // (Started as a turn is, so that what it counts afterwards is what a turn reads.)
+    let snapshot = chat.borrow();
     let mcp = crate::code::mcp::mcp_for(&snapshot.id, None, None);
     let scope = scope_of(&snapshot, &code.folder);
     let deny = deny_settings(&scope);
@@ -64,6 +64,7 @@ pub async fn compact_code(chat: &ChatRef, found: &Found, signal: &Signal, keep: 
     args.push("--append-system-prompt".into());
     args.push(system_for(&snapshot, code.allow, mcp.is_some(), local, &scope));
     args.extend(model_args);
+    drop(snapshot);
     let made = (|| -> Res {
         if let Some(m) = &mcp {
             let f = temp_file("mcp", &json!({ "mcpServers": { "archmarshal": { "type": "http", "url": m.url } } }))?;

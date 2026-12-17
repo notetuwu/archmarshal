@@ -29,7 +29,7 @@ fn of_list(v: &Value, name: impl Fn(&Value) -> String, tokens: impl Fn(&Value) -
     list(v).iter().map(|t| ContextOf { name: name(t), tokens: tokens(t) }).collect()
 }
 fn tool_name(t: &Value) -> String {
-    js::text(&t["name"]).replace(OURS, "")
+    js::text(&t["name"]).replacen(OURS, "", 1)
 }
 
 /// What the harness says of its context (its `get_context_usage`, what its /context shows), as the page shows it: the

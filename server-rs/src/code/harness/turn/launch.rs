@@ -37,7 +37,7 @@ pub fn launch(r: &CodeRun, bin: &str, resume: Option<&str>, on_picture: Rc<dyn F
     // known to pass a picture on that stands in a tool's answer: Strata drops it there, while its model reads pictures
     // in a message. For the others the browser's pictures are given to the model as a message of the app's own,
     // queued just before the tool answers so that it arrives with the answer.)
-    let chat = r.chat.borrow().clone();
+    let chat = r.chat.borrow();
     let mcp = mcp_for(&chat.id, r.research.clone(), if first { None } else { Some(on_picture) });
     // A project's other folders are the harness's too, and what's kept from the model is refused by its own rules.
     let scope = scope_of(&chat, &r.folder);

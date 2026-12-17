@@ -1,0 +1,19 @@
+{"preset":"dusk","scheme":"dark","colors":{"bg":"#123456","sidebar":"#0c0c0d","panel":"#1b1b1c","field":"#232325","ink":"#ececea","muted":"#a0b0c0","line":"#2e2e30","accent":"#ff5c74","accentInk":"#1b0a0d","ok":"#6cc890","warn":"#e6a640"},"font":"inter","fontSize":13.5,"radius":7,"density":"roomy","brand":"Mine","tagline":"Your apps, under one command.","wallpaper":{"dark":"/api/wallpaper/dark.jpg?v=2","light":"","strength":70,"blur":20,"fit":"tile","pos":"top left"}}
+{"preset":"","scheme":"dark","colors":{"bg":"#121212","sidebar":"#0c0c0d","panel":"#1b1b1c","field":"#232325","ink":"#ececea","muted":"#a09d98","line":"#2e2e30","accent":"#ff5c74","accentInk":"#1b0a0d","ok":"#6cc890","warn":"#e6a640"},"font":"inter","fontSize":14,"radius":8,"density":"cozy","brand":"Archmarshal","tagline":"Your apps, under one command.","wallpaper":{"dark":"","light":"","strength":55,"blur":0,"fit":"cover","pos":"center"}}
+html:root, html:root[data-theme] { --bg: color-mix(in srgb, #123456 41%, transparent); --sidebar: color-mix(in srgb, #0c0c0d 48%, transparent); --panel: color-mix(in srgb, #1b1b1c 65%, transparent); --field: color-mix(in srgb, #232325 65%, transparent); --bg-solid: #123456; --sidebar-solid: #0c0c0d; --panel-solid: #1b1b1c; --field-solid: #232325; --glass: blur(20px); --ink: #ececea; --muted: #a0b0c0; --line: #2e2e30; --line-strong: color-mix(in srgb, #2e2e30, #ececea 16%); --hover: color-mix(in srgb, #1b1b1c, #ececea 7%); --accent: #ff5c74; --accent-ink: #1b0a0d; --accent-soft: color-mix(in srgb, #1b1b1c, #ff5c74 20%); --ok: #6cc890; --ok-soft: color-mix(in srgb, #1b1b1c, #6cc890 18%); --warn: #e6a640; --focus: color-mix(in srgb, transparent, #ff5c74 32%); --shadow: none; --shadow-pop: 0 10px 32px rgba(0,0,0,.5); --radius: 7px; --radius-lg: 11px; --radius-box: 16px; --control-h: 40px; --pad: 1.25; --font: Inter, "Segoe UI", system-ui, sans-serif; --font-size: 13.5px; --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a0b0c0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); color-scheme: dark; }
+html { background: transparent; } html body { background: var(--bg); }
+html body { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 13.5px; }
+html button.primary, html .btn { font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+
+{"--bg":"#123456","--sidebar":"#0c0c0d","--panel":"#1b1b1c","--field":"#232325","--bg-solid":"#123456","--sidebar-solid":"#0c0c0d","--panel-solid":"#1b1b1c","--field-solid":"#232325","--ink":"#ececea","--muted":"#a0b0c0","--line":"#2e2e30","--line-strong":"color-mix(in srgb, #2e2e30, #ececea 16%)","--hover":"color-mix(in srgb, #1b1b1c, #ececea 7%)","--accent":"#ff5c74","--accent-ink":"#1b0a0d","--accent-soft":"color-mix(in srgb, #1b1b1c, #ff5c74 20%)","--ok":"#6cc890","--ok-soft":"color-mix(in srgb, #1b1b1c, #6cc890 18%)","--warn":"#e6a640","--glass":"none","--focus":"color-mix(in srgb, transparent, #ff5c74 32%)","--shadow":"none","--shadow-pop":"0 10px 32px rgba(0,0,0,.5)","--radius":"7px","--radius-lg":"11px","--radius-box":"16px","--font":"Inter, \"Segoe UI\", system-ui, sans-serif","--font-size":"13.5px","--pad":"1.25","--control-h":"40px","color-scheme":"dark"}
+The project's tests failed after your changes (sent by itself, 1 of 3: `npm test`, exit code 2). The end of what they printed:
+
+```
+a
+bred
+'''x'''
+```
+
+Find out why and fix it. If a test itself is wrong, or can't pass here, say so rather than changing it just to make it pass.
+{"protocol":1,"id":"trip","name":"Trip","description":"d","tools":[{"name":"plan","description":"Plans","parameters":[],"hidden":true}],"examples":["a"],"wants":["models"],"launch":{"cwd":"c","command":"npm start"}}
+{"title":"A b","text":"","items":[{"id":"3","label":"x"}]}

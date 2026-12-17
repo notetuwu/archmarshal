@@ -1,13 +1,13 @@
 // Settings as read from settings.json, made safe: every value checked, anything unknown or out of range replaced by
 // its default, and what older versions kept carried over.
-use super::defaults::{STRATA_CTX_MAX, STRATA_CTX_MIN, default_apps, defaults, round, str, url};
+use super::clean_apps::{clean_apps, clean_programs};
+use super::defaults::{STRATA_CTX_MAX, STRATA_CTX_MIN, defaults, round, str, url};
 use crate::base::js;
 use crate::shared::network::{ServerKind, base_for, loose_address};
 use crate::shared::theme::clean_theme;
 use crate::shared::types::*;
 use indexmap::IndexMap;
 use serde_json::Value;
-use std::collections::HashSet;
 
 fn clean_server(p: &Value) -> Option<Server> {
     // (One added in Settings → Local models → Other computers says what it speaks, and its address may be typed
@@ -38,71 +38,6 @@ fn clean_server(p: &Value) -> Option<Server> {
         kind,
         own: p.get("own").and_then(Value::as_bool),
     })
-}
-
-/// The added apps, one per address. (Before apps were a list there was only the trip planner: it carries over.)
-fn clean_apps(a: Option<&Value>) -> Vec<AppEntry> {
-    let Some(a) = a else { return default_apps() };
-    if let Some(trip) = a.get("trip").filter(|t| js::truthy(t) && !a.is_array()) {
-        let all = Grants { models: true, gmail: true, drive: true, cloud: true };
-        let enabled = trip.get("enabled") != Some(&Value::Bool(false));
-        return vec![AppEntry {
-            url: url(trip.get("url"), super::defaults::TRIP_URL),
-            enabled,
-            grants: all,
-            start: None,
-        }];
-    }
-    let Some(list) = a.as_array() else { return default_apps() };
-    let mut seen = HashSet::new();
-    let is_true = |v: Option<&Value>| v == Some(&Value::Bool(true));
-    let mut out = Vec::new();
-    for x in list {
-        let at = url(x.get("url"), "");
-        // (How to start it: only kept with a command, for an app on this computer.)
-        let s = x.get("start");
-        let command = str(s.and_then(|s| s.get("command")), 1000);
-        let start = (!command.is_empty() && re!(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$").is_match(&at))
-            .then(|| AppStart {
-                cwd: str(s.and_then(|s| s.get("cwd")), 500),
-                command,
-                auto: is_true(s.and_then(|s| s.get("auto"))),
-            });
-        if at.is_empty() || !seen.insert(at.clone()) {
-            continue;
-        }
-        let g = x.get("grants");
-        let grant = |k: &str| is_true(g.and_then(|g| g.get(k)));
-        out.push(AppEntry {
-            url: at,
-            enabled: x.get("enabled") != Some(&Value::Bool(false)),
-            grants: Grants {
-                models: grant("models"),
-                gmail: grant("gmail"),
-                drive: grant("drive"),
-                cloud: grant("cloud"),
-            },
-            start,
-        });
-    }
-    out.truncate(30);
-    out
-}
-
-/// Programs by full path or name ("blender.exe"; "steam:123" for one of Steam's), each once.
-fn clean_programs(v: Option<&Value>) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for x in v.and_then(Value::as_array).into_iter().flatten() {
-        let s = str(Some(x), 500);
-        let s = s.strip_prefix('"').unwrap_or(&s);
-        let s = s.strip_suffix('"').unwrap_or(s);
-        if !s.is_empty() && !re!(r"[|\x00-\x1f]").is_match(s) && seen.insert(s.to_lowercase()) {
-            out.push(s.to_string());
-        }
-    }
-    out.truncate(100);
-    out
 }
 
 /// A number from what may be one (Number(v); NaN for what isn't).

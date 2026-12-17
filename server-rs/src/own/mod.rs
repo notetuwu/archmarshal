@@ -17,6 +17,8 @@ pub mod screen;
 pub mod settings;
 pub mod skills;
 pub mod terminals;
+#[cfg(test)]
+pub mod testing;
 pub mod tools;
 pub mod websearch;
 mod websearch_look;

@@ -144,3 +144,6 @@ fn chats() -> OwnTool {
         }),
     }
 }
+
+#[cfg(test)]
+mod tests;

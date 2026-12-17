@@ -29,3 +29,6 @@ pub use confirm::aloud;
 pub use guide::own_guide;
 pub use registry::{all_tools, ask_first, call_own, own_label, own_tools};
 pub use types::*;
+
+#[cfg(test)]
+mod tests;

@@ -4,6 +4,8 @@
 // thinking as they come, and the tools the model wants to call.
 // Parts: providers.rs (where models come from), models.rs and list.rs (their lists), http.rs, ollama.rs, openai.rs.
 mod collate;
+#[cfg(test)]
+pub mod fake;
 mod http;
 mod list;
 mod models;

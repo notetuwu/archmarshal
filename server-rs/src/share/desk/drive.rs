@@ -1,7 +1,7 @@
 // A guest's (or a link for apps') Drive: the shares as drives, a folder's list, a file, its thumbnail or preview,
 // notes and folder colours, and the changes they may ask for (edits.rs).
 use super::reply::{Reply, json, no};
-use super::visitor::{APP_ROUTES, NOTHING, param, pick};
+use super::visitor::{APP_ROUTES, NOTHING, THUMBS as WORK, base_name, param, pick};
 use crate::base::*;
 use crate::drive::{Whose, entry_of, folder_colours, get_note, thumbnail};
 use crate::share::access::*;
@@ -15,13 +15,6 @@ use crate::shared::drive_share::*;
 use std::path::Path;
 use url::Url;
 
-thread_local! {
-    /// Thumbnails being made: two at once for all guests together, the rest wait.
-    static WORK: Rc<Gate> = Rc::new(Gate::new(2, 300));
-}
-fn base_name(p: &str) -> String {
-    Path::new(p).file_name().map(files::text).unwrap_or_default()
-}
 pub async fn drive(
     g: &Guest,
     route: &str,

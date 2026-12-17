@@ -253,3 +253,24 @@ fn stopped_nothing_of_it_runs_any_more() {
         assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err(), "the port is closed");
     });
 }
+
+#[test]
+#[ignore = "needs ARCHMARSHAL_EXE"]
+fn the_front_falls_over_and_answers_again_on_the_same_port() {
+    task::run(async {
+        let k = Kit::start(true).await;
+        assert_eq!(k.call("GET", "/", Opts::default()).await.status, 200);
+        let pid = front_pids()[0];
+        crate::share::front::front_now().unwrap().kill();
+        let mut back = false;
+        for _ in 0..300 {
+            sleep(50).await;
+            if !front_pids().is_empty() && front_pids()[0] != pid {
+                back = k.call("GET", "/", Opts::default()).await.status == 200;
+                break;
+            }
+        }
+        assert!(back, "answers again, from another process");
+        k.stop().await;
+    });
+}

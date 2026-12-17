@@ -15,6 +15,8 @@
 //   - one change at a time for all guests together, and a limit per guest. Who asks is looked up anew when their turn
 //     comes: what was taken away while they waited is gone.
 use super::access::{Guest, Place, WHOLE_MAX, folder_in, guest_now, may_do};
+pub use super::edit_args::edit_asked;
+use super::edit_args::{event, list, posix_dirname, rel_of};
 use super::edit_steps::*;
 use super::limits::{count, take};
 use super::state::sharing_state;
@@ -34,51 +36,6 @@ pub const EDITS_PER_MINUTE: usize = 120;
 thread_local! {
     /// One change at a time (a check and what it checked can't be told apart by another change in between).
     static LINE: Line = Line::default();
-}
-
-/// Whether a guest may ask for this change at all, before what they'd send is read (the desk asks this first, and the
-/// front reads the body only after): not over their limit, not in a file share, and granted it somewhere in this drive.
-/// An error saying why not. Where exactly they may is guest_edit's to check.
-pub fn edit_asked(g: &Guest, s: &ShareRecord, route: &str) -> Res<GuestPower> {
-    if count(&format!("edit:{}", g.email), 60_000) >= EDITS_PER_MINUTE {
-        return Err(no(429, "That's a lot of changes at once. Wait a minute."));
-    }
-    if s.file == Some(true) {
-        return Err(no(403, "A shared file can only be looked at."));
-    }
-    // (A guest granted this nowhere is refused as every guest was before powers.)
-    let power = match route {
-        "/delete" => GuestPower::Delete,
-        "/rename" => GuestPower::Rename,
-        "/move" => GuestPower::Move,
-        "/mkdir" => GuestPower::Mkdir,
-        _ => return Err(no(403, "Guests can't change the folder.")),
-    };
-    let has = |m: &Option<Vec<GuestPower>>| m.as_ref().is_some_and(|m| m.contains(&power));
-    if !(g.shares.iter().any(|x| x.drive == s.drive && has(&x.may)) || g.overrides.iter().any(|x| has(&x.may))) {
-        return Err(no(403, refusal(power)));
-    }
-    Ok(power)
-}
-
-fn list(x: &Value) -> Res<Vec<String>> {
-    let Some(a) = x.as_array().filter(|a| !a.is_empty()) else { return Err(no(400, "Say what.")) };
-    if a.len() > EDIT_ITEMS_MAX {
-        return Err(no(400, &format!("At most {EDIT_ITEMS_MAX} at once.")));
-    }
-    Ok(a.iter().map(js::text).collect())
-}
-fn rel_of(x: &Value) -> Res<String> {
-    Ok(segments(x)?.join("/"))
-}
-fn event(drive: &str, rel: &str, who: &str, what: &str, detail: Option<&str>) -> NewEvent {
-    NewEvent {
-        drive: drive.into(),
-        rel: rel.into(),
-        who: Some(who.into()),
-        what: what.into(),
-        detail: detail.map(Into::into),
-    }
 }
 
 /// One change at a time, for guests' changes and new versions of files alike.
@@ -237,13 +194,5 @@ async fn change(email: &str, share_id: &str, route: &str, body: &Value) -> Res<V
             Ok(json!({ "name": name }))
         }
         _ => Err(no(403, "Guests can't change the folder.")),
-    }
-}
-/// path.posix.dirname
-fn posix_dirname(p: &str) -> String {
-    match p.rfind('/') {
-        Some(0) => "/".into(),
-        Some(i) => p[..i].to_string(),
-        None => ".".into(),
     }
 }

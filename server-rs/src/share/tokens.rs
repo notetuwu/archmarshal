@@ -18,9 +18,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use subtle::ConstantTimeEq;
 
+use super::codes::CODES;
+pub use super::codes::{check_code, issue_code};
+pub use super::invites::{drop_invites, issue_invite, redeem_invite};
 pub use super::tries::{fail_try, may_try, reset_tries};
 
-fn invites() -> PathBuf {
+pub(super) fn invites() -> PathBuf {
     crate::store::data().join("drive-share-invites.json")
 }
 fn sessions() -> PathBuf {
@@ -49,14 +52,14 @@ pub fn same_hash(a: &str, b: &str) -> bool {
 }
 
 /// One kept token: its fields as they were read (`hash` and `expires` checked), so nothing else of it is lost.
-type Tok = Map<String, Value>;
-fn expires(x: &Tok) -> f64 {
+pub(super) type Tok = Map<String, Value>;
+pub(super) fn expires(x: &Tok) -> f64 {
     x["expires"].as_f64().unwrap_or(0.0)
 }
-fn has_hash(x: &Tok, h: &str) -> bool {
+pub(super) fn has_hash(x: &Tok, h: &str) -> bool {
     x["hash"].as_str().is_some_and(|m| same_hash(m, h))
 }
-fn read_tokens(file: &PathBuf) -> Vec<Tok> {
+pub(super) fn read_tokens(file: &PathBuf) -> Vec<Tok> {
     let Some(Value::Array(s)) = files::read_json::<Value>(file) else { return vec![] };
     s.into_iter()
         .filter_map(|x| match x {
@@ -69,64 +72,17 @@ fn read_tokens(file: &PathBuf) -> Vec<Tok> {
         })
         .collect()
 }
-fn write_tokens(file: &PathBuf, list: &[Tok]) {
+pub(super) fn write_tokens(file: &PathBuf, list: &[Tok]) {
     if let Err(e) = files::write_whole(file, js::json2(&list).as_bytes()) {
         eprintln!("[share] {}", e.message);
     }
 }
-fn now() -> f64 {
+pub(super) fn now() -> f64 {
     js::now() as f64
-}
-
-// Invites ------------------------------------------------------------------
-
-/// A new single-use invite link for a share: the token for the guest, only its hash kept here.
-pub fn issue_invite(share_id: &str) -> (String, i64) {
-    let token = new_token(18);
-    let exp = js::now() + INVITE_MS;
-    let mut list: Vec<Tok> = read_tokens(&invites()).into_iter().filter(|x| expires(x) > now()).collect();
-    let mut t = Tok::new();
-    t.insert("hash".into(), hash(&token).into());
-    t.insert("share".into(), share_id.into());
-    t.insert("expires".into(), exp.into());
-    list.push(t);
-    write_tokens(&invites(), &list);
-    (token, exp)
-}
-
-/// Redeems an invite link: the share it was made for, or None when the token isn't one of ours, is spent, or has
-/// expired. One use: the invite is gone as soon as it's redeemed, however it went.
-pub fn redeem_invite(token: &str) -> Option<String> {
-    if token.is_empty() {
-        return None;
-    }
-    let mut list = read_tokens(&invites());
-    let h = hash(token);
-    let i = list
-        .iter()
-        .position(|x| has_hash(x, &h) && expires(x) > now() && x.get("share").is_some_and(Value::is_string))?;
-    let hit = list.remove(i);
-    write_tokens(&invites(), &list);
-    hit["share"].as_str().map(str::to_string)
-}
-
-/// Forgets the unused links of a share (it was taken away), or of every share (None).
-pub fn drop_invites(share_id: Option<&str>) {
-    let left: Vec<Tok> = match share_id {
-        None => vec![],
-        Some(id) => {
-            read_tokens(&invites()).into_iter().filter(|x| x.get("share").and_then(Value::as_str) != Some(id)).collect()
-        }
-    };
-    write_tokens(&invites(), &left);
 }
 
 // Sessions -----------------------------------------------------------------
 
-thread_local! {
-    /// Address → its code, hashed.
-    static CODES: RefCell<HashMap<String, (String, i64, usize)>> = RefCell::new(HashMap::new());
-}
 fn email_of(x: &Tok) -> Option<&str> {
     x.get("email").and_then(Value::as_str)
 }
@@ -226,40 +182,4 @@ pub fn cookie_in(header: &str, name: &str) -> String {
         }
     }
     String::new()
-}
-
-// Codes --------------------------------------------------------------------
-
-/// A six-digit code for an address, crypto-random (any code it had is replaced).
-pub fn issue_code(email: &str) -> String {
-    // (Without a lean towards some numbers: drawn again when over the last whole million.)
-    let code = loop {
-        let r = js::random(4);
-        let n = u32::from_le_bytes([r[0], r[1], r[2], r[3]]);
-        if n < 4_294_000_000 {
-            break n % 1_000_000;
-        }
-    };
-    let code = format!("{code:06}");
-    CODES.with_borrow_mut(|c| c.insert(email.to_string(), (hash(&code), js::now() + CODE_MS, 0)));
-    code
-}
-/// Checks a code for an address. One use: spent when it's right — and spent too after five wrong tries, whoever made
-/// them, so it can't be ground out however many visitors try (a new one has to be asked for).
-pub fn check_code(email: &str, code: &str) -> bool {
-    CODES.with_borrow_mut(|c| {
-        let Some(hit) = c.get_mut(email) else { return false };
-        if hit.1 <= js::now() {
-            c.remove(email);
-            return false;
-        }
-        let ok = same_hash(&hit.0, &hash(code));
-        if !ok {
-            hit.2 += 1;
-        }
-        if ok || hit.2 >= LIMITS.tries_per_code {
-            c.remove(email);
-        }
-        ok
-    })
 }

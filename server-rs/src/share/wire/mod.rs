@@ -16,6 +16,7 @@
 // Archmarshal takes nothing the front sends on trust: a frame too large, bytes past a channel's credit, or anything it
 // can't read, and the front's process is ended (the front's side is in guest/, Archmarshal's in front.rs and desk/).
 pub mod calls;
+mod frames;
 pub mod mux;
 pub mod pump;
 

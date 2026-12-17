@@ -10,37 +10,39 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use tokio::io::AsyncWriteExt;
 
+pub use super::upload_end::{drop_upload, drop_uploads, end_upload};
+pub use super::upload_space::free_space;
 pub use super::upload_usage::{count_folder, reset_uploads, upload_usage};
 
 /// A file at most: 2 GB (an upload is refused before or as it goes past this).
 pub const MAX_UPLOAD: u64 = 2 * 1024 * 1024 * 1024;
-const HALF: &str = "The upload stopped half-way.";
+pub(super) const HALF: &str = "The upload stopped half-way.";
 
 /// One upload under way. `still`: whether its guest may (still) add files there, asked again every few seconds.
-struct Upload {
-    who: String,
-    target: String,
-    fh: RefCell<Option<tokio::fs::File>>,
-    declared: u64,
-    size: Cell<u64>,
-    still: Rc<dyn Fn() -> bool>,
-    looked: Cell<i64>,
-    idle: RefCell<Option<Timer>>,
-    from: u64,
-    line: Line,
-    over: Cell<bool>,
+pub(super) struct Upload {
+    pub(super) who: String,
+    pub(super) target: String,
+    pub(super) fh: RefCell<Option<tokio::fs::File>>,
+    pub(super) declared: u64,
+    pub(super) size: Cell<u64>,
+    pub(super) still: Rc<dyn Fn() -> bool>,
+    pub(super) looked: Cell<i64>,
+    pub(super) idle: RefCell<Option<Timer>>,
+    pub(super) from: u64,
+    pub(super) line: Line,
+    pub(super) over: Cell<bool>,
 }
 thread_local! {
     /// How many uploads a guest has under way.
     static BUSY: RefCell<HashMap<String, usize>> = RefCell::new(HashMap::new());
     /// Bytes announced by uploads under way and not written yet, everyone's: room on the disk that is spoken for.
     static COMING: Cell<u64> = const { Cell::new(0) };
-    static OPEN: RefCell<HashMap<String, Rc<Upload>>> = RefCell::new(HashMap::new());
+    pub(super) static OPEN: RefCell<HashMap<String, Rc<Upload>>> = RefCell::new(HashMap::new());
 }
-fn coming_less(n: u64) {
+pub(super) fn coming_less(n: u64) {
     COMING.set(COMING.get().saturating_sub(n));
 }
-fn freed(who: &str) {
+pub(super) fn freed(who: &str) {
     BUSY.with_borrow_mut(|b| {
         let left = b.get(who).copied().unwrap_or(1).saturating_sub(1);
         if left > 0 {
@@ -58,36 +60,6 @@ fn wake(id: &str, u: &Upload) {
     });
     if let Some(old) = u.idle.replace(Some(t)) {
         old.stop();
-    }
-}
-
-/// Room left on the disk a folder is on; None when it can't say.
-pub fn free_space(dir: &str) -> Option<u64> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        let wide: Vec<u16> = std::ffi::OsStr::new(dir).encode_wide().chain([0]).collect();
-        let mut avail = 0u64;
-        // SAFETY: a path ending in 0, and a number to write to.
-        unsafe {
-            windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
-                windows::core::PCWSTR(wide.as_ptr()),
-                Some(&mut avail),
-                None,
-                None,
-            )
-            .ok()?;
-        }
-        Some(avail)
-    }
-    #[cfg(unix)]
-    {
-        let c = std::ffi::CString::new(dir).ok()?;
-        // SAFETY: a path ending in 0, and a struct for the answer.
-        unsafe {
-            let mut s: libc::statvfs = std::mem::zeroed();
-            (libc::statvfs(c.as_ptr(), &mut s) == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
-        }
     }
 }
 
@@ -182,7 +154,7 @@ pub async fn begin_upload(
     wake(&id, &u);
     Ok(id)
 }
-fn open_one(id: &str) -> Option<Rc<Upload>> {
+pub(super) fn open_one(id: &str) -> Option<Rc<Upload>> {
     OPEN.with_borrow(|o| o.get(id).cloned())
 }
 
@@ -213,58 +185,4 @@ pub async fn add_to_upload(id: &str, piece: &[u8]) -> Res {
             r.map_err(|e| no(if crate::base::err::code(&e) == "ENOSPC" { 507 } else { 400 }, HALF))
         })
         .await
-}
-
-async fn close(id: &str, u: &Upload, whole: bool) {
-    OPEN.with_borrow_mut(|o| o.remove(id));
-    u.line
-        .run(async {
-            if u.over.get() {
-                return;
-            }
-            u.over.set(true);
-            if let Some(t) = u.idle.take() {
-                t.stop();
-            }
-            if let Some(mut fh) = u.fh.take() {
-                let _ = fh.flush().await;
-                drop(fh);
-            }
-            coming_less(u.declared - u.size.get());
-            if !whole {
-                let _ = tokio::fs::remove_file(&u.target).await;
-            }
-            freed(&u.who);
-        })
-        .await
-}
-
-/// It has all arrived: the name it was kept under, and its size. On Windows it's marked as come from the internet, as a
-/// browser's download is, so Windows and Office are as careful with it.
-pub async fn end_upload(id: &str) -> Res<(String, u64)> {
-    let Some(u) = open_one(id) else { return Err(no(400, HALF)) };
-    u.line.run(async {}).await;
-    let whole = u.size.get() == u.declared && (u.still)();
-    close(id, &u, whole).await;
-    if !whole {
-        return Err(no(400, HALF));
-    }
-    if cfg!(windows) {
-        // (A disk without such marks: none.)
-        let _ = tokio::fs::write(format!("{}:Zone.Identifier", u.target), "[ZoneTransfer]\r\nZoneId=3\r\n").await;
-    }
-    let name = std::path::Path::new(&u.target).file_name().map(files::text).unwrap_or_default();
-    Ok((name, u.size.get()))
-}
-/// It stopped half-way: what there is of it goes.
-pub async fn drop_upload(id: String) {
-    if let Some(u) = open_one(&id) {
-        close(&id, &u, false).await;
-    }
-}
-/// The same for every upload someone handed over (the front's process ended, sharing is stopped).
-pub async fn drop_uploads(from: u64) {
-    let ids: Vec<String> =
-        OPEN.with_borrow(|o| o.iter().filter(|(_, u)| u.from == from).map(|(k, _)| k.clone()).collect());
-    futures_util::future::join_all(ids.into_iter().map(drop_upload)).await;
 }

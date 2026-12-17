@@ -12,6 +12,7 @@ pub mod never;
 pub mod override_at;
 pub mod overrides;
 pub mod read;
+pub mod seen;
 pub mod shares;
 pub mod target;
 
@@ -21,7 +22,6 @@ pub use never::{holds_drive, never_shared, never_shared_in};
 pub use override_at::{closed_above, grants, override_at};
 pub use overrides::{remove_override, set_override};
 pub use read::{list_overrides, list_shares, overrides_of, share_of, shares_with_email};
-pub use shares::{
-    create_share, follow_move, remove_all_shares, remove_share, set_share_access, set_share_role, touch_share,
-};
+pub use seen::touch_share;
+pub use shares::{create_share, follow_move, remove_all_shares, remove_share, set_share_access, set_share_role};
 pub use target::{Target, contained_in, covers, share_folder, share_target, shareable_folder, target_of};

@@ -8,6 +8,7 @@
 // That header is believed only from a loopback socket — a request can't reach this server any other way — and only
 // its last entry (the one the proxy added; earlier ones are whatever the visitor sent). Without it every outside
 // visitor would count as one, so the per-client limits are backed by per-address and overall ones that hold anyway.
+pub use super::gate::Gate;
 use crate::base::*;
 use indexmap::IndexMap;
 use std::cell::{Cell, RefCell};
@@ -122,36 +123,6 @@ pub fn take(key: &str, max: usize, ms: i64) -> bool {
 /// Forgets every counter (tests).
 pub fn reset_limits() {
     WINDOWS.with_borrow_mut(IndexMap::clear);
-}
-
-/// At most `max` of these at once; more wait in line, and past `line` waiting they're refused (429). For what costs the
-/// computer real work (thumbnails, previews, folders read), which a guest could otherwise ask for hundreds of times at once.
-pub struct Gate {
-    turns: tokio::sync::Semaphore,
-    waiting: Cell<usize>,
-    line: usize,
-}
-impl Gate {
-    pub const fn new(max: usize, line: usize) -> Gate {
-        Gate { turns: tokio::sync::Semaphore::const_new(max), waiting: Cell::new(0), line }
-    }
-    pub async fn run<T>(&self, work: impl Future<Output = Res<T>>) -> Res<T> {
-        let turn = match self.turns.try_acquire() {
-            Ok(t) => t,
-            Err(_) => {
-                if self.waiting.get() >= self.line {
-                    return Err(fail!(429; "Too many requests. Wait a minute."));
-                }
-                self.waiting.set(self.waiting.get() + 1);
-                let t = self.turns.acquire().await;
-                self.waiting.set(self.waiting.get() - 1);
-                t.map_err(|_| fail!("closed"))?
-            }
-        };
-        let out = work.await;
-        drop(turn);
-        out
-    }
 }
 
 #[derive(Clone, Copy, Debug)]

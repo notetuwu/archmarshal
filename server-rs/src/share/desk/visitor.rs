@@ -40,3 +40,11 @@ pub fn visitor_of(a: &Ask) -> Res<(Option<Guest>, Option<AppVisitor>)> {
     }
     Ok((guest_of(&cookie_in(&a.cookie, COOKIE))?, None))
 }
+
+thread_local! {
+    /// Thumbnails being made: two at once for all guests together, the rest wait.
+    pub(super) static THUMBS: Rc<crate::share::limits::Gate> = Rc::new(crate::share::limits::Gate::new(2, 300));
+}
+pub(super) fn base_name(p: &str) -> String {
+    std::path::Path::new(p).file_name().map(files::text).unwrap_or_default()
+}

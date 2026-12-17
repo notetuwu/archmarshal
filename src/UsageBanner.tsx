@@ -15,6 +15,8 @@ interface Notice {
   url?: string;
 }
 const DISMISSED = "archmarshal-usage-dismissed";
+/** How often the usage is asked again while the window is in view. */
+const EVERY_MS = 60_000;
 
 /** "18:00", or with the day when it isn't today ("Tue, 1 Dec, 18:00"). */
 function resetTime(at: number) {
@@ -29,6 +31,20 @@ function resetTime(at: number) {
 export function UsageBanner({ model, after }: { model: string; after: number }) {
   const { t } = useTranslation("chat");
   const [n, setN] = useState<Notice | null>(null);
+  // Asked again every minute while the window is in view (other chats and programs use the plan too), and at once
+  // when it comes back into view.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const again = () => document.visibilityState === "visible" && setTick((x) => x + 1);
+    const timer = window.setInterval(again, EVERY_MS);
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+    };
+  }, []);
   const [gone, setGone] = useState(() => {
     try {
       return sessionStorage.getItem(DISMISSED) || "";
@@ -52,9 +68,10 @@ export function UsageBanner({ model, after }: { model: string; after: number }) 
     return () => {
       mine = false;
     };
-  }, [model, after]);
-  // The same warning (its words, level and reset) stays dismissed.
-  const key = n ? `${n.level}|${n.text}|${n.resetsAt || ""}` : "";
+  }, [model, after, tick]);
+  // The same warning (its words, level and reset) stays dismissed; the amounts in it ("€134.88 of €150.00") change
+  // with every look, so they don't count.
+  const key = n ? `${n.level}|${n.text.replace(/[\d.,]+/g, "#")}|${n.resetsAt || ""}` : "";
   if (!n || key === gone) return null;
   return (
     <div className={`cp-usage ${n.level}`} role="status">

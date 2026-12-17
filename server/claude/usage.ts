@@ -110,9 +110,9 @@ export function planNotice(
 const askUsage = async (): Promise<PlanUsage | null> => readPlanUsage(await control("get_usage"));
 
 let lastUsage: { at: number; usage: Promise<PlanUsage | null> } | null = null;
-/** The plan's limits now (asked at most once a minute); null when they can't be had. */
+/** The plan's limits now (asked at most every 30 seconds: each look starts Claude Code); null when they can't be had. */
 export function claudePlanUsage(): Promise<PlanUsage | null> {
-  if (!lastUsage || Date.now() - lastUsage.at > 60_000) lastUsage = { at: Date.now(), usage: askUsage() };
+  if (!lastUsage || Date.now() - lastUsage.at > 30_000) lastUsage = { at: Date.now(), usage: askUsage() };
   return lastUsage.usage;
 }
 /** An answer has just used some of the limits: asked again next time. */

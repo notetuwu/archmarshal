@@ -1,6 +1,7 @@
 // A turn's course: what fills the context counted again while it works, a mode change followed, its end when
 // nothing waits any more, and what's settled when it's over (finish).
 import type { CodeAllow } from "../../../../shared/code";
+import { forgetPlanUsage } from "../../../claude/usage";
 import { askers, keyOf, modes, waiting } from "../asking";
 import { contextOf } from "../context";
 import { killTree } from "../processes";
@@ -86,6 +87,7 @@ export const cutOff = (t: Turn) => {
 export const finish = (t: Turn, err?: Error) => {
   if (t.settled) return;
   t.settled = true;
+  forgetPlanUsage(); // (The turn used some of the plan: the usage is asked again next time.)
   t.r.inbox?.close();
   for (const answer of [...t.asks.values()]) answer(null);
   clearTimeout(t.endTimer);

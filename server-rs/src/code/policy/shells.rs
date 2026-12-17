@@ -19,7 +19,9 @@ fn joined(rest: &[Word]) -> String {
 pub(super) fn shell(name: &str, args: &[Word], seg: Option<&Seg>, st: &St) -> Verdict {
     let deeper = st.deeper();
     if name == "cmd" {
-        let Some(at) = args.iter().position(|a| crate::re!(r"(?i)^//?[ck]$").is_match(&a.text)) else {
+        let Some(at) =
+            args.iter().position(|a| crate::re!(r"(?i)^//?[ck]$").is_match(&crate::code::policy::ci(&a.text)))
+        else {
             return if args.is_empty() {
                 ask("It starts a shell that waits for typing.")
             } else {

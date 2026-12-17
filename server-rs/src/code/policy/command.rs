@@ -45,10 +45,11 @@ pub(super) fn command(seg: &Seg, mut words: Vec<Word>, st: &St) -> (Verdict, Cd)
     let text = |w: &[Word], n: usize| w.get(n).map_or(String::new(), |w| w.text.clone());
     // A setting for what follows (NAME=value command; $env:NAME = "value").
     if st.shell == Shell::Ps
-        && crate::re!(r"(?i)^\$(env:\w+|ErrorActionPreference|ProgressPreference)(=.*)?$").is_match(&words[0].text)
+        && crate::re!(r"(?i)^\$(env:\w+|ErrorActionPreference|ProgressPreference)(=.*)?$")
+            .is_match(&crate::code::policy::ci(&words[0].text))
         && (words[0].text.contains('=') || words.get(1).is_some_and(|w| w.text.starts_with('=')))
     {
-        if crate::re!(r"(?i)^\$env:(path|pathext|comspec)\b").is_match(&words[0].text) {
+        if crate::re!(r"(?i)^\$env:(path|pathext|comspec)\b").is_match(&crate::code::policy::ci(&words[0].text)) {
             return none(ask("It changes where programs are looked for (PATH)."));
         }
         let value = if loose { None } else { words[1..].iter().find_map(|w| stray(w, st)) };
@@ -100,7 +101,7 @@ pub(super) fn command(seg: &Seg, mut words: Vec<Word>, st: &St) -> (Verdict, Cd)
                 };
             }
             if words.len() == 1
-                || crate::re!(r"(?i)^-[a-z]+$").is_match(&words[1].text)
+                || crate::re!(r"(?i)^-[a-z]+$").is_match(&crate::code::policy::ci(&words[1].text))
                 || crate::re!(r"^\.\w+$").is_match(&words[1].text)
             {
                 return none(OK);
@@ -144,7 +145,7 @@ pub(super) fn command(seg: &Seg, mut words: Vec<Word>, st: &St) -> (Verdict, Cd)
     }
     if st.shell == Shell::Ps && !first.quoted {
         // (What's left of an expression in brackets: (Get-Content x) -replace "a", "b"; (…).Count.)
-        if crate::re!(r"(?i)^-(i|c)?(replace|join|split|match|notmatch|like|notlike|eq|ne|gt|lt|ge|le|f|and|or|not|contains|in|is|as)$").is_match(&first.text)
+        if crate::re!(r"(?i)^-(i|c)?(replace|join|split|match|notmatch|like|notlike|eq|ne|gt|lt|ge|le|f|and|or|not|contains|in|is|as)$").is_match(&crate::code::policy::ci(&first.text))
             || crate::re!(r"^\.\w+$").is_match(&first.text)
         {
             return none(OK);

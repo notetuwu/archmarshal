@@ -25,7 +25,8 @@ fn said(v: Verdict) -> Option<String> {
 fn as_the_typescript() {
     let data = load();
     let why: Vec<&str> = data["why"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
-    let expected = |n: &Value| -> Option<String> { usize::try_from(n.as_i64().unwrap()).ok().map(|n| why[n].to_string()) };
+    let expected =
+        |n: &Value| -> Option<String> { usize::try_from(n.as_i64().unwrap()).ok().map(|n| why[n].to_string()) };
     let (k, e, p) = (keep(), edits(), plan());
     let mut bad = Vec::new();
     let mut slowest = (Duration::ZERO, String::new());

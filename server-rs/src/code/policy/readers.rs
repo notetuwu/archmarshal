@@ -85,16 +85,17 @@ fn grep(name: &str, args: &[Word], st: &St) -> Verdict {
     let valued = "-e -f -A -B -C -m --regexp --file --include --exclude --exclude-dir -g --glob -t -T --type --type-not -r --replace --max-count --context --after-context --before-context -d --max-depth -j --threads --color --colors --sort --sortr -pattern -context -include -exclude -encoding -M --max-columns";
     let mut skip = HashSet::new();
     let mut pattern = args.iter().any(|a| {
-        crate::re!(r"(?i)^(-e|-f|--regexp|--file|-pattern)$").is_match(&a.text)
+        crate::re!(r"(?i)^(-e|-f|--regexp|--file|-pattern)$").is_match(&crate::code::policy::ci(&a.text))
             || crate::re!(r"^--(regexp|file)=").is_match(&a.text)
-    }) || (name == "findstr" && args.iter().any(|a| crate::re!(r"(?i)^//?c:").is_match(&a.text)));
+    }) || (name == "findstr"
+        && args.iter().any(|a| crate::re!(r"(?i)^//?c:").is_match(&crate::code::policy::ci(&a.text))));
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
         if !a.quoted && a.text.starts_with('-') {
             if (one_of(valued, &a.text) || one_of(valued, &a.text.to_lowercase())) && !(a.text == "-r" && name != "rg")
             {
-                if !crate::re!(r"(?i)^(-f|--file|-path|-literalpath)$").is_match(&a.text) {
+                if !crate::re!(r"(?i)^(-f|--file|-path|-literalpath)$").is_match(&crate::code::policy::ci(&a.text)) {
                     skip.insert(i + 1);
                 }
                 i += 1;
@@ -158,14 +159,35 @@ fn sed(name: &str, args: &[Word], st: &St) -> Verdict {
         i += 1;
     }
     if is_sed
-        && (crate::re!(concat!(r"(^|[\n;{}])[", sp!(), r"]*(\d+|\$|/[^/\n]*/)?(,(\d+|\$|/[^/\n]*/))?[", sp!(), r"]*[ewWrR][", sp!(), r"]")).is_match(&script)
+        && (crate::re!(concat!(
+            r"(^|[\n;{}])[",
+            sp!(),
+            r"]*(\d+|\$|/[^/\n]*/)?(,(\d+|\$|/[^/\n]*/))?[",
+            sp!(),
+            r"]*[ewWrR][",
+            sp!(),
+            r"]"
+        ))
+        .is_match(&script)
             || sed_runs(&script))
     {
         return ask("Its sed script runs a command or writes a file by itself, which can't be checked.");
     }
     if !is_sed
-        && crate::re!(concat!(r#"system["#, sp!(), r#"]*\(|\|&?["#, sp!(), r#"]*getline|\|["#, sp!(), r#"]*"|"["#, sp!(), r#"]*\||print[^;}\n]*>>?["#, sp!(), r#"]*["/\w]|\bENVIRON\b"#))
-            .is_match(&script)
+        && crate::re!(concat!(
+            r#"system["#,
+            sp!(),
+            r#"]*\(|\|&?["#,
+            sp!(),
+            r#"]*getline|\|["#,
+            sp!(),
+            r#"]*"|"["#,
+            sp!(),
+            r#"]*\||print[^;}\n]*>>?["#,
+            sp!(),
+            r#"]*["/\w]|\bENVIRON\b"#
+        ))
+        .is_match(&script)
     {
         return ask("Its awk program runs a command or writes a file by itself, which can't be checked.");
     }

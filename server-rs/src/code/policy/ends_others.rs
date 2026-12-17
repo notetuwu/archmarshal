@@ -15,13 +15,16 @@ fn env_like(raw: &str) -> bool {
 /// Not readable as a whole: its plain words are enough to tell.
 /// /\b(pkill|killall)\b|\btaskkill\b[^\n|&;]*[\s/-](im|fi)\b|\bstop-process\b(?![^\n|;]*-id\b)/i
 fn by_words(command: &str) -> bool {
-    if crate::re!(concat!(r"(?i)\b(pkill|killall)\b|\btaskkill\b[^\n|&;]*[", sp!(), r"/-](im|fi)\b")).is_match(command) {
+    if crate::re!(concat!(r"(?i)\b(pkill|killall)\b|\btaskkill\b[^\n|&;]*[", sp!(), r"/-](im|fi)\b"))
+        .is_match(&crate::code::policy::ci(command))
+    {
         return true;
     }
-    crate::re!(r"(?i)\bstop-process\b").find_iter(command).any(|m| {
-        let rest = &command[m.end()..];
+    let lc = crate::code::policy::ci(command);
+    crate::re!(r"(?i)\bstop-process\b").find_iter(&lc).any(|m| {
+        let rest = &lc[m.end()..];
         let rest = &rest[..rest.find(['\n', '|', ';']).unwrap_or(rest.len())];
-        !crate::re!(r"(?i)-id\b").is_match(rest)
+        !crate::re!(r"(?i)-id\b").is_match(&crate::code::policy::ci(rest))
     })
 }
 
@@ -64,7 +67,7 @@ fn ends(command: &str, shell: Shell, depth: u32) -> Option<String> {
             while let Some(w) = words.first()
                 && !w.quoted
                 && (w.text.starts_with('-')
-                    || crate::re!(r"(?i)^//?[a-z]+$").is_match(&w.text)
+                    || crate::re!(r"(?i)^//?[a-z]+$").is_match(&crate::code::policy::ci(&w.text))
                     || crate::re!(r"^\d+$").is_match(&w.text)
                     || env_like(&w.raw))
             {
@@ -140,14 +143,20 @@ fn ends(command: &str, shell: Shell, depth: u32) -> Option<String> {
         if name == "wmic"
             && lowered.iter().any(|t| t == "process")
             && lowered.iter().any(|t| t == "delete" || t == "terminate")
-            && !args.iter().any(|a| crate::re!(concat!(r"(?i)processid[", sp!(), r"]*=[", sp!(), r"]*\d+")).is_match(&a.text))
+            && !args.iter().any(|a| {
+                crate::re!(concat!(r"(?i)processid[", sp!(), r"]*=[", sp!(), r"]*\d+"))
+                    .is_match(&crate::code::policy::ci(&a.text))
+            })
         {
             return Some(format!("{BYNAME} (wmic)."));
         }
         if one_of("kill taskkill stop-process spps", &name) {
             // (A number worked out from a program's name is the name all the same: kill $(pgrep node).)
             if args.iter().any(|a| {
-                a.subs.iter().any(|s| crate::re!(r"(?i)\b(pgrep|pidof|get-process|gps|tasklist|ps)\b").is_match(s))
+                a.subs.iter().any(|s| {
+                    crate::re!(r"(?i)\b(pgrep|pidof|get-process|gps|tasklist|ps)\b")
+                        .is_match(&crate::code::policy::ci(s))
+                })
             }) {
                 return Some(format!("{BYNAME}."));
             }
@@ -162,7 +171,12 @@ fn ends(command: &str, shell: Shell, depth: u32) -> Option<String> {
             }
         }
         // (Ending through a program's own handle: Get-Process msedge | ForEach-Object { $_.Kill() }.)
-        if shell == Shell::Ps && args.iter().any(|a| a.block && crate::re!(concat!(r"(?i)\.kill[", sp!(), r"]*\(")).is_match(&a.text)) {
+        if shell == Shell::Ps
+            && args.iter().any(|a| {
+                a.block
+                    && crate::re!(concat!(r"(?i)\.kill[", sp!(), r"]*\(")).is_match(&crate::code::policy::ci(&a.text))
+            })
+        {
             return Some(format!("{BYNAME}."));
         }
     }

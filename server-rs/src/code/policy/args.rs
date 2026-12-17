@@ -60,7 +60,7 @@ pub(super) fn check_args(args: &[Word], mode: Mode, st: &St, o: &Opts) -> Option
         if o.slash && !a.quoted && crate::re!(r"^//?[A-Za-z?]{1,14}(:.*)?$").is_match(t) {
             continue;
         }
-        if crate::re!(r"(?i)^env:").is_match(t) {
+        if crate::re!(r"(?i)^env:").is_match(&crate::code::policy::ci(t)) {
             return Some(ask("It would show this computer's environment, which can hold keys."));
         }
         if !a.quoted && t.starts_with('-') {
@@ -90,11 +90,11 @@ pub(super) fn block(w: &Word, st: &St) -> Option<Verdict> {
     let plain = crate::re!(concat!(r#"'[^']*'|"[^"$`]*"|[^"#, sp!(), r#"]+"#)).find_iter(t).all(|p| {
         let p = p.as_str();
         crate::re!(r"^\$_(\.\w+)*$").is_match(p)
-            || crate::re!(r"(?i)^-(i|c)?(eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|and|or|not|contains|notcontains|in|notin|is|isnot)$").is_match(p)
+            || crate::re!(r"(?i)^-(i|c)?(eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|and|or|not|contains|notcontains|in|notin|is|isnot)$").is_match(&crate::code::policy::ci(p))
             || crate::re!(r"^'[^']*'$").is_match(p)
             || crate::re!(r#"^"[^"$`]*"$"#).is_match(p)
-            || crate::re!(r"(?i)^\d+(\.\d+)?(kb|mb|gb)?$").is_match(p)
-            || crate::re!(r"(?i)^\$(true|false|null)$").is_match(p)
+            || crate::re!(r"(?i)^\d+(\.\d+)?(kb|mb|gb)?$").is_match(&crate::code::policy::ci(p))
+            || crate::re!(r"(?i)^\$(true|false|null)$").is_match(&crate::code::policy::ci(p))
     });
     if plain {
         return None;

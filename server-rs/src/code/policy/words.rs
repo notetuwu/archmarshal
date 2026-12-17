@@ -99,7 +99,7 @@ pub(super) fn git_keys(t: &str) -> bool {
     crate::re!(
         r"(?i)^(core\.(sshcommand|fsmonitor|hookspath|editor|pager|gitproxy|askpass)|alias\.|credential\.|url\.|http\.|https\.|remote\.|protocol\.|filter\.|diff\..*\.(textconv|command)|merge\..*\.driver|gpg\.|sequence\.editor|pager\.|browser\.|include\.|includeif\.|uploadpack\.|receive\.|init\.templatedir|user\.signingkey|commit\.gpgsign)"
     )
-    .is_match(t)
+    .is_match(&crate::code::policy::ci(t))
 }
 /// Values after these aren't paths (a message, a pattern).
 pub(super) static GIT_TEXT: Words = words!(
@@ -108,7 +108,7 @@ pub(super) static GIT_TEXT: Words = words!(
 
 /// A name of a script or a target that publishes rather than builds.
 pub(super) fn publishes(t: &str) -> bool {
-    crate::re!(r"(?i)(^|[:_.-])(deploy|publish|release|ship|upload)($|[:_.-])").is_match(t)
+    crate::re!(r"(?i)(^|[:_.-])(deploy|publish|release|ship|upload)($|[:_.-])").is_match(&crate::code::policy::ci(t))
 }
 /// Programs that only show something about this computer or the shell, besides READ, TEXT and NOOP.
 pub(super) static LOOKS: Words = words!(

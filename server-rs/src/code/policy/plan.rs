@@ -16,7 +16,7 @@ fn lower_first(s: &str) -> String {
 
 /// Plan mode: why a program isn't a look (None: it only reads, and goes on to have its paths checked).
 pub(super) fn not_a_look(name: &str, dir: bool, args: &[Word], st: &St) -> Option<Verdict> {
-    let has = |re: &regex::Regex| args.iter().any(|a| !a.quoted && re.is_match(&a.text));
+    let has = |re: &regex::Regex| args.iter().any(|a| !a.quoted && re.is_match(&super::ci(&a.text)));
     if dir {
         return Some(unsure(&format!(
             "it runs a program or script by its path ({}), which can do anything",

@@ -87,7 +87,7 @@ pub(super) fn program(first: &Word, args: &[Word], st: &St, seg: Option<&Seg>) -
                 if crate::re!(
                     r"(?i)^(win32_process|cim_process|win32_operatingsystem|win32_processor|win32_logicaldisk)$"
                 )
-                .is_match(&c.text) =>
+                .is_match(&crate::code::policy::ci(&c.text)) =>
             {
                 OK
             }
@@ -98,8 +98,8 @@ pub(super) fn program(first: &Word, args: &[Word], st: &St, seg: Option<&Seg>) -
         && lower(args.first()) == "process"
         && args.iter().any(|a| a.text.to_lowercase() == "get")
         && !args.iter().any(|a| {
-            crate::re!(r"(?i)^(call|delete|create|set)$").is_match(&a.text)
-                || crate::re!(r"(?i)^/(node|user|password)").is_match(&a.text)
+            crate::re!(r"(?i)^(call|delete|create|set)$").is_match(&crate::code::policy::ci(&a.text))
+                || crate::re!(r"(?i)^/(node|user|password)").is_match(&crate::code::policy::ci(&a.text))
         })
     {
         return OK;
@@ -114,7 +114,8 @@ pub(super) fn program(first: &Word, args: &[Word], st: &St, seg: Option<&Seg>) -
         if args.is_empty() {
             return ask("It would show every setting of this computer's environment, which can hold keys.");
         }
-        if args.iter().any(|a| crate::re!(r"(?i)^(path|pathext|comspec)=").is_match(&a.text)) {
+        if args.iter().any(|a| crate::re!(r"(?i)^(path|pathext|comspec)=").is_match(&crate::code::policy::ci(&a.text)))
+        {
             return ask("It changes where programs are looked for (PATH).");
         }
         return OK;

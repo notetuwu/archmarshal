@@ -83,7 +83,11 @@ fn keep_going() {
     let mut bad = wrong(&table, &keep());
     // Writing inside the copy is never asked, however the path is written (a copy under data/worktrees).
     let wt = "C:\\Users\\me\\code\\app\\data\\worktrees\\Chat-1a2b";
-    let c2 = PolicyCtx { cwd: wt.into(), roots: vec![wt.into(), "C:\\Users\\me\\code\\project".into()], ..Default::default() };
+    let c2 = PolicyCtx {
+        cwd: wt.into(),
+        roots: vec![wt.into(), "C:\\Users\\me\\code\\project".into()],
+        ..Default::default()
+    };
     for file in [
         "index.html".to_string(),
         "./index.html".into(),
@@ -95,7 +99,11 @@ fn keep_going() {
         format!("{wt}\\src\\..\\index.html"),
     ] {
         for tool in ["Write", "Edit"] {
-            if asks(&judge(tool, &json!({ "file_path": file, "content": "x", "old_string": "a", "new_string": "b" }), &c2)) {
+            if asks(&judge(
+                tool,
+                &json!({ "file_path": file, "content": "x", "old_string": "a", "new_string": "b" }),
+                &c2,
+            )) {
                 bad.push(format!("{tool} inside the copy was asked: {file}"));
             }
         }
@@ -172,7 +180,11 @@ fn plan_mode() {
     }
     let look = |c: &str, ctx: &PolicyCtx| judge_look("Bash", &json!({ "command": c }), ctx).unwrap_or_default();
     let write = look("rm -rf dist", &ctx);
-    if !crate::re!(r"^Not in Plan mode: this command changes things \(.*deletes files\)\. It can run once the plan is approved").is_match(&write) {
+    if !crate::re!(
+        r"^Not in Plan mode: this command changes things \(.*deletes files\)\. It can run once the plan is approved"
+    )
+    .is_match(&write)
+    {
         bad.push(format!("a change says so: {write}"));
     }
     let odd = look("frobnicate --all", &ctx);

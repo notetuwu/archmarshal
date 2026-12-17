@@ -24,9 +24,9 @@ pub(super) fn stray(w: &Word, st: &St) -> Option<String> {
 fn known(v: &str, st: &St) -> Option<String> {
     if v.eq_ignore_ascii_case("pwd") {
         Some(st.cwd.clone())
-    } else if crate::re!(r"(?i)^(env:)?(home|userprofile)$").is_match(v) {
+    } else if crate::re!(r"(?i)^(env:)?(home|userprofile)$").is_match(&crate::code::policy::ci(v)) {
         Some(home_of(st.ctx))
-    } else if crate::re!(r"(?i)^(env:)?(tmpdir|temp|tmp)$").is_match(v) {
+    } else if crate::re!(r"(?i)^(env:)?(tmpdir|temp|tmp)$").is_match(&crate::code::policy::ci(v)) {
         Some(temp_of(st.ctx))
     } else {
         None
@@ -71,7 +71,7 @@ fn fill(w: &Word, st: &St) -> Word {
 }
 
 fn ps_word(w: &Word, re: &regex::Regex) -> bool {
-    !w.quoted && re.is_match(&w.text)
+    !w.quoted && re.is_match(&crate::code::policy::ci(&w.text))
 }
 
 /// One part of a command (what stands between && ; |), and where it leaves the folder.
@@ -136,7 +136,7 @@ pub(super) fn part(seg: &Seg, st: &St) -> (Verdict, Cd) {
         return none(OK);
     }
     let ps_else = crate::re!(r"(?i)^(else|elseif|catch|finally)$");
-    if words.iter().all(|w| w.block || (st.shell == Shell::Ps && ps_else.is_match(&w.text))) {
+    if words.iter().all(|w| w.block || (st.shell == Shell::Ps && ps_else.is_match(&crate::code::policy::ci(&w.text)))) {
         for w in words.iter().filter(|w| w.block) {
             let v = judge_text(&w.text, &St { shell: Shell::Ps, ..st.deeper() });
             if v.asks() {
@@ -162,7 +162,7 @@ pub(super) fn part(seg: &Seg, st: &St) -> (Verdict, Cd) {
     }
     if st.shell == Shell::Ps && !words[0].quoted {
         // (for ($i = 0; $i -lt 30; $i++) { … }: the pieces in the brackets come as parts of their own.)
-        if crate::re!(r"(?i)^(for|while)$").is_match(text(0)) && words.len() == 1 {
+        if crate::re!(r"(?i)^(for|while)$").is_match(&crate::code::policy::ci(text(0))) && words.len() == 1 {
             return none(OK);
         }
         if let Some(count) = crate::re!(r"^\$([A-Za-z_]\w*)(\+\+|--|=\d+)?$").captures(text(0)) {
@@ -186,7 +186,7 @@ pub(super) fn part(seg: &Seg, st: &St) -> (Verdict, Cd) {
         }
     }
     let looped = if st.shell == Shell::Ps {
-        crate::re!(r"(?i)^(for|foreach|switch|function|filter)$").is_match(text(0))
+        crate::re!(r"(?i)^(for|foreach|switch|function|filter)$").is_match(&crate::code::policy::ci(text(0)))
             && !words.iter().skip(1).any(|w| w.block)
     } else {
         crate::re!(r"^(for|case|function|select)$").is_match(text(0))

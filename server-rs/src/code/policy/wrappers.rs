@@ -41,7 +41,7 @@ pub(super) fn wrapper(name: &str, args: &[Word], st: &St, deeper: &St) -> Option
     if name == "timeout" {
         // (Windows: a pause. Elsewhere: a program with a limit on its time.)
         if args.is_empty()
-            || crate::re!(r"(?i)^//?(t|nobreak)$").is_match(&args[0].text)
+            || crate::re!(r"(?i)^//?(t|nobreak)$").is_match(&crate::code::policy::ci(&args[0].text))
             || (args.len() == 1 && crate::re!(r"^\d+$").is_match(&args[0].text))
         {
             return Some(OK);
@@ -127,7 +127,7 @@ fn start(name: &str, args: &[Word], st: &St, deeper: &St) -> Verdict {
     if let Some(at) = lowered.iter().position(|t| t == "-argumentlist" || t == "-args") {
         let stop = crate::re!(r"(?i)^-(windowstyle|w|nonewwindow|workingdirectory|redirect.*|passthru|wait|filepath)$");
         for a in &args[at + 1..] {
-            if is_flag(a) && stop.is_match(&a.text) {
+            if is_flag(a) && stop.is_match(&crate::code::policy::ci(&a.text)) {
                 break;
             }
             if a.quoted && a.text.chars().any(|c| (c as u32) < 0x10000 && super::parse::space(c as u16)) {

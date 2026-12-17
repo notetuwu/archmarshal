@@ -66,3 +66,14 @@ pub use ends_others::ends_others;
 pub use judge::{judge, judge_command, judge_look};
 pub use paths::is_local_url;
 pub use types::{PolicyCtx, Shell, Verdict};
+
+/// The text as a pattern with JavaScript's /i (without u) sees it, for Rust's (?i): there ſ (U+017F) is s and the
+/// Kelvin sign (U+212A) is k, in JavaScript neither is. Each becomes a sign of the same length that is no letter, so
+/// a match's places stay those of the text.
+pub(crate) fn ci(t: &str) -> std::borrow::Cow<'_, str> {
+    if t.contains(['\u{17F}', '\u{212A}']) {
+        t.replace('\u{17F}', "\u{D7}").replace('\u{212A}', "\u{FFFD}").into()
+    } else {
+        t.into()
+    }
+}

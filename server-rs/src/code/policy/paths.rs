@@ -24,7 +24,7 @@ pub fn is_local_url(url: &str) -> bool {
         || h == "0.0.0.0"
 }
 pub(super) fn is_url(t: &str) -> bool {
-    crate::re!(r"(?i)^[a-z][a-z0-9+.-]*://").is_match(t)
+    crate::re!(r"(?i)^[a-z][a-z0-9+.-]*://").is_match(&crate::code::policy::ci(t))
 }
 const DEVICES: [&str; 9] =
     ["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/tty", "nul", "con", "$null", "-"];
@@ -60,7 +60,12 @@ fn file_url_to_path(t: &str) -> Option<String> {
     // (WHATWG reads a drive written "C|" as "C:".)
     let mut path = u.path().to_string();
     let b = path.as_bytes();
-    if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b'|' && matches!(b.get(3), None | Some(b'/')) {
+    if b.len() >= 3
+        && b[0] == b'/'
+        && b[1].is_ascii_alphabetic()
+        && b[2] == b'|'
+        && matches!(b.get(3), None | Some(b'/'))
+    {
         path.replace_range(2..3, ":");
     }
     let path = path.as_str();
@@ -88,7 +93,7 @@ fn file_url_to_path(t: &str) -> Option<String> {
         if !host.is_empty() {
             return None;
         }
-        if crate::re!(r"(?i)%2f").is_match(path) {
+        if crate::re!(r"(?i)%2f").is_match(&crate::code::policy::ci(path)) {
             return None;
         }
         js::decode(path)
@@ -100,7 +105,7 @@ pub(super) fn to_path(t: &str, st: &St) -> Option<String> {
     if DEVICES.contains(&t.to_lowercase().as_str()) {
         return None;
     }
-    if crate::re!(r"(?i)^file:").is_match(t) {
+    if crate::re!(r"(?i)^file:").is_match(&crate::code::policy::ci(t)) {
         return Some(match file_url_to_path(t) {
             Some(p) => npath::resolve(&[&p]),
             None => npath::resolve(&["/", "not-a-path"]),
@@ -224,9 +229,9 @@ pub(super) fn is_private(p: &str) -> bool {
     crate::re!(
         r"(?i)(^|/)(\.ssh|\.aws|\.azure|\.gnupg|\.kube|\.docker|\.config/(gh|gcloud|op)|\.npmrc|\.netrc|\.pypirc|\.git-credentials|\.env(\.[\w.-]+)?|id_(rsa|ed25519|ecdsa|dsa)[^/]*|[^/]*\.(pem|key|pfx|p12|kdbx|ppk)|\.?credentials(\.\w+)?|secrets?(\.\w+)?|login data|cookies|microsoft/(credentials|protect|vault)|etc/(shadow|sudoers)|keychains?)(/|$)"
     )
-    .is_match(&p.replace('\\', "/"))
+    .is_match(&crate::code::policy::ci(&p.replace('\\', "/")))
 }
 /// A setting's name that tells it holds a key.
 pub(super) fn secret_name(v: &str) -> bool {
-    crate::re!(r"(?i)key|token|secret|passw|credential|auth|cookie|session").is_match(v)
+    crate::re!(r"(?i)key|token|secret|passw|credential|auth|cookie|session").is_match(&crate::code::policy::ci(v))
 }

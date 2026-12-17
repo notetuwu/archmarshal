@@ -54,7 +54,7 @@ pub fn key(url: &str) -> String {
     let Ok(u) = url::Url::parse(url) else { return url.to_string() };
     let junk = |k: &str| re!(r"(?i)^(utm_|fbclid|gclid|ref$|ref_src$)").is_match(k);
     let search = match u.query() {
-        Some(q) if u.query_pairs().any(|(k, _)| junk(&k)) => {
+        Some(_) if u.query_pairs().any(|(k, _)| junk(&k)) => {
             let kept = u.query_pairs().filter(|(k, _)| !junk(k));
             let q = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(kept).finish();
             if q.is_empty() { q } else { format!("?{q}") }

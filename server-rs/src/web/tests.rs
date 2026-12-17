@@ -27,7 +27,10 @@ fn only_public_pages() {
         let e = read_page("not an address", &s).await.unwrap_err();
         assert_eq!(e.message, "That isn't a web address.");
         let e = read_page("http://127.0.0.1:9/x", &s).await.unwrap_err();
-        assert_eq!(e.message, "That address is on this computer or the home network: only pages on the internet are read.");
+        assert_eq!(
+            e.message,
+            "That address is on this computer or the home network: only pages on the internet are read."
+        );
         let e = read_page("http://[::1]/x", &s).await.unwrap_err();
         assert!(e.message.starts_with("That address is on this computer"));
         let e = read_page("ftp://example.com/x", &s).await.unwrap_err();

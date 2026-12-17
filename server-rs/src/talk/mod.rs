@@ -15,6 +15,7 @@
 //   GET /api/talk/:chatId/tasks         → [{chatId, title, state, doing}]: the tasks this chat started
 //   GET /api/talk/:chatId/news/:taskId  → {text, title}: what the conductor is told of a task now
 mod app;
+mod decide;
 mod log;
 mod system;
 mod tasks;

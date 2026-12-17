@@ -1,15 +1,16 @@
 // The conductor's tools, as a built-in app: starting a background task, and passing on the person's answer to one.
 use super::TalkTurn;
-use super::tasks::{MAX_STARTS, add_task, asking_of, name_of, pick, state_of, where_of};
+use super::decide::decide;
+use super::tasks::{MAX_STARTS, add_task, name_of, where_of};
 use crate::ai::find_model;
 use crate::apps::{LiveApp, LiveTool, RunTool, ToolDone};
 use crate::base::*;
 use crate::chat::{CodeAsked, TurnRequest};
-use crate::code::harness::{approve, can_code};
+use crate::code::harness::can_code;
 use crate::projects::{NewChat, new_project_chat};
 use crate::runs::start_run;
-use crate::shared::code::{CodeState, StepKind};
-use crate::shared::projects::{FromChat, RunState};
+use crate::shared::code::CodeState;
+use crate::shared::projects::FromChat;
 use crate::shared::protocol::ToolResult;
 use crate::shared::types::Grants;
 use crate::store::{new_chat, read_chat, write_chat};
@@ -18,7 +19,7 @@ use std::cell::Cell;
 pub fn str_param(description: &str) -> Value {
     json!({ "type": "string", "description": description })
 }
-fn words(v: Option<&Value>, max: usize) -> String {
+pub fn words(v: Option<&Value>, max: usize) -> String {
     js::cut(js::trim(&js::text(v.unwrap_or(&Value::Null))), max).to_string()
 }
 pub fn said(text: String) -> ToolDone {
@@ -104,56 +105,6 @@ async fn start(conductor: String, t: TalkTurn, starts: Rc<Cell<usize>>, a: Map<S
         made.title,
         name_of(&t.work)
     )))
-}
-
-async fn decide(conductor: String, by_person: bool, a: Map<String, Value>) -> Res<ToolDone> {
-    if !by_person {
-        bail!("This turn is news from a task, not the user: ask the user, and decide only with their answer.");
-    }
-    let c = pick(&conductor, a.get("task").unwrap_or(&Value::Null))?;
-    let step = asking_of(&c).filter(|_| state_of(&c.id).0 == RunState::Waiting);
-    let Some(step) = step else { bail!("\"{}\" isn't waiting for an answer right now.", c.title) };
-    let allow = matches!(a.get("allow"), Some(Value::Bool(true))) || a.get("allow") == Some(&json!("true"));
-    let answer = words(a.get("answer"), 4000);
-    let mut said_ = json!({ "chatId": c.id, "stepId": step.id });
-    let say = !answer.is_empty() && !allow;
-    match step.kind {
-        StepKind::Question if allow && !answer.is_empty() => {
-            let answers: Map<String, Value> =
-                step.questions.as_deref().unwrap_or_default().iter().map(|q| (q.q.clone(), json!(answer))).collect();
-            said_["allow"] = json!(true);
-            said_["answers"] = Value::Object(answers);
-        }
-        StepKind::Question => {
-            said_["allow"] = json!(false);
-            if !answer.is_empty() {
-                said_["say"] = json!(answer);
-            }
-        }
-        StepKind::Plan => {
-            said_["allow"] = json!(allow);
-            said_["then"] = json!("ask");
-            if say {
-                said_["say"] = json!(answer);
-            }
-        }
-        _ => {
-            said_["allow"] = json!(allow);
-            said_["always"] = json!(false);
-            if say {
-                said_["say"] = json!(answer);
-            }
-        }
-    }
-    if !approve(&said_) {
-        bail!("\"{}\" isn't waiting for that any more.", c.title);
-    }
-    Ok(said(if allow {
-        format!("Passed on: \"{}\" may go ahead with that one step.", c.title)
-    } else {
-        let with = if answer.is_empty() { "" } else { ", with what the user wants instead" };
-        format!("Passed on: \"{}\" was told no{with}.", c.title)
-    }))
 }
 
 /// The conductor's tools, for one turn of conversation `conductor` (a turn that is news isn't the person speaking).

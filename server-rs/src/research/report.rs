@@ -2,7 +2,7 @@
 use super::Run;
 use super::helpers::Live;
 use crate::ai::{Ask, ask_model};
-use crate::base::{Res, Rc, js};
+use crate::base::{Rc, Res, js};
 use crate::chat::Flow;
 use crate::shared::types::{ModelMessage, ModelRole, Settings};
 use std::collections::{HashMap, HashSet};
@@ -82,7 +82,8 @@ pub async fn write_report(r: &Run, o: Report<'_>) -> Res {
     live.tell(None);
     // What the model keeps of it for the rest of the conversation: the report, and where each number leads.
     let report = js::trim(&answer.text);
-    let sources = live.part.borrow().sources.iter().map(|x| format!("[{}] {} — {}", x.n, x.title, x.url)).collect::<Vec<_>>();
+    let sources =
+        live.part.borrow().sources.iter().map(|x| format!("[{}] {} — {}", x.n, x.title, x.url)).collect::<Vec<_>>();
     let content =
         format!("{}\n\nSources:\n{}", if report.is_empty() { "(no report)" } else { report }, sources.join("\n"));
     r.chat.borrow_mut().history.push(ModelMessage { role: ModelRole::Assistant, content, ..Default::default() });

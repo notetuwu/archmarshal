@@ -86,8 +86,7 @@ fn meta(html: &str, name: &str) -> String {
 /// Takes out every element of these kinds with what's in it (`<(script|…)\b[\s\S]*?<\/\1>`, gi).
 fn drop_elements(body: &str) -> String {
     let lower = body.to_ascii_lowercase();
-    let open =
-        re!(r"<(script|style|noscript|svg|template|iframe|nav|footer|aside|form|select|button|figcaption)\b");
+    let open = re!(r"<(script|style|noscript|svg|template|iframe|nav|footer|aside|form|select|button|figcaption)\b");
     let (mut out, mut from, mut at) = (String::with_capacity(body.len()), 0, 0);
     while let Some(c) = open.captures_at(&lower, at) {
         let m = c.get(0).unwrap();

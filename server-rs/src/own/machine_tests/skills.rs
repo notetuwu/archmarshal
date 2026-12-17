@@ -12,7 +12,6 @@ const THE_TEXT: &str =
     "---\nname: pdf-forms\ndescription: Fills PDF forms.\n---\nRead the form's fields first, then fill each.\n";
 
 #[test]
-#[ignore = "needs skills (installed_skills, skill_file, switch_skill, write_chat_skill, check_skill_file)"]
 fn the_skills() {
     let _data = crate::store::testing::folder();
     task::run(main());

@@ -225,7 +225,7 @@ async fn main(w: World, code: std::path::PathBuf) {
 }
 
 #[test]
-#[ignore = "needs apps (live_apps: go_to an app, Mail) and code (workspace: chat_to_project makes a project)"]
+#[ignore = "needs share"]
 fn into_a_project_and_to_an_app() {
     let _data = crate::store::testing::folder();
     let base = tempfile::tempdir().unwrap();

@@ -61,7 +61,6 @@ fn texts_cut_and_flattened() {
 }
 
 #[test]
-#[ignore = "needs projects and code"]
 fn what_the_message_names() {
     let base = tempfile::tempdir().unwrap();
     let _data = crate::store::testing::folder();
@@ -109,7 +108,6 @@ fn what_the_message_names() {
 }
 
 #[test]
-#[ignore = "needs code (asks_swarm)"]
 fn the_brief_as_it_comes_back() {
     let brief = "Add a supplies page to grace_app.\n\n**Steps:**\n1. Read hub/docs/ui.md first, unless there's a reason not to; then say why.\n\n**Constraints:**\n- Local only.\n\n**Done when:**\n- The page shows supplies.\n\n**Open questions:**\n- Which supplies?";
     assert_eq!(finish_brief(brief, "add a supplies page"), brief);

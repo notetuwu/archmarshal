@@ -28,7 +28,6 @@ fn edit() -> Call {
 }
 
 #[test]
-#[ignore = "needs code-policy (ends_others)"]
 fn what_it_is_told() {
     let mut wrong = 0;
     // The detour seen on 2026-12-12: after a right edit, install, start the app, open the browser, end Edge by name.

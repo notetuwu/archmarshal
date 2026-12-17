@@ -33,7 +33,9 @@ pub fn limit_bytes() -> f64 {
 }
 /// The person's own proxy, which Strata then uses as it always did.
 pub fn own_proxy() -> bool {
-    ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"].iter().any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
+    ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
 }
 
 fn count(n: usize) {

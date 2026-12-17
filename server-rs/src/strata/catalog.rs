@@ -61,7 +61,7 @@ fn newer_control(root: PathBuf) -> PathBuf {
         let folder = base.join(Path::new(&named).file_name()?);
         let version = |d: &Path| std::fs::read_to_string(d.join("VERSION")).map(|v| v.trim().to_string());
         let (theirs, mine) = (version(&folder).ok()?, version(&root).ok()?);
-        (compare_versions(&theirs, &mine) > 0 && folder.join("strata.py").exists()).then_some(folder)
+        (compare_versions(&theirs, &mine) > 0.0 && folder.join("strata.py").exists()).then_some(folder)
     };
     newer().unwrap_or(root)
 }
@@ -134,7 +134,9 @@ pub async fn catalog() -> Rc<Catalog> {
             model: js::text(&r["model"]),
             id: js::text(&r["id"]),
             about: js::cut(&t(r.get("about")), 400).to_string(),
-            size_gb: Some(js::number(r.get("download_gb").unwrap_or(&Value::Null))).filter(|n| !n.is_nan()).unwrap_or(0.0),
+            size_gb: Some(js::number(r.get("download_gb").unwrap_or(&Value::Null)))
+                .filter(|n| !n.is_nan())
+                .unwrap_or(0.0),
             fit: t(r.get("verdict")),
             fit_words: t(r.get("words")),
             installed: r.get("installed") == Some(&Value::Bool(true)),

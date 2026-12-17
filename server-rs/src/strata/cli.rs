@@ -133,3 +133,7 @@ pub fn field(v: &Value, path: &[&str]) -> Value {
     }
     at.clone()
 }
+/// A number as JavaScript writes it in JSON (3, not 3.0; null for NaN).
+pub fn js_num(x: f64) -> Value {
+    if x.is_finite() && x.fract() == 0.0 && x.abs() < 9e15 { json!(x as i64) } else { json!(x) }
+}

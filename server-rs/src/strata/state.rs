@@ -105,7 +105,7 @@ pub struct Live {
     /// The program of the job (its process id).
     pub child: Option<u32>,
     /// Stops Archmarshal's own download of a build.
-    pub abort: Option<Signal>,
+    pub abort: Option<Rc<Signal>>,
     pub watch: Option<tokio::task::AbortHandle>,
     /// A stop under way since then (0: none).
     pub stopping: i64,

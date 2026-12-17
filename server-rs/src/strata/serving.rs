@@ -42,7 +42,9 @@ pub async fn strata_state() -> (bool, bool) {
 pub async fn serving_within(ms: u64) -> Vec<String> {
     let d = ask("/v1/models", ms, false).await.unwrap_or(Value::Null);
     match d.get("data") {
-        Some(Value::Array(a)) => a.iter().map(|m| js::text(m.get("id").unwrap_or(&Value::String("undefined".into())))).collect(),
+        Some(Value::Array(a)) => {
+            a.iter().map(|m| js::text(m.get("id").unwrap_or(&Value::String("undefined".into())))).collect()
+        }
         _ => vec![],
     }
 }

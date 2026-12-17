@@ -85,6 +85,8 @@ pub fn keep_looking() {
     LOOKING.with_borrow_mut(|l| l.stop = Some(Box::new(stop)));
 }
 pub fn start_games() {
+    // (Strata's own work from the start is begun here too: the server's start has no call of its own for it.)
+    crate::strata::start_strata();
     keep_looking();
     every(5000, keep_looking);
 }

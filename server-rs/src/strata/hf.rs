@@ -80,7 +80,8 @@ pub async fn list_repo(repo: &str) -> Res<Vec<HfFile>> {
         .into_iter()
         .flatten()
         .filter_map(|f| {
-            let (Some("file"), Some(path)) = (f.get("type").and_then(Value::as_str), f.get("path").and_then(Value::as_str))
+            let (Some("file"), Some(path)) =
+                (f.get("type").and_then(Value::as_str), f.get("path").and_then(Value::as_str))
             else {
                 return None;
             };
@@ -100,7 +101,8 @@ pub async fn list_repo(repo: &str) -> Res<Vec<HfFile>> {
 /// "Qwen4-35B-A3B-Heretic-IQ3_M.gguf" → "IQ3_M"; "…-abliterated-Mix-31G.gguf" → "Mix-31G".
 pub fn quant_of(file: &str) -> String {
     let name = re!(r"(?i)\.gguf$").replace(file, "").into_owned();
-    if let Some(m) = rx!(r"(?:^|[-_.])((?:Mix-\d+G)|(?:[IU]?Q\d[\w]*?(?:_[A-Z0-9]+)*)|(?:SMX\d_[A-Z]+))$", "i").find(&name)
+    if let Some(m) =
+        rx!(r"(?:^|[-_.])((?:Mix-\d+G)|(?:[IU]?Q\d[\w]*?(?:_[A-Z0-9]+)*)|(?:SMX\d_[A-Z]+))$", "i").find(&name)
         && let Some(g) = m.group(1)
     {
         return name[g].to_string();
@@ -166,7 +168,11 @@ pub async fn get_file(
     let mut done = have as f64;
     if status != 416 {
         let mut out = std::fs::OpenOptions::new();
-        if have > 0 && status == 206 { out.append(true).create(true) } else { out.write(true).create(true).truncate(true) };
+        if have > 0 && status == 206 {
+            out.append(true).create(true)
+        } else {
+            out.write(true).create(true).truncate(true)
+        };
         let mut out = std::io::BufWriter::with_capacity(256 << 10, out.open(&part)?);
         // The speed: bytes in the last few seconds. The pace: each piece waits until the limit allows it.
         let mut seen: Vec<(i64, f64)> = vec![];

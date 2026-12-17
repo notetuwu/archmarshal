@@ -2,8 +2,8 @@
 // and the job watched every two seconds while it runs.
 use super::catalog::catalog;
 use super::cli::{json_of, strata};
-use super::state::{CACHE, JobRef, LIVE, Phase};
 use super::net::proxy_rate;
+use super::state::{CACHE, JobRef, LIVE, Phase};
 use crate::base::*;
 use std::path::{Path, PathBuf};
 use tokio::task::AbortHandle;
@@ -162,7 +162,8 @@ pub fn watch_job(mine: &JobRef) -> AbortHandle {
                 _ => 0.0,
             };
             (j.file, j.done, j.total, j.nth) = (now.file.clone(), now.done, now.total, Some(now.nth));
-            (j.all_done, j.all_total, j.pct) = (Some(now.before + now.done), Some(whole), Some(now.done / now.total * 100.0));
+            (j.all_done, j.all_total, j.pct) =
+                (Some(now.before + now.done), Some(whole), Some(now.done / now.total * 100.0));
         }
     })
     .abort_handle();

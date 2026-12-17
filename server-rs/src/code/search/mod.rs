@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-pub use pattern::globs_of;
+pub use pattern::{globs_of, test as globs_test};
 
 /// A search under way: `signal` ends git's listing and the wait, `stop` the threads that look into the files.
 #[derive(Default)]

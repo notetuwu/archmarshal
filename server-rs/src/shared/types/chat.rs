@@ -12,6 +12,7 @@ str_enum! {
 }
 /// Code mode: where an answer ended in the harness's session (its last message there).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Resume {
     pub session: String,
     pub at: String,

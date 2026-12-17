@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 /// A message that came from another chat: how its turn's user message is marked (Chat.messages[].from).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(default)]
 pub struct FromChat {
     pub chat_id: String,
     pub title: String,

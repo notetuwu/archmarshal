@@ -135,7 +135,8 @@ async fn keep(from: Option<impl AsyncRead + Unpin>, into: &mut Vec<u8>, size: &C
 /// Asks once whether the person has their own way of running ssh.
 pub async fn ssh_is_own(root: &str) {
     if SSH_OWN.get().is_none() {
-        let r = git(root, &["config", "--get", "core.sshCommand"], G { timeout: 5000, read: true, ..G::default() }).await;
+        let r =
+            git(root, &["config", "--get", "core.sshCommand"], G { timeout: 5000, read: true, ..G::default() }).await;
         SSH_OWN.set(Some(!js::trim(&r.out).is_empty()));
     }
 }

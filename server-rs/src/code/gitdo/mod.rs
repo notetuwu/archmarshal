@@ -107,8 +107,24 @@ async fn routes(req: &Rc<Req>, what: &str) -> Handled {
         return reply(200, &json!({ "ok": true }));
     }
     const DOES: [&str; 18] = [
-        "stage", "unstage", "stagechange", "discard", "commit", "checkout", "branch", "rename", "delete", "merge",
-        "revert", "stash", "pop", "abort", "fetch", "sync", "push", "pull",
+        "stage",
+        "unstage",
+        "stagechange",
+        "discard",
+        "commit",
+        "checkout",
+        "branch",
+        "rename",
+        "delete",
+        "merge",
+        "revert",
+        "stash",
+        "pop",
+        "abort",
+        "fetch",
+        "sync",
+        "push",
+        "pull",
     ];
     if !DOES.contains(&what) {
         return Ok(None);

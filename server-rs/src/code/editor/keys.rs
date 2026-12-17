@@ -7,7 +7,9 @@ pub fn keys_file() -> PathBuf {
     crate::store::data().join("keybindings.json")
 }
 pub fn read_keys() -> KeyBindings {
-    files::read_json::<Value>(&keys_file()).map(|v| clean_keys(v.get("bindings").unwrap_or(&Value::Null))).unwrap_or_default()
+    files::read_json::<Value>(&keys_file())
+        .map(|v| clean_keys(v.get("bindings").unwrap_or(&Value::Null)))
+        .unwrap_or_default()
 }
 pub fn clean_keys(raw: &Value) -> KeyBindings {
     let mut out = KeyBindings::new();

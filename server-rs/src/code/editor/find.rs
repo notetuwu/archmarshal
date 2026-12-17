@@ -38,7 +38,8 @@ pub fn node() -> Option<Node> {
     on_path("node", Some(if WIN { &[".exe"] } else { &[""] })).map(|cmd| Node { cmd, env: vec![] })
 }
 /// What's said when Node is wanted and there's none.
-pub const NO_NODE: &str = "needs Node.js, which isn't on this computer. Install Node.js from nodejs.org, then try again.";
+pub const NO_NODE: &str =
+    "needs Node.js, which isn't on this computer. Install Node.js from nodejs.org, then try again.";
 
 pub fn is_file(p: impl AsRef<Path>) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file())

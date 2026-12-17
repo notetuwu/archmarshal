@@ -150,7 +150,16 @@ pub async fn files(root: &str, rev: &Value) -> Res<GitCommitFiles> {
             }
             Some(s) => {
                 i += 1;
-                changes.push(Changed { path: at(i), git: if s == 'A' { "A" } else if s == 'D' { "D" } else { "M" } });
+                changes.push(Changed {
+                    path: at(i),
+                    git: if s == 'A' {
+                        "A"
+                    } else if s == 'D' {
+                        "D"
+                    } else {
+                        "M"
+                    },
+                });
             }
         }
         i += 1;

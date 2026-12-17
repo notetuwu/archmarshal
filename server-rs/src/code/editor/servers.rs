@@ -66,17 +66,8 @@ fn tsc(dir: &Path) -> PathBuf {
         .join("lib")
         .join(if WIN { "tsc.exe" } else { "tsc" })
 }
-const SERVER: Server = Server {
-    id: "",
-    name: "",
-    exts: &[],
-    kit: None,
-    main: None,
-    exe: None,
-    init: None,
-    cmd: None,
-    args: &["--stdio"],
-};
+const SERVER: Server =
+    Server { id: "", name: "", exts: &[], kit: None, main: None, exe: None, init: None, cmd: None, args: &["--stdio"] };
 pub static SERVERS: [Server; 8] = [
     // (TypeScript 7 is a program of its own, in a package for each system, which npm picks.)
     Server {

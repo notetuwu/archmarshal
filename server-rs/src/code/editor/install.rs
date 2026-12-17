@@ -43,7 +43,9 @@ pub fn list(root: Option<&Path>) -> LspList {
                     (s.kit.is_none() && !is_ready).then(|| format!("{} isn't on the PATH.", s.cmd.unwrap_or_default()))
                 }),
                 what: match (own, s.kit) {
-                    (Some(_), _) => format!("the folder's own {}", version_in(root.unwrap_or(Path::new("")), "typescript")),
+                    (Some(_), _) => {
+                        format!("the folder's own {}", version_in(root.unwrap_or(Path::new("")), "typescript"))
+                    }
                     (None, Some(k)) if kit_ready => versions(k),
                     (None, Some(k)) => kit(k).pkgs.join(", "),
                     (None, None) => s.cmd.unwrap_or_default().into(),
@@ -74,7 +76,15 @@ pub async fn install(id: &str) -> Res {
     FAILED.with_borrow_mut(|f| f.remove(k));
     let pkgs: Vec<String> = kit(k).pkgs.iter().map(|p| format!("{p}@latest")).collect();
     let job = shared(async move {
-        if let Err(e) = npm_install(&npm, &kit_dir(k), &format!("archmarshal-lsp-{k}"), "A language server for Archmarshal's code editor", &pkgs).await {
+        if let Err(e) = npm_install(
+            &npm,
+            &kit_dir(k),
+            &format!("archmarshal-lsp-{k}"),
+            "A language server for Archmarshal's code editor",
+            &pkgs,
+        )
+        .await
+        {
             FAILED.with_borrow_mut(|f| f.insert(k, format!("It couldn't be installed: {}", e.message)));
         }
         INSTALLING.with_borrow_mut(|i| i.remove(k));
@@ -94,7 +104,9 @@ pub async fn npm_install(npm: &str, dir: &Path, name: &str, description: &str, p
             .to_vec();
     args.extend_from_slice(pkgs);
     // (npm is a .cmd on Windows: run through the shell, with nothing but fixed words on its line.)
-    let c = if WIN { proc::shell(&format!("npm {}", args.join(" "))) } else {
+    let c = if WIN {
+        proc::shell(&format!("npm {}", args.join(" ")))
+    } else {
         let mut c = proc::cmd(npm);
         c.args(&args);
         c

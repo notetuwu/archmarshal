@@ -68,7 +68,11 @@ pub async fn line_counts(root: &str) -> Res<LineCounts> {
 /// Cut to `max` characters, saying how much more there was.
 fn bounded(text: String, max: usize, said: &str) -> String {
     let n = js::len(&text);
-    if n > max { format!("{}\n… ({said}{} more characters)", js::cut(&text, max), js::grouped((n - max) as f64)) } else { text }
+    if n > max {
+        format!("{}\n… ({said}{} more characters)", js::cut(&text, max), js::grouped((n - max) as f64))
+    } else {
+        text
+    }
 }
 
 /// A file's diff, bounded: what's staged of it, or what isn't (for a file git doesn't track yet: its start).

@@ -36,8 +36,7 @@ pub async fn message(root: &str, b: &Value) -> Res<Value> {
     let staged = !st.staged.is_empty();
     let all = if staged { &st.staged } else { &st.changes };
     let root_v = Value::String(root.into());
-    let shown: Vec<_> =
-        all.iter().filter(|f| !kept_away(&root_v, &Value::String(f.path.clone()))).take(300).collect();
+    let shown: Vec<_> = all.iter().filter(|f| !kept_away(&root_v, &Value::String(f.path.clone()))).take(300).collect();
     if all.is_empty() {
         return Err(bad(400, "There are no changes to write a message for."));
     }
@@ -56,10 +55,8 @@ pub async fn message(root: &str, b: &Value) -> Res<Value> {
         diff_args.push("HEAD");
     }
     diff_args.extend(["--no-color", "--no-ext-diff", "-U2"]);
-    let paths: Vec<&str> = tracked
-        .iter()
-        .flat_map(|f| f.from.as_deref().into_iter().chain([f.path.as_str()]))
-        .collect();
+    let paths: Vec<&str> =
+        tracked.iter().flat_map(|f| f.from.as_deref().into_iter().chain([f.path.as_str()])).collect();
     let with = |head: &[&'static str], extra: Option<&'static str>| {
         let mut a: Vec<&str> = diff_args.clone();
         a.extend(head.iter().copied());
@@ -76,10 +73,7 @@ pub async fn message(root: &str, b: &Value) -> Res<Value> {
     let mut diff = if tracked.is_empty() { String::new() } else { git(root, &with(&[], None), loose()).await.out };
     if js::len(&diff) > MAX_DIFF {
         let more = js::grouped((js::len(&diff) - MAX_DIFF) as f64);
-        diff = format!(
-            "{}\n… (the rest of the diff is left out: {more} more characters)",
-            js::cut(&diff, MAX_DIFF)
-        );
+        diff = format!("{}\n… (the rest of the diff is left out: {more} more characters)", js::cut(&diff, MAX_DIFF));
     }
     // (A file git doesn't know yet has no diff: its start is shown instead.)
     let mut added = vec![];

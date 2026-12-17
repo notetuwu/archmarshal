@@ -73,7 +73,8 @@ pub async fn checkout(root: &str, b: &Value) -> Res<Value> {
     // A remote branch: its local branch of the same name (made to follow it when there's none yet).
     let local = name.split_once('/').map_or(name.as_str(), |(_, l)| l).to_string();
     let has = git(root, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{local}")], rd(5000)).await.ok;
-    let args: Vec<&str> = if has { vec!["switch", &local] } else { vec!["switch", "--create", &local, "--track", &name] };
+    let args: Vec<&str> =
+        if has { vec!["switch", &local] } else { vec!["switch", "--create", &local, "--track", &name] };
     let r = git(root, &args, dt(60_000)).await;
     if !r.ok {
         return Err(why(&r, &format!("Switching to {local}")));

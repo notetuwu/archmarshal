@@ -71,9 +71,8 @@ pub fn remove() -> Res {
         bail!(409; "It's being installed right now.");
     }
     let pkg = files::text(dir().join("node_modules").join("prettier"));
-    let of: Vec<_> = WORKERS.with_borrow(|all| {
-        all.values().filter(|w| w.key.starts_with(&format!("{pkg}@"))).cloned().collect()
-    });
+    let of: Vec<_> =
+        WORKERS.with_borrow(|all| all.values().filter(|w| w.key.starts_with(&format!("{pkg}@"))).cloned().collect());
     for w in &of {
         end(w, "It was removed.");
     }

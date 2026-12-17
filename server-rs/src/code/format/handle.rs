@@ -49,12 +49,8 @@ pub async fn format(b: &Value) -> Res<(u16, Value)> {
     }
     let a = ask(&pkg, &base, q).await?;
     let by = if own.is_some() { "own" } else { "download" };
-    let version = a
-        .get("version")
-        .filter(|v| js::truthy(v))
-        .map(js::text)
-        .or_else(|| version_of(&pkg))
-        .unwrap_or_default();
+    let version =
+        a.get("version").filter(|v| js::truthy(v)).map(js::text).or_else(|| version_of(&pkg)).unwrap_or_default();
     let field = |k: &str| a.get(k).cloned();
     if let Some(error) = a.get("error").filter(|v| js::truthy(v)) {
         let mut out = json!({ "error": error });

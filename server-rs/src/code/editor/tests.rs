@@ -7,7 +7,8 @@ use std::path::Path;
 
 #[test]
 fn takes_frames_off_and_puts_them_on() {
-    let mut buf = b"Content-Length: 2\r\n\r\n{}junk\r\n\r\nContent-Length: 5\r\n\r\n[1,2]Content-Length: 9\r\n\r\n{\"a".to_vec();
+    let mut buf =
+        b"Content-Length: 2\r\n\r\n{}junk\r\n\r\nContent-Length: 5\r\n\r\n[1,2]Content-Length: 9\r\n\r\n{\"a".to_vec();
     assert_eq!(frames(&mut buf), vec!["{}".to_string(), "[1,2]".to_string()]);
     assert_eq!(buf, b"Content-Length: 9\r\n\r\n{\"a".to_vec());
     assert_eq!(&frame("é")[..], "Content-Length: 2\r\n\r\né".as_bytes());

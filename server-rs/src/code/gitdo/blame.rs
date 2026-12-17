@@ -25,7 +25,8 @@ pub async fn blame(root: &str, b: &Value) -> Res<GitBlame> {
         return Err(bad(413, "That file is too big to say who changed each line."));
     }
     // (Not on disk yet: as git has it.)
-    let disk = file_start(&full, 65536).await.map(|(b, _)| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let disk =
+        file_start(&full, 65536).await.map(|(b, _)| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let mut text = lf(now);
     if disk.contains("\r\n") {
         text = text.replace('\n', "\r\n");
@@ -37,8 +38,10 @@ pub async fn blame(root: &str, b: &Value) -> Res<GitBlame> {
     let r = git(root, &args, G { input: Some(&text), ..rd(30_000) }).await;
     drop(text);
     if !r.ok {
-        if re!(r"(?i)no such path|does not have any commits|bad revision|no such ref|unknown revision|not have any commits")
-            .is_match(&r.err)
+        if re!(
+            r"(?i)no such path|does not have any commits|bad revision|no such ref|unknown revision|not have any commits"
+        )
+        .is_match(&r.err)
         {
             return Ok(GitBlame { none: Some(true), ..GitBlame::default() });
         }

@@ -112,7 +112,10 @@ pub async fn review(root: &str, b: &Value) -> Res<GitReview> {
         });
     }
     if parts.is_empty() {
-        return Err(bad(400, "None of the changes has text to review (only binary files, or files that are empty now)."));
+        return Err(bad(
+            400,
+            "None of the changes has text to review (only binary files, or files that are empty now).",
+        ));
     }
     let (mut used, mut cut_chars) = (0usize, 0usize);
     let (mut sent, mut left): (Vec<Part>, Vec<String>) = (vec![], vec![]);

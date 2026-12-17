@@ -140,10 +140,8 @@ pub async fn commit(root: &str, b: &Value) -> Res<Value> {
     let last: Vec<&str> = js::trim(&last.out).split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     let mut first = last.first().copied().unwrap_or("").split('\x1f');
     let (short, subject) = (first.next().unwrap_or(""), first.next().unwrap_or(""));
-    let files: i64 = re!(r"(\d+) files? changed")
-        .captures(&last.join("\n"))
-        .and_then(|m| m[1].parse().ok())
-        .unwrap_or(0);
+    let files: i64 =
+        re!(r"(\d+) files? changed").captures(&last.join("\n")).and_then(|m| m[1].parse().ok()).unwrap_or(0);
     let count = match files {
         0 => String::new(),
         1 => "1 file: ".into(),

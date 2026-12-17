@@ -45,8 +45,10 @@ pub fn said(r: &Git) -> String {
 
 /// Who a commit made here is by: the person, as git knows them; a neutral name only when git knows nobody.
 pub async fn who(cwd: &str) -> Vec<String> {
-    let (name, email) =
-        futures_util::join!(git(cwd, &["config", "user.name"], &[], None), git(cwd, &["config", "user.email"], &[], None));
+    let (name, email) = futures_util::join!(
+        git(cwd, &["config", "user.name"], &[], None),
+        git(cwd, &["config", "user.email"], &[], None)
+    );
     if !name.out.trim().is_empty() && !email.out.trim().is_empty() {
         Vec::new()
     } else {
@@ -87,8 +89,8 @@ pub async fn clashing(folder: &str, branch: &str, files: &[String]) -> Vec<Strin
     let mut out = Vec::new();
     for (i, f) in files.iter().enumerate() {
         let (head, theirs) = (format!("HEAD:{f}"), format!("{branch}:{f}"));
-        let (base, theirs) =
-            futures_util::join!(git(folder, &["show", &head], &[], None), git(folder, &["show", &theirs], &[], None));
+        let (a1, a2) = (["show", head.as_str()], ["show", theirs.as_str()]);
+        let (base, theirs) = futures_util::join!(git(folder, &a1, &[], None), git(folder, &a2, &[], None));
         let here = Path::new(&top).join(f);
         if !base.ok || !theirs.ok || !here.exists() {
             out.push(f.clone());

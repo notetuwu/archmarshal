@@ -41,11 +41,7 @@ pub fn fold(p: &str) -> String {
 pub const SEP: &str = if cfg!(windows) { "\\" } else { "/" };
 /// path.isAbsolute
 pub fn is_absolute(p: &str) -> bool {
-    if cfg!(windows) {
-        p.starts_with(['/', '\\']) || re!(r"^[A-Za-z]:[\\/]").is_match(p)
-    } else {
-        p.starts_with('/')
-    }
+    if cfg!(windows) { p.starts_with(['/', '\\']) || re!(r"^[A-Za-z]:[\\/]").is_match(p) } else { p.starts_with('/') }
 }
 /// path.resolve, as text.
 pub fn resolve(p: &str) -> String {

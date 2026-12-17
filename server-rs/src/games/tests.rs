@@ -1,6 +1,6 @@
 // Game mode: what leaves the graphics card and when it comes back, with a stand-in for the models; and on Windows the
 // real look at the running programs.
-use super::mode::{Card, set_card};
+use super::card::{Card, set_card};
 use super::*;
 use crate::gamestate::{card_held, change};
 use crate::local::Loaded;

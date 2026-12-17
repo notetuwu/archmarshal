@@ -15,8 +15,11 @@
 //
 // Parts: look.rs (which game runs), mode.rs (what leaves the card and comes back); here the looking is kept going and
 // the routes answered.
+mod card;
 mod look;
 mod mode;
+#[cfg(windows)]
+mod registry;
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]

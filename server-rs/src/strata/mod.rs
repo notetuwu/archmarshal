@@ -24,6 +24,7 @@ mod customs;
 mod download;
 mod files;
 mod hf;
+mod hf_get;
 mod idle;
 mod info;
 mod install;
@@ -31,6 +32,7 @@ mod launch;
 mod net;
 mod plan;
 mod program;
+mod ready;
 mod remove;
 mod routes;
 mod run_routes;
@@ -40,6 +42,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 mod update;
+mod update_run;
 
 pub use cli::strata_url;
 pub use control::{

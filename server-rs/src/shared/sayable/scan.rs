@@ -21,11 +21,15 @@ fn space(c: char) -> bool {
 }
 /// /[\p{L}\d]/u
 fn wordy(c: char) -> bool {
-    c.is_ascii_digit() || (!c.is_ascii() || c.is_ascii_alphabetic()) && re!(r"^\p{L}$").is_match(c.encode_utf8(&mut [0; 4]))
+    c.is_ascii_digit()
+        || (!c.is_ascii() || c.is_ascii_alphabetic()) && re!(r"^\p{L}$").is_match(c.encode_utf8(&mut [0; 4]))
 }
 /// Where a rule may start: a digit, a sign or a symbol, or where a word starts.
 fn may_start(c: char, prev: Option<char>) -> bool {
-    c.is_ascii_digit() || space(c) || "+-−#€$£½¼¾⅓⅔⅛⅕⅒×÷=<>≤≥≠^*±~≈&/–—.:QH".contains(c) || prev.is_none_or(|p| !wordy(p))
+    c.is_ascii_digit()
+        || space(c)
+        || "+-−#€$£½¼¾⅓⅔⅛⅕⅒×÷=<>≤≥≠^*±~≈&/–—.:QH".contains(c)
+        || prev.is_none_or(|p| !wordy(p))
 }
 /// Where a rule's next match is, from the last place it was looked for: as the scan only goes on, a rule whose next
 /// match lies ahead needn't be asked again until the scan gets there.

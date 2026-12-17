@@ -96,11 +96,8 @@ pub fn money(sg: Option<&str>, raw: &str, scale: Option<&str>, cur: &str, c: &Ct
     let cents = if x.frac.is_empty() { 0 } else { super::context::int(&format!("{:0<2}", x.frac)) };
     let digits = x.int.trim_start_matches('0');
     let (whole_one, whole_none) = (digits == "1", digits.is_empty());
-    let units = format!(
-        "{} {}",
-        num_words(&Num::whole(&x.int), c.lang, Some(G::M)),
-        if whole_one { w[0] } else { w[1] }
-    );
+    let units =
+        format!("{} {}", num_words(&Num::whole(&x.int), c.lang, Some(G::M)), if whole_one { w[0] } else { w[1] });
     let count = match (c.de(), cents) {
         (true, 1) => "ein".into(),
         (true, _) => de_int(cents),

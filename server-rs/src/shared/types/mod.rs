@@ -16,3 +16,6 @@ pub use part::*;
 pub use parts::*;
 pub use settings::*;
 pub use settings_all::*;
+
+#[cfg(test)]
+mod tests;

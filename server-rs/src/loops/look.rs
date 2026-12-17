@@ -27,7 +27,10 @@ fn wrong_in(look: Option<&str>) -> Vec<String> {
     let look = look.unwrap_or("");
     let Some(at) = look.find("Measurably wrong:\n") else { return Vec::new() };
     let rest = &look[at + "Measurably wrong:\n".len()..];
-    rest.split('\n').map(|l| js::trim(l.strip_prefix("- ").unwrap_or(l)).to_string()).filter(|l| !l.is_empty()).collect()
+    rest.split('\n')
+        .map(|l| js::trim(l.strip_prefix("- ").unwrap_or(l)).to_string())
+        .filter(|l| !l.is_empty())
+        .collect()
 }
 /// A finding without its numbers (what it is, however many).
 pub fn kind_of(finding: &str) -> String {
@@ -41,7 +44,10 @@ fn amount_of(finding: &str) -> f64 {
 }
 /// package.json of a folder (Null: none, or not JSON).
 pub fn package_of(folder: &str) -> Value {
-    fs::read(Path::new(folder).join("package.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
+    fs::read(Path::new(folder).join("package.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(Value::Null)
 }
 
 /// Before the first round: how the project's page is as it stands (its console, what's measurably wrong with its
@@ -95,16 +101,25 @@ pub async fn look_at_pages(
     let n = e.round(r, |r| r.n);
     let look = async |url: String, name: String| {
         let res = opens(&e.chat_id, &url).await;
-        let errors: Vec<String> =
-            res.errors.iter().filter(|x| !before.as_ref().is_some_and(|b| b.errors.contains(&kind_of(x)))).cloned().collect();
+        let errors: Vec<String> = res
+            .errors
+            .iter()
+            .filter(|x| !before.as_ref().is_some_and(|b| b.errors.contains(&kind_of(x))))
+            .cloned()
+            .collect();
         if let Some(png) = res.png.as_ref().filter(|p| !p.is_empty()) {
-            let title = if res.title.is_empty() { String::new() } else { format!(" (“{}”)", cut_to(&res.title, 60)) };
+            let title =
+                if res.title.is_empty() { String::new() } else { format!(" (“{}”)", cut_to(&res.title, 60)) };
             loop_shot(&e.chat_id, png, &format!("{name} after round {n}{title}"));
         }
         let new = if before.is_some() { "new " } else { "" };
         let detail = if !res.ok {
             let status = if res.status != 0 { format!(" ({})", res.status) } else { String::new() };
-            let errs = if errors.is_empty() { ".".to_string() } else { format!(": {}", errors[..errors.len().min(3)].join(" | ")) };
+            let errs = if errors.is_empty() {
+                ".".to_string()
+            } else {
+                format!(": {}", errors[..errors.len().min(3)].join(" | "))
+            };
             format!("It didn't load{status}{errs}")
         } else if !errors.is_empty() {
             let s = if errors.len() == 1 { "" } else { "s" };
@@ -149,7 +164,11 @@ pub async fn look_at_pages(
         } else {
             cut_to(&format!("Observations, which may have been there before: {}", join(&all)), 500)
         };
-        checks.borrow_mut().push(LoopCheck { name: format!("look {name}"), ok: fresh.is_empty(), detail: Some(detail) });
+        checks.borrow_mut().push(LoopCheck {
+            name: format!("look {name}"),
+            ok: fresh.is_empty(),
+            detail: Some(detail),
+        });
     };
     let (seen, script) = with_page(folder, pkg, &signal, &look).await;
     if !seen && !signal.aborted() {

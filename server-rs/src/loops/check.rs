@@ -87,9 +87,8 @@ pub async fn check(e: &E, r: usize) -> Res {
         let told: Vec<&str> = if res.ok {
             Vec::new()
         } else {
-            let bad = re!(
-                r"^(not ok|✖|✗|×|FAIL|Error|error)\b|\b(failed|Error:|error TS\d+|AssertionError|expected)\b"
-            );
+            let bad =
+                re!(r"^(not ok|✖|✗|×|FAIL|Error|error)\b|\b(failed|Error:|error TS\d+|AssertionError|expected)\b");
             lines.iter().copied().filter(|l| bad.is_match(l)).take(5).collect()
         };
         let back = if told.is_empty() { 8 } else { 3 };
@@ -125,10 +124,17 @@ pub async fn check(e: &E, r: usize) -> Res {
             Some(Value::String(s)) => !s.is_empty(),
             _ => false,
         };
-        if (has("test") || has("build") || has("typecheck")) && (deps("dependencies") || deps("devDependencies")) && !at("node_modules") {
+        if (has("test") || has("build") || has("typecheck"))
+            && (deps("dependencies") || deps("devDependencies"))
+            && !at("node_modules")
+        {
             let res = command("npm install --no-audit --no-fund", &folder, 6 * 60_000, &[], None, Some(&signal)).await;
             if !res.ok {
-                checks.push(LoopCheck { name: "install".into(), ok: false, detail: Some(cut_to(&tail(&res.out, 500), 520)) });
+                checks.push(LoopCheck {
+                    name: "install".into(),
+                    ok: false,
+                    detail: Some(cut_to(&tail(&res.out, 500), 520)),
+                });
             }
         }
         let test = pkg.get("scripts").and_then(|s| s.get("test")).map(js::text).unwrap_or_default();

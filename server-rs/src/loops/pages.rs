@@ -22,10 +22,13 @@ fn not_the_projects() -> HashSet<String> {
         list.insert(p);
     }
     let known = crate::ai::known_local().iter().map(|(_, _, base)| base.to_string());
-    let all = [ai.strata_url, ai.ollama_url].into_iter().chain(ai.servers.iter().map(|x| x.base_url.clone())).chain(known);
+    let all =
+        [ai.strata_url, ai.ollama_url].into_iter().chain(ai.servers.iter().map(|x| x.base_url.clone())).chain(known);
     for u in all {
         if let Ok(at) = Url::parse(&u) {
-            list.insert(at.port().map_or_else(|| (if at.scheme() == "https" { "443" } else { "80" }).into(), |p| p.to_string()));
+            list.insert(
+                at.port().map_or_else(|| (if at.scheme() == "https" { "443" } else { "80" }).into(), |p| p.to_string()),
+            );
         }
     }
     list
@@ -100,7 +103,8 @@ pub async fn with_page(
     use_: impl AsyncFn(String, String),
 ) -> (bool, Option<String>) {
     let script = ["start", "dev", "serve", "preview"].into_iter().find(|s| self::script(pkg, s).is_some());
-    let page = ["index.html", "public/index.html", "dist/index.html"].into_iter().find(|f| Path::new(folder).join(f).exists());
+    let page =
+        ["index.html", "public/index.html", "dist/index.html"].into_iter().find(|f| Path::new(folder).join(f).exists());
     if let Some(script) = script {
         let port = free_port();
         let ender = signal.child();

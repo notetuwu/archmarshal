@@ -96,7 +96,12 @@ pub struct StrataWatch {
 }
 impl StrataWatch {
     pub fn new() -> StrataWatch {
-        StrataWatch { slow_since: Cell::new(0), bus_high: Cell::new(0), got: Cell::new(0.0), moved_at: Cell::new(js::now()) }
+        StrataWatch {
+            slow_since: Cell::new(0),
+            bus_high: Cell::new(0),
+            got: Cell::new(0.0),
+            moved_at: Cell::new(js::now()),
+        }
     }
     /// One look (round `r` is the open one).
     pub async fn look(&self, e: &E, r: usize) {

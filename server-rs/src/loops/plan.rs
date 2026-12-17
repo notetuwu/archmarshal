@@ -44,7 +44,11 @@ pub fn plan_from_goal(goal: &str) -> Vec<String> {
 pub fn project_name(chat_id: &str) -> String {
     let p = chat_info(chat_id).and_then(|c| c.project.clone()).and_then(|id| crate::projects::read_project(&id));
     p.map_or(String::new(), |p| {
-        Path::new(&p.folder).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or(p.name)
+        Path::new(&p.folder)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .filter(|n| !n.is_empty())
+            .unwrap_or(p.name)
     })
 }
 /// The facts of the folder it's built in, with the project's name.
@@ -69,7 +73,11 @@ fn items_in(said: &Value) -> Vec<String> {
 pub async fn plan(e: &E) -> Res {
     let (goal, model, images) = e.with(|s| (s.l.goal.clone(), s.mine.model.clone(), s.mine.images.clone()));
     let folder = read_chat(&e.chat_id).and_then(|c| c.place).map(|p| p.path).unwrap_or_default();
-    let where_ = if folder.is_empty() { String::new() } else { format!("Where it is built:\n{}\n\n", facts(&folder, &e.chat_id)) };
+    let where_ = if folder.is_empty() {
+        String::new()
+    } else {
+        format!("Where it is built:\n{}\n\n", facts(&folder, &e.chat_id))
+    };
     let messages = vec![
         ModelMessage { role: ModelRole::System, content: PLAN.into(), ..ModelMessage::default() },
         ModelMessage {

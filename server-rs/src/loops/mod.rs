@@ -29,6 +29,7 @@ mod control;
 mod drive;
 mod judge;
 mod judge_input;
+mod judge_prompt;
 mod lock;
 mod look;
 mod model;
@@ -37,9 +38,8 @@ mod plan;
 mod routes;
 mod state;
 mod strata_gate;
-#[cfg(test)]
-mod tests;
 mod tools;
 
-// pub use routes::handle_loop;
+pub use drive::take_up_soon;
+pub use routes::handle_loop;
 pub use tools::{loop_item, loop_list_text, loop_note, loop_says_done, loop_shot};

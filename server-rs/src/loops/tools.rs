@@ -70,9 +70,9 @@ pub fn loop_says_done(chat_id: &str, summary: &str) {
 /// A screenshot was taken in this chat's browser (browser_screenshot): kept for the round; the name it's served under.
 pub fn loop_shot(chat_id: &str, png: &[u8], of: &str) -> String {
     let e = entry_of(chat_id);
-    let open = e.as_ref().and_then(|e| {
-        e.with(|s| s.l.rounds.len().checked_sub(1).filter(|&n| s.l.rounds[n].ended_at.is_none()))
-    });
+    let open = e
+        .as_ref()
+        .and_then(|e| e.with(|s| s.l.rounds.len().checked_sub(1).filter(|&n| s.l.rounds[n].ended_at.is_none())));
     let dir = dir_of(chat_id).join("shots");
     let _ = fs::create_dir_all(&dir);
     // (A chat without a loop may look at pages too: its pictures are kept the same way, by when they were taken.)
@@ -80,7 +80,10 @@ pub fn loop_shot(chat_id: &str, png: &[u8], of: &str) -> String {
     if let (Some(e), Some(r)) = (&e, open) {
         name = e.round(r, |r| {
             let had = r.shots.get_or_insert_with(Vec::new);
-            (had.len() + 1..).map(|k| format!("r{}-{k}.png", r.n)).find(|n| !had.iter().any(|s| s.name == *n)).unwrap_or_default()
+            (had.len() + 1..)
+                .map(|k| format!("r{}-{k}.png", r.n))
+                .find(|n| !had.iter().any(|s| s.name == *n))
+                .unwrap_or_default()
         });
     }
     let _ = fs::write(dir.join(&name), png);

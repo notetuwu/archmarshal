@@ -36,11 +36,7 @@ fn socket(req: &Rc<Req>) -> Reply {
     // The page's long-lived streams, all on one socket (events_socket): whoever may use the API, a paired phone too,
     // since each stream is asked again with this request's own headers and checked as any request is.
     if p == "/api/events/ws" {
-        return if refused(req) {
-            destroyed()
-        } else {
-            crate::events_socket::events_upgrade(req, crate::share::api_port())
-        };
+        return if refused(req) { destroyed() } else { crate::events_socket::events_upgrade(req) };
     }
     // (Never from a phone: a terminal is this computer's whole shell.)
     if !is_local_host(req) {

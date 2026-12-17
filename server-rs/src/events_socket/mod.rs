@@ -7,9 +7,9 @@
 // message's data, or a line of an NDJSON answer) and { t: "end", id, status?, error? } when the stream ends (status:
 // it wasn't 2xx, with the error the answer gave).
 //
-// Each stream is asked of this server itself, over the loopback, with the headers the socket was opened with (Host,
-// Origin, cookie, what a proxy put on): it's let in or refused by the same checks as if the page had asked it over
-// HTTP, so the socket reaches nothing its page couldn't. Only the GET streams listed below.
+// Each stream is asked of this server itself, without a network in between, with the headers the socket was opened with
+// (Host, Origin, cookie, what a proxy put on): it's let in or refused by the same checks as if the page had asked it
+// over HTTP, so the socket reaches nothing its page couldn't. Only the GET streams listed below.
 // Parts: stream.rs (one stream, read and passed on); here the socket.
 mod stream;
 
@@ -18,6 +18,7 @@ use crate::base::{Rc, Reply, Req, Value, js, json};
 use futures_util::{SinkExt, StreamExt};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
@@ -51,8 +52,8 @@ impl Line {
     }
 }
 
-/// The WebSocket of /api/events/ws (the server has checked the request may use the API). `port`: this server's.
-pub fn events_upgrade(req: &Rc<Req>, port: u16) -> Reply {
+/// The WebSocket of /api/events/ws (the server has checked the request may use the API).
+pub fn events_upgrade(req: &Rc<Req>) -> Reply {
     let mut headers = http::HeaderMap::new();
     for (k, v) in &req.headers {
         if !DROPPED.contains(&k.as_str()) && !k.as_str().starts_with("sec-websocket-") {
@@ -60,10 +61,11 @@ pub fn events_upgrade(req: &Rc<Req>, port: u16) -> Reply {
         }
     }
     headers.insert(http::header::ACCEPT, http::HeaderValue::from_static("text/event-stream, application/x-ndjson"));
-    ws::open(req, move |s| serve(s, Rc::new(headers), port))
+    let peer = req.peer;
+    ws::open(req, move |s| serve(s, Rc::new(headers), peer))
 }
 
-async fn serve(socket: Socket, headers: Rc<http::HeaderMap>, port: u16) {
+async fn serve(socket: Socket, headers: Rc<http::HeaderMap>, peer: Option<SocketAddr>) {
     let (mut sink, mut from) = socket.split();
     let (tx, mut rx) = mpsc::unbounded_channel();
     let line = Rc::new(Line { streams: RefCell::default(), tx });
@@ -74,7 +76,7 @@ async fn serve(socket: Socket, headers: Rc<http::HeaderMap>, port: u16) {
     loop {
         tokio::select! {
             m = from.next() => match m {
-                Some(Ok(Message::Text(t))) => heard(&line, &t, &headers, port),
+                Some(Ok(Message::Text(t))) => heard(&line, &t, &headers, peer),
                 Some(Ok(Message::Pong(_))) => alive.set(true),
                 Some(Ok(_)) => {}
                 _ => break,
@@ -99,7 +101,7 @@ async fn serve(socket: Socket, headers: Rc<http::HeaderMap>, port: u16) {
 }
 
 /// What the page said.
-fn heard(line: &Rc<Line>, raw: &str, headers: &Rc<http::HeaderMap>, port: u16) {
+fn heard(line: &Rc<Line>, raw: &str, headers: &Rc<http::HeaderMap>, peer: Option<SocketAddr>) {
     let Ok(m) = serde_json::from_str::<Value>(raw) else { return };
     let id = js::number(m.get("id").unwrap_or(&Value::Null));
     if !(id.fract() == 0.0 && id > 0.0 && id <= 9_007_199_254_740_991.0) {
@@ -131,6 +133,6 @@ fn heard(line: &Rc<Line>, raw: &str, headers: &Rc<http::HeaderMap>, port: u16) {
         Some(q) => format!("{}?{q}", p.path()),
         None => p.path().to_string(),
     };
-    let task = crate::base::go(stream::pipe(line.clone(), id, target, headers.clone(), port));
+    let task = crate::base::go(stream::pipe(line.clone(), id, target, headers.clone(), peer));
     line.streams.borrow_mut().insert(id, task.abort_handle());
 }

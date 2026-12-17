@@ -1,9 +1,11 @@
-// One stream the page asked for over the socket: asked of this server over the loopback with the socket's headers,
-// and its events (SSE messages, or NDJSON lines) passed on as they come.
+// One stream the page asked for over the socket: handed to the server's own handler with the socket's headers (so it's
+// checked as any request is), and its events (SSE messages, or NDJSON lines) passed on as they come.
 use super::Line;
-use crate::base::{Rc, Value, js, json};
+use crate::base::signal::StopOnDrop;
+use crate::base::{Rc, Req, Value, go, js, json};
 use futures_util::StreamExt;
-use std::sync::LazyLock;
+use http_body_util::BodyExt;
+use std::net::SocketAddr;
 
 /// The streams that may be carried.
 pub fn carried(path: &str) -> bool {
@@ -12,21 +14,20 @@ pub fn carried(path: &str) -> bool {
         || re!(r"^/api/voice/[^/]+/text$").is_match(path)
 }
 
-/// (This server itself: never through a proxy, and no redirects.)
-static LOOPBACK: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().expect("a client")
-});
-
-pub async fn pipe(line: Rc<Line>, id: i64, target: String, headers: Rc<http::HeaderMap>, port: u16) {
-    let asked = LOOPBACK.get(format!("http://127.0.0.1:{port}{target}")).headers((*headers).clone()).send().await;
-    let res = match asked {
-        Ok(r) => r,
-        Err(e) => return line.end(id, Some(502), Some(crate::base::Fail::from(e).message)),
+pub async fn pipe(line: Rc<Line>, id: i64, target: String, headers: Rc<http::HeaderMap>, peer: Option<SocketAddr>) {
+    let Some(req) = Req::within(&target, (*headers).clone(), peer) else {
+        return line.end(id, Some(400), Some("That request can't be read.".into()));
+    };
+    // (Gone when this is: the page took the stream away, or closed the socket.)
+    let _guard = StopOnDrop(req.gone.clone());
+    let res = match go(crate::http_api::handler(false)(Rc::new(req))).await {
+        Ok(Ok(r)) => r,
+        _ => return line.end(id, Some(500), Some("Something went wrong inside Archmarshal.".into())),
     };
     let status = res.status();
     if !status.is_success() {
         let mut body = Vec::new();
-        let mut s = res.bytes_stream();
+        let mut s = res.into_body().into_data_stream();
         while let Some(Ok(c)) = s.next().await {
             if body.len() < 65536 {
                 body.extend_from_slice(&c);
@@ -48,7 +49,7 @@ pub async fn pipe(line: Rc<Line>, id: i64, target: String, headers: Rc<http::Hea
         res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").starts_with("text/event-stream");
     let (mut buf, mut data) = (Vec::<u8>::new(), Vec::<String>::new());
     let say = |d: String| line.say(&json!({ "t": "data", "id": id, "data": d }));
-    let mut s = res.bytes_stream();
+    let mut s = res.into_body().into_data_stream();
     while let Some(Ok(c)) = s.next().await {
         buf.extend_from_slice(&c);
         while let Some(nl) = buf.iter().position(|b| *b == b'\n') {

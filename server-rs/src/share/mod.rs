@@ -1,5 +1,5 @@
-// Sharing Drive folders with people outside (being ported: the overview comes with server.rs).
-#![allow(unused)]
+// Sharing Drive folders with people outside: the overview is in server.rs; the guests' side in guest/ (the front, in a
+// locked process) and desk/ (Archmarshal's answers to it), the owner's routes in api/, Tailscale Funnel in funnel/.
 use crate::base::*;
 
 pub mod access;
@@ -33,9 +33,7 @@ pub mod uploads;
 pub mod wire;
 
 /// /api/drive-shares…: the owner's own routes.
-pub async fn handle_drive_shares(req: &Rc<Req>, local: bool) -> Handled {
-    todo!()
-}
+pub use api::handle_drive_shares;
 pub use api::mail::wire_share_mail;
 pub use front_child::guest_main;
 pub use funnel::close_funnel;

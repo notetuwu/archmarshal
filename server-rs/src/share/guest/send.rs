@@ -44,7 +44,7 @@ impl Drop for Reading {
 
 /// The desk's answer for a file (`a`), as the answer to `req`; `log`: Some(who) to write it down (not the page's
 /// files). A refusal of the desk's is answered as it is.
-pub async fn send_file(req: &Req, link: &Rc<Link>, a: Answer, cx: &Ctx, log: Option<Option<&str>>) -> Reply {
+pub async fn send_file(req: &Req, link: &Rc<Link>, a: Answer, _cx: &Ctx, log: Option<Option<&str>>) -> Reply {
     let (method, address) = (req.method(), req.target.as_str());
     let (file, size, headers, ranges) = match a {
         Answer::File { file, size, headers, ranges, .. } => (file, size, headers, ranges),

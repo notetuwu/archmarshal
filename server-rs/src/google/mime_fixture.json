@@ -1,0 +1,111 @@
+[
+ {
+  "o": {
+   "to": "Ann Lee <ann@x.org>, \"Doe, J\" <j@d.com>; plain@x.org",
+   "cc": "Zoë Müller <z@m.de>",
+   "subject": "Grüße – ünïcödé subject that is long enough to need several words 🎉",
+   "text": "Line one\r\nLine two\n\nÄnd three"
+  },
+  "draft": false,
+  "raw": "To: \"Ann Lee\" <ann@x.org>, Doe, J <j@d.com>, plain@x.org\r\nCc: =?UTF-8?B?Wm/DqyBNw7xsbGVy?= <z@m.de>\r\nSubject: =?UTF-8?B?R3LDvMOfZSDigJMgw7xuw69j?=\r\n =?UTF-8?B?w7Zkw6kgc3ViamVjdCA=?=\r\n =?UTF-8?B?dGhhdCBpcyBsb25n?=\r\n =?UTF-8?B?IGVub3VnaCB0byBu?=\r\n =?UTF-8?B?ZWVkIHNldmVyYWwg?=\r\n =?UTF-8?B?d29yZHMg8J+OiQ==?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nTGluZSBvbmUKTGluZSB0d28KCsOEbmQgdGhyZWU=",
+  "threadId": ""
+ },
+ {
+  "o": {
+   "to": "anna.berger@example.org",
+   "subject": "Re: Dinner on Friday?",
+   "text": "Yes!",
+   "html": "<p onclick=\"x()\">Yes! <img alt=x src=\"data:image/png;base64,bm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTogbm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTogbm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTogbm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTog\"> <a href=\"javascript:alert(1)\">a</a></p><script>bad()</script><img src='data:image/gif;base64,R0lGOD lhAQABAAAAACw='>",
+   "reply": "aaaaa3eff00d",
+   "quote": true,
+   "files": [
+    {
+     "name": "Rechnung \"März\" 🎉.pdf",
+     "type": "application/pdf",
+     "data": "eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg="
+    },
+    {
+     "name": "plain.txt",
+     "type": "bad type",
+     "data": "aGVsbG8="
+    }
+   ]
+  },
+  "draft": false,
+  "raw": "To: anna.berger@example.org\r\nSubject: Re: Dinner on Friday?\r\nMIME-Version: 1.0\r\nIn-Reply-To: <aaaaa3eff00d@fake.mail>\r\nReferences: <aaaaa3eff00d@fake.mail>\r\nContent-Type: multipart/mixed; boundary=\"=_mixed_050505050505050505050505\"\r\n\r\n--=_mixed_050505050505050505050505\r\nContent-Type: multipart/related; boundary=\"=_related_040404040404040404040404\"\r\n\r\n--=_related_040404040404040404040404\r\nContent-Type: multipart/alternative; boundary=\"=_alternative_030303030303030303030303\"\r\n\r\n--=_alternative_030303030303030303030303\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nWWVzIQoKT24gV2VkLCAwOSBEZWMgMjAyNiAwODozMDowMCBHTVQsIEFubmEgQmVyZ2VyIDxhbm5h\r\nLmJlcmdlckBleGFtcGxlLm9yZz4gd3JvdGU6Cj4gSGkhIFdvdWxkIHlvdSBsaWtlIHRvIGNvbWUg\r\nb3ZlciBmb3IgZGlubmVyIG9uIEZyaWRheT8gQXJvdW5kIDcuIEJlbiBpcyBjb21pbmcgdG9vLgo+\r\nCj4gQW5uYQ==\r\n--=_alternative_030303030303030303030303\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nPGRpdiBkaXI9ImF1dG8iPjxwPlllcyEgPGltZyBhbHQ9eCBzcmM9ImNpZDpwaWN0dXJlMS4wMTAx\r\nMDEwMTAxMDFAbWFpbCI+IDxhIGhyZWY9IiMiPmE8L2E+PC9wPjxpbWcgc3JjPSdjaWQ6cGljdHVy\r\nZTIuMDIwMjAyMDIwMjAyQG1haWwnPjxicj48ZGl2Pk9uIFdlZCwgMDkgRGVjIDIwMjYgMDg6MzA6\r\nMDAgR01ULCBBbm5hIEJlcmdlciAmIzYwO2FubmEuYmVyZ2VyQGV4YW1wbGUub3JnJiM2Mjsgd3Jv\r\ndGU6PC9kaXY+PGJsb2NrcXVvdGUgc3R5bGU9Im1hcmdpbjowIDAgMCAuOGV4O2JvcmRlci1sZWZ0\r\nOjFweCBzb2xpZCAjY2NjO3BhZGRpbmctbGVmdDoxZXgiPkhpISBXb3VsZCB5b3UgbGlrZSB0byBj\r\nb21lIG92ZXIgZm9yIGRpbm5lciBvbiBGcmlkYXk/IEFyb3VuZCA3LiBCZW4gaXMgY29taW5nIHRv\r\nby48YnI+PGJyPkFubmE8L2Jsb2NrcXVvdGU+PC9kaXY+\r\n--=_alternative_030303030303030303030303--\r\n\r\n--=_related_040404040404040404040404\r\nContent-Type: image/png; name=\"picture1.png\"\r\nContent-Disposition: inline; filename=\"picture1.png\"; filename*=UTF-8''picture1.png\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <picture1.010101010101@mail>\r\n\r\nbm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTogbm90IHJlYWxseSBhIHBu\r\nZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTogbm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFs\r\nbCB0aGUgc2FtZTogbm90IHJlYWxseSBhIHBuZywgYnV0IGJ5dGVzIGFsbCB0aGUgc2FtZTog\r\n--=_related_040404040404040404040404\r\nContent-Type: image/gif; name=\"picture2.gif\"\r\nContent-Disposition: inline; filename=\"picture2.gif\"; filename*=UTF-8''picture2.gif\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <picture2.020202020202@mail>\r\n\r\nR0lGODlhAQABAAAAACw=\r\n--=_related_040404040404040404040404--\r\n\r\n--=_mixed_050505050505050505050505\r\nContent-Type: application/pdf; name=\"Rechnung _M_rz_ __.pdf\"\r\nContent-Disposition: attachment; filename=\"Rechnung _M_rz_ __.pdf\"; filename*=UTF-8''Rechnung%20%22M%C3%A4rz%22%20%F0%9F%8E%89.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4\r\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4\r\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4\r\neHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=\r\n--=_mixed_050505050505050505050505\r\nContent-Type: application/octet-stream; name=\"plain.txt\"\r\nContent-Disposition: attachment; filename=\"plain.txt\"; filename*=UTF-8''plain.txt\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n--=_mixed_050505050505050505050505--\r\n",
+  "threadId": "aaaaa3eff00d"
+ },
+ {
+  "o": {
+   "to": "mia.chen@example.com",
+   "subject": "Fwd: Photos from the trip",
+   "text": "Look at these",
+   "forward": "aaaaa3f9f00d",
+   "carry": {
+    "id": "aaaaa3f9f00d",
+    "files": [
+     0,
+     1
+    ]
+   }
+  },
+  "draft": false,
+  "raw": "To: mia.chen@example.com\r\nSubject: Fwd: Photos from the trip\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"=_mixed_010101010101010101010101\"\r\n\r\n--=_mixed_010101010101010101010101\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nTG9vayBhdCB0aGVzZQoKLS0tLS0tLS0tLSBGb3J3YXJkZWQgbWVzc2FnZSAtLS0tLS0tLS0tCkZy\r\nb206IEJlbiBPcnRpeiA8YmVuLm9ydGl6QGV4YW1wbGUubmV0PgpEYXRlOiBUdWUsIDE1IFNlcCAy\r\nMDI2IDA3OjMwOjAwIEdNVApTdWJqZWN0OiBQaG90b3MgZnJvbSB0aGUgdHJpcApUbzogWW91IFRl\r\nc3RlciA8eW91QGV4YW1wbGUuY29tPgoKSGVyZSBhcmUgdGhlIHBob3RvcyBmcm9tIHRoZSBsYWtl\r\nISBUaGUgb25lIHdpdGggdGhlIGJvYXQgaXMgbXkgZmF2b3VyaXRlLgoKQmVu\r\n--=_mixed_010101010101010101010101\r\nContent-Type: image/jpeg; name=\"lake-1.jpg\"\r\nContent-Disposition: attachment; filename=\"lake-1.jpg\"; filename*=UTF-8''lake-1.jpg\r\nContent-Transfer-Encoding: base64\r\n\r\nKHRoZSBmaWxlIGxha2UtMS5qcGcp\r\n--=_mixed_010101010101010101010101\r\nContent-Type: image/jpeg; name=\"lake-2.jpg\"\r\nContent-Disposition: attachment; filename=\"lake-2.jpg\"; filename*=UTF-8''lake-2.jpg\r\nContent-Transfer-Encoding: base64\r\n\r\nKHRoZSBmaWxlIGxha2UtMi5qcGcp\r\n--=_mixed_010101010101010101010101--\r\n",
+  "threadId": ""
+ },
+ {
+  "o": {
+   "to": "",
+   "subject": "",
+   "text": "",
+   "html": "<b>Hi</b>",
+   "thread": "aaaaa3eff00d",
+   "inReplyTo": "<x@y>",
+   "references": "<w@y> <x@y>"
+  },
+  "draft": true,
+  "raw": "Subject: \r\nMIME-Version: 1.0\r\nIn-Reply-To: <x@y>\r\nReferences: <w@y> <x@y>\r\nContent-Type: multipart/alternative; boundary=\"=_alternative_010101010101010101010101\"\r\n\r\n--=_alternative_010101010101010101010101\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n\r\n--=_alternative_010101010101010101010101\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nPGRpdiBkaXI9ImF1dG8iPjxiPkhpPC9iPjwvZGl2Pg==\r\n--=_alternative_010101010101010101010101--\r\n",
+  "threadId": "aaaaa3eff00d"
+ },
+ {
+  "o": {
+   "to": "",
+   "subject": "Draft forward",
+   "text": "fwd",
+   "html": "<i>see below</i>",
+   "forward": "aaaaa3f4f00d"
+  },
+  "draft": true,
+  "raw": "Subject: Draft forward\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"=_alternative_010101010101010101010101\"\r\n\r\n--=_alternative_010101010101010101010101\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nZndkCgotLS0tLS0tLS0tIEZvcndhcmRlZCBtZXNzYWdlIC0tLS0tLS0tLS0KRnJvbTogRHVvbGlu\r\nZ28gPGhlbGxvQGR1b2xpbmdvLmV4YW1wbGU+CkRhdGU6IE1vbiwgMDcgRGVjIDIwMjYgMDg6MzA6\r\nMDAgR01UClN1YmplY3Q6IFlvdXIgd2Vla2x5IHByb2dyZXNzClRvOiBZb3UgVGVzdGVyIDx5b3VA\r\nZXhhbXBsZS5jb20+CgpZb3UgcHJhY3Rpc2VkIDUgZGF5cyB0aGlzIHdlZWsgYW5kIGVhcm5lZCAx\r\nLDI0MCBYUC4gS2VlcCB5b3VyIHN0cmVhayBnb2luZyE=\r\n--=_alternative_010101010101010101010101\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\nPGRpdiBkaXI9ImF1dG8iPjxpPnNlZSBiZWxvdzwvaT48YnI+PGRpdj4tLS0tLS0tLS0tIEZvcndh\r\ncmRlZCBtZXNzYWdlIC0tLS0tLS0tLS08YnI+RnJvbTogRHVvbGluZ28gJiM2MDtoZWxsb0BkdW9s\r\naW5nby5leGFtcGxlJiM2Mjs8YnI+RGF0ZTogTW9uLCAwNyBEZWMgMjAyNiAwODozMDowMCBHTVQ8\r\nYnI+U3ViamVjdDogWW91ciB3ZWVrbHkgcHJvZ3Jlc3M8YnI+VG86IFlvdSBUZXN0ZXIgJiM2MDt5\r\nb3VAZXhhbXBsZS5jb20mIzYyOzwvZGl2Pjxicj48YmxvY2txdW90ZSBzdHlsZT0ibWFyZ2luOjAg\r\nMCAwIC44ZXg7Ym9yZGVyLWxlZnQ6MXB4IHNvbGlkICNjY2M7cGFkZGluZy1sZWZ0OjFleCI+WW91\r\nIHByYWN0aXNlZCA1IGRheXMgdGhpcyB3ZWVrIGFuZCBlYXJuZWQgMSwyNDAgWFAuIEtlZXAgeW91\r\nciBzdHJlYWsgZ29pbmchPC9ibG9ja3F1b3RlPjwvZGl2Pg==\r\n--=_alternative_010101010101010101010101--\r\n",
+  "threadId": ""
+ },
+ {
+  "o": {
+   "to": "",
+   "subject": "x",
+   "text": "y"
+  },
+  "draft": false,
+  "error": "Who is it for? Add an address."
+ },
+ {
+  "o": {
+   "to": "not an address",
+   "subject": "x",
+   "text": "y"
+  },
+  "draft": false,
+  "error": "\"not an address\" (To) isn't an email address."
+ },
+ {
+  "o": {
+   "to": "a@b.co",
+   "cc": "Ann (work) <a@b.co>",
+   "subject": "x",
+   "text": "y"
+  },
+  "draft": false,
+  "raw": "To: a@b.co\r\nCc: Ann (work) <a@b.co>\r\nSubject: x\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\neQ==",
+  "threadId": ""
+ }
+]

@@ -46,7 +46,9 @@ pub fn date_rules() -> Vec<Rule> {
         }),
         // "October 29, 2025", "Oct. 29th".
         rule(
-            &format!(r"(?<![\p{{L}}])({MONTH_RE})\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}))?(?![\d:.,]\d|\p{{L}})"),
+            &format!(
+                r"(?<![\p{{L}}])({MONTH_RE})\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}))?(?![\d:.,]\d|\p{{L}})"
+            ),
             "u",
             |m, c| {
                 let mo = month_of(m.s(1));

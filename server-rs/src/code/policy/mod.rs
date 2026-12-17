@@ -42,7 +42,7 @@ mod git_looks;
 mod judge;
 mod judge_text;
 mod net;
-mod npath;
+pub(crate) mod npath;
 mod packages;
 mod parse;
 mod parse_marks;
@@ -60,7 +60,7 @@ mod shells;
 #[cfg(test)]
 mod tests;
 mod types;
-mod urls;
+pub(crate) mod urls;
 mod words;
 mod wrappers;
 

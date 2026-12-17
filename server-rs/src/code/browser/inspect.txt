@@ -1,0 +1,25 @@
+(function (sel, x, y, extra) {
+  const PROPS = ["display", "position", "z-index", "width", "height", "color", "background-color", "background-image", "opacity", "filter", "backdrop-filter", "overflow", "visibility", "font-size", "border-radius", "transform", "pointer-events"];
+  const say = (el) => "<" + el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 4).join(".") : "") + ">";
+  const styles = (el, pseudo) => {
+    const s = getComputedStyle(el, pseudo || null), out = {};
+    for (const p of PROPS.concat(extra)) {
+      const v = s.getPropertyValue(p).trim();
+      // (Only what says something: the usual values of a plain box are left out, unless asked for by name.)
+      if (!extra.includes(p) && (v === "" || v === "none" || v === "auto" || v === "normal" || v === "visible" || v === "static" || v === "0px" || (p === "opacity" && v === "1") || (p === "background-color" && v === "rgba(0, 0, 0, 0)"))) continue;
+      out[p] = v.length > 160 ? v.slice(0, 159) + "…" : v;
+    }
+    return out;
+  };
+  const box = (el) => { const r = el.getBoundingClientRect(); return Math.round(r.left) + "," + Math.round(r.top) + " " + Math.round(r.width) + "×" + Math.round(r.height); };
+  if (sel) {
+    const m = String(sel).match(/^(.*?)(::?(?:before|after|backdrop|placeholder|marker|selection|first-line|first-letter))$/);
+    const base = m ? m[1] : sel, pseudo = m ? m[2] : "";
+    let els;
+    try { els = [...document.querySelectorAll(base)]; } catch (e) { return { error: "That isn't a selector the page understands: " + sel }; }
+    if (!els.length) return { error: "Nothing on the page matches " + sel + "." };
+    return { count: els.length, found: els.slice(0, 3).map((el) => ({ what: say(el) + pseudo, box: pseudo ? "" : box(el), styles: styles(el, pseudo) })) };
+  }
+  const stack = document.elementsFromPoint(x, y).slice(0, 6).map((el) => ({ what: say(el), box: box(el), styles: styles(el, "") }));
+  return { stack, sx: scrollX, sy: scrollY };
+})

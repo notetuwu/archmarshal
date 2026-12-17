@@ -24,7 +24,7 @@ pub(super) fn is_url(t: &str) -> bool {
 }
 
 /// url.fileURLToPath (None where it throws).
-pub(super) fn file_url_to_path(t: &str) -> Option<String> {
+pub fn file_url_to_path(t: &str) -> Option<String> {
     let u = url::Url::parse(t).ok()?;
     let host = u.host_str().unwrap_or("");
     // (WHATWG reads a drive written "C|" as "C:".)

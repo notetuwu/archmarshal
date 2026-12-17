@@ -74,3 +74,17 @@ fn rounds_add_to_what_was_sent() {
     let five = sent.sync(&c, "s".into(), false);
     assert_eq!(five.len(), 3);
 }
+
+#[test]
+fn what_a_picture_counts_for() {
+    use crate::shared::types::{Picture, Provider, ProviderKind};
+    let _data = crate::store::testing::folder();
+    let mut c = crate::store::new_chat();
+    let picture = Picture { kind: "image/jpeg".into(), data: "x".into() };
+    c.history.push(ModelMessage { role: ModelRole::User, images: Some(vec![picture]), ..ModelMessage::default() });
+    let strata = Provider { id: "strata".into(), kind: ProviderKind::Openai, ..Provider::default() };
+    assert_eq!(crate::chat::context_use(&c, &strata, None, None).used, 450);
+    let ollama = Provider { id: "ollama".into(), kind: ProviderKind::Ollama, ..Provider::default() };
+    assert_eq!(crate::chat::context_use(&c, &ollama, None, Some(1_000_000)).budget, 2000);
+    assert_eq!(crate::chat::context_use(&c, &ollama, None, None).used, 1600);
+}

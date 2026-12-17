@@ -112,3 +112,6 @@ pub async fn suggest_next(b: &Value, signal: Option<&Signal>) -> Res<String> {
     }
     Ok(text)
 }
+
+#[cfg(test)]
+mod tests;

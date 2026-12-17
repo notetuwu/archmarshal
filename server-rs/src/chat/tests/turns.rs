@@ -166,3 +166,21 @@ fn a_chat_that_is_still_working() {
         assert_eq!(got["error"], "Pick a model first (Settings → Local models or Online models adds them).");
     });
 }
+
+#[test]
+#[ignore = "needs apps (live_apps) and own (own_app)"]
+fn a_turn_of_a_conversation() {
+    task::run(async {
+        let h = here().await;
+        h.fake.then(vec![Text("Hello.")]);
+        let talk = json!({ "work": "ollama::m" });
+        let id = h.start(json!({ "text": "hi", "model": "ollama::m", "talk": talk })).await;
+        assert_eq!(said(&h.events(&id).await, "text"), "Hello.");
+        let asked = h.fake.asked(0);
+        let system = asked["messages"][0]["content"].as_str().unwrap();
+        assert!(system.contains("talking with the user by voice"), "{system}");
+        let tools: Vec<&str> =
+            asked["tools"].as_array().unwrap().iter().filter_map(|t| t["function"]["name"].as_str()).collect();
+        assert!(tools.contains(&"tasks_start") && tools.contains(&"tasks_decide"), "{tools:?}");
+    });
+}

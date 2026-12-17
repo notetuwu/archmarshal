@@ -1,0 +1,88 @@
+// Finding a server's program: in its kit's folder, in the folder's own node_modules, or on the PATH; and the Node that
+// runs a downloaded server's script.
+use super::servers::{Server, WIN, lsp_dir};
+use crate::base::files;
+use std::path::{Path, PathBuf};
+
+/// A Node to run a language server or a formatter with.
+#[derive(Clone, Debug, Default)]
+pub struct Node {
+    pub cmd: String,
+    pub env: Vec<(String, String)>,
+}
+
+pub fn kit_dir(kit: &str) -> PathBuf {
+    lsp_dir().join(kit)
+}
+/// A program on the PATH (on Windows also its .exe or .cmd).
+pub fn on_path(name: &str, exts: Option<&[&str]>) -> Option<String> {
+    let exts = exts.unwrap_or(if WIN { &[".exe", ".cmd"] } else { &[""] });
+    let path = std::env::var("PATH").unwrap_or_default();
+    let delimiter = if WIN { ';' } else { ':' };
+    for dir in path.split(delimiter).filter(|d| !d.is_empty()) {
+        for ext in exts {
+            let p = Path::new(dir).join(format!("{name}{ext}"));
+            if is_file(&p) {
+                return Some(files::text(p));
+            }
+        }
+    }
+    None
+}
+/// npm, as installing asks for it.
+pub fn npm() -> Option<String> {
+    on_path("npm", Some(if WIN { &[".cmd", ".exe"] } else { &[""] }))
+}
+/// The Node on this computer's PATH (None: there's none; what needs it says so, as installing did without npm).
+pub fn node() -> Option<Node> {
+    on_path("node", Some(if WIN { &[".exe"] } else { &[""] })).map(|cmd| Node { cmd, env: vec![] })
+}
+/// What's said when Node is wanted and there's none.
+pub const NO_NODE: &str =
+    "needs Node.js, which isn't on this computer. Install Node.js from nodejs.org, then try again.";
+
+pub fn is_file(p: impl AsRef<Path>) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.is_file())
+}
+pub fn is_dir(p: impl AsRef<Path>) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.is_dir())
+}
+/// path.isAbsolute, as Node has it (on Windows "\x" is one too).
+pub fn absolute(p: &str) -> bool {
+    let b = p.as_bytes();
+    if WIN {
+        matches!(b.first(), Some(b'/' | b'\\'))
+            || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'/' | b'\\'))
+    } else {
+        b.first() == Some(&b'/')
+    }
+}
+/// fs.realpathSync: the path as the disk has it, links followed (without Windows' "\\?\").
+pub fn real(p: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    let r = files::text(std::fs::canonicalize(p)?);
+    Ok(PathBuf::from(match r.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => r.strip_prefix(r"\\?\").map_or(r.clone(), str::to_string),
+    }))
+}
+
+/// The folder's own copy of a server (its own TypeScript 7), when it has one.
+pub fn own_in(s: &Server, root: Option<&Path>) -> Option<PathBuf> {
+    let (exe, root) = (s.exe?, root?);
+    let p = exe(root);
+    is_file(&p).then_some(p)
+}
+pub fn ready(s: &Server, root: Option<&Path>) -> bool {
+    match s.kit {
+        Some(kit) => {
+            own_in(s, root).is_some() || {
+                let dir = kit_dir(kit);
+                is_file(match s.exe {
+                    Some(exe) => exe(&dir),
+                    None => dir.join(s.main.unwrap_or_default()),
+                })
+            }
+        }
+        None => on_path(s.cmd.unwrap_or_default(), None).is_some(),
+    }
+}

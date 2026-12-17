@@ -1,0 +1,110 @@
+// Turns of the TypeScript harness against the fake Claude Code (fake_claude.py, started by fake_launcher.rs.txt built
+// with rustc), printed as JSON (from_ts_turns.json) for tests.rs to compare the Rust's turns with: the arguments it was
+// started with, what it was sent, the steps and words the chat got, how it ended. Run on Windows, copied to a .ts file,
+// with PORTAL_DATA set to an empty folder, NODE_PATH to the app's node_modules and FAKE_CLAUDE to the built launcher:
+//   npx tsx from_ts_turns.ts > from_ts_turns.json
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { approve } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/asking.ts";
+import { once } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/turn/once.ts";
+
+export const SCENARIOS: any[] = [
+  { name: "text", allow: "ask" },
+  { name: "ask", allow: "ask", answers: { t1: { allow: true, always: true }, t3: { allow: false, say: "not now" }, t4: { allow: true } } },
+  { name: "question", allow: "ask", answers: { q1: { allow: true, answers: { "Which one?": "A" } }, q2: { allow: false } } },
+  { name: "plan", allow: "plan", answers: { p1: { allow: false, say: "Add tests" }, p2: { allow: true, then: "edits" } } },
+  { name: "helper", allow: "edits" },
+  { name: "hang", allow: "ask", stopAt: "t1" },
+  { name: "die", allow: "ask" },
+  { name: "failed", allow: "all" },
+  { name: "gone", allow: "ask", resume: "gone" },
+];
+const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+/** Without what changes from run to run: ids made up, the temporary folder, how long a step took. */
+const plain = (v: any, folder = "\u0000") =>
+  JSON.parse(
+    JSON.stringify(v).replace(ID, "<id>").split(JSON.stringify(folder).slice(1, -1)).join("<folder>"),
+    (k, x) => (k === "ms" ? undefined : x),
+  );
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function run(s: any) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "fake-turn-"));
+  const text = `${s.name} please`;
+  const chat: any = { id: `test-chat-${s.name}`, title: "t", createdAt: 1, updatedAt: 1, messages: [], history: [{ role: "user", content: text }] };
+  const events: any[] = [],
+    parts: any[] = [],
+    answered = new Set<string>();
+  const ctrl = new AbortController();
+  const r: any = {
+    chat,
+    text,
+    folder,
+    allow: s.allow,
+    found: { provider: { id: "claude", kind: "claude", name: "Claude", baseUrl: "", local: false, place: "online" }, model: "default" },
+    signal: ctrl.signal,
+    send: (ev: any) => {
+      if (ev.type === "rate" || ev.type === "context") return;
+      events.push(plain(ev));
+      const id = ev.part?.id;
+      if (ev.type === "code" && ev.part.status === "asking" && s.answers?.[id] && !answered.has(id)) {
+        answered.add(id);
+        setTimeout(() => approve({ chatId: chat.id, stepId: id, ...s.answers[id] }), 20);
+      }
+      if (ev.type === "code" && id === s.stopAt && ev.part.status === "running" && !answered.has(id)) {
+        answered.add(id);
+        setTimeout(() => ctrl.abort(), 500);
+      }
+    },
+    save: () => {},
+    parts,
+    grow: (type: string, delta: string) => {
+      const last = parts.at(-1);
+      if (type === "text" && last?.type === "text") last.text += delta;
+      else if (type === "text") parts.push({ type: "text", text: delta });
+    },
+  };
+  let end = "ok";
+  try {
+    await once(r, process.env.FAKE_CLAUDE!, s.resume, () => {});
+  } catch (e) {
+    end = (e as Error).constructor.name === "NoSession" ? "NoSession" : (e as Error).message;
+  }
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const log = fs.existsSync(path.join(folder, "fake-claude.log"))
+    ? fs.readFileSync(path.join(folder, "fake-claude.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l))
+    : [];
+  const pids = log.filter((l) => l.k === "pid" || l.k === "child").map((l) => l.v);
+  const sent = log
+    .filter((l) => l.k === "in" && !(l.v.type === "control_request" && l.v.request?.subtype === "get_context_usage"))
+    .map((l) => plain(l.v));
+  fs.rmSync(folder, { recursive: true, force: true });
+  return plain(
+    {
+      spec: s,
+      args: log.find((l) => l.k === "args")?.v ?? null,
+      sent,
+      events,
+      parts,
+      end,
+      code: chat.code ?? null,
+      left: pids.filter(alive).length,
+    },
+    folder,
+  );
+}
+
+(async () => {
+  const out = [];
+  for (const s of SCENARIOS) out.push(await run(s));
+  console.log(JSON.stringify(out));
+  process.exit(0);
+})();

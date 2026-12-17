@@ -1,0 +1,12 @@
+// The fake Claude Code as a program of its own (a test builds it with rustc): runs fake_claude.py, which lies beside
+// it, with Python, with the arguments it was given and its input and output, and ends as that ends.
+fn main() {
+    let me = std::env::current_exe().expect("its own path");
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let code = std::process::Command::new(python)
+        .arg(me.with_file_name("fake_claude.py"))
+        .args(std::env::args_os().skip(1))
+        .status()
+        .map_or(127, |s| s.code().unwrap_or(1));
+    std::process::exit(code);
+}

@@ -1,0 +1,289 @@
+// What the TypeScript gives for a set of inputs, printed as JSON (from_ts.json), for from_ts_tests.rs to compare the
+// Rust with. Run with tsx on Windows, with PORTAL_DATA set to an empty folder and NODE_PATH to the app's node_modules:
+//   copied to a .ts file: npx tsx from_ts.ts > from_ts.json
+import { describe, scopes } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/describe.ts";
+import * as st from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/step-text.ts";
+import { contextOf } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/context.ts";
+import { plainError, pointAt } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/models.ts";
+import { phaseWords } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/turn/rate.ts";
+import { ruleOf, covered, allowed } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/asking.ts";
+import { toolsFor, systemFor, swarm } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/prompts.ts";
+import { earlier } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/harness/first-message.ts";
+import * as sc from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/scope.ts";
+import { TOOLS, RESEARCH_TOOL, LOOP_TOOLS } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/mcp/tools.ts";
+import { BROWSER_TOOLS } from "C:/Users/lukas/Documents/code/archmarshal-rs/harness/server/code/mcp/browser-tools.ts";
+
+const out: { f: string; a: any; out: any }[] = [];
+const add = (f: string, a: any, o: any) => out.push({ f, a, out: o === undefined ? null : o });
+
+const F = "C:\\work\\proj";
+const S = {
+  folder: F,
+  extras: [{ path: "D:\\shared\\other", name: "other" }],
+  hide: ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "data/backups/**", "secrets\\*.txt", "./top.db"],
+  roots: [F, "D:\\shared\\other"],
+};
+const NONE = { folder: F, extras: [], hide: [], roots: [F] };
+
+// ---- Steps from tool calls ----
+const calls: [string, any][] = [
+  ["Bash", { command: "npm test" }],
+  ["Bash", { command: `cd ${F} && npm run build` }],
+  ["Bash", { command: "cd /c/work/proj; git status" }],
+  ["Bash", { command: 'cd "C:\\work\\proj" && ls' }],
+  ["Bash", { command: "cd C:\\elsewhere && ls" }],
+  ["Bash", { command: "cd C:\\work\\proj &&" }],
+  ["Bash", { command: "a   very\n long\tcommand ".repeat(12) }],
+  ["Bash", {}],
+  ["PowerShell", { command: "Get-ChildItem" }],
+  ["Read", { file_path: "C:\\work\\proj\\src\\a.ts" }],
+  ["Read", { file_path: "src/a.ts", offset: 10, limit: 20 }],
+  ["Read", { file_path: "src/a.ts", offset: "5" }],
+  ["Read", { file_path: "src/a.ts", limit: 7 }],
+  ["Read", { file_path: "D:\\shared\\other\\b.ts" }],
+  ["Read", { file_path: "D:\\shared\\other" }],
+  ["Read", { file_path: "E:\\x\\y.ts" }],
+  ["Read", { file_path: "..\\proj2\\z.ts" }],
+  ["Read", {}],
+  ["Edit", { file_path: "src/a.ts", old_string: "a\nb\nc", new_string: "a\nB\nc\nd" }],
+  ["Edit", { file_path: "src/a.ts", old_string: "x".repeat(20_010), new_string: "" }],
+  ["MultiEdit", { file_path: "src/a.ts", edits: [{ old_string: "1", new_string: "2" }, { new_string: 3 }, { old_string: "", new_string: "n\nm" }] }],
+  ["MultiEdit", { file_path: "src/a.ts", edits: "no" }],
+  ["NotebookEdit", { notebook_path: "n.ipynb", new_source: "print(1)\nprint(2)" }],
+  ["Edit", { file_path: "C:\\Users\\me\\.claude\\plans\\my-plan.md", old_string: "a", new_string: "b" }],
+  ["Write", { file_path: "src/new.ts", content: "one\ntwo\n" }],
+  ["Write", { file_path: "src/empty.ts", content: "" }],
+  ["Write", { file_path: "/home/me/claude-config/plans/p.md", content: "plan" }],
+  ["Write", { file_path: "src/x.ts" }],
+  ["Grep", { pattern: "fn\\s+main", path: "src" }],
+  ["Grep", {}],
+  ["Glob", { pattern: "**/*.rs", path: "D:\\shared\\other\\lib" }],
+  ["TodoWrite", { todos: [{ content: "a", status: "completed" }, { content: "b", status: "in_progress" }, { content: "c", status: "x" }, { status: "pending" }] }],
+  ["WebFetch", { url: "https://www.example.com/a/b?c" }],
+  ["WebFetch", { url: "not a url" }],
+  ["WebSearch", { query: "rust regex lookbehind" }],
+  ["Task", { description: "Find the tests", prompt: "Look for all tests", subagent_type: "Explore" }],
+  ["Agent", { description: "", prompt: "", subagent_type: "general-purpose" }],
+  ["AskUserQuestion", { questions: [{ question: "Which one?", header: "Pick", options: [{ label: "A", description: "first" }, { label: "B" }, { x: 1 }], multiSelect: true }, { header: "no question" }] }],
+  ["AskUserQuestion", {}],
+  ["ExitPlanMode", { plan: "1. Do it\n2. Check it" }],
+  ["ExitPlanMode", {}],
+  ["SomethingNew", { description: "does a thing" }],
+  ["SomethingNew", {}],
+  ["mcp__archmarshal__browser_open", { url: "http://localhost:5173/" }],
+  ["mcp__archmarshal__browser_open", { url: "localhost:3000/a/b" }],
+  ["mcp__archmarshal__browser_open", { url: "C:\\x\\My%20page.html" }],
+  ["mcp__archmarshal__browser_open", { url: "dist/index.html" }],
+  ["mcp__archmarshal__browser_open", { url: "https://www.example.com" }],
+  ["mcp__archmarshal__browser_open", { url: "http://127.0.0.1:80/x" }],
+  ["mcp__archmarshal__browser_open", { url: "file:///C:/a/b.html" }],
+  ["mcp__archmarshal__browser_open", {}],
+  ["mcp__archmarshal__browser_screenshot", { full: true }],
+  ["mcp__archmarshal__browser_screenshot", {}],
+  ["mcp__archmarshal__browser_click", { text: "Add item" }],
+  ["mcp__archmarshal__browser_click", { selector: "#save" }],
+  ["mcp__archmarshal__browser_click", {}],
+  ["mcp__archmarshal__browser_type", { selector: "#name", text: "Lamp" }],
+  ["mcp__archmarshal__browser_type", {}],
+  ["mcp__archmarshal__browser_scroll", { to: "bottom" }],
+  ["mcp__archmarshal__browser_scroll", { to: 800 }],
+  ["mcp__archmarshal__browser_scroll", {}],
+  ["mcp__archmarshal__browser_text", {}],
+  ["mcp__archmarshal__browser_console", {}],
+  ["mcp__archmarshal__browser_viewport", { width: 390, height: "844" }],
+  ["mcp__archmarshal__browser_viewport", {}],
+  ["mcp__archmarshal__browser_inspect", { selector: "dialog" }],
+  ["mcp__archmarshal__deep_research", { question: "q" }],
+  ["mcp__archmarshal__loop_note", { kind: "question", text: "Euros?" }],
+  ["mcp__archmarshal__loop_note", { kind: "assumption", text: "" }],
+  ["mcp__archmarshal__loop_item", { id: 3, done: true, evidence: "test passes" }],
+  ["mcp__archmarshal__loop_item", { id: "4", done: "false", _item: "The list shows" }],
+  ["mcp__archmarshal__loop_item", {}],
+  ["mcp__archmarshal__loop_done", { summary: "All met." }],
+  ["mcp__archmarshal__loop_other", {}],
+  ["mcp__archmarshal__chat_start", { title: "Worker", message: "Do the thing", wait: true }],
+  ["mcp__archmarshal__chat_start", { task: "old task" }],
+  ["mcp__archmarshal__chat_send", { chat: "abc-123", message: "hello", wait: true }],
+  ["mcp__archmarshal__chat_send", {}],
+  ["mcp__archmarshal__chat_read", { chat: "abc-123" }],
+  ["mcp__archmarshal__chats_list", {}],
+];
+for (const [tool, input] of calls)
+  for (const status of ["running", "asking", "done", "error", "denied"])
+    for (const tense of [0, 1, 2]) {
+      if (status !== "running" && status !== "done" && tense !== 0) continue;
+      // (Each call in each tense; the step's state matters for a plan, and long inputs once.)
+      if (tool !== "ExitPlanMode" && status !== "running" && !(status === "done" && tense === 2)) continue;
+      if (JSON.stringify(input).length > 1000 && !(status === "running" && tense === 1)) continue;
+      for (const withScope of [false, true]) {
+        if (withScope && !/Read|Glob|Grep|Edit|Write/.test(tool)) continue;
+        const step: any = { type: "code", id: "t1", tool, kind: "other", label: tool, status };
+        scopes.clear();
+        if (withScope) scopes.set(F.toLowerCase(), S);
+        describe(step, F, input, tense);
+        add("describe", { tool, input, status, tense, scope: withScope }, step);
+      }
+    }
+scopes.clear();
+
+// ---- Small readers ----
+for (const [folder, c] of [
+  [F, `cd ${F} && npm test`],
+  [F, "cd 'C:/work/proj' ; ls"],
+  [F, "cd /C/work/PROJ && ls"],
+  [F, "cd .. && ls"],
+  [F, "cd src && ls"],
+  [F, "ls"],
+  [F, `cd ${F} && `],
+])
+  add("inFolder", { folder, c }, st.inFolder(folder, c));
+for (const [o, n] of [["", ""], ["a", ""], ["", "a\nb"], ["a\nb\nc", "a\nx\nc"], ["a\nb", "a\nb"], ["x\ny\nz", "y"]])
+  add("lineCounts", { o, n }, st.lineCounts(o, n));
+for (const f of ["/x/.claude/plans/a.md", "C:/x/claude-config/plans/b.md", "/x/.claude/plans/a/b.md", "a.md", "", undefined])
+  add("isPlanFile", { f: f ?? null }, st.isPlanFile(f));
+for (const t of [
+  "The report.\nagentId: abc\n<usage>tokens: 5</usage>",
+  "Before\n[Subagent hand-back] done\n  line one\n    line two\n  \nagentId: x",
+  "<tools-used-before-summary>Read a, b</tools-used-before-summary>\n\nWhat I found.",
+  "   ",
+  "<usage>x</usage>",
+])
+  add("reportOf", { t }, st.reportOf(t));
+for (const c of ["plain", [{ type: "text", text: "a" }, { type: "image" }, { type: "other" }, { type: "text", text: "" }, null], 5, null])
+  add("resultText", { c }, st.resultText(c));
+
+// ---- How full the context is ----
+const u = {
+  maxTokens: 200000,
+  totalTokens: 0,
+  isAutoCompactEnabled: false,
+  categories: [
+    { id: "system_prompt", kind: "used", tokens: 3000.6 },
+    { id: "system_tools", kind: "used", tokens: "1200" },
+    { id: "mcp_tools", kind: "used", tokens: 900 },
+    { id: "memory_files", kind: "used", tokens: 50 },
+    { id: "messages", kind: "used", tokens: 9000 },
+    { id: "custom", name: "MCP instructions for x", kind: "used", tokens: 10 },
+    { id: "unknown_thing", name: "", kind: "used", tokens: 7 },
+    { id: "free", kind: "free", tokens: 100000 },
+    { kind: "buffer", tokens: 45000 },
+    { id: "skills", kind: "used", tokens: 0 },
+  ],
+  memoryFiles: [{ path: "C:\\p\\CLAUDE.md", tokens: 40 }, { path: "/x/y/AGENTS.md", tokens: 10 }, { path: "z", tokens: 0 }],
+  mcpTools: Array.from({ length: 14 }, (_, i) => ({ name: `mcp__archmarshal__t${i}`, tokens: i })),
+  messageBreakdown: {
+    userMessageTokens: 1000,
+    assistantMessageTokens: 2000,
+    toolCallTokens: 1500,
+    toolResultTokens: 2500,
+    toolCallsByType: Array.from({ length: 10 }, (_, i) => ({ name: i ? `Tool${i}` : "mcp__archmarshal__browser_open", callTokens: i * 10, resultTokens: 5 })),
+    attachmentsByType: [{ name: "todo_reminder", tokens: 300 }, { name: "prompt snapshot", tokens: 99 }, { name: "x", tokens: 0 }],
+  },
+};
+add("contextOf", { u }, contextOf(u));
+add("contextOf", { u: { ...u, isAutoCompactEnabled: true, autoCompactThreshold: 160000, totalTokens: 5 } }, contextOf({ ...u, isAutoCompactEnabled: true, autoCompactThreshold: 160000, totalTokens: 5 }));
+for (const v of [{}, null, { maxTokens: 5, categories: [] }, { maxTokens: "x", categories: [{}] }]) add("contextOf", { u: v }, contextOf(v));
+
+// ---- Errors in plain words, Strata's words, rules ----
+const provider = (o: any) => ({ id: "p", kind: "openai", name: "Pi", baseUrl: "http://x", local: false, place: "online", ...o });
+const founds = [
+  { provider: provider({ id: "claude", kind: "claude", name: "Claude Code" }), model: "default" },
+  { provider: provider({ id: "strata", name: "Strata", local: true, place: "here" }), model: "qwen" },
+  { provider: provider({ id: "pi", kind: "ollama", name: "Pi", place: "network" }), model: "m" },
+  { provider: provider({ id: "anthropic", cloud: "anthropic", apiKey: "k", name: "Anthropic" }), model: "claude-x" },
+];
+for (const found of founds)
+  for (const msg of ["fetch failed", "connect ECONNREFUSED 127.0.0.1:1", "401 Unauthorized", "Invalid API key", "Please run /login", "something else " + "x".repeat(700)])
+    add("plainError", { msg, found }, plainError(msg, found));
+for (const live of [
+  null,
+  { state: "idle" },
+  { state: "busy", phase: "tool call: Bash" },
+  { state: "busy", phase: "prefill", prompt_read: 50, prompt_total: 200 },
+  { state: "busy", phase: "decode", prompt_read: 10, prompt_total: 20 },
+  { state: "busy", phase: "reading" },
+  { state: "busy", phase: "decode" },
+  { state: "busy", phase: "prompt", prompt_read: 1, prompt_total: 0 },
+])
+  add("phaseWords", { live }, phaseWords(live));
+const qs = [
+  { tool_name: "Bash", input: { command: "npm test -- --watch" }, permission_suggestions: [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test:*" }] }] },
+  { tool_name: "Bash", input: { command: "npm test && rm -rf x" }, permission_suggestions: [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test:*" }] }] },
+  { tool_name: "PowerShell", input: { command: "Get-Item x" }, permission_suggestions: [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "Get-Item *" }] }] },
+  { tool_name: "Bash", input: { command: "git status" }, permission_suggestions: [{ type: "other" }, { type: "addRules", rules: [{ toolName: "Bash", ruleContent: "git status *" }] }] },
+  { tool_name: "Edit", input: { file_path: "a" } },
+  { tool_name: "Bash", input: {} },
+];
+for (const q of qs) add("ruleOf", { q }, ruleOf(q));
+allowed.set("c1", qs.map(ruleOf));
+for (const q of [...qs, { tool_name: "Bash", input: { command: "npm test" } }, { tool_name: "Bash", input: { command: "npm testing" } }, { tool_name: "Bash", input: { command: "npm test; x" } }, { tool_name: "Write", input: {} }])
+  add("covered", { q }, covered("c1", q));
+
+// ---- What the harness is told, and with what ----
+for (const allow of ["ask", "edits", "all", "plan", "loop"])
+  for (const first of [false, true])
+    for (const local of [false, true]) add("toolsFor", { allow, first, local }, toolsFor(allow, first, local));
+const chats = [
+  { id: "c" },
+  { id: "c", quiet: true },
+  { id: "c", loop: true },
+  { id: "c", place: { kind: "worktree" } },
+];
+const worktree = (c: any) => c.place?.kind === "worktree";
+for (const chat of chats)
+  for (const allow of ["ask", "edits", "plan", "loop"])
+    for (const [mcp, local] of [[true, false], [true, true], [false, true]])
+      for (const scope of [NONE, S]) {
+        if (chat !== chats[0] && !(allow !== "edits" && mcp && local && scope === S)) continue;
+        const c = { ...chat, ...(chat.loop ? { loop: {} } : {}) };
+        add("systemFor", { chat, allow, mcp, local, scope: scope === S }, systemFor(c, allow, mcp, local, scope));
+      }
+for (const local of [false, true]) for (const n of [1, 3]) add("swarm", { local, n }, swarm(local, n));
+for (const chat of [
+  { history: [{ role: "user", content: "now" }] },
+  { history: [{ role: "user", content: "a" }, { role: "assistant", content: "  " }, { role: "assistant", content: "b".repeat(3005) }, { role: "user", content: "now" }] },
+  { summary: "We did x.", summarized: 2, history: [{ role: "user", content: "old" }, { role: "assistant", content: "old" }, { role: "user", content: "c" }, { role: "user", content: "now" }] },
+  { history: Array.from({ length: 8 }, (_, i) => ({ role: "user", content: `${i}`.repeat(2000) })) },
+])
+  add("earlier", { chat }, earlier(chat));
+const base = { PATH: "C:\\bin", ANTHROPIC_API_KEY: "mine", ANTHROPIC_BASE_URL: "x", ANTHROPIC_MODEL: "m", ANTHROPIC_AUTH_TOKEN: "t", anthropic_lower: "l", CLAUDE_CODE_USE_BEDROCK: "1", CLAUDE_CODE_GIT_BASH_PATH: "C:\\git\\bash.exe", CLAUDECODE: "1", CLAUDE_CONFIG_DIR: "c", BROWSER: "chrome", Other: "o" };
+for (const found of [...founds, { provider: provider({ id: "or", cloud: "openrouter", apiKey: "ok", name: "OpenRouter" }), model: "a/b" }, { provider: provider({ id: "ollama", kind: "ollama", name: "Ollama", baseUrl: "http://127.0.0.1:11434" }), model: "q" }, { provider: founds[0].provider, model: "opus" }]) {
+  const was = process.env;
+  process.env = { ...base } as any;
+  const p = pointAt(found);
+  process.env = was;
+  const env: any = {};
+  for (const k of Object.keys(p.env).sort()) env[k] = /claude-config$/.test(String(p.env[k])) ? "<CONFIG>" : p.env[k];
+  add("pointAt", { found }, { env, args: p.args });
+}
+
+// ---- What's kept from the model, however it's written ----
+const files = [
+  ".env", "C:\\work\\proj\\.env", "sub/.env.local", "keys/server.pem", "a.KEY", "data/backups/x.json", "data/BACKUPS/y",
+  "secrets/a.txt", "secrets\\a.txt", "secrets/b/a.txt", "top.db", "sub/top.db", "src/main.rs", "env.txt",
+  "C:\\elsewhere\\.env", "..\\.env", "..\\proj\\.env", "D:\\shared\\other\\.env", "D:\\shared\\other\\data\\backups\\z",
+  "c:\\WORK\\Proj\\.ENV", "C:/work/proj/.env", "/c/work/proj/.env", "\\work\\proj\\.env", "C:\\work\\.\\proj\\x\\..\\.env",
+  "\\\\server\\share\\.env", "", "C:\\work\\proj", "C:\\work\\proj2\\.env",
+];
+const odd = ["C:\\work\\proj\\secret.key.", "C:\\work\\proj\\secret.key:s", "C:\\work\\proj\\.env::$DATA", "\\\\?\\C:\\work\\proj\\.env", "C:.env", "C:\\work\\proj\\keys.\\a.pem ", "..env/../.env"];
+for (const f of [...files, ...odd]) add("hidden", { f, odd: odd.includes(f) }, sc.hidden(S, f));
+add("hidden", { f: ".env", none: true }, sc.hidden(NONE, ".env"));
+for (const input of [{ file_path: "x/.env" }, { notebook_path: "a.pem" }, { path: "/c/work/proj/.env" }, { file_path: 3, command: ".env" }, null, "x"])
+  add("namesHidden", { input }, sc.namesHidden(S, input));
+for (const c of ["cat .env", 'type "C:/work/proj/.env" | more', "Get-Content -Path=..\\..\\shared\\other\\x.key", "cat data/backups/a", "npm test -- --env=.env", "npm test -- --env-file", "echo ok", "cat top.db;ls", "x".repeat(500) + ".env"])
+  add("commandNamesHidden", { c }, sc.commandNamesHidden(S, c));
+for (const f of ["src/a.ts", "c:\\work\\proj\\src\\a.ts", "D:\\shared\\other\\b.ts", "D:\\shared\\other", "E:\\x\\y.ts", "..\\x.ts", "..x\\y.ts", "C:\\work\\proj", "", 5])
+  for (const withScope of [true, false]) add("placeOf", { f, scope: withScope }, sc.placeOf(withScope ? S : undefined, F, f) ?? null);
+add("denySettings", {}, sc.denySettings(S));
+add("denySettings", { none: true }, sc.denySettings(NONE));
+for (const copy of [false, true]) {
+  add("scopeWords", { copy }, sc.scopeWords(S, copy));
+  add("scopeWords", { copy, two: true }, sc.scopeWords({ ...S, extras: [...S.extras, { path: "E:\\b", name: "b" }] }, copy));
+  add("scopeWords", { copy, none: true }, sc.scopeWords(NONE, copy));
+}
+
+// ---- The MCP server's tools ----
+add("mcpTools", {}, { models: TOOLS[0], research: RESEARCH_TOOL, loop: LOOP_TOOLS, browser: BROWSER_TOOLS });
+
+console.log(JSON.stringify(out));
+

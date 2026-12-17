@@ -51,6 +51,8 @@ pub async fn serve(prod: bool) {
     });
     // The local model programs Settings says start by themselves (Ollama; Strata with the model it ran last).
     // (Not onto the card while a game runs: Strata's comes after it, games.)
+    // Loops that a restart cut off go on from where they were.
+    crate::loops::take_up_soon();
     crate::games::start_games();
     after(2500, || {
         go(async {

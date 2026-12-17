@@ -6,9 +6,11 @@ mod chat_index;
 mod chat_info;
 mod chats;
 mod clean;
+mod clean_apps;
 mod defaults;
 mod light;
 mod paths;
+mod seen;
 mod settings;
 pub mod testing;
 
@@ -20,3 +22,5 @@ pub use paths::{DATA, chat_file, chats_dir, data, settings_file};
 pub use settings::{read_settings, settings_view, write_settings};
 #[cfg(test)]
 mod reality_tests;
+#[cfg(test)]
+mod tests;

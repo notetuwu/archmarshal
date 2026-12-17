@@ -79,6 +79,7 @@ str_enum! {
 /// Where a project's chat works: in the project's folder itself, or in a copy of its own (a git worktree on a branch
 /// of its own, under data/worktrees/).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ChatPlace {
     pub kind: ChatPlaceKind,
     /// The folder it works in (the project's, or its worktree's).

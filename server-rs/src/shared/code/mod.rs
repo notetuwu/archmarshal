@@ -27,6 +27,7 @@ pub struct CodeFork {
 /// What a chat in code mode keeps: the folder it works in, the harness's session (so the next message goes on where
 /// the last ended), and how much is allowed.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CodeState {
     pub folder: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]

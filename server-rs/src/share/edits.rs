@@ -81,6 +81,12 @@ fn event(drive: &str, rel: &str, who: &str, what: &str, detail: Option<&str>) ->
     }
 }
 
+/// One change at a time, for guests' changes and new versions of files alike.
+pub async fn in_line<T>(work: impl Future<Output = T>) -> T {
+    let line = LINE.with(Line::clone);
+    line.run(work).await
+}
+
 /// The guest's change, as the desk hands it over (`route`: /delete, /rename, /move, /mkdir; `body`: what they sent).
 pub async fn guest_edit(asking: &Guest, share: &ShareRecord, route: &str, body: &Value) -> Res<Value> {
     let email = asking.email.clone();
@@ -88,8 +94,7 @@ pub async fn guest_edit(asking: &Guest, share: &ShareRecord, route: &str, body: 
     if !take(&format!("edit:{email}"), EDITS_PER_MINUTE, 60_000) {
         return Err(no(429, "That's a lot of changes at once. Wait a minute."));
     }
-    let line = LINE.with(Line::clone);
-    line.run(change(&email, &share.id, route, body)).await
+    in_line(change(&email, &share.id, route, body)).await
 }
 
 async fn change(email: &str, share_id: &str, route: &str, body: &Value) -> Res<Value> {

@@ -8,7 +8,7 @@ import { mcpFor } from "../mcp";
 import { denySettings, scopeOf } from "../scope";
 import type { CodeRun } from "./common";
 import { contextOf } from "./context";
-import { howOf, plainError, pointAt, reach } from "./models";
+import { answerRoomOf, howOf, plainError, pointAt, reach } from "./models";
 import { side } from "./processes";
 import { systemFor, toolsFor } from "./prompts";
 import { resultText } from "./step-text";
@@ -55,7 +55,7 @@ export async function compactCode(
     "--tools",
     toolsFor(code.allow, first, local),
     "--append-system-prompt",
-    systemFor(chat, code.allow, !!mcp, local, scope),
+    systemFor(chat, code.allow, !!mcp, local, scope, answerRoomOf(found.provider)),
     ...modelArgs,
     ...(mcp ? ["--mcp-config", file("mcp", { mcpServers: { archmarshal: { type: "http", url: mcp.url } } })] : []),
     ...scope.extras.flatMap((e) => ["--add-dir", e.path]),

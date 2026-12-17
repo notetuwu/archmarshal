@@ -45,6 +45,23 @@ impl Req {
             gone: Signal::new(),
         })
     }
+    /// A request of the server's own to itself, without a network in between: GET, with these headers.
+    pub fn within(target: &str, headers: http::HeaderMap, peer: Option<SocketAddr>) -> Option<Req> {
+        if target.starts_with("//") || !target.starts_with('/') {
+            return None;
+        }
+        Some(Req {
+            method: "GET".into(),
+            target: target.into(),
+            url: Url::parse(&format!("http://localhost{target}")).ok()?,
+            headers,
+            peer,
+            body: RefCell::default(),
+            read: RefCell::default(),
+            upgrade: RefCell::default(),
+            gone: Signal::new(),
+        })
+    }
     /// "GET", "POST"…
     pub fn method(&self) -> &str {
         &self.method

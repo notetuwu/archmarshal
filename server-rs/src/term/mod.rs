@@ -1,48 +1,29 @@
-// Stub: the functions of server/term other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// Terminals: real shells on this computer (portable-pty — ConPTY on Windows), kept running here while the page is on
+// another view or being reloaded, with their output streamed over a WebSocket (`/api/term/ws?id=…`; the page's part
+// is src/term/). The last half-megabyte of a session is kept to replay to a page that attaches late, so a terminal
+// "keeps what was in it". Saved terminals (data/terminals.json) open from the sidebar with a click — an SSH session
+// included; a password kept for one (data/term-secrets.json, encrypted with Windows' own DPAPI and never sent to the
+// page) is typed into the session with Enter at the question. Only this computer's own pages reach any of it (the
+// server checks before the API and before the WebSocket is upgraded).
+mod chat_tools;
+#[cfg(windows)]
+mod dpapi;
+mod end;
+mod plan;
+mod pump;
+mod routes;
+mod saved;
+mod secrets;
+mod sessions;
+mod shells;
+mod socket;
+#[cfg(test)]
+mod tests;
 
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct TermShell {
-    pub id: String,
-    pub label: String,
-}
-pub fn term_shells() -> Vec<TermShell> {
-    todo!()
-}
-pub fn term_kept() -> Vec<SavedTerm> {
-    todo!()
-}
-pub fn term_sessions() -> Vec<TermInfo> {
-    todo!()
-}
-pub fn term_open(saved_id: Option<&str>, shell: Option<&str>, folder: Option<&str>) -> Res<TermInfo> {
-    todo!()
-}
-pub fn term_keep(name: Option<&str>, shell: Option<&str>, folder: Option<&str>) -> Res<SavedTerm> {
-    todo!()
-}
-pub fn term_output(id: &str) -> Option<String> {
-    todo!()
-}
-pub fn term_type(id: &str, text: &str) -> Res {
-    todo!()
-}
-/// A chat's command runs in it (or ran).
-pub fn term_use(id: &str, chat_id: &str, chat_title: &str, busy: bool) {
-    todo!()
-}
-/// Hears what it writes (None: it ended); what's answered stops that.
-pub fn term_tap(id: &str, read: Rc<dyn Fn(Option<&str>)>) -> Box<dyn FnOnce()> {
-    todo!()
-}
-pub async fn handle_term(req: &Rc<Req>) -> Handled {
-    todo!()
-}
-/// The WebSocket of /api/term/ws…
-pub fn term_upgrade(req: &Rc<Req>) -> Reply {
-    todo!()
-}
+pub use chat_tools::{
+    term_keep, term_kept, term_open, term_output, term_sessions, term_shells, term_tap, term_type, term_use,
+};
+pub use end::end_all_shells;
+pub use routes::handle_term;
+pub use shells::TermShell;
+pub use socket::term_upgrade;

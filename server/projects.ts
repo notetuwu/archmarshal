@@ -17,6 +17,7 @@
 // Git is only ever run in the project's folder and in data/worktrees, and nothing outside those is changed.
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { DATA, deleteChat, newChat, readChat, readSettings, writeChat } from "./store";
@@ -196,6 +197,30 @@ async function dirty(cwd: string): Promise<string[]> {
   return list;
 }
 
+/** Which of `files` a chat's branch can't merge beside the edits the folder has in them, uncommitted: each merged three
+ *  ways in memory (as committed, as edited in the folder, as the branch has it), line endings made alike. A file made,
+ *  removed or binary on any side counts as clashing. Nothing in the folder is touched. */
+async function clashing(folder: string, branch: string, files: string[]): Promise<string[]> {
+  const top = (await git(folder, ["rev-parse", "--show-toplevel"])).out.trim() || folder;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "am-merge-check-"));
+  const lf = (s: string) => s.replace(/\r\n/g, "\n");
+  const out: string[] = [];
+  try {
+    for (const [i, f] of files.entries()) {
+      const [base, theirs] = await Promise.all([git(folder, ["show", `HEAD:${f}`]), git(folder, ["show", `${branch}:${f}`])]);
+      const here = path.join(top, f);
+      if (!base.ok || !theirs.ok || !fs.existsSync(here)) { out.push(f); continue; }
+      const ours = fs.readFileSync(here, "utf8");
+      if ([ours, base.out, theirs.out].some((s) => s.includes("\0"))) { out.push(f); continue; }
+      const [o, b, t] = ["ours", "base", "theirs"].map((n) => path.join(tmp, `${i}-${n}`));
+      fs.writeFileSync(o, lf(ours)); fs.writeFileSync(b, lf(base.out)); fs.writeFileSync(t, lf(theirs.out));
+      // (merge-file answers with how many places clash: 0, and it went through.)
+      if (!(await git(folder, ["merge-file", "-p", "--quiet", o, b, t])).ok) out.push(f);
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  return out;
+}
+
 // ---- Worktrees ---------------------------------------------------------------------------------------------------------
 
 /** Where a chat's worktree is (its top), and its branch. Always inside data/worktrees. */
@@ -305,14 +330,23 @@ async function merge(p: Project, chatId: string) {
   }
   const merged = (await git(p.folder, ["diff", "--name-only", "-z", `HEAD...${t.place.branch}`])).out.split("\0").filter(Boolean);
   if (merged.length) {
+    // Files the chat changed that also have edits in the folder that aren't committed (another chat's work, say): merged
+    // all the same when the two touch different lines, the folder's edits put back on top of the merge (--autostash).
+    // Only lines changed on both sides stop it, before anything is touched.
     const mine = new Set((await dirty(p.folder)).map(fold)), both = merged.filter((f) => mine.has(fold(f)));
-    if (both.length) throw new Bad(409, `${both.length === 1 ? "A file the chat changed has" : "Files the chat changed have"} changes in the project's folder that aren't committed. Commit or undo those first.`, { conflicts: both });
-    const m = await git(p.folder, [...id, "-c", "commit.gpgsign=false", "merge", "--no-ff", "--no-edit", "-m", `Merge work of chat “${title}”`, t.place.branch], {}, 180_000);
+    if (both.length) {
+      const clash = await clashing(p.folder, t.place.branch, both);
+      if (clash.length) throw new Bad(409, `The chat changed the same lines as edits in the project's folder that aren't committed (${clash.length === 1 ? "one file" : `${clash.length} files`}). Commit or undo those edits first, or ask the chat to make its changes again on top of them. Nothing was merged.`, { conflicts: clash });
+    }
+    const m = await git(p.folder, [...id, "-c", "commit.gpgsign=false", "merge", "--no-ff", "--no-edit", ...(both.length ? ["--autostash"] : []), "-m", `Merge work of chat “${title}”`, t.place.branch], {}, 180_000);
     if (!m.ok) {
       const conflicts = (await git(p.folder, ["diff", "--name-only", "--diff-filter=U", "-z"])).out.split("\0").filter(Boolean);
+      // (An aborted merge puts the folder's own edits back too, when they were set aside for it.)
       if (gitDir && fs.existsSync(path.join(gitDir, "MERGE_HEAD"))) await git(p.folder, ["merge", "--abort"]);
       throw new Bad(409, conflicts.length ? `The chat's work and the project's folder changed the same lines (${conflicts.length === 1 ? "one file" : `${conflicts.length} files`}). Nothing was merged.` : `It couldn't be merged: ${said(m)}`, { conflicts });
     }
+    // (Checked above, so it shouldn't: the folder's edits not going back cleanly leaves them safe in git's stash.)
+    if (/autostash resulted in conflicts/i.test(`${m.out}\n${m.err}`)) throw new Bad(409, "The chat's work was merged, but the edits that weren't committed in the project's folder didn't go back on top cleanly: they're kept in git's stash (git stash list), and the files show where they clash.", { conflicts: both });
   }
   await endTree(p, t, "merged");
   return { ok: true, merged };

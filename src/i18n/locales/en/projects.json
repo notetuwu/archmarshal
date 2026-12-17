@@ -72,7 +72,7 @@
     "discardConfirm": "Discard all changes from “{{title}}”? Its separate copy is deleted. This can't be undone.",
     "merged": "Merged into the project",
     "discarded": "Separate copy discarded",
-    "conflict": "Couldn't merge because these files also changed in the project. Ask the chat to redo its changes.",
+    "conflict": "Couldn't merge: these files changed the same lines in the project. Nothing was merged.",
     "error": "Couldn't merge the changes into the project."
   },
   "changes": {

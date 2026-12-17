@@ -542,7 +542,8 @@ function Apart({ project, chat, busy, onChanged }: { project: string; chat: PCha
     try {
       const res = await fetch(`${at}/merge`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }), r = await res.json().catch(() => null);
       if (res.ok) { setJust("merged"); setReview(false); onChanged(); }
-      else setNote(r?.conflicts?.length ? { text: t("apart.conflict"), files: r.conflicts } : { text: r?.error || t("apart.error") });
+      // (The server says why: lines changed on both sides, or edits in the folder that aren't committed.)
+      else setNote(r?.conflicts?.length ? { text: r?.error || t("apart.conflict"), files: r.conflicts } : { text: r?.error || t("apart.error") });
     } catch (e) { setNote({ text: (e as Error).message }); }
     setDoing("");
   };

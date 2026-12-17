@@ -161,7 +161,6 @@ fn take_up() {
     }
     take_up_all();
 }
-/// (The same, once the port is known.)
 pub fn take_up_all() {
     // (What's kept for chats that were deleted meanwhile, their pictures above all, goes.)
     if let Ok(dir) = fs::read_dir(loops_dir()) {

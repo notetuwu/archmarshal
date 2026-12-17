@@ -42,7 +42,8 @@ impl Trail {
     /// The loading step, changed; it's sent as it is then.
     fn step(&self, change: impl FnOnce(&mut ToolPart)) -> Option<ToolPart> {
         let id = self.loading.borrow().clone()?;
-        let mut parts = self.parts.borrow_mut();
+        // (Not borrowed when a panic dropped it part way: it then says nothing.)
+        let mut parts = self.parts.try_borrow_mut().ok()?;
         let p = parts.iter_mut().find_map(|p| match p {
             Part::Tool(p) if p.id == id => Some(p),
             _ => None,

@@ -36,6 +36,8 @@ pub use begin::mark_news;
 pub use context::{compact_chat, context_use};
 pub use cut_off::mark_cut_off;
 pub use history::fork_chat;
+#[cfg(test)]
+pub(crate) use offer::TEST_APPS;
 pub use rounds::last_asked;
 pub use screen::{Screen, screen_of};
 pub use turn::run_turn;
@@ -73,4 +75,4 @@ fn tool_defs(tools: &[LiveTool]) -> Vec<ToolDef> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

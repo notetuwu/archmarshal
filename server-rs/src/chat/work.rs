@@ -14,6 +14,12 @@ use crate::store::read_settings;
 /// The turn's work, between opening the chat and closing the answer.
 pub async fn work(t: &Turn, text: String, inbox: Option<Rc<Inbox>>) -> Res {
     let (chat, found, req) = (&t.chat, &t.found, &t.req);
+    // (A test's way to make a turn go wrong as a bug would.)
+    #[cfg(test)]
+    if req.text == "(panic, please)" {
+        sleep(150).await;
+        panic!("a test's panic");
+    }
     // Too long for the model by now: the older messages are summarized first (keeping the last exchange, or when even
     // that is too much, only the message just sent).
     let tools_len = {

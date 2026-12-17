@@ -7,6 +7,11 @@ use crate::shared::network::ModelPlace;
 use crate::shared::types::Chat;
 use crate::talk::{talk_app, tuck};
 
+#[cfg(test)]
+thread_local! {
+    pub static TEST_APPS: std::cell::RefCell<Option<Vec<LiveApp>>> = const { std::cell::RefCell::new(None) };
+}
+
 pub struct Offer {
     pub every_app: Vec<LiveApp>,
     pub usable: Vec<LiveApp>,
@@ -21,6 +26,13 @@ pub struct Offer {
 pub async fn offer(chat: &Chat, found: &Found, req: &TurnRequest) -> Offer {
     let talk = req.talk.as_ref();
     let plain = req.tools && req.code.is_none();
+    // (A test's own apps, in place of the running ones and Archmarshal's own tools.)
+    #[cfg(test)]
+    if let Some(apps) = TEST_APPS.with_borrow(Clone::clone).filter(|_| plain && talk.is_none()) {
+        let tools = apps.iter().flat_map(|a| a.tools.iter().filter(|t| !t.hidden && t.listed != Some(true)).cloned());
+        let tools = tools.collect();
+        return Offer { every_app: apps.clone(), usable: apps.clone(), kept: String::new(), apps, tools };
+    }
     // (Mail gives the conductor its own set and guide, for driving it by voice: apps/mail.)
     let every_app: Vec<LiveApp> = if talk.is_some() || plain {
         live_apps()

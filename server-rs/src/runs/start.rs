@@ -11,8 +11,8 @@ use crate::shared::runs::Queued;
 use crate::shared::types::ChatEvent;
 use futures_util::FutureExt;
 use std::cell::{Cell, RefCell};
+use std::future::Future;
 use std::panic::AssertUnwindSafe;
-use tokio::sync::Notify;
 
 fn is_live(run: &Rc<Live>) -> bool {
     live(&run.id()).is_some_and(|l| Rc::ptr_eq(&l, run))
@@ -67,9 +67,8 @@ pub async fn start_run(mut req: TurnRequest, waiting: Vec<Queued>) -> Res<String
         }
     }));
     let ended = Rc::new(Cell::new(false));
-    let named = Rc::new(Notify::new());
     let send: Rc<dyn Fn(ChatEvent)> = {
-        let (run, ended, named) = (run.clone(), ended.clone(), named.clone());
+        let (run, ended) = (run.clone(), ended.clone());
         Rc::new(move |ev: ChatEvent| {
             if ended.get() {
                 return;
@@ -78,7 +77,6 @@ pub async fn start_run(mut req: TurnRequest, waiting: Vec<Queued>) -> Res<String
                 && run.id().is_empty()
             {
                 *run.chat_id.borrow_mut() = id.clone();
-                named.notify_one();
                 // (Two turns of one chat started in the same moment: the second is told so.)
                 if live(id).is_some() {
                     ended.set(true);
@@ -111,11 +109,14 @@ pub async fn start_run(mut req: TurnRequest, waiting: Vec<Queued>) -> Res<String
             Err(Fail::kind("Panic", "Something went wrong inside Archmarshal."))
         })
     }));
-    let early = tokio::select! {
-        biased;
-        r = &mut turn => Some(r),
-        () = named.notified() => None,
-    };
+    // (As JavaScript runs a function up to its first await that waits: polled once.)
+    let early = std::future::poll_fn(|cx| {
+        std::task::Poll::Ready(match turn.as_mut().poll(cx) {
+            std::task::Poll::Ready(r) => Some(r),
+            std::task::Poll::Pending => None,
+        })
+    })
+    .await;
     run.inbox.changed();
     if run.id().is_empty() || !is_live(&run) {
         run.cancel.abort("Cancelled");

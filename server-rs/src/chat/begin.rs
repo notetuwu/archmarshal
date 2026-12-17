@@ -103,7 +103,9 @@ pub fn open_chat(req: &mut TurnRequest, send: &Say) -> Res<(Chat, Option<TalkTur
         chat.code = u.code;
     }
     send(ChatEvent::Chat { id: chat.id.clone(), title: chat.title.clone() });
-    let browser = req.browser.clone().map_or(Value::Null, Value::Object);
-    note_browser(&chat.id, &browser);
+    // (None sent: nothing to note.)
+    if let Some(b) = &req.browser {
+        note_browser(&chat.id, &Value::Object(b.clone()));
+    }
     Ok((chat, mark_news(req)))
 }

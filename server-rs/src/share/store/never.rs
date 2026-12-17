@@ -45,7 +45,8 @@ fn own_data(dir: &str) -> bool {
         return is;
     }
     let has = |f: &str| Path::new(dir).join(f).exists();
-    let is = has("settings.json") && ["running.json", "remote.json", "google.json", "drive-shares.json"].iter().any(|f| has(f));
+    let is = has("settings.json")
+        && ["running.json", "remote.json", "google.json", "drive-shares.json"].iter().any(|f| has(f));
     KNOWN.with_borrow_mut(|k| {
         if k.len() > 20_000 {
             k.clear();

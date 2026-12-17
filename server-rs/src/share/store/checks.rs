@@ -10,7 +10,9 @@ pub fn powers_asked(x: &Value) -> Res<Option<Vec<GuestPower>>> {
     }
     let p = clean_powers(x);
     if x.as_array().is_none_or(|a| a.len() != p.len()) {
-        return Err(fail!(400; "What a guest may also do is a list of \"delete\", \"rename\", \"move\" and \"mkdir\"."));
+        return Err(
+            fail!(400; "What a guest may also do is a list of \"delete\", \"rename\", \"move\" and \"mkdir\"."),
+        );
     }
     Ok(Some(p))
 }

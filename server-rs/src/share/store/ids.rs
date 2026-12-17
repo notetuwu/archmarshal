@@ -61,7 +61,10 @@ fn number(full: &str, _: &std::fs::Metadata) -> Option<(u64, u64)> {
         let ok = GetFileInformationByHandle(h, &mut info).is_ok();
         let _ = CloseHandle(h);
         ok.then(|| {
-            (u64::from(info.dwVolumeSerialNumber), (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow))
+            (
+                u64::from(info.dwVolumeSerialNumber),
+                (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+            )
         })
     }
 }

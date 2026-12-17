@@ -83,7 +83,10 @@ pub fn read_all() -> Res<Store> {
     };
     let s: Value = serde_json::from_slice(&raw).map_err(|_| damaged())?;
     let (Some(sh), Some(ov)) = (s["shares"].as_array(), s["overrides"].as_array()) else { return Err(damaged()) };
-    Ok(Store { shares: sh.iter().filter_map(share_of).collect(), overrides: ov.iter().filter_map(override_of).collect() })
+    Ok(Store {
+        shares: sh.iter().filter_map(share_of).collect(),
+        overrides: ov.iter().filter_map(override_of).collect(),
+    })
 }
 /// Whether the list is there but can't be read: nothing is shared then, and only Stop sharing (remove_all_shares) helps.
 pub fn shares_damaged() -> bool {

@@ -134,8 +134,26 @@ pub async fn list_labels(email: &str) -> Res<Vec<Label>> {
     Ok(list)
 }
 
-/// A whole conversation, oldest email first. By its id, or (`by_message`) by the id of one of its emails.
+/// A whole conversation, oldest email first.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct ThreadFull {
+    pub id: String,
+    pub account: String,
+    pub subject: String,
+    pub messages: Vec<super::Full>,
+    pub unread: bool,
+    pub starred: bool,
+    pub inbox: bool,
+    pub trash: bool,
+    pub spam: bool,
+    pub labels: Vec<String>,
+}
+/// A whole conversation, as the page gets it. By its id, or (`by_message`) by the id of one of its emails.
 pub async fn read_thread(email: &str, id: &str, by_message: bool) -> Res<Value> {
+    Ok(serde_json::to_value(thread_of(email, id, by_message).await?)?)
+}
+/// The same, for the server's own use.
+pub async fn thread_of(email: &str, id: &str, by_message: bool) -> Res<ThreadFull> {
     if !re!(r"^[\w-]{6,40}$").is_match(id) {
         bail!("No such conversation.");
     }
@@ -149,16 +167,16 @@ pub async fn read_thread(email: &str, id: &str, by_message: bool) -> Res<Value> 
     let messages: Vec<_> = raw.iter().map(|m| full_mail(email, m)).collect();
     let Some(first) = messages.first() else { bail!("No such conversation.") };
     let labels: IndexSet<String> = raw.iter().flat_map(labels_of).collect();
-    Ok(json!({
-        "id": thread_id,
-        "account": email,
-        "subject": first.subject,
-        "messages": messages,
-        "unread": labels.contains("UNREAD"),
-        "starred": labels.contains("STARRED"),
-        "inbox": labels.contains("INBOX"),
-        "trash": labels.contains("TRASH"),
-        "spam": labels.contains("SPAM"),
-        "labels": labels.iter().filter(|l| is_label(l)).collect::<Vec<_>>(),
-    }))
+    Ok(ThreadFull {
+        id: thread_id,
+        account: email.to_string(),
+        subject: first.subject.clone(),
+        unread: labels.contains("UNREAD"),
+        starred: labels.contains("STARRED"),
+        inbox: labels.contains("INBOX"),
+        trash: labels.contains("TRASH"),
+        spam: labels.contains("SPAM"),
+        labels: labels.iter().filter(|l| is_label(l)).cloned().collect(),
+        messages,
+    })
 }

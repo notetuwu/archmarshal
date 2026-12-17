@@ -1,9 +1,19 @@
-// Stub: the functions of server/local other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// The one gate an added app's request for a model goes through (app_share hands out the addresses; http has the
+// routes). Two models at once on this computer don't fit the graphics card and can bring the computer down, and the
+// model servers don't know of each other: Strata keeps its model loaded while Ollama loads another at a request. So an
+// app asks here first, and Archmarshal's own chats do too: the model that was picked takes the place of the one that is
+// loaded, once that one is out and only when a person asked for an answer. Work that starts by itself changes nothing.
+// Parts: loaded.rs (what's loaded, taking it out), room.rs (making room), apps.rs (what apps ask). A refusal because
+// another model stays loaded is a Fail of the kind "LocalBusy".
+mod apps;
+mod loaded;
+mod room;
+#[cfg(test)]
+mod tests;
+
+pub use apps::{chat_for_app, models_for_app, provider_at, ready_request};
+pub use loaded::{in_use, loaded_local, unload};
+pub use room::{ready_for_app, room_for, room_for_strata};
 
 /// A model that's loaded on this computer.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -11,32 +21,4 @@ pub struct Loaded {
     pub provider_id: String,
     pub provider: String,
     pub model: String,
-}
-/// GET /api/share/models, for an app.
-pub async fn models_for_app() -> Value {
-    todo!()
-}
-pub async fn ready_request(b: &Value, signal: &Signal) -> Res {
-    todo!()
-}
-/// The answer with "thinking".
-pub async fn chat_for_app(b: &Value, signal: &Signal) -> Res<Value> {
-    todo!()
-}
-pub async fn loaded_local() -> Vec<Loaded> {
-    todo!()
-}
-/// Who uses it ("": nobody).
-pub async fn in_use(l: &Loaded) -> String {
-    todo!()
-}
-pub async fn unload(l: &Loaded) -> Res {
-    todo!()
-}
-/// Makes room on the graphics card. Fails with the kind "LocalBusy" when another is at work.
-pub async fn room_for(provider: &Provider, model: &str, auto: bool) -> Res {
-    todo!()
-}
-pub async fn room_for_strata() -> Res {
-    todo!()
 }

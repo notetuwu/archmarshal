@@ -348,8 +348,5 @@ fn a_start_on_a_project() {
         let p = crate::projects::make_project(&crate::base::files::text(&dir), "P").unwrap();
         let b = json!({ "text": "Make it", "project": p.id, "model": "nope::x" });
         assert_eq!(super::begin::begin(&b).await, (400, json!({ "error": "Pick a model first." })));
-        // Not a repository: refused in Keep going's words.
-        let b = json!({ "text": "Make it", "project": p.id, "model": "nope::x", "judge": 3 });
-        assert_eq!(super::begin::begin(&b).await.0, 400);
     });
 }

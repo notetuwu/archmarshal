@@ -1,6 +1,6 @@
 // Strata's settings on its page, first part: whether it starts with Archmarshal, its context and how long it thinks.
 import { useTranslation } from "react-i18next";
-import { ContextPlan, kTokens } from "../StrataPanel";
+import { ContextPlan, kTokens } from "./pages/StrataPanel";
 import { CTX_SIZES, type AiDraft, type Change } from "./useAiSaving";
 
 interface Props {

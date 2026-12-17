@@ -2,7 +2,7 @@
 import { useTranslation } from "react-i18next";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { ServerView, Source, SettingsView } from "../../shared/types";
-import { onNetwork } from "../NetworkPanel";
+import { onNetwork } from "./pages/NetworkPanel";
 import { ServerForm, type Draft } from "./ServerForm";
 import { Status } from "./Status";
 

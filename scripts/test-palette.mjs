@@ -8,7 +8,7 @@ import {
   enforceAccentInk,
   mixHex,
   hexToRgb,
-} from "../src/palette/";
+} from "../src/palette/index.ts";
 
 let fails = 0;
 const ok = (cond, what) => {

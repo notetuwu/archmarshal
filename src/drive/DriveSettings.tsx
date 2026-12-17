@@ -1,6 +1,6 @@
 // Adding and removing drives: the drives you have, then the disks of this computer not added yet (one click, the whole
 // disk), then a single folder by its path. What's shared with other people lives in Settings → Sharing
-// (src/SharingSettings/). A drive's colour and name are on its right click in the left bar.
+// (src/Settings/pages/SharingSettings/). A drive's colour and name are on its right click in the left bar.
 import { FolderPlus, HardDrive, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -6,7 +6,7 @@ import { DIR } from "./common";
 // ---- The program that runs it ----
 // It's written into the data folder (so the installed app, whose server is one bundled file, has it too) and run with
 // the Prettier package's folder; it takes one request a line on its input and answers each on a line of its output.
-export const RUNNER = `// Archmarshal's Prettier runner (server/code/format/ writes this file; changes to it are overwritten).
+export const RUNNER = `// Archmarshal's Prettier runner (server/code/format.ts writes this file; changes to it are overwritten).
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";

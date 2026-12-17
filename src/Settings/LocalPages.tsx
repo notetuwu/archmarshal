@@ -3,9 +3,9 @@
 import { useTranslation } from "react-i18next";
 import type { ModelList, SettingsView } from "../../shared/types";
 import { GamesPanel } from "../GamesPanel";
-import { NetworkPanel } from "../NetworkPanel";
-import { OllamaPanel } from "../OllamaPanel";
-import { StrataPanel } from "../StrataPanel";
+import { NetworkPanel } from "./pages/NetworkPanel";
+import { OllamaPanel } from "./pages/OllamaPanel";
+import { StrataPanel } from "./pages/StrataPanel";
 import type { Local } from "./at";
 import { OtherLocal } from "./OtherLocal";
 import { StrataKeepOptions } from "./StrataKeepOptions";

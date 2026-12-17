@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import type { ServerView, Source } from "../../shared/types";
-import { onNetwork } from "../NetworkPanel";
+import { onNetwork } from "./pages/NetworkPanel";
 import { formatNumber } from "../i18n/format";
 import type { SettingsAt } from "./at";
 import { Status, StrataLinkState } from "./Status";

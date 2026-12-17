@@ -1,12 +1,44 @@
-// Stub: the functions of server/chat other modules call (server-rs/PORTING.md).
-#![allow(unused)]
+// One turn of the chat: the model answers, calling the apps' tools as it needs them, and everything streams to the
+// page as it happens. The chat is saved after every step, so a turn that's cancelled keeps what it had.
+//
+// The parts: turn.rs runs a turn (begin.rs opens its chat, answer.rs saves and grows its answer, rounds.rs asks the
+// model round after round, ask.rs asks once, tool_call.rs runs a call, end.rs closes it); prompt.rs and offer.rs make
+// what the model is told and offered; context.rs keeps long chats short; history.rs forks and mends chats; screen.rs,
+// action.rs and ahead.rs serve the page.
+mod action;
+mod ahead;
+mod answer;
+mod ask;
+mod begin;
+mod context;
+mod end;
+mod history;
+mod offer;
+mod prompt;
+mod rounds;
+mod screen;
+mod tool_call;
+mod turn;
+mod types;
+
+use crate::ai::ToolDef;
+use crate::apps::LiveTool;
 use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+use crate::shared::types::{ChatEvent, ModelMessage, Part};
+
+pub use action::run_action;
+pub use ahead::read_ahead;
+pub use begin::mark_news;
+pub use context::{compact_chat, context_use};
+pub use history::{fork_chat, mark_cut_off};
+pub use rounds::last_asked;
+pub use screen::{Screen, screen_of};
+pub use turn::run_turn;
+pub use types::{CodeAsked, TurnRequest};
+use types::Turn;
 
 /// A chat that a turn changes while others read it.
-pub type ChatRef = Rc<std::cell::RefCell<Chat>>;
+pub type ChatRef = Rc<std::cell::RefCell<crate::shared::types::Chat>>;
 /// An answer's parts while it's written. (`save` puts them into the chat before it's written to disk.)
 pub type Parts = Rc<std::cell::RefCell<Vec<Part>>>;
 pub type Say = Rc<dyn Fn(ChatEvent)>;
@@ -17,69 +49,23 @@ pub enum Flow {
 }
 /// Adds words to the answer (and says them).
 pub type Grow = Rc<dyn Fn(Flow, &str)>;
-#[derive(Clone, Debug, Default)]
-pub struct Screen {
-    pub front: String,
-    pub views: Map<String, Value>,
-    pub where_: Option<Where>,
-    pub back: Option<Where>,
-}
-#[derive(Clone, Debug, Default)]
-pub struct CodeAsked {
-    pub folder: String,
-    pub allow: CodeAllow,
-}
-#[derive(Clone, Debug, Default)]
-pub struct TurnRequest {
-    pub chat_id: Option<String>,
-    pub text: String,
-    pub images: Vec<Picture>,
-    pub model: String,
-    pub tools: bool,
-    /// None: not said; Some(None): taken off.
-    pub focus: Option<Option<Focus>>,
-    pub research: bool,
-    pub code: Option<CodeAsked>,
-    pub from: Option<FromChat>,
-    pub retry: bool,
-    pub redo: Option<i64>,
-    pub talk: Option<crate::talk::TalkTurn>,
-    pub allow: Option<crate::own::ChatAllow>,
-    pub browser: Option<Map<String, Value>>,
-    pub screen: Option<Screen>,
-}
+
 /// What the model was last asked, for guessing what the person says next (suggest).
 #[derive(Clone)]
 pub struct LastAsked {
     pub chat_id: String,
     pub model: String,
     pub messages: Rc<Vec<ModelMessage>>,
-    pub tools: Rc<Vec<crate::ai::ToolDef>>,
+    pub tools: Rc<Vec<ToolDef>>,
 }
-pub async fn run_action(action: &ActionRef, model: &str, screen: Option<&Screen>) -> Res<ActionResult> {
-    todo!()
+
+/// The tools as the model is offered them.
+fn tool_defs(tools: &[LiveTool]) -> Vec<ToolDef> {
+    tools
+        .iter()
+        .map(|t| ToolDef { name: t.name.clone(), description: t.description.clone(), parameters: t.parameters.clone() })
+        .collect()
 }
-/// POST …/ahead: "read", "summed" or "".
-pub async fn read_ahead(b: &Value) -> Res<String> {
-    todo!()
-}
-pub fn context_use(chat: &Chat, provider: &Provider, most: Option<i64>, base: Option<i64>) -> ContextUse {
-    todo!()
-}
-/// Summarizes the older messages: whether it did.
-pub async fn compact_chat(chat: &ChatRef, found: &crate::ai::Found, signal: &Signal, keep: Option<i64>) -> Res<bool> {
-    todo!()
-}
-pub fn fork_chat(chat: &Chat, at: i64, into: Option<Chat>) -> Res<Chat> {
-    todo!()
-}
-pub fn last_asked() -> Option<LastAsked> {
-    todo!()
-}
-pub fn screen_of(b: &Value) -> Option<Screen> {
-    todo!()
-}
-/// One turn. What goes wrong is said as an "error" event, as in the TypeScript.
-pub async fn run_turn(req: TurnRequest, send: Say, signal: Signal, inbox: Option<Rc<crate::runs::Inbox>>) -> Res {
-    todo!()
-}
+
+#[cfg(test)]
+mod tests;

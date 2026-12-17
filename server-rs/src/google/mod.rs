@@ -18,17 +18,19 @@
 // A failure for want of a sign-in has the kind "SignedOut". With MAIL_FAKE=1 a made-up mailbox stands in for Gmail
 // (fake/), for tests.
 //
-// The parts: store.rs (the sign-in ID and accounts), signin.rs, token.rs, gmail.rs (the API), parse.rs,
-// messages.rs, full.rs, threads.rs, contacts.rs, and for writing mime.rs, compose.rs and send.rs.
+// The parts: store.rs (the sign-in ID and accounts), signin.rs with connect.rs, token.rs, gmail.rs (the API), parse.rs,
+// messages.rs, full.rs, threads.rs, organise.rs, contacts.rs, and for writing mime.rs, compose.rs and send.rs.
 use serde::{Deserialize, Serialize};
 
 mod compose;
+mod connect;
 mod contacts;
 pub mod fake;
 mod full;
 pub(crate) mod gmail;
 mod messages;
 mod mime;
+mod organise;
 pub(crate) mod parse;
 mod send;
 mod signin;
@@ -42,10 +44,11 @@ pub use contacts::contacts;
 pub use full::{Full, full_mail};
 pub use gmail::gmail_api;
 pub use messages::{Mail, list_mail, mail_attachment, mail_inline, read_mail, search_mail};
+pub use organise::move_thread;
 pub use send::{delete_draft, read_draft, save_draft, send_mail};
 pub use signin::{google_status, start_gmail_sign_in};
 pub use store::{client_for_copy, cloud_account, drive_account, gmail_accounts, parse_client, set_drive_account};
-pub use threads::{BOXES, list_labels, list_threads, move_thread, read_thread, unread_count};
+pub use threads::{BOXES, list_labels, list_threads, read_thread, unread_count};
 pub use token::{gmail_sign_out, gmail_token, set_client};
 
 #[derive(Clone, Debug, Default)]

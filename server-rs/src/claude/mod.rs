@@ -59,7 +59,7 @@ pub async fn claude_plan_usage() -> Option<PlanUsage> {
     todo!()
 }
 pub fn forget_plan_usage() {
-    todo!()
+    // TEMP
 }
 /// The environment Claude Code is started with when it uses the person's plan (find.ts's planEnv): the whole of it.
 pub fn plan_env() -> Vec<(String, String)> {

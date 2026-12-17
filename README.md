@@ -50,4 +50,4 @@ npm run build && npm start   # the built page, served at http://localhost:8787
 
 `npm run package` builds the installable app for the system it runs on (into `release/`). Releases are built by GitHub: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) and [the release workflow](.github/workflows/release.yml) builds Windows, macOS and Linux, and publishes them with the changes since the last version, taken from the commit messages.
 
-How the interface is built, for Archmarshal and its apps: [docs/ui.md](docs/ui.md).
+How the interface is built, for Archmarshal and its apps: [docs/ui.md](docs/ui.md). How the code is laid out and kept (files of at most 200 lines, Prettier): [docs/code.md](docs/code.md).

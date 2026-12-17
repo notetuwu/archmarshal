@@ -1,8 +1,10 @@
 # Archmarshal
 
+How the code is laid out, and its rules, are in [docs/code.md](docs/code.md): every source file at most 200 lines (a big module is a folder with an `index.ts`), one concern per file, a comment at the top of each, formatted with Prettier (`npm run format`). Keep to them in every change.
+
 Before adding or changing anything the person sees (a view, a page, a component, an app's page), read [docs/ui.md](docs/ui.md) and follow it. Use the parts and class names that exist; don't make a new layout or a new chat box.
 
-What Archmarshal shares with its apps is in `kit/kit.css`; what only it has is in `src/styles.css`. Apps carry a copy of the kit as `src/kit.css` (on this computer: `../finance module` and `../quartermaster`). After changing `kit/kit.css`, copy it over those copies, unchanged, and rebuild the apps.
+What Archmarshal shares with its apps is in `kit/kit.css`; what only it has is in `src/styles.css`. `kit/kit.css` is built from `kit/parts/*.css` by `npm run kit`: change the parts, never `kit/kit.css` itself. Apps carry a copy of the kit as `src/kit.css` (on this computer: `../finance module` and `../quartermaster`). After changing the kit, run `npm run kit`, copy `kit/kit.css` over those copies, unchanged, and rebuild the apps.
 
 To check a change you can see: build (`npx vite build`), start a copy of your own with a throwaway data folder on a free port (`PORTAL_DATA=<temp folder> PORT=<free port> npx tsx server/main.ts --prod`, never the person's own `data/`), open it with browser_open, click to the place, and look with browser_screenshot. For an exact colour, style, blur or what covers what, ask browser_inspect (`{"selector": "dialog.settings"}`, `{"x": 640, "y": 400}`); don't write scripts that read a picture's pixels. If browser_open says the browser can't be started, believe it: don't call it again, end browsers or delete their folders; check another way (curl, the build) and say so. Stop that copy when done.
 

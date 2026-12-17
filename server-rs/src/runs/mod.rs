@@ -1,105 +1,38 @@
-// Stub: the functions of server/runs other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// Turns that run on the server by themselves (shared/projects, "Runs"): a turn of any chat goes on until it's done
+// whether or not a page is watching, so several chats can work at the same time and closing the tab stops nothing.
+// Every event of the turn that runs now is kept, so a page that comes (back) gets it from its start and then live;
+// and what each chat is doing (working, waiting for the person, stopped with an error) is told to whoever watches,
+// for the dots in the left bar.
+//
+//   POST /api/runs {the same as /api/chat}  → {chatId}        409: that chat is still working
+//   GET  /api/runs/:chatId/events           → ndjson: the turn's events from its start, then live, ending with done/error
+//   POST /api/runs/:chatId/stop             → {ok}
+//   GET  /api/runs                          → ChatRun[]
+//   GET  /api/runs/watch                    → server-sent events: a ChatRun whenever one changes
+//
+// The parts: inbox.rs (what waits), state.rs (the one place the runs' state lives), events.rs, start.rs, access.rs
+// (what the rest of the server asks), turn_of.rs (a turn checked) and routes.rs.
+mod access;
+mod events;
+mod inbox;
+mod next;
+mod routes;
+mod start;
+mod state;
+mod turn_of;
 
-/// What the person sent while a turn works (inbox.ts).
-pub struct Inbox {
-    _later: (),
-}
-impl Inbox {
-    pub fn new() -> Rc<Inbox> {
-        todo!()
-    }
-    pub fn queue(&self) -> Vec<Queued> {
-        todo!()
-    }
-    /// Told whenever the queue changes.
-    pub fn on_changed(&self, f: Rc<dyn Fn()>) {
-        todo!()
-    }
-    pub fn add(&self, q: Queued) {
-        todo!()
-    }
-    pub fn next(&self) -> Option<Queued> {
-        todo!()
-    }
-    pub fn taken(&self, id: &str) {
-        todo!()
-    }
-    /// The harness takes messages from now on: `hand` gives it one, `back` takes one back, `interrupt` stops the step.
-    pub fn open(
-        &self,
-        hand: Rc<dyn Fn(&Queued) -> bool>,
-        back: Rc<dyn Fn(String) -> Soon<bool>>,
-        interrupt: Rc<dyn Fn()>,
-    ) {
-        todo!()
-    }
-    pub fn close(&self) {
-        todo!()
-    }
-    pub fn interrupt(&self) -> Option<Rc<dyn Fn()>> {
-        todo!()
-    }
-    pub async fn remove(&self, id: &str) -> bool {
-        todo!()
-    }
-    pub async fn edit(&self, id: &str, text: &str) -> Option<Queued> {
-        todo!()
-    }
-}
-pub fn projects_changed(chat_id: &str, doing: &str) {
-    todo!()
-}
-pub fn to_page(chat_id: &str, ev: ChatEvent) -> usize {
-    todo!()
-}
-pub fn turn_by_person(chat_id: &str) -> bool {
-    todo!()
-}
-pub fn tell_turn(chat_id: &str, ev: ChatEvent) -> bool {
-    todo!()
-}
-pub fn live_step(chat_id: &str, id: &str) -> Option<CodeStep> {
-    todo!()
-}
-pub fn run_states() -> Vec<ChatRun> {
-    todo!()
-}
-/// What one chat is doing (None: it hasn't run since the server started).
-pub fn run_state(chat_id: &str) -> Option<ChatRun> {
-    todo!()
-}
-pub async fn run_done(chat_id: &str, signal: Option<&Signal>) -> String {
-    todo!()
-}
-pub fn last_answer(chat_id: &str) -> String {
-    todo!()
-}
-pub fn queue_run(chat_id: &str, text: &str) -> bool {
-    todo!()
-}
-pub fn stop_run(chat_id: &str) -> bool {
-    todo!()
-}
-/// The events of the turn that runs now, from its start, then live.
-pub fn watch_run(chat_id: &str) -> Reply {
-    todo!()
-}
-pub async fn handle_runs(req: &Rc<Req>) -> Handled {
-    todo!()
-}
-/// Starts a turn: the chat's id. Fails with the kind "Busy" when that chat has one running.
-pub async fn start_run(req: crate::chat::TurnRequest, waiting: Vec<Queued>) -> Res<String> {
-    todo!()
-}
-pub fn pages_watching() -> usize {
-    todo!()
-}
-/// A request's turn, checked; or why it isn't one.
-pub fn turn_of(b: &Value) -> Result<crate::chat::TurnRequest, String> {
-    todo!()
-}
+pub use access::{
+    last_answer, live_step, projects_changed, queue_run, run_done, run_state, run_states, stop_run, tell_turn, to_page,
+    turn_by_person, watch_run,
+};
+pub use events::helpers_in;
+#[cfg(test)]
+pub(crate) use events::keep as keep_for_test;
+pub use inbox::Inbox;
+pub use routes::handle_runs;
+pub use start::start_run;
+pub use state::pages_watching;
+pub use turn_of::turn_of;
+
+#[cfg(test)]
+mod tests;

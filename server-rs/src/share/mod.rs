@@ -1,9 +1,36 @@
-// Stub: the functions of server/share other modules call (server-rs/PORTING.md).
+// Sharing Drive folders with people outside (being ported: the overview comes with server.rs).
 #![allow(unused)]
 use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+
+pub mod access;
+pub mod api;
+pub mod app_visitor;
+pub mod applinks;
+pub mod applinks_follow;
+pub mod desk;
+pub mod edit_steps;
+pub mod edits;
+pub mod etag;
+pub mod front;
+pub mod front_child;
+pub mod front_start;
+pub mod funnel;
+pub mod guest;
+pub mod known;
+pub mod limits;
+pub mod listen;
+pub mod log;
+pub mod mail;
+pub mod page;
+pub mod server;
+pub mod state;
+pub mod store;
+pub mod tokens;
+pub mod tries;
+pub mod upload_names;
+pub mod upload_usage;
+pub mod uploads;
+pub mod wire;
 
 /// /api/drive-shares…: the owner's own routes.
 pub async fn handle_drive_shares(req: &Rc<Req>, local: bool) -> Handled {

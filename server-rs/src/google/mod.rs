@@ -47,6 +47,8 @@ pub use messages::{Mail, list_mail, mail_attachment, mail_inline, read_mail, sea
 pub use organise::move_thread;
 pub use send::{delete_draft, read_draft, save_draft, send_mail};
 pub use signin::{google_status, start_gmail_sign_in};
+#[cfg(test)]
+pub use store::FAKE_HERE;
 pub use store::{client_for_copy, cloud_account, drive_account, gmail_accounts, parse_client, set_drive_account};
 pub use threads::{BOXES, ThreadFull, list_labels, list_threads, read_thread, thread_of, unread_count};
 pub use token::{gmail_sign_out, gmail_token, set_client};

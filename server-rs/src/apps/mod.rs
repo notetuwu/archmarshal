@@ -1,9 +1,34 @@
-// Stub: the functions of server/apps other modules call (server-rs/PORTING.md).
-#![allow(unused)]
+// The apps the portal knows: the ones added by their address (Settings → Apps), which speak the app protocol
+// (shared/protocol/), and the ones that are part of the portal (mail, drive, web, skills). An added app is asked for
+// its manifest; its tools are then called over HTTP, with the portal's address and that app's own token on every
+// request (app_share).
+// Parts: manifests.rs (asking an app who it is), registry.rs (the list, calling a tool, restarting), launch.rs
+// (finding and starting apps), catalog.rs (installing from GitHub), drive.rs, web.rs, skills.rs with
+// skills_search.rs, and mail/.
 use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+use crate::shared::protocol::*;
+use crate::shared::types::*;
+use serde::Serialize;
+
+mod call;
+mod catalog;
+mod catalog_list;
+mod drive;
+mod find;
+mod launch;
+pub mod mail;
+mod manifests;
+mod registry;
+mod skills;
+mod skills_search;
+mod web;
+
+pub use catalog::{catalog_entry, catalog_install, catalog_view, handle_catalog};
+pub use find::find_apps;
+pub use launch::{start_app, start_apps_marked};
+pub use mail::mail_app;
+pub use manifests::{forget, manifest_of};
+pub use registry::{live_apps, restart_app};
 
 /// What a tool run is given.
 #[derive(Clone)]
@@ -11,7 +36,9 @@ pub struct RunContext {
     /// The app protocol's ToolContext, as it's sent to the app.
     pub context: ToolContext,
     pub signal: Signal,
+    /// A line under the tool while it runs ("Checking the roads…").
     pub status: Rc<dyn Fn(&str)>,
+    /// Asks the person for their OK in the chat and waits for it (a turn of a plain chat; own/tools).
     pub ask: Option<AskPerson>,
 }
 /// Asks the person in the chat; true when they said yes.
@@ -22,17 +49,26 @@ pub struct ToolDone {
     pub made: Option<Made>,
     pub pictures: Vec<Picture>,
 }
+impl From<ToolResult> for ToolDone {
+    fn from(result: ToolResult) -> ToolDone {
+        ToolDone { result, ..ToolDone::default() }
+    }
+}
 pub type RunTool = Rc<dyn Fn(Map<String, Value>, RunContext) -> Soon<Res<ToolDone>>>;
 /// What's said aloud before a tool runs, from its arguments.
 pub type Saying = Rc<dyn Fn(&Map<String, Value>) -> String>;
 #[derive(Clone)]
 pub struct LiveTool {
+    /// As the model sees it: "<app id>_<tool>".
     pub name: String,
     pub label: String,
     pub description: String,
     pub parameters: Value,
+    /// Only for buttons on cards, never offered to the model.
     pub hidden: bool,
+    /// Only named to the model, which looks it up when it needs it (conversation mode).
     pub listed: Option<bool>,
+    /// What conversation mode says aloud when the model calls it without a word first (unset: the label).
     pub saying: Option<Saying>,
     pub run: RunTool,
 }
@@ -42,20 +78,27 @@ pub struct LiveApp {
     pub name: String,
     pub description: String,
     pub icon: String,
+    /// A line or two for the model on when to use this app's tools.
     pub guide: String,
     pub built_in: bool,
+    /// Where its server answers ("" for one that's part of the portal).
     pub url: String,
+    /// The path of its page, when it has one to show.
     pub page: String,
     pub version: String,
     pub enabled: bool,
+    /// It can be used right now; `problem` says why not.
     pub running: bool,
     pub problem: String,
     pub wants: Vec<String>,
+    /// It can restart itself when asked (the Restart button).
     pub restart: bool,
+    /// Things to ask, offered under the message box of a new chat.
     pub examples: Vec<String>,
     pub grants: Grants,
+    /// How the app says it was started (its manifest).
     pub launch: Option<Launch>,
-    /// Which models are offered it (none: all).
+    /// Which models are offered it (none: all). Mail is only for models on this computer, unless allowed.
     pub offered_to: Option<Rc<dyn Fn(&Provider) -> bool>>,
     pub tools: Rc<Vec<LiveTool>>,
 }
@@ -77,42 +120,65 @@ pub struct Looked {
     pub manifest: Option<Rc<Manifest>>,
     pub problem: String,
 }
-/// The catalog as the page and the chat's tools see it (catalog.ts's view).
-pub async fn catalog_view() -> Value {
-    todo!()
+
+/// A part of the portal: on, with no page and nothing granted (what drive, web, skills and mail share).
+pub(crate) fn built_in(id: &str, name: &str, description: &str, icon: &str, tools: Vec<LiveTool>) -> LiveApp {
+    LiveApp {
+        id: id.into(),
+        name: name.into(),
+        description: description.into(),
+        icon: icon.into(),
+        guide: String::new(),
+        built_in: true,
+        url: String::new(),
+        page: String::new(),
+        version: String::new(),
+        enabled: true,
+        running: true,
+        problem: String::new(),
+        wants: vec![],
+        restart: false,
+        examples: vec![],
+        grants: Grants::default(),
+        launch: None,
+        offered_to: None,
+        tools: Rc::new(tools),
+    }
 }
-/// The catalog's entry of that id, as catalog.ts has it.
-pub fn catalog_entry(id: &str) -> Option<Value> {
-    todo!()
+/// A tool of the portal's own: its run from an async function of the arguments and the context.
+pub(crate) fn tool<F, Fut>(
+    name: &str,
+    label: &str,
+    hidden: bool,
+    description: &str,
+    parameters: Value,
+    run: F,
+) -> LiveTool
+where
+    F: Fn(Map<String, Value>, RunContext) -> Fut + 'static,
+    Fut: std::future::Future<Output = Res<ToolDone>> + 'static,
+{
+    let run = Rc::new(run);
+    LiveTool {
+        name: name.into(),
+        label: label.into(),
+        description: description.into(),
+        parameters,
+        hidden,
+        listed: None,
+        saying: None,
+        run: Rc::new(move |args, ctx| {
+            let run = run.clone();
+            Box::pin(async move { run(args, ctx).await })
+        }),
+    }
 }
-pub fn catalog_install(id: &str) -> Res {
-    todo!()
+/// `typeof v === "string" ? v.trim().slice(0, max) : ""`
+pub(crate) fn trimmed(v: Option<&Value>, max: usize) -> String {
+    match v {
+        Some(Value::String(s)) => js::cut(js::trim(s), max).to_string(),
+        _ => String::new(),
+    }
 }
-pub async fn handle_catalog(req: &Rc<Req>) -> Handled {
-    todo!()
-}
-pub async fn find_apps() -> Vec<(String, Rc<Manifest>)> {
-    todo!()
-}
-pub async fn start_app(entry: &AppEntry) -> Res<Started> {
-    todo!()
-}
-pub fn start_apps_marked() {
-    todo!()
-}
-/// Mail as a built-in app, for this kind of chat.
-pub fn mail_app(kind: crate::own::Kind) -> LiveApp {
-    todo!()
-}
-pub fn forget(url: &str) {
-    todo!()
-}
-pub async fn manifest_of(url: &str, fresh: bool) -> Looked {
-    todo!()
-}
-pub async fn restart_app(url: &str, name: &str) -> Res<Restarted> {
-    todo!()
-}
-pub async fn live_apps() -> Vec<LiveApp> {
-    todo!()
-}
+#[cfg(test)]
+mod tests;

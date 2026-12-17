@@ -1,48 +1,60 @@
-// Stub: the functions of server/code/policy other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// What a chat in "Keep going" (CodeAllow "loop", shared/loops) may do without asking. It runs unattended in a copy of
+// its own, so the usual work there is never asked: reading, changing files, the project's own tools (package managers,
+// node, python, cargo, build and test runners), git that stays on this computer, starting the app here. Anything that
+// leaves the copy or this computer, or changes the computer itself, is asked first, and the run waits for the answer.
+// Claude Code's own judgement of that doesn't run with a local model, so this is ours.
+//
+// It is a reading of the command's text, not a sandbox: a program of the project (node -e "…", npm test, ./build.sh)
+// can do whatever its code does, as it could when the person runs it themselves; and a link inside the copy that
+// points outside it isn't seen. What it does see: every program named in a command (through &&, ;, |, bash -c,
+// cmd /c, powershell -c, find -exec, xargs), every path and address given to them, every redirect. What it can't read
+// with certainty ($(…), backticks, a variable in a path, a program it doesn't know) is asked.
+//
+// "Edit automatically" (CodeAllow "edits") is judged here too, more loosely (`attended`): the person is at the chat and
+// it works in the project's own folder, so it is asked only what is risky, as Claude Code's own auto mode does. There
+// reading goes anywhere but where keys and sign-ins are kept; the web may be read (searching, fetching, git fetch and
+// pull, gh's looks); a command inside a command ($(…)) is read as the command it is; and a value only known when it
+// runs ($NAME) is fine for a program that reads or is the project's own tool. Still asked there: sending or publishing
+// (git push, a POST to another computer, deploys), throwing away work that isn't committed (git reset --hard, git
+// clean, git checkout .), changing anything outside the chat's folders or the computer itself, administrator rights,
+// ending programs by name, opening windows, and a program it doesn't know.
+//
+// All of it is pure (nothing is run or read from disk): tests.rs.
+//
+// The parts: types.rs (what it's given and answers), paths.rs and npath (where a path lies), parse*.rs (a command's
+// text as words and parts), words.rs (programs by what they do), judge.rs and judge_text.rs (the answers), part.rs and
+// command.rs (one part of a command), program.rs with wrappers.rs, readers.rs, git.rs, net.rs, shells.rs,
+// packages.rs and runner.rs (one program), plan.rs and git_looks.rs (plan mode), ends_others.rs (ending programs by
+// name).
+mod args;
+mod command;
+mod ends_others;
+mod git;
+mod git_looks;
+mod judge;
+mod judge_text;
+mod net;
+mod npath;
+mod packages;
+mod parse;
+mod parse_marks;
+mod parse_quotes;
+mod parse_state;
+mod parse_text;
+mod part;
+mod paths;
+mod plan;
+mod program;
+mod readers;
+mod runner;
+mod shells;
+#[cfg(test)]
+mod tests;
+mod types;
+mod words;
+mod wrappers;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Shell {
-    #[default]
-    Bash,
-    Ps,
-    Cmd,
-}
-#[derive(Clone, Default)]
-pub struct PolicyCtx {
-    pub cwd: String,
-    pub roots: Vec<String>,
-    pub hidden: Option<Rc<dyn Fn(&str) -> bool>>,
-    pub trusted: Vec<String>,
-    pub home: Option<String>,
-    pub temp: Option<String>,
-    /// None: not said (the TypeScript's undefined).
-    pub attended: Option<bool>,
-    pub writable: Vec<String>,
-    pub read_only: bool,
-}
-#[derive(Clone, Debug, PartialEq)]
-pub enum Verdict {
-    Allow,
-    Ask { why: String, program: Option<String> },
-}
-/// Why a command would end other programs (None: it doesn't).
-pub fn ends_others(command: &str, shell: Shell) -> Option<String> {
-    todo!()
-}
-pub fn judge_command(command: &str, shell: Shell, ctx: &PolicyCtx, start: Option<&str>) -> Verdict {
-    todo!()
-}
-pub fn judge_look(tool: &str, input: &Value, ctx: &PolicyCtx) -> Option<String> {
-    todo!()
-}
-pub fn judge(tool: &str, input: &Value, ctx: &PolicyCtx) -> Verdict {
-    todo!()
-}
-pub fn is_local_url(url: &str) -> bool {
-    todo!()
-}
+pub use ends_others::ends_others;
+pub use judge::{judge, judge_command, judge_look};
+pub use paths::is_local_url;
+pub use types::{PolicyCtx, Shell, Verdict};

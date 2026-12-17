@@ -42,6 +42,8 @@ mod progress;
 mod routes;
 mod state;
 mod strata_gate;
+#[cfg(test)]
+mod tests;
 mod text;
 mod tools;
 mod trail;

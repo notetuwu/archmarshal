@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// A judge's reason that is about proof, not about the work: nothing is said to be wrong, only not shown.
-fn proof(text: &str) -> bool {
+pub fn proof(text: &str) -> bool {
     re!(r"(?i)\b(no|without|lacks?|missing|needs?|requires?|provide|insufficient) (direct |visual |concrete |further |more |any )*(evidence|proof|screenshot|picture|demonstration|verification|confirmation)|\bnot (been |yet |be )*(shown|demonstrated|verified|confirmed|captured|proven|visible|evidenced|seen)|\b(can'?t|cannot|could not|couldn'?t|unable to) (be )?(see|seen|confirm|confirmed|verify|verified|tell|determine|determined)|\bunverified|\bunconfirmed|\b(isn'?t|wasn'?t|aren'?t|weren'?t|is not|was not) (shown|demonstrated|captured|verified|visible|confirmed)|\bwould (show|confirm|prove)|\bno (screenshot|picture|test|run) (shows|showing|confirms|demonstrates|of)|\btruncated|\bcut off in the diff").is_match(text)
 }
 

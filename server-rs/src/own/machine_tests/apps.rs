@@ -15,7 +15,7 @@ fn free_port(from: u16) -> u16 {
 }
 
 #[test]
-#[ignore = "needs apps (live_apps, start_app, manifest_of, catalog_view)"]
+#[ignore = "needs share"]
 fn the_apps() {
     let _data = crate::store::testing::folder();
     let pid = Rc::new(Cell::new(0u32));

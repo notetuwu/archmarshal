@@ -96,7 +96,6 @@ fn where_a_project_may_be_made() {
 }
 
 #[test]
-#[ignore = "needs code (workspace::used_folder, workspace::places)"]
 fn the_project_tools_and_their_asking() {
     let _data = crate::store::testing::folder();
     let base_dir = tempfile::tempdir().unwrap();

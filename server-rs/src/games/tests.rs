@@ -152,8 +152,13 @@ fn the_look_at_the_programs() {
         }
         let key = |g: Option<Game>| g.map(|g| g.key.to_lowercase());
         let low = Some(exe_s.to_lowercase());
-        assert_eq!(key(first(vec![exe_s.clone()], vec![]).await), low);
-        assert_eq!(key(first(vec!["spiel ä.exe".into()], vec![]).await), low, "by its name alone");
+        // (A real game may be running on this computer: it would be found before this one.)
+        let mut real = vec![];
+        while let Some(g) = first(vec![], real.clone()).await {
+            real.push(g.key);
+        }
+        assert_eq!(key(first(vec![exe_s.clone()], real.clone()).await), low);
+        assert_eq!(key(first(vec!["spiel ä.exe".into()], real).await), low, "by its name alone");
         assert_ne!(key(first(vec![exe_s.clone()], vec![exe_s.clone()]).await), low, "said not to be a game");
         let shown = running().await;
         assert!(shown.iter().all(|p| !p.path.is_empty() && !p.name.is_empty()));

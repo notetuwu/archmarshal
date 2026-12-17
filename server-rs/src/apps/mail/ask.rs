@@ -1,9 +1,8 @@
-// Asking first, as own's tools do (own's askFirst): a change is proposed with its question, and carried out only on the
-// person's yes: in a chat with its card (Allow, Deny), in conversation mode aloud.
-use super::util::refused;
-use crate::apps::AskPerson;
+// Asking first, as own's tools do: what Mail's tools propose (done at once, or a question and what's done on a yes) put
+// into own's words, whose ask_first asks in the chat or aloud and carries it out on the person's yes.
 use crate::base::*;
-use crate::own::{Kind, OwnContext};
+use crate::own::OwnContext;
+use crate::own::tools::{Answer, Args, OwnResult, Proposal, Run};
 
 /// What a tool that changes something answers: done at once, or a question and what's done on a yes.
 pub enum Asked {
@@ -15,31 +14,16 @@ pub enum Asked {
         go: Soon<Res<String>>,
     },
 }
-/// What conversation mode says (own's aloud).
-fn aloud(ask: &str) -> String {
-    format!(
-        "Not done yet: this needs the user's OK. Ask them aloud, in one short question: \"{ask}\" Only after they answered in their own message, call change_confirm (allow true for yes, false for no)."
-    )
-}
-/// The asking: `run`'s question put to the person, and its change carried out on their yes. (Mail's proposals are
-/// never free, so the chat's mode doesn't let one through unasked.)
-pub async fn ask_first(ctx: &OwnContext, run: Res<Asked>, ask: Option<AskPerson>) -> Res<String> {
-    let (question, go) = match run? {
-        Asked::Done(text) => return Ok(text),
-        Asked::Now(go) => return go.await,
-        Asked::Ask { ask, go } => (ask, go),
-    };
-    if ctx.kind == Kind::Talk {
-        // (own keeps the proposal for change_confirm; its stubs don't offer that to others yet: see the report.)
-        return Ok(aloud(&question));
-    }
-    let Some(ask) = ask else {
-        return Err(refused(
-            "The user can't be asked for their OK here, so this wasn't done. Tell them to ask for it in a chat.",
-        ));
-    };
-    if !ask(question).await? {
-        return Ok("The user said no: nothing was done. Don't try to get it done another way; ask them what they'd like instead.".into());
-    }
-    go.await
+/// A tool's work as own runs it: again on a spoken yes, to see whether it would still do the same.
+pub fn as_run(work: impl Fn() -> Soon<Res<Asked>> + 'static) -> Run {
+    Rc::new(move |_: Args, _: OwnContext| {
+        let work = work();
+        Box::pin(async move {
+            Ok(match work.await? {
+                Asked::Done(text) => OwnResult::text(text).into(),
+                Asked::Now(go) => OwnResult::text(go.await?).into(),
+                Asked::Ask { ask, go } => Answer::Ask(Proposal::new(ask, async move { go.await.map(OwnResult::text) })),
+            })
+        })
+    })
 }

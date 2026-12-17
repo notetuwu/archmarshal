@@ -69,7 +69,6 @@ fn the_line() {
 }
 
 #[test]
-#[ignore = "needs own (is_own_mcp)"]
 fn a_call_as_a_stream() {
     task::run(async {
         let (url, _server) = crate::ai::fake::serve_routes(|req| {

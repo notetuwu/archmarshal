@@ -1,6 +1,7 @@
 // Files: written whole (`server/files.ts`'s writeWhole), JSON read from one, and Node's path.resolve.
 use super::{Res, err};
 use serde::de::DeserializeOwned;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -54,17 +55,25 @@ pub fn read_json<T: DeserializeOwned>(file: &Path) -> Option<T> {
 /// path.resolve(p): absolute, without "." and "..", with the system's slashes. Asks the disk nothing.
 pub fn resolve(p: impl AsRef<Path>) -> PathBuf {
     let p = std::path::absolute(p.as_ref()).unwrap_or_else(|_| p.as_ref().to_path_buf());
-    let mut out = PathBuf::new();
+    let (mut root, mut names) = (OsString::new(), Vec::new());
     for c in p.components() {
         match c {
             Component::CurDir => {}
             Component::ParentDir => {
-                out.pop();
+                names.pop();
             }
-            c => out.push(c),
+            Component::Normal(n) => names.push(n),
+            c => root.push(c.as_os_str()),
         }
     }
-    out
+    // (Put together as text: `push` would take a folder named "C:" in the middle for another disk, and start over there.)
+    for (i, n) in names.iter().enumerate() {
+        if i > 0 {
+            root.push(std::path::MAIN_SEPARATOR_STR);
+        }
+        root.push(n);
+    }
+    root.into()
 }
 /// A path as text (as Node has it).
 pub fn text(p: impl AsRef<Path>) -> String {
@@ -73,4 +82,23 @@ pub fn text(p: impl AsRef<Path>) -> String {
 /// os.homedir()
 pub fn home() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[cfg(windows)]
+    fn resolves_as_node_does() {
+        for (from, to) in [
+            (r"C:\a\..\b\.\c", r"C:\b\c"),
+            (r"C:\p\C:\x\.env", r"C:\p\C:\x\.env"),
+            (r"C:\..\..\a", r"C:\a"),
+            (r"C:/a/b/", r"C:\a\b"),
+            (r"\\srv\share\a\..\b", r"\\srv\share\b"),
+            (r"C:\", r"C:\"),
+        ] {
+            assert_eq!(text(resolve(from)), to, "{from}");
+        }
+    }
 }

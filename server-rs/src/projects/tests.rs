@@ -235,7 +235,6 @@ fn merge_refused_without_harm() {
 }
 
 #[test]
-#[ignore = "needs code (workspace::used_folder)"]
 fn made_found_and_renamed() {
     let data = testing::folder();
     let p = repo(data.path());

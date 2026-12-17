@@ -49,10 +49,12 @@ pub async fn serve(prod: bool) {
     after(3000, || {
         go(share::restore_funnel());
     });
-    // The local model programs Settings says start by themselves (Ollama; Strata with the model it ran last).
-    // (Not onto the card while a game runs: Strata's comes after it, games.)
     // Loops that a restart cut off go on from where they were.
     crate::loops::take_up_soon();
+    // A start of Strata's that's under way is taken up, and its model stopped once nobody has asked it for a while.
+    crate::strata::start_strata();
+    // The local model programs Settings says start by themselves (Ollama; Strata with the model it ran last).
+    // (Not onto the card while a game runs: Strata's comes after it, games.)
     crate::games::start_games();
     after(2500, || {
         go(async {

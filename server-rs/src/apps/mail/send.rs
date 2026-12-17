@@ -1,10 +1,11 @@
 // mail_send: the email being written sent, exactly as the window shows it, only on the person's yes.
-use super::ask::{Asked, ask_first};
+use super::ask::{Asked, as_run};
 use super::util::{NO_PAGE, NOT_OPEN, compose_now, plural, refused, words};
 use super::{Help, saying};
 use crate::apps::{AskPerson, LiveTool, ToolDone, tool};
 use crate::base::*;
 use crate::mail_desk::{desk_command, desk_pages};
+use crate::own::ask_first;
 use crate::shared::mail_desk::DeskOrder;
 use crate::shared::protocol::ToolResult;
 
@@ -49,7 +50,7 @@ pub fn send_tool(help: Help) -> LiveTool {
         false,
         "Sends the email being written in Mail's compose window, exactly as the window shows it. The user is always asked first (who it goes to, the subject); it's only sent on their yes. Only when the user asked to send it.",
         json!({ "type": "object", "properties": {} }),
-        move |_args, ctx| async move {
+        move |args, ctx| async move {
             // (In a chat the question is its card's: the compose window says so meanwhile, with the way to it.)
             let ask: Option<AskPerson> = ctx.ask.clone().map(|ask| {
                 let chat = ctx.context.chat.clone();
@@ -66,7 +67,8 @@ pub fn send_tool(help: Help) -> LiveTool {
                     }) as Soon<Res<bool>>
                 }) as AskPerson
             });
-            let text = ask_first(&help.own(&ctx), send_it().await, ask).await?;
+            let run = as_run(|| Box::pin(send_it()));
+            let text = ask_first("mail_send", args, help.own(&ctx), run, ask).await?.text;
             Ok(ToolDone::from(ToolResult { text, ..Default::default() }))
         },
     );

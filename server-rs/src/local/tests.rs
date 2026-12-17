@@ -40,7 +40,6 @@ fn whats_loaded_and_who_may_load() {
 }
 
 #[test]
-#[ignore = "needs gamestate and runs"]
 fn another_model_stays_when_nobody_asked() {
     task::run(async {
         let _data = crate::store::testing::folder();

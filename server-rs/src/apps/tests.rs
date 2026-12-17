@@ -94,7 +94,6 @@ fn added_apps_and_their_tools() {
 }
 
 #[test]
-#[ignore = "needs skills"]
 fn the_portals_own() {
     task::run(async {
         let _data = crate::store::testing::folder();

@@ -27,7 +27,6 @@ async fn until(what: impl AsyncFn() -> bool) {
 }
 
 #[test]
-#[ignore = "needs runs"]
 fn updating_ollama() {
     task::run(async {
         let _data = crate::store::testing::folder();

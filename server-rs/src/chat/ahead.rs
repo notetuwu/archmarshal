@@ -78,7 +78,9 @@ async fn warm(id: &str, talk: crate::talk::TalkTurn, found: crate::ai::Found) ->
     // (Not running: it isn't started for this.)
     let live = now.as_ref().and_then(|n| n.get("live")).filter(|l| l.is_object());
     let Some(live) = live else { return String::new() };
-    if live.get("state").and_then(Value::as_str) != Some("idle") || js::number(live.get("queued").unwrap_or(&Value::Null)) > 0.0 {
+    if live.get("state").and_then(Value::as_str) != Some("idle")
+        || js::number(live.get("queued").unwrap_or(&Value::Null)) > 0.0
+    {
         return String::new();
     }
     let req = TurnRequest { talk: Some(talk.clone()), tools: true, ..TurnRequest::default() };
@@ -104,8 +106,10 @@ async fn warm(id: &str, talk: crate::talk::TalkTurn, found: crate::ai::Found) ->
         return "summed".into();
     }
     let system = system_for(&chat, Some(&talk), &Offered { apps: &o.apps, usable: &o.usable, kept: &o.kept }, "");
-    let listed: Vec<Value> =
-        tools.iter().map(|t| json!({ "name": t.name, "description": t.description, "parameters": t.parameters })).collect();
+    let listed: Vec<Value> = tools
+        .iter()
+        .map(|t| json!({ "name": t.name, "description": t.description, "parameters": t.parameters }))
+        .collect();
     let key = format!(
         "{}:{}:{}:{}:{}",
         js::len(&system),
@@ -115,7 +119,10 @@ async fn warm(id: &str, talk: crate::talk::TalkTurn, found: crate::ai::Found) ->
         read_settings().ai.strata_effort
     );
     let same = AHEAD.with_borrow(|a| {
-        a.chat_id == id && !a.request.is_empty() && a.request == request_of(now.as_ref()) && (a.system.is_empty() || a.system == key)
+        a.chat_id == id
+            && !a.request.is_empty()
+            && a.request == request_of(now.as_ref())
+            && (a.system.is_empty() || a.system == key)
     });
     if same || !free() {
         return String::new();

@@ -53,7 +53,8 @@ pub async fn run_action(r: &ActionRef, model: &str, screen: Option<&Screen>) -> 
             .and_then(|rows| usize::try_from(row).ok().and_then(|i| rows.get(i)))
             .and_then(|row| row.actions.as_ref()),
     };
-    let action = actions.and_then(|a| usize::try_from(r.index).ok().and_then(|i| a.get(i))).cloned().ok_or_else(gone)?;
+    let action =
+        actions.and_then(|a| usize::try_from(r.index).ok().and_then(|i| a.get(i))).cloned().ok_or_else(gone)?;
     let ActionDo::Call { tool, args, .. } = &action.act else { return Err(gone()) };
     let app = live_apps().await.into_iter().find(|a| a.id == part.app);
     let run = app.as_ref().and_then(|a| a.tools.iter().find(|t| t.name == format!("{}_{tool}", a.id)).cloned());

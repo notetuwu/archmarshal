@@ -99,7 +99,18 @@ pub fn turn_of(b: &Value) -> Result<TurnRequest, String> {
     };
     let model = text_of(b.get("model"));
     if talk.is_some() {
-        return Ok(TurnRequest { allow, chat_id, text, images, model, tools: true, talk, browser, screen, ..Default::default() });
+        return Ok(TurnRequest {
+            allow,
+            chat_id,
+            text,
+            images,
+            model,
+            tools: true,
+            talk,
+            browser,
+            screen,
+            ..Default::default()
+        });
     }
     let redo = b.get("redo").and_then(Value::as_f64).filter(|n| n.fract() == 0.0 && *n >= 0.0).map(|n| n as i64);
     Ok(TurnRequest {

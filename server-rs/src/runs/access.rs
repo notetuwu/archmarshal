@@ -51,7 +51,8 @@ pub fn to_page(chat_id: &str, ev: ChatEvent) -> usize {
 /// round of Keep going. False when nothing runs.
 pub fn turn_by_person(chat_id: &str) -> bool {
     live(chat_id).is_some_and(|run| {
-        run.req.from.is_none() && !run.req.talk.as_ref().is_some_and(|t| t.news.as_deref().is_some_and(|n| !n.is_empty()))
+        run.req.from.is_none()
+            && !run.req.talk.as_ref().is_some_and(|t| t.news.as_deref().is_some_and(|n| !n.is_empty()))
     })
 }
 

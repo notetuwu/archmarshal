@@ -4,7 +4,7 @@ use super::{ChatRef, Flow, Grow, Parts, Say};
 use crate::base::*;
 use crate::runs::Inbox;
 use crate::shared::code::CodeState;
-use crate::shared::types::{ChatEvent, ModelMessage, ModelRole, Part, QueuedPart};
+use crate::shared::types::{ChatEvent, ModelMessage, ModelRole, Part, QueuedPart, ToolPart};
 use crate::store::{read_chat, write_chat};
 use std::cell::RefCell;
 
@@ -74,7 +74,13 @@ pub fn grower(parts: &Parts, send: &Say) -> Grow {
 
 /// What the person sent while this turn works, taken now: it shows in the answer where the model got it, and the
 /// model reads it as their next message. False: nothing waited.
-pub fn taker(chat: &ChatRef, parts: &Parts, send: &Say, save: &Rc<dyn Fn()>, inbox: Option<Rc<Inbox>>) -> Rc<dyn Fn() -> bool> {
+pub fn taker(
+    chat: &ChatRef,
+    parts: &Parts,
+    send: &Say,
+    save: &Rc<dyn Fn()>,
+    inbox: Option<Rc<Inbox>>,
+) -> Rc<dyn Fn() -> bool> {
     let (chat, parts, send, save) = (chat.clone(), parts.clone(), send.clone(), save.clone());
     Rc::new(move || {
         let Some(inbox) = &inbox else { return false };
@@ -101,4 +107,19 @@ pub fn taker(chat: &ChatRef, parts: &Parts, send: &Say, save: &Rc<dyn Fn()>, inb
         }
         any
     })
+}
+/// The tool part of that id, changed; a copy of it as it is then, to send.
+pub(super) fn change(parts: &Parts, id: &str, f: impl FnOnce(&mut ToolPart)) -> Option<ToolPart> {
+    let mut parts = parts.borrow_mut();
+    let p = parts.iter_mut().rev().find_map(|p| match p {
+        Part::Tool(p) if p.id == id => Some(p),
+        _ => None,
+    })?;
+    f(p);
+    Some(p.clone())
+}
+pub(super) fn tell(send: &Say, p: Option<ToolPart>) {
+    if let Some(part) = p {
+        send(ChatEvent::Tool { part });
+    }
 }

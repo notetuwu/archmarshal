@@ -54,7 +54,10 @@ pub fn close_turn(t: &Turn, reply: usize) {
                 }
             }
             Some(ModelRole::Tool) => {
-                let asked = h.iter().rev().find(|m| m.role == ModelRole::Assistant && m.tool_calls.as_ref().is_some_and(|c| !c.is_empty()));
+                let asked = h
+                    .iter()
+                    .rev()
+                    .find(|m| m.role == ModelRole::Assistant && m.tool_calls.as_ref().is_some_and(|c| !c.is_empty()));
                 let calls = asked.and_then(|m| m.tool_calls.clone()).unwrap_or_default();
                 for c in calls {
                     if !h.iter().any(|m| m.role == ModelRole::Tool && m.tool_call_id.as_deref() == Some(&c.id)) {

@@ -3,21 +3,17 @@
 use super::ahead::{ahead_is, stop_summing};
 use super::answer::{grower, saver, taker};
 use super::begin::open_chat;
-use super::context::{compact_chat, context_use};
+use super::context::context_use;
 use super::end::close_turn;
 use super::offer::offer;
-use super::prompt::{Offered, system_for};
-use super::rounds::run_rounds;
 use super::screen::on_screen;
-use super::{Say, Turn, TurnRequest, tool_defs};
+use super::work::work;
+use super::{Say, Turn, TurnRequest};
 use crate::ai::find_model;
 use crate::base::*;
-use crate::code::harness::{CodeRun, run_code};
 use crate::place::where_line;
-use crate::research::{Run, run_research};
 use crate::runs::Inbox;
-use crate::shared::types::{ChatEvent, ChatMessage, ModelMessage, ModelRole, Part, ProviderKind, Role};
-use crate::store::read_settings;
+use crate::shared::types::{ChatEvent, ChatMessage, ModelMessage, ModelRole, Role};
 use crate::talk::tasks_now;
 use futures_util::FutureExt;
 use std::cell::RefCell;
@@ -38,7 +34,11 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
     // computer read the whole conversation and all the tools' descriptions again, 13 s of it on 2026-12-14.)
     let screen = req.screen.as_ref();
     let placed = if talk.is_some() || (req.tools && req.code.is_none()) {
-        where_line(screen.and_then(|s| s.where_.as_ref()), screen.and_then(|s| s.back.as_ref()), req.chat_id.as_deref().unwrap_or(""))
+        where_line(
+            screen.and_then(|s| s.where_.as_ref()),
+            screen.and_then(|s| s.back.as_ref()),
+            req.chat_id.as_deref().unwrap_or(""),
+        )
     } else {
         String::new()
     };
@@ -46,7 +46,11 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
         String::new()
     } else {
         let tasks = if talk.is_some() { tasks_now(&chat) } else { String::new() };
-        [placed, on_screen(screen, &o.every_app), tasks].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")
+        [placed, on_screen(screen, &o.every_app), tasks]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
     };
     let note = if told.is_empty() {
         String::new()
@@ -55,7 +59,8 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
     };
     let from = (chat.summarized.unwrap_or(0).max(0) as usize).min(chat.history.len());
     let said_before = chat.history[from..].iter().rev().find_map(|m| m.note.clone().filter(|n| !n.is_empty()));
-    let listed = o.apps.iter().flat_map(|a| a.tools.iter().filter(|t| !t.hidden && t.listed == Some(true)).cloned()).collect();
+    let listed =
+        o.apps.iter().flat_map(|a| a.tools.iter().filter(|t| !t.hidden && t.listed == Some(true)).cloned()).collect();
     let now = js::now();
     let images = (!req.images.is_empty()).then(|| req.images.clone());
     // (A message from no chat is the loop's own, a round of Keep going: it reads as it is.)
@@ -73,7 +78,13 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
         ..ChatMessage::default()
     });
     let note = (!note.is_empty() && Some(&note) != said_before.as_ref()).then_some(note);
-    chat.history.push(ModelMessage { role: ModelRole::User, content: text.clone(), images, note, ..ModelMessage::default() });
+    chat.history.push(ModelMessage {
+        role: ModelRole::User,
+        content: text.clone(),
+        images,
+        note,
+        ..ModelMessage::default()
+    });
     chat.messages.push(ChatMessage {
         role: Role::Assistant,
         parts: Some(vec![]),
@@ -135,94 +146,4 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
     };
     (t.send)(ChatEvent::Done { context });
     Ok(())
-}
-
-/// The turn's work, between opening the chat and closing the answer.
-async fn work(t: &Turn, text: String, inbox: Option<Rc<Inbox>>) -> Res {
-    let (chat, found, req) = (&t.chat, &t.found, &t.req);
-    // Too long for the model by now: the older messages are summarized first (keeping the last exchange, or when even
-    // that is too much, only the message just sent).
-    let tools_len = {
-        let defs = tool_defs(&t.tools.borrow());
-        let listed: Vec<Value> =
-            defs.iter().map(|d| json!({ "name": d.name, "description": d.description, "parameters": d.parameters })).collect();
-        js::len(&js::json(&listed))
-    };
-    let system_len = if req.code.is_some() {
-        0
-    } else {
-        let o = Offered { apps: &t.apps, usable: &t.usable, kept: &t.kept };
-        js::len(&system_for(&chat.borrow(), t.talk.as_ref(), &o, ""))
-    };
-    let base = ((tools_len + system_len) as f64 / 3.5).ceil() as i64;
-    let num_ctx = read_settings().ai.num_ctx;
-    if req.code.is_none() && found.provider.kind == ProviderKind::Ollama && base + 3000 > num_ctx {
-        (t.send)(ChatEvent::Notice {
-            text: format!(
-                "The tools alone take about {}k tokens, and Ollama reads {}k at most: it may miss some of them. Raise the context in Settings → Local models, or switch Agent off.",
-                js::num((base as f64 / 1000.0).round()),
-                js::num((num_ctx as f64 / 1000.0).round())
-            ),
-        });
-    }
-    for keep in [2, 1] {
-        let using = context_use(&chat.borrow(), &found.provider, t.talk.as_ref().and_then(|t| t.most), Some(base));
-        if using.used <= using.budget {
-            break;
-        }
-        if compact_chat(chat, found, &t.signal, Some(keep)).await? {
-            let text = chat.borrow().summary.clone().unwrap_or_default();
-            t.parts.borrow_mut().push(Part::Summary { text: text.clone() });
-            (t.send)(ChatEvent::Summary { text });
-            (t.save)();
-        }
-    }
-    let research = {
-        let base = Run {
-            chat: chat.clone(),
-            question: String::new(),
-            found: found.clone(),
-            signal: t.signal.clone(),
-            send: t.send.clone(),
-            save: t.save.clone(),
-            parts: t.parts.clone(),
-            grow: t.grow.clone(),
-            project: None,
-        };
-        move |question: String, project: Option<String>| Run { question, project, ..base.clone() }
-    };
-    // Deep research: the question is researched on the web and answered with a report (research/), not by the
-    // model and its tools. Code mode: the harness works in the chat's folder with this model behind it
-    // (code/harness), its steps as parts.
-    if let Some(code) = &req.code {
-        let folder = chat.borrow().code.as_ref().map(|c| c.folder.clone()).filter(|f| !f.is_empty() && std::path::Path::new(f).exists());
-        // (Deep research in a folder: the model looks at the project first, then has it researched.)
-        let asks: Option<crate::code::mcp::AskWeb> = (req.research && chat.borrow().r#loop.is_none()).then(|| {
-            let make = Rc::new(research);
-            let ask: crate::code::mcp::AskWeb = Rc::new(move |question: String, project: String| {
-                let run = make(question, Some(project));
-                Box::pin(run_research(run))
-            });
-            ask
-        });
-        run_code(CodeRun {
-            inbox,
-            chat: chat.clone(),
-            text,
-            folder: folder.unwrap_or_else(|| code.folder.clone()),
-            allow: code.allow,
-            found: found.clone(),
-            signal: t.signal.clone(),
-            send: t.send.clone(),
-            save: t.save.clone(),
-            parts: t.parts.clone(),
-            grow: t.grow.clone(),
-            research: asks,
-        })
-        .await
-    } else if req.research {
-        run_research(research(req.text.clone(), None)).await.map(|_| ())
-    } else {
-        run_rounds(t).await
-    }
 }

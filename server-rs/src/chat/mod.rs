@@ -11,15 +11,19 @@ mod answer;
 mod ask;
 mod begin;
 mod context;
+mod cut_off;
 mod end;
 mod history;
 mod offer;
 mod prompt;
 mod rounds;
 mod screen;
+mod sent;
 mod tool_call;
+mod trail;
 mod turn;
 mod types;
+mod work;
 
 use crate::ai::ToolDef;
 use crate::apps::LiveTool;
@@ -30,12 +34,13 @@ pub use action::run_action;
 pub use ahead::read_ahead;
 pub use begin::mark_news;
 pub use context::{compact_chat, context_use};
-pub use history::{fork_chat, mark_cut_off};
+pub use cut_off::mark_cut_off;
+pub use history::fork_chat;
 pub use rounds::last_asked;
 pub use screen::{Screen, screen_of};
 pub use turn::run_turn;
-pub use types::{CodeAsked, TurnRequest};
 use types::Turn;
+pub use types::{CodeAsked, TurnRequest};
 
 /// A chat that a turn changes while others read it.
 pub type ChatRef = Rc<std::cell::RefCell<crate::shared::types::Chat>>;

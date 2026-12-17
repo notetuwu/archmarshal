@@ -1,10 +1,11 @@
 // What one tool call of the model does: the tool run (asking first when it must), its step shown, its result kept.
 use super::Turn;
 use super::action::context_for;
+use super::answer::{change, tell};
 use crate::ai::ToolCall;
 use crate::apps::{AskPerson, LiveTool, RunContext};
 use crate::base::*;
-use crate::chat::{Parts, Say};
+
 use crate::own::wait_for_ok;
 use crate::runs::to_page;
 use crate::shared::types::{ChatEvent, GoPlace, ModelMessage, ModelRole, Part, Picture, ToolPart, ToolStatus};
@@ -20,22 +21,6 @@ fn saying_of(tool: &LiveTool, args: &Map<String, Value>) -> String {
     match c.next() {
         Some(first) => format!("{}{}.", first.to_uppercase(), c.as_str()),
         None => String::new(),
-    }
-}
-
-/// The tool part of that id, changed; a copy of it as it is then, to send.
-fn change(parts: &Parts, id: &str, f: impl FnOnce(&mut ToolPart)) -> Option<ToolPart> {
-    let mut parts = parts.borrow_mut();
-    let p = parts.iter_mut().rev().find_map(|p| match p {
-        Part::Tool(p) if p.id == id => Some(p),
-        _ => None,
-    })?;
-    f(p);
-    Some(p.clone())
-}
-fn tell(send: &Say, p: Option<ToolPart>) {
-    if let Some(part) = p {
-        send(ChatEvent::Tool { part });
     }
 }
 
@@ -104,16 +89,22 @@ pub async fn run_tool_call(t: &Turn, mut call: ToolCall) -> Res<Option<Vec<Pictu
                 let (send, save, parts, signal) = (send.clone(), save.clone(), parts.clone(), signal.clone());
                 let (chat_id, id) = (chat_id.clone(), id.clone());
                 Box::pin(async move {
-                    tell(&send, change(&parts, &id, |p| {
-                        p.status = ToolStatus::Asking;
-                        p.ask = Some(question);
-                    }));
+                    tell(
+                        &send,
+                        change(&parts, &id, |p| {
+                            p.status = ToolStatus::Asking;
+                            p.ask = Some(question);
+                        }),
+                    );
                     save();
                     let yes = wait_for_ok(&chat_id, &id, Some(&signal)).await;
-                    tell(&send, change(&parts, &id, |p| {
-                        p.status = ToolStatus::Running;
-                        p.ask = None;
-                    }));
+                    tell(
+                        &send,
+                        change(&parts, &id, |p| {
+                            p.status = ToolStatus::Running;
+                            p.ask = None;
+                        }),
+                    );
                     save();
                     Ok(yes)
                 })

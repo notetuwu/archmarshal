@@ -1,7 +1,8 @@
 // The rounds of a plain chat's turn (and of a conversation): the model answers, its tool calls run, and the results
 // go back to it, until it answers without a call or the rounds run out.
 use super::ask::ask_round;
-use super::prompt::{LAST_ROUND_NOTE, MAX_ROUNDS, MOST_SCREENS, Offered, sent_of, system_for};
+use super::prompt::{LAST_ROUND_NOTE, MAX_ROUNDS, MOST_SCREENS, Offered, system_for};
+use super::sent::Sent;
 use super::tool_call::run_tool_call;
 use super::{Flow, LastAsked, Turn, tool_defs};
 use crate::ai::{Answer, ToolDef};
@@ -17,34 +18,6 @@ thread_local! {
 }
 pub fn last_asked() -> Option<LastAsked> {
     LAST_ASKED.with_borrow(Clone::clone)
-}
-
-/// What the model is sent, kept from round to round: only what the history gained is added (a long conversation isn't
-/// copied again for every round), unless something earlier in it changed.
-#[derive(Default)]
-struct Sent {
-    msgs: Rc<Vec<ModelMessage>>,
-    upto: usize,
-    from: usize,
-}
-impl Sent {
-    fn sync(&mut self, chat: &Chat, system: String, fresh: bool) -> Rc<Vec<ModelMessage>> {
-        let from = (chat.summarized.unwrap_or(0).max(0) as usize).min(chat.history.len());
-        if fresh || self.msgs.is_empty() || from != self.from || chat.history.len() < self.upto {
-            let mut v = Vec::with_capacity(chat.history.len() - from + 1);
-            v.push(ModelMessage { role: ModelRole::System, content: system, ..ModelMessage::default() });
-            v.extend(chat.history[from..].iter().map(sent_of));
-            self.msgs = Rc::new(v);
-        } else {
-            let v = Rc::make_mut(&mut self.msgs);
-            if v[0].content != system {
-                v[0].content = system;
-            }
-            v.extend(chat.history[self.upto..].iter().map(sent_of));
-        }
-        (self.upto, self.from) = (chat.history.len(), from);
-        self.msgs.clone()
-    }
 }
 
 fn screens(chat: &Chat) -> usize {
@@ -90,7 +63,8 @@ pub async fn run_rounds(t: &Turn) -> Res {
             Err(e) => {
                 // (The picture of the screen was too much for the model: taken out again, or every later message
                 // would fail too, and the model says so.)
-                let seen = t.chat.borrow().history.last().is_some_and(|m| m.images.is_some() && m.content == SCREEN_NOTE);
+                let seen =
+                    t.chat.borrow().history.last().is_some_and(|m| m.images.is_some() && m.content == SCREEN_NOTE);
                 if !t.signal.aborted() && seen {
                     {
                         let mut chat = t.chat.borrow_mut();
@@ -99,7 +73,10 @@ pub async fn run_rounds(t: &Turn) -> Res {
                             m.images = None;
                         }
                         if let Some(m) = chat.history.last_mut() {
-                            m.content = format!("(The picture of the screen couldn't be read by this model: {}. Tell the user it can't look at pictures here and that another model can; don't guess what's on the screen.)", js::cut(&e.message, 200));
+                            m.content = format!(
+                                "(The picture of the screen couldn't be read by this model: {}. Tell the user it can't look at pictures here and that another model can; don't guess what's on the screen.)",
+                                js::cut(&e.message, 200)
+                            );
                         }
                     }
                     (t.save)();

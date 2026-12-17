@@ -6,9 +6,7 @@
 use super::ChatRef;
 use crate::ai::{Ask, Found, ask_model};
 use crate::base::*;
-use crate::shared::types::{
-    Chat, ContextOf, ContextPart, ContextUse, ModelMessage, ModelRole, Provider, ProviderKind,
-};
+use crate::shared::types::{Chat, ContextOf, ContextPart, ContextUse, ModelMessage, ModelRole, Provider, ProviderKind};
 use crate::store::read_settings;
 use indexmap::IndexMap;
 
@@ -46,7 +44,8 @@ pub fn context_use(chat: &Chat, provider: &Provider, most: Option<i64>, base: Op
             _ => answers += text,
         }
     }
-    let mut of: Vec<ContextOf> = by_tool.into_iter().map(|(name, tokens)| ContextOf { name: name.into(), tokens }).collect();
+    let mut of: Vec<ContextOf> =
+        by_tool.into_iter().map(|(name, tokens)| ContextOf { name: name.into(), tokens }).collect();
     of.sort_by(|a, b| b.tokens.cmp(&a.tokens));
     of.truncate(8);
     let parts: Vec<ContextPart> = [
@@ -65,7 +64,8 @@ pub fn context_use(chat: &Chat, provider: &Provider, most: Option<i64>, base: Op
     })
     .collect();
     // Ollama reads as much as Settings gives it; the services read far more, but long prompts cost money and time.
-    let window = if provider.kind == ProviderKind::Ollama { (2000 + RESERVED).max(read_settings().ai.num_ctx) } else { 0 };
+    let window =
+        if provider.kind == ProviderKind::Ollama { (2000 + RESERVED).max(read_settings().ai.num_ctx) } else { 0 };
     let room = if window > 0 { 2000.max(window - RESERVED.max(base.unwrap_or(0) + 1500)) } else { 60_000 };
     ContextUse {
         used: parts.iter().map(|p| p.tokens).sum(),
@@ -88,7 +88,9 @@ fn said_of(m: &ModelMessage) -> String {
             };
             format!("User: {}{with}", m.content)
         }
-        ModelRole::Tool => format!("Result of {}: {}", m.tool_name.as_deref().unwrap_or("undefined"), js::cut(&m.content, 2500)),
+        ModelRole::Tool => {
+            format!("Result of {}: {}", m.tool_name.as_deref().unwrap_or("undefined"), js::cut(&m.content, 2500))
+        }
         _ => {
             let used = match m.tool_calls.as_deref() {
                 Some(calls) if !calls.is_empty() => {
@@ -110,16 +112,23 @@ pub async fn compact_chat(chat: &ChatRef, found: &Found, signal: &Signal, keep: 
     let (cut, content) = {
         let c = chat.borrow();
         let from = c.summarized.unwrap_or(0).max(0) as usize;
-        let theirs: Vec<usize> =
-            c.history.iter().enumerate().filter(|(i, m)| m.role == ModelRole::User && *i >= from).map(|(i, _)| i).collect();
+        let theirs: Vec<usize> = c
+            .history
+            .iter()
+            .enumerate()
+            .filter(|(i, m)| m.role == ModelRole::User && *i >= from)
+            .map(|(i, _)| i)
+            .collect();
         let Some(&cut) = theirs.len().checked_sub(keep).and_then(|i| theirs.get(i)) else { return Ok(false) };
         if cut <= from {
             return Ok(false);
         }
         let said: Vec<String> = c.history[from..cut].iter().map(said_of).collect();
-        let before = c.summary.as_deref().filter(|s| !s.is_empty()).map_or(String::new(), |s| {
-            format!("Summary of what came before:\n{s}\n\n")
-        });
+        let before = c
+            .summary
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map_or(String::new(), |s| format!("Summary of what came before:\n{s}\n\n"));
         (
             cut,
             format!(

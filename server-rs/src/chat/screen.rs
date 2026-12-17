@@ -28,10 +28,10 @@ fn some(s: String) -> Option<String> {
 fn where_of(v: Option<&Value>) -> Option<Where> {
     let v = v.filter(|v| v.is_object())?;
     let kind = WhereKind::parse(v.get("kind")?.as_str()?)?;
-    let chat = v.get("chat").filter(|c| c.is_object()).map(|c| WhereChat {
-        id: short(c.get("id"), 80),
-        title: short(c.get("title"), 80),
-    });
+    let chat = v
+        .get("chat")
+        .filter(|c| c.is_object())
+        .map(|c| WhereChat { id: short(c.get("id"), 80), title: short(c.get("title"), 80) });
     Some(Where {
         kind,
         id: some(short(v.get("id"), 80)),

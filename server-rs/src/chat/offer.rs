@@ -2,7 +2,6 @@
 use super::TurnRequest;
 use crate::ai::Found;
 use crate::apps::{LiveApp, LiveTool, live_apps, mail_app};
-use crate::base::*;
 use crate::own::{Kind, OwnModel, own_app};
 use crate::shared::network::ModelPlace;
 use crate::shared::types::Chat;
@@ -24,7 +23,11 @@ pub async fn offer(chat: &Chat, found: &Found, req: &TurnRequest) -> Offer {
     let plain = req.tools && req.code.is_none();
     // (Mail gives the conductor its own set and guide, for driving it by voice: apps/mail.)
     let every_app: Vec<LiveApp> = if talk.is_some() || plain {
-        live_apps().await.into_iter().map(|a| if talk.is_some() && a.id == "mail" { mail_app(Kind::Talk) } else { a }).collect()
+        live_apps()
+            .await
+            .into_iter()
+            .map(|a| if talk.is_some() && a.id == "mail" { mail_app(Kind::Talk) } else { a })
+            .collect()
     } else {
         vec![]
     };
@@ -68,9 +71,7 @@ pub async fn offer(chat: &Chat, found: &Found, req: &TurnRequest) -> Offer {
         None => vec![],
     };
     // (Tools that are only for buttons on cards are never offered to the model.)
-    let tools = apps
-        .iter()
-        .flat_map(|a| a.tools.iter().filter(|t| !t.hidden && t.listed != Some(true)).cloned())
-        .collect();
+    let tools =
+        apps.iter().flat_map(|a| a.tools.iter().filter(|t| !t.hidden && t.listed != Some(true)).cloned()).collect();
     Offer { every_app, usable, kept, apps, tools }
 }

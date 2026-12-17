@@ -25,7 +25,7 @@ unsafe impl Send for Owned {}
 unsafe impl Sync for Owned {}
 
 /// A well-known SID, in a buffer of its own.
-fn known(kind: WELL_KNOWN_SID_TYPE) -> Res<Vec<u8>> {
+pub(super) fn known(kind: WELL_KNOWN_SID_TYPE) -> Res<Vec<u8>> {
     let mut buf = vec![0u8; 68];
     let mut size = buf.len() as u32;
     // SAFETY: a buffer as large as it says.
@@ -82,6 +82,40 @@ pub fn locked_token() -> Res<Owned> {
         Ok(out)
     }
 }
+
+/// An ACL, freed when it goes.
+pub(super) struct LocalAcl(pub *mut ACL);
+impl Drop for LocalAcl {
+    fn drop(&mut self) {
+        // SAFETY: one Windows allocated (SetEntriesInAclW), freed once.
+        unsafe {
+            let _ = windows::Win32::Foundation::LocalFree(Some(windows::Win32::Foundation::HLOCAL(self.0.cast())));
+        }
+    }
+}
+/// `dacl` with `access` granted to the SID besides.
+pub(super) fn granted(dacl: *const ACL, sid: &mut [u8], access: u32) -> Res<LocalAcl> {
+    use windows::Win32::Security::Authorization::*;
+    let ea = EXPLICIT_ACCESS_W {
+        grfAccessPermissions: access,
+        grfAccessMode: GRANT_ACCESS,
+        grfInheritance: NO_INHERITANCE,
+        Trustee: TRUSTEE_W {
+            TrusteeForm: TRUSTEE_IS_SID,
+            TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
+            ptstrName: windows::core::PWSTR(sid.as_mut_ptr().cast()),
+            ..Default::default()
+        },
+    };
+    let mut new = std::ptr::null_mut();
+    // SAFETY: the SID lives meanwhile; the new ACL is Windows' own copy.
+    let r = unsafe { SetEntriesInAclW(Some(&[ea]), (!dacl.is_null()).then_some(dacl), &mut new) };
+    if r.is_err() {
+        bail!("Windows didn't make the list of who may use it ({}).", r.0);
+    }
+    Ok(LocalAcl(new))
+}
+pub(super) const GENERIC_READ_EXECUTE: u32 = 0x8000_0000 | 0x2000_0000;
 
 /// The job it runs in: at most `memory` MB, one process, killed when Archmarshal goes (its handle closes), and no
 /// clipboard, desktop or system settings.

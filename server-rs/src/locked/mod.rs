@@ -6,7 +6,8 @@
 // and no program: what it needs comes over its input, what it has to say goes over its output (and its errors are
 // written to Archmarshal's log). The locks, by system (win.rs, unix.rs):
 //   Windows  a restricted token (no privileges; only what's open to everyone, so not the person's own files), low
-//            integrity (Windows refuses to let it change anything of the person's), a job (its memory, one process,
+//            integrity (Windows refuses to let it change anything of the person's), an AppContainer with no
+//            capabilities (no network at all, this computer's own addresses included: win_box.rs), no console, a job (its memory, one process,
 //            killed with Archmarshal, no clipboard or desktop), mitigations (no child processes, no code made at run
 //            time, no extension points, only Microsoft's DLLs), only its pipes inherited, an environment of nothing but
 //            SystemRoot, and a working folder it can't write
@@ -20,6 +21,10 @@ mod tests;
 mod unix;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod win_box;
+#[cfg(windows)]
+mod win_pipes;
 #[cfg(windows)]
 mod win_token;
 
@@ -74,6 +79,8 @@ pub struct Locked {
     pub pid: u32,
     pipes: RefCell<Option<(tokio::process::ChildStdin, tokio::process::ChildStdout)>>,
     over: Signal,
+    /// Ended by Archmarshal (not by itself).
+    killed: Rc<Cell<bool>>,
     #[cfg(windows)]
     process: std::sync::Arc<win_token::Owned>,
     #[cfg(windows)]
@@ -93,6 +100,7 @@ impl Locked {
     }
     /// Ends it at once (`ended` says when it has).
     pub fn kill(&self) {
+        self.killed.set(true);
         #[cfg(windows)]
         win::kill(&self.process);
         #[cfg(unix)]
@@ -123,6 +131,7 @@ pub fn start_as(exe: &Path, args: &[&str], name: &str, o: LockOpts) -> Res<Rc<Lo
             pid: s.pid,
             pipes: RefCell::new(Some(pipes)),
             over: Signal::new(),
+            killed: Rc::default(),
             process: process.clone(),
             _job: s.job,
         };
@@ -136,15 +145,18 @@ pub fn start_as(exe: &Path, args: &[&str], name: &str, o: LockOpts) -> Res<Rc<Lo
             bail!("The locked program has no pipes.")
         };
         let pipes = (tokio::process::ChildStdin::from_std(i)?, tokio::process::ChildStdout::from_std(out)?);
-        let locked = Locked { pid: child.id(), pipes: RefCell::new(Some(pipes)), over: Signal::new() };
-        (locked, err, move || {
-            let _ = child.wait();
-        })
+        let locked =
+            Locked { pid: child.id(), pipes: RefCell::new(Some(pipes)), over: Signal::new(), killed: Rc::default() };
+        (locked, err, move || child.wait().ok().and_then(|s| s.code()).map_or(-1, i64::from))
     };
     let locked = Rc::new(locked);
     let over = locked.over.clone();
+    let (log_name, killed) = (name.to_string(), locked.killed.clone());
     go(async move {
-        let _ = heavy(wait).await;
+        let code = heavy(wait).await.unwrap_or(0);
+        if code != 0 && !killed.get() {
+            eprintln!("[locked] {log_name} ended ({code:#x}).");
+        }
         over.abort("ended");
     });
     let name = name.to_string();

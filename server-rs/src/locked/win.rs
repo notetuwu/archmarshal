@@ -1,14 +1,16 @@
 // Starting a locked program on Windows: its token and job (win_token.rs), the mitigations Windows has for a process that
 // reads what strangers send (no child processes, no code made at run time, no extension points, no fonts, no images of
 // other computers or marked low), only its three pipes inherited, nothing of the environment but SystemRoot, and a
-// working folder it can't write.
+// working folder it can't write. Started detached, with no console: one made for it couldn't start under its token.
+use super::win_box::{container_sid, open_to_locked};
+use super::win_pipes::{handed, pipe};
 use super::win_token::{Owned, locked_job, locked_token};
 use crate::base::*;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::path::Path;
 use windows::Win32::Foundation::*;
-use windows::Win32::Security::SECURITY_ATTRIBUTES;
+use windows::Win32::Security::{SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES};
 use windows::Win32::System::Pipes::CreatePipe;
 use windows::Win32::System::Threading::*;
 use windows::core::{PCWSTR, PWSTR};
@@ -38,29 +40,6 @@ const MITIGATIONS: u64 = (1 << 12) // the heap ends the process when it's damage
 fn wide(s: &std::ffi::OsStr) -> Vec<u16> {
     s.encode_wide().chain([0]).collect()
 }
-/// A pipe: (Archmarshal's end, the child's end, which it inherits). `child_reads`: which way it goes.
-fn pipe(child_reads: bool) -> Res<(Owned, Owned)> {
-    let sa = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-        lpSecurityDescriptor: std::ptr::null_mut(),
-        bInheritHandle: true.into(),
-    };
-    let (mut r, mut w) = (HANDLE::default(), HANDLE::default());
-    // SAFETY: two handles to fill; Archmarshal's end isn't inherited.
-    unsafe {
-        CreatePipe(&mut r, &mut w, Some(&sa), 1 << 20)?;
-        let (mine, theirs) = if child_reads { (Owned(w), Owned(r)) } else { (Owned(r), Owned(w)) };
-        SetHandleInformation(mine.0, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))?;
-        Ok((mine, theirs))
-    }
-}
-fn handed(h: Owned) -> OwnedHandle {
-    let raw = h.0.0;
-    std::mem::forget(h);
-    // SAFETY: a handle this process owns, handed over whole.
-    unsafe { OwnedHandle::from_raw_handle(raw) }
-}
-
 /// Starts `exe` with `args`, locked, its memory at most `memory` MB.
 pub fn spawn(exe: &Path, args: &[&str], memory: u64) -> Res<Spawned> {
     let (in_mine, in_theirs) = pipe(true)?;
@@ -69,6 +48,12 @@ pub fn spawn(exe: &Path, args: &[&str], memory: u64) -> Res<Spawned> {
     let job = locked_job(memory)?;
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     let mut env: Vec<u16> = "SystemRoot=".encode_utf16().chain(root.encode_wide()).collect();
+    // (A box's process is started only with LOCALAPPDATA there, which Windows sets to the box's own folder, with TEMP
+    // and TMP: so the person's isn't handed on.)
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        env.push(0);
+        env.extend("LOCALAPPDATA=".encode_utf16().chain(local.encode_wide()));
+    }
     env.extend([0, 0]);
     let app = wide(exe.as_os_str());
     let mut line: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().collect();
@@ -82,16 +67,27 @@ pub fn spawn(exe: &Path, args: &[&str], memory: u64) -> Res<Spawned> {
     let child_policy: u32 = 1; // PROCESS_CREATION_CHILD_PROCESS_RESTRICTED
     let jobs = [job.0];
     let token = locked_token();
+    // (No network: the box. Without it, as on a Windows too old for one, the other locks still hold.)
+    let mut container = container_sid().inspect_err(|e| eprintln!("[locked] No AppContainer: {}", e.message)).ok();
+    if let Some(c) = &container
+        && let Err(e) = open_to_locked(exe, c)
+    {
+        eprintln!("[locked] {}", e.message);
+    }
+    let caps = container.as_mut().map(|c| SECURITY_CAPABILITIES {
+        AppContainerSid: windows::Win32::Security::PSID(c.as_mut_ptr().cast()),
+        ..Default::default()
+    });
     if let Err(e) = &token {
         eprintln!("[locked] Windows didn't make the restricted token: {}", e.message);
     }
     // SAFETY: every buffer handed to Windows lives until the process is made; the list is deleted after.
     unsafe {
         let mut size = 0usize;
-        let _ = InitializeProcThreadAttributeList(None, 4, None, &mut size);
+        let _ = InitializeProcThreadAttributeList(None, 5, None, &mut size);
         let mut buf = vec![0u64; size.div_ceil(8)];
         let list = LPPROC_THREAD_ATTRIBUTE_LIST(buf.as_mut_ptr().cast());
-        InitializeProcThreadAttributeList(Some(list), 4, None, &mut size)?;
+        InitializeProcThreadAttributeList(Some(list), 5, None, &mut size)?;
         let put = |attr: u32, v: *const std::ffi::c_void, n: usize| {
             UpdateProcThreadAttribute(list, 0, attr as usize, Some(v), n, None, None)
         };
@@ -100,7 +96,11 @@ pub fn spawn(exe: &Path, args: &[&str], memory: u64) -> Res<Spawned> {
                 put(PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, mitigations.as_ptr().cast(), size_of_val(&mitigations))
             })
             .and_then(|_| put(PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, (&raw const child_policy).cast(), 4))
-            .and_then(|_| put(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size_of_val(&jobs)));
+            .and_then(|_| put(PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs.as_ptr().cast(), size_of_val(&jobs)))
+            .and_then(|_| match &caps {
+                Some(c) => put(PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, (&raw const *c).cast(), size_of_val(c)),
+                None => Ok(()),
+            });
         if let Err(e) = set {
             DeleteProcThreadAttributeList(list);
             return Err(e.into());
@@ -112,7 +112,7 @@ pub fn spawn(exe: &Path, args: &[&str], memory: u64) -> Res<Spawned> {
         si.StartupInfo.hStdOutput = out_theirs.0;
         si.StartupInfo.hStdError = err_theirs.0;
         si.lpAttributeList = list;
-        let flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW;
+        let flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | DETACHED_PROCESS;
         let mut pi = PROCESS_INFORMATION::default();
         let make = |token: Option<HANDLE>, pi: &mut PROCESS_INFORMATION| {
             let mut line = line.clone();
@@ -181,10 +181,13 @@ pub fn kill(process: &Owned) {
         let _ = TerminateProcess(process.0, 1);
     }
 }
-/// Waits (blocking) until it has ended.
-pub fn wait(process: &Owned) {
+/// Waits (blocking) until it has ended: its exit code.
+pub fn wait(process: &Owned) -> i64 {
     // SAFETY: the process's own handle, kept open while this waits.
     unsafe {
         WaitForSingleObject(process.0, INFINITE);
+        let mut code = 0u32;
+        let _ = GetExitCodeProcess(process.0, &mut code);
+        i64::from(code)
     }
 }

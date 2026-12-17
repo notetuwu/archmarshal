@@ -27,12 +27,17 @@ fn probe() {
     out.insert("wrote".into(), json!(wrote));
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
     let cmd = if cfg!(windows) { format!("{root}\\System32\\cmd.exe") } else { "/bin/sh".into() };
-    out.insert("started".into(), json!(std::process::Command::new(&cmd).arg(if cfg!(windows) { "/c" } else { "-c" }).arg("exit").status().is_ok()));
+    out.insert(
+        "started".into(),
+        json!(
+            std::process::Command::new(&cmd).arg(if cfg!(windows) { "/c" } else { "-c" }).arg("exit").status().is_ok()
+        ),
+    );
     let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
     let connected = std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(3)).is_ok();
     out.insert("connected".into(), json!(connected));
     out.insert("listened".into(), json!(std::net::TcpListener::bind("127.0.0.1:0").is_ok()));
-    out.insert("env".into(), json!(std::env::vars().map(|(k, _)| k).collect::<Vec<_>>()));
+    out.insert("env".into(), json!(std::env::vars().collect::<std::collections::BTreeMap<_, _>>()));
     println!("PROBE {}", serde_json::Value::Object(out));
 }
 
@@ -50,12 +55,17 @@ fn the_locks_hold() {
             dirs.push(format!("{home}\\AppData\\LocalLow"));
             dirs.push("C:\\Users\\Public".into());
             dirs.push(std::env::var("SystemRoot").map(|r| format!("{r}\\Temp")).unwrap_or_default());
+            // (The box's own folder, which an AppContainer may write in: the restricted token may not.)
+            let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+            dirs.push(format!("{local}\\Packages\\archmarshal.locked\\AC"));
+            dirs.push(format!("{local}\\Packages\\archmarshal.locked\\AC\\Temp"));
         } else {
             dirs.push("/tmp".into());
         }
         let exe = std::env::current_exe().unwrap();
         let secret_s = files::text(&secret);
-        let mut args = vec!["--exact", "locked::tests::probe", "--nocapture", "--test-threads=1", MARK, &secret_s, &port];
+        let mut args =
+            vec!["--exact", "locked::tests::probe", "--nocapture", "--test-threads=1", MARK, &secret_s, &port];
         args.extend(dirs.iter().map(String::as_str));
         let p = start_as(&exe, &args, "probe", LockOpts { memory: 128 }).unwrap();
         assert_eq!(locked_low(), Some(cfg!(any(windows, target_os = "linux"))));
@@ -64,7 +74,10 @@ fn the_locks_hold() {
         let read = tokio::time::timeout(std::time::Duration::from_secs(60), output.read_to_string(&mut said)).await;
         assert!(read.is_ok(), "the probe didn't end");
         p.ended().await;
-        let line = said.lines().find_map(|l| l.strip_prefix("PROBE ")).unwrap_or_else(|| panic!("no answer: {said}"));
+        let line = said
+            .lines()
+            .find_map(|l| l.find("PROBE ").map(|i| &l[i + 6..]))
+            .unwrap_or_else(|| panic!("no answer: {said}"));
         let v: Value = serde_json::from_str(line).unwrap();
         eprintln!("probe: {v}");
         assert_eq!(v["read"], false, "it read the person's file");
@@ -72,7 +85,14 @@ fn the_locks_hold() {
         assert_eq!(v["wrote"], json!([]), "it wrote");
         assert_eq!(v["started"], false, "it started a program");
         assert_eq!(v["connected"], false, "it connected out");
-        assert_eq!(v["env"], if cfg!(windows) { json!(["SystemRoot"]) } else { json!([]) });
+        let env: Vec<&String> = v["env"].as_object().unwrap().keys().collect();
+        if cfg!(windows) {
+            // (LOCALAPPDATA, TEMP and TMP are the box's own folder, set by Windows: not the person's.)
+            assert_eq!(env, ["LOCALAPPDATA", "SystemRoot", "TEMP", "TMP"]);
+            assert!(js::text(&v["env"]["TEMP"]).contains("\\Packages\\archmarshal.locked\\"), "{}", v["env"]);
+        } else {
+            assert!(env.is_empty(), "{env:?}");
+        }
         drop(listener);
     });
 }

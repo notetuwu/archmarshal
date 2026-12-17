@@ -45,8 +45,8 @@ pub fn weekday(w: &str) -> Option<[&'static str; 2]> {
 
 /// File extensions said as a word; every other known one is spelled.
 const EXT_WORD: [&str; 21] = [
-    "zip", "lock", "log", "yaml", "toml", "env", "go", "rar", "tar", "wav", "ini", "gif", "jar", "vue", "svelte", "swift",
-    "dart", "lua", "java", "png", "sass",
+    "zip", "lock", "log", "yaml", "toml", "env", "go", "rar", "tar", "wav", "ini", "gif", "jar", "vue", "svelte",
+    "swift", "dart", "lua", "java", "png", "sass",
 ];
 pub const EXT: &str = "tsx?|jsx?|mjs|cjs|json|md|mdx|txt|py|rs|go|java|kt|swift|c|cpp|h|hpp|cs|css|scss|sass|less|html?|xml|ya?ml|toml|ini|env|sh|ps1|bat|cmd|exe|dll|so|zip|tar|gz|rar|7z|pdf|png|jpe?g|gif|svg|webp|ico|mp3|mp4|wav|ogg|csv|tsv|xlsx?|docx?|pptx?|log|lock|sql|db|sqlite|onnx|wasm|vue|svelte|rb|php|lua|dart|jar|bin|iso|dmg|apk|ipa";
 pub fn folder(p: &str) -> Option<&'static str> {

@@ -29,7 +29,10 @@ fn switched_on(id: &str) -> Res<Skill> {
     let mut s = read_state();
     set_off(&mut s, id, false);
     write_state(&s)?;
-    installed_skills().into_iter().find(|x| x.id == id).ok_or_else(|| fail!("That skill isn't there any more. Look again."))
+    installed_skills()
+        .into_iter()
+        .find(|x| x.id == id)
+        .ok_or_else(|| fail!("That skill isn't there any more. Look again."))
 }
 
 /// Downloads one skill's folder into data/skills. A file that would land outside it, or a folder past the limits,

@@ -163,8 +163,14 @@ pub async fn tree(source: &str, fresh: bool) -> Res<Rc<Vec<Listed>>> {
     }
     let dirs: Vec<String> = skill_dirs(&r).into_iter().take(300).collect();
     let rr = r.clone();
-    let mut skills: Vec<Listed> =
-        each(dirs, 8, |d| { let r = rr.clone(); async move { offered_at(&r, &d).await } }).await.into_iter().flatten().collect();
+    let mut skills: Vec<Listed> = each(dirs, 8, |d| {
+        let r = rr.clone();
+        async move { offered_at(&r, &d).await }
+    })
+    .await
+    .into_iter()
+    .flatten()
+    .collect();
     skills.sort_by(|a, b| natural::compare(&a.name, &b.name));
     let out = Rc::new(skills);
     LISTS.with_borrow_mut(|l| l.insert(r.key.clone(), (js::now(), out.clone())));

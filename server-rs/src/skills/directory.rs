@@ -44,7 +44,8 @@ const POPULAR: [&str; 7] = ["skill", "code", "design", "write", "test", "docs", 
 
 async fn directory(q: &str, limit: usize) -> Res<Vec<Listing>> {
     let url = format!("https://skills.sh/api/search?q={}&limit={limit}", js::encode(q));
-    let res = client::http().get(url).header("Accept", "application/json").timeout(Duration::from_secs(12)).send().await?;
+    let res =
+        client::http().get(url).header("Accept", "application/json").timeout(Duration::from_secs(12)).send().await?;
     if !res.status().is_success() {
         bail!("The skills directory (skills.sh) said {}.", res.status().as_u16());
     }
@@ -86,8 +87,10 @@ pub async fn browse(query: &str) -> Res<Value> {
                 all.into_iter().flat_map(|r| r.unwrap_or_default()).collect()
             };
             let mut seen = HashSet::new();
-            let mut list: Vec<Listing> =
-                got.into_iter().filter(|s| seen.insert(format!("{}/{}", s.source, s.skill_id).to_lowercase())).collect();
+            let mut list: Vec<Listing> = got
+                .into_iter()
+                .filter(|s| seen.insert(format!("{}/{}", s.source, s.skill_id).to_lowercase()))
+                .collect();
             // (A search keeps the directory's own order, which is by how well it fits; the popular list goes by installs.)
             if q.is_empty() {
                 list.sort_by(|a, b| b.installs.total_cmp(&a.installs));
@@ -148,14 +151,15 @@ pub async fn lookup(source: &str, skill_id: &str) -> Described {
     // leaves GitHub's hourly allowance for installing.
     if out.text.is_empty() {
         let rk = format!("{owner}/{repo}").to_lowercase();
-        let (known, recent) = REPOS.with_borrow(|r| {
-            (r.contains_key(&rk), r.values().filter(|x| js::now() - x.at < 3_600_000).count())
-        });
+        let (known, recent) =
+            REPOS.with_borrow(|r| (r.contains_key(&rk), r.values().filter(|x| js::now() - x.at < 3_600_000).count()));
         if (known || recent < 20)
             && let Ok(r) = repo_files(source, false).await
         {
             let want = skill_id.to_lowercase();
-            if let Some(dir) = skill_dirs(&r).into_iter().find(|d| d.rsplit('/').next().unwrap_or("").to_lowercase() == want) {
+            if let Some(dir) =
+                skill_dirs(&r).into_iter().find(|d| d.rsplit('/').next().unwrap_or("").to_lowercase() == want)
+            {
                 let file = if dir.is_empty() { "SKILL.md".into() } else { format!("{dir}/SKILL.md") };
                 if let Ok(Some(text)) = get_text(&raw(&r.owner, &r.repo, "HEAD", &file), 15_000).await {
                     out.description = read_skill_file(&text).unwrap_or_default().description;

@@ -22,7 +22,8 @@ pub fn read_skill_file(text: &str) -> Res<SkillFile> {
             // A block (`>` or `|`, or nothing after the colon): the indented lines that follow.
             if re!(r"^[>|][+-]?$").is_match(&value) || value.is_empty() {
                 let mut block: Vec<&str> = vec![];
-                while i + 1 < lines.len() && (re!(r"^\s+\S").is_match(lines[i + 1]) || js::trim(lines[i + 1]).is_empty())
+                while i + 1 < lines.len()
+                    && (re!(r"^\s+\S").is_match(lines[i + 1]) || js::trim(lines[i + 1]).is_empty())
                 {
                     i += 1;
                     block.push(js::trim(lines[i]));
@@ -92,7 +93,8 @@ pub fn check_skill_file(text: &str) -> Vec<String> {
         }
     }
     // (Measured on the front matter itself: read_skill_file cuts what it returns.)
-    let raw = re!(r"(?m)^description:[ \t]*(.*(?:\n[ \t]+.*)*)").captures(front).map_or("", |c| c.get(1).unwrap().as_str());
+    let raw =
+        re!(r"(?m)^description:[ \t]*(.*(?:\n[ \t]+.*)*)").captures(front).map_or("", |c| c.get(1).unwrap().as_str());
     let raw = re!(r"^[>|][+-]?\s*").replace(raw, "");
     let raw = js::trim(&re!(r"\s+").replace_all(&raw, " ")).to_string();
     let raw = unquote(&raw);

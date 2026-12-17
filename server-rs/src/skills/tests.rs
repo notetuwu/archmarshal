@@ -9,7 +9,10 @@ const DESC: &str = "How to build an app for Archmarshal: copy kit/kit.css unchan
 #[test]
 fn reads_front_matter() {
     let f = read_skill_file("\u{FEFF}---\r\nname: tidy\r\ndescription: >\r\n  Sorts the\r\n   notes.\r\nlicense: 'MIT'\r\n---\r\nDo it.\r\n").unwrap();
-    assert_eq!((f.name.as_str(), f.description.as_str(), f.license.as_str(), f.body.as_str()), ("tidy", "Sorts the notes.", "MIT", "Do it."));
+    assert_eq!(
+        (f.name.as_str(), f.description.as_str(), f.license.as_str(), f.body.as_str()),
+        ("tidy", "Sorts the notes.", "MIT", "Do it.")
+    );
     let q = read_skill_file("---\nname: \"a \\\"b\\\"\"\n---\n").unwrap();
     assert_eq!((q.name.as_str(), q.body.as_str()), ("a \"b\"", ""));
     assert_eq!(read_skill_file("no front matter").unwrap().body, "no front matter");
@@ -17,7 +20,9 @@ fn reads_front_matter() {
 #[test]
 fn checks_a_chat_written_skill() {
     let ok = |t: &str| check_skill_file(t);
-    assert!(ok(&format!("---\nname: a\ndescription: {DESC}\n---\nDo it.\n")).iter().any(|w| w.contains("double quotes")));
+    assert!(
+        ok(&format!("---\nname: a\ndescription: {DESC}\n---\nDo it.\n")).iter().any(|w| w.contains("double quotes"))
+    );
     assert!(ok(&format!("---\nname: a\ndescription: \"{DESC}\"\n---\nDo it.\n")).is_empty());
     assert!(ok("---\nname: Archmarshal Apps\ndescription: x\n---\nDo.").iter().any(|w| w.contains("kebab-case")));
     assert!(ok("---\nname: a--b\ndescription: x\n---\nDo.").iter().any(|w| w.contains("two in a row")));
@@ -26,7 +31,10 @@ fn checks_a_chat_written_skill() {
     assert!(ok(&long).iter().any(|w| w.contains("1100 characters long; at most 1024")));
     assert!(ok("---\nname: a\ndescription: x\nauthor: me\n---\nDo.").iter().any(|w| w.contains("author")));
     assert!(ok("---\nname: a\ndescription: \"x\"\n---\n").iter().any(|w| w.contains("no instructions")));
-    assert_eq!(ok("hello")[0], "It has no front matter: it must start with a line ---, then name: and description: lines, then a line ---.");
+    assert_eq!(
+        ok("hello")[0],
+        "It has no front matter: it must start with a line ---, then name: and description: lines, then a line ---."
+    );
     assert!(ok("---\nname: a\ndescription:\n---\nDo.").iter().any(|w| w.contains("no description")));
 }
 #[test]
@@ -42,14 +50,18 @@ fn skills_here() {
     assert!(installed_skills().is_empty());
     let d = data.path().join("skills").join("tidy-notes");
     fs::create_dir_all(d.join("ref")).unwrap();
-    fs::write(d.join("SKILL.md"), "---\nname: tidy-notes\ndescription: Sort the notes by date.\n---\nSort them.\n").unwrap();
+    fs::write(d.join("SKILL.md"), "---\nname: tidy-notes\ndescription: Sort the notes by date.\n---\nSort them.\n")
+        .unwrap();
     fs::write(d.join("ref/a.md"), "more").unwrap();
     fs::write(d.join("run.py"), "print(1)").unwrap();
     fs::write(d.join("font.ttf"), b"\x00\x01").unwrap();
     let list = installed_skills();
     assert_eq!(list.len(), 1);
     let s = &list[0];
-    assert_eq!((s.id.as_str(), s.enabled, s.files, s.scripts, s.source.as_str(), s.by_chat), ("tidy-notes", true, 4, true, "", None));
+    assert_eq!(
+        (s.id.as_str(), s.enabled, s.files, s.scripts, s.source.as_str(), s.by_chat),
+        ("tidy-notes", true, 4, true, "", None)
+    );
     let t = skill_text("tidy-notes").unwrap();
     assert_eq!(t.text, "Sort them.");
     assert!(t.files.contains(&"ref/a.md".to_string()) && !t.files.contains(&"SKILL.md".to_string()));

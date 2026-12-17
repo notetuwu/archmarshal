@@ -68,8 +68,10 @@ pub async fn stop_server() {
         () = sleep(3000) => {}
     }
 }
-/// Ends the program (process.exit): the note for a second start goes with it, when it's this one's.
+/// Ends the program (process.exit): the note for a second start goes with it, when it's this one's, and the
+/// terminals' shells end with it (process.on("exit")).
 pub fn exit(code: i32) -> ! {
+    crate::term::end_all_shells();
     forget();
     std::process::exit(code)
 }

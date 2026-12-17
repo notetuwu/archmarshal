@@ -1,9 +1,8 @@
 // The running sessions: each a real shell (or ssh) in a pseudo-terminal (portable-pty: ConPTY on Windows), its last
 // output kept, its readers told.
-use super::saved::read_saved;
-use super::shells::{bad, clamp, shells, ssh_exe};
+use super::shells::{bad, clamp};
 use crate::base::ws::Message;
-use crate::base::{Rc, Res, Value, files, js};
+use crate::base::{Rc, Res, Value, js};
 use crate::shared::term::{TermChat, TermInfo, TermKind};
 use bytes::Bytes;
 use indexmap::IndexMap;
@@ -11,7 +10,6 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::io::Write;
-use std::path::Path;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// How much of a session's output is kept, to replay to a page that attaches late.
@@ -87,56 +85,13 @@ pub fn info(s: &Session) -> TermInfo {
     }
 }
 
-/// What to start: the program, its arguments, and what the session is.
-struct Plan {
-    file: std::path::PathBuf,
-    args: Vec<String>,
-    title: String,
-    kind: TermKind,
-    folder: String,
-    saved_id: Option<String>,
-    shell_id: Option<String>,
-}
-fn text(b: &Value, k: &str) -> String {
-    b.get(k).filter(|v| js::truthy(v)).map(js::text).unwrap_or_default()
-}
-fn plan(b: &Value) -> Res<Plan> {
-    let home = files::text(files::home());
-    let pick = |id: &str| {
-        let all = shells();
-        all.iter().position(|s| s.id == id).or(if all.is_empty() { None } else { Some(0) }).map(|i| {
-            let s = &all[i];
-            (s.file.clone(), s.args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), s.label.clone(), s.id)
-        })
-    };
-    let saved_id = text(b, "savedId");
-    if !saved_id.is_empty() {
-        let Some(saved) = read_saved().into_iter().find(|e| e.id == saved_id) else {
-            return Err(bad("That saved terminal is gone; save it again."));
-        };
-        if saved.kind == TermKind::Ssh {
-            let to = format!("{}@{}", saved.user.as_deref().unwrap_or(""), saved.host.as_deref().unwrap_or(""));
-            let args = vec!["-p".into(), saved.port.unwrap_or(22).to_string(), to];
-            let p = Plan { file: ssh_exe(), args, title: saved.name, kind: TermKind::Ssh, folder: home, saved_id: Some(saved.id), shell_id: None };
-            return Ok(p);
-        }
-        let (file, args, _, id) = pick(saved.shell.as_deref().unwrap_or("")).ok_or_else(|| bad("No shell was found on this computer."))?;
-        let folder = saved.folder.filter(|f| !f.is_empty() && Path::new(f).exists()).unwrap_or(home);
-        let p = Plan { file, args, title: saved.name, kind: TermKind::Local, folder, saved_id: Some(saved.id), shell_id: Some(id.into()) };
-        return Ok(p);
-    }
-    let (file, args, label, id) = pick(&text(b, "shell")).ok_or_else(|| bad("No shell was found on this computer."))?;
-    let asked = text(b, "folder");
-    let folder = if !asked.is_empty() && Path::new(&asked).is_dir() { asked } else { home };
-    Ok(Plan { file, args, title: label, kind: TermKind::Local, folder, saved_id: None, shell_id: Some(id.into()) })
-}
-
 pub fn start(b: &Value) -> Res<SessionRef> {
     if all().iter().filter(|s| s.borrow().alive).count() >= MOST {
         return Err(bad(format!("{MOST} terminals are already open; close one first.")));
     }
-    let p = plan(b)?;
-    let (cols, rows) = (clamp(b.get("cols").unwrap_or(&Value::Null), 80), clamp(b.get("rows").unwrap_or(&Value::Null), 24));
+    let p = super::plan::plan(b)?;
+    let (cols, rows) =
+        (clamp(b.get("cols").unwrap_or(&Value::Null), 80), clamp(b.get("rows").unwrap_or(&Value::Null), 24));
     let couldnt = |e: String| bad(format!("It couldn't start: {e}"));
     let pair = native_pty_system()
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })

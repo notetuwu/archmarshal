@@ -35,7 +35,9 @@ async fn type_password(s: SessionRef, to: UnboundedSender<Message>) {
     };
     match pw {
         Ok(Some(pw)) if !pw.is_empty() => write(&s, format!("{pw}\r").as_bytes()),
-        Ok(_) => say("No password is kept for this terminal — keep one in its dialog, and Enter types it at the question."),
+        Ok(_) => {
+            say("No password is kept for this terminal — keep one in its dialog, and Enter types it at the question.")
+        }
         Err(_) => say("The kept password couldn't be read."),
     }
 }
@@ -90,7 +92,8 @@ fn heard(s: &SessionRef, raw: &str, tx: &UnboundedSender<Message>) {
     let Ok(m) = serde_json::from_str::<Value>(raw) else { return };
     match m.get("t").and_then(Value::as_str) {
         Some("resize") => {
-            let (cols, rows) = (clamp(m.get("cols").unwrap_or(&Value::Null), 80), clamp(m.get("rows").unwrap_or(&Value::Null), 24));
+            let (cols, rows) =
+                (clamp(m.get("cols").unwrap_or(&Value::Null), 80), clamp(m.get("rows").unwrap_or(&Value::Null), 24));
             let mut st = s.borrow_mut();
             if let Some(p) = st.pty.as_ref() {
                 let _ = p.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });

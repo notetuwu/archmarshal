@@ -3,7 +3,7 @@
 use super::saved::{read_saved, saved_from, write_saved};
 use super::sessions::{all, get, info, start};
 use super::shells::{TermShell, shells};
-use crate::base::{Fail, Rc, Res, Value, js, json};
+use crate::base::{Fail, Rc, Res, js, json};
 use crate::shared::term::{SavedTerm, TermChat, TermInfo};
 
 /// A person's error, as a plain one (the chat says it).
@@ -61,5 +61,3 @@ pub fn term_tap(id: &str, read: Rc<dyn Fn(Option<&str>)>) -> Box<dyn FnOnce()> {
     s.borrow_mut().taps.push((me, read));
     Box::new(move || s.borrow_mut().taps.retain(|(t, _)| *t != me))
 }
-#[allow(dead_code)]
-fn _value(_: Value) {}

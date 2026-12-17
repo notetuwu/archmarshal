@@ -56,7 +56,8 @@ fn call(bytes: &[u8], protect: bool) -> Res<Vec<u8>> {
         if ok == 0 {
             return Err(std::io::Error::last_os_error().into());
         }
-        let made = if out.data.is_null() { vec![] } else { std::slice::from_raw_parts(out.data, out.len as usize).to_vec() };
+        let made =
+            if out.data.is_null() { vec![] } else { std::slice::from_raw_parts(out.data, out.len as usize).to_vec() };
         LocalFree(out.data.cast());
         Ok(made)
     }

@@ -1,10 +1,10 @@
 // A session's output, read as it comes: on a thread of its own (the pseudo-terminal can only be read by waiting on it),
 // handed to the server's thread, kept, sent to the pages watching and told to the taps. And its end, looked for.
-use super::sessions::{SessionRef, keep};
+use super::sessions::{Session, SessionRef, keep};
 use crate::base::ws::Message;
 use crate::base::{Rc, go, js, sleep};
 use bytes::Bytes;
-use std::io::Read;
+use std::io::{Read, Write};
 
 /// Reads the session's output until the pseudo-terminal closes, and watches for the shell's end.
 pub fn pump(s: &SessionRef, mut reader: Box<dyn Read + Send>) {
@@ -55,6 +55,7 @@ pub fn pump(s: &SessionRef, mut reader: Box<dyn Read + Send>) {
 }
 
 fn heard(s: &SessionRef, b: Bytes) {
+    let Some(b) = cursor_answered(&mut s.borrow_mut(), b) else { return };
     let (clients, taps, text) = {
         let mut me = s.borrow_mut();
         keep(&mut me, b.clone());
@@ -70,8 +71,25 @@ fn heard(s: &SessionRef, b: Bytes) {
         }
     }
 }
+/// ConPTY asks where the cursor is before the shell's first output (ESC[6n), and waits for the answer: node-pty
+/// started it without that question, so it's answered here (top left, where a new console starts) and left out of
+/// the output: a session nobody watches yet goes on, and a page replaying the output later doesn't answer it again
+/// into the shell. None: nothing else came.
+fn cursor_answered(me: &mut Session, b: Bytes) -> Option<Bytes> {
+    const ASK: &[u8] = b"\x1b[6n";
+    if !cfg!(windows) || me.kept > 0 {
+        return Some(b);
+    }
+    let Some(at) = b.windows(ASK.len()).position(|w| w == ASK) else { return Some(b) };
+    if let Some(p) = me.pty.as_mut() {
+        let _ = p.writer.write_all(b"\x1b[1;1R");
+        let _ = p.writer.flush();
+    }
+    let rest = [&b[..at], &b[at + ASK.len()..]].concat();
+    (!rest.is_empty()).then(|| Bytes::from(rest))
+}
 /// The text of what came, with the end of a character that's split across pieces kept for the next.
-fn whole_text(partial: &mut Vec<u8>, b: &[u8]) -> String {
+pub(super) fn whole_text(partial: &mut Vec<u8>, b: &[u8]) -> String {
     partial.extend_from_slice(b);
     let upto = match std::str::from_utf8(partial) {
         Ok(_) => partial.len(),

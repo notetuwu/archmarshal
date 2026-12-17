@@ -35,12 +35,12 @@ pub fn id_of(full: &str) -> Id {
     }
 }
 #[cfg(unix)]
-fn number(_: &str, m: &std::fs::Metadata) -> Option<(u64, u64)> {
+pub fn number(_: &str, m: &std::fs::Metadata) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     Some((m.dev(), m.ino()))
 }
 #[cfg(windows)]
-fn number(full: &str, _: &std::fs::Metadata) -> Option<(u64, u64)> {
+pub fn number(full: &str, _: &std::fs::Metadata) -> Option<(u64, u64)> {
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::Storage::FileSystem::*;

@@ -1,54 +1,41 @@
-// Stub: the functions of server/projects other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// Projects: a folder with several chats that work at the same time (shared/projects). Each project is one file in
+// data/projects/. A chat of a project works in the project's folder itself, or in a git worktree of its own (a copy
+// on a branch of its own, in data/worktrees/<project>/<chat>), whose work is later merged back or thrown away.
+//
+//   GET    /api/projects                   every project with its chats, as the left bar lists them
+//   GET    /api/projects/:id               one, with what it keeps
+//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?, folders?, hide?, office?}
+//   DELETE /api/projects/:id               (its chats stay; worktrees are left as they are)
+//   POST   /api/projects/:id/chats {model?, allow?, place?, title?, text?}   a new chat; with `text` its first turn starts
+//   GET    /api/projects/:id/chats/:chatId/diff          what a worktree chat changed since it started
+//   POST   /api/projects/:id/chats/:chatId/merge         its work into the project's folder; the worktree goes
+//   POST   /api/projects/:id/chats/:chatId/discard       the worktree and its work go
+//   GET    /api/projects/:id/view   PUT (ProjectLayout)  how the person left the project's page
+//   /api/projects/:id/tests…                             the project's tests (code/tests_run, shared/tests)
+//   POST   /api/projects/:id/office/suggest {model}      rooms for its office, as a model would divide it (office)
+//
+// Git is only ever run in the project's folder and in data/worktrees, and nothing outside those is changed.
+//
+// The parts: store, summary, layout, edit (the projects themselves), chats, git, worktrees and merge (their chats and
+// their work), and routes.
+mod chats;
+mod common;
+mod delete;
+mod edit;
+mod git;
+mod kept;
+mod layout;
+mod merge;
+mod routes;
+mod store;
+mod summary;
+#[cfg(test)]
+mod tests;
+mod worktrees;
 
-#[derive(Clone, Debug, Default)]
-pub struct NewChat {
-    pub model: Option<String>,
-    pub allow: Option<CodeAllow>,
-    pub worktree: bool,
-    pub title: Option<String>,
-    pub started_by: Option<String>,
-}
-#[derive(Clone, Debug, Default)]
-pub struct Git {
-    pub ok: bool,
-    pub out: String,
-    pub err: String,
-}
-/// Its id.
-pub async fn new_project_chat(project_id: &str, o: NewChat) -> Res<String> {
-    todo!()
-}
-pub fn project_list() -> Vec<Project> {
-    todo!()
-}
-pub fn make_project(folder: &str, name: &str) -> Res<Project> {
-    todo!()
-}
-pub fn rename_project(id: &str, name: &str) -> Res<Project> {
-    todo!()
-}
-/// A chat in code mode that's in no project: into the one on its folder (made when there's none).
-pub async fn chat_to_project(chat_id: &str) -> Res<Project> {
-    todo!()
-}
-pub async fn git(cwd: &str, args: &[&str], env: &[(&str, &str)], timeout: Option<u64>) -> Git {
-    todo!()
-}
-/// `-c user.name=…` for a folder whose git doesn't know who commits.
-pub async fn who(cwd: &str) -> Vec<String> {
-    todo!()
-}
-pub async fn delete_chat_fully(chat_id: &str) -> Res {
-    todo!()
-}
-pub async fn handle_projects(req: &Rc<Req>) -> Handled {
-    todo!()
-}
-pub fn read_project(id: &str) -> Option<Project> {
-    todo!()
-}
+pub use chats::{NewChat, new_project_chat};
+pub use delete::delete_chat_fully;
+pub use edit::{chat_to_project, make_project, project_list, rename_project};
+pub use git::{Git, git, who};
+pub use routes::handle_projects;
+pub use store::read_project;

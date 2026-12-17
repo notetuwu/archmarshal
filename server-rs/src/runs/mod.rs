@@ -26,6 +26,8 @@ pub use access::{
     turn_by_person, watch_run,
 };
 pub use events::helpers_in;
+#[cfg(test)]
+pub(crate) use events::keep as keep_for_test;
 pub use inbox::Inbox;
 pub use routes::handle_runs;
 pub use start::start_run;

@@ -12,6 +12,7 @@ str_enum! {
 }
 /// One thing that has to be true for the work to be done.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LoopItem {
     pub id: String,
     pub text: String,
@@ -29,6 +30,7 @@ pub struct LoopItem {
 }
 /// An automatic check of a round: no opinion in it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LoopCheck {
     pub name: String,
     pub ok: bool,
@@ -57,6 +59,7 @@ pub struct Verdict {
 /// One round: the builder worked, its work was committed, checked, looked at, and (some rounds) judged.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(default)]
 pub struct LoopRound {
     pub n: i64,
     pub started_at: i64,
@@ -97,6 +100,7 @@ str_enum! {
 /// A chat's loop: kept in the chat (Chat.loop), so it survives a restart of the server.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(default)]
 pub struct LoopState {
     /// What was asked, as the person wrote it (and, when it was sharpened first, as it was sent).
     pub goal: String,

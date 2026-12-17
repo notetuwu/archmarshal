@@ -33,3 +33,6 @@ pub mod types;
 pub mod update;
 pub mod voice_names;
 pub mod voicetext;
+
+#[cfg(test)]
+mod from_ts_tests;

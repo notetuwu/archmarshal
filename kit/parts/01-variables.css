@@ -1,0 +1,64 @@
+/* Archmarshal's kit: the look every app shares. The variables, the form controls and buttons, the small parts, the
+   frame of an app's page, the chat (wide on a page of its own, small as a panel beside the content) with its message
+   box, and the cards. docs/ui.md says when to use what.
+
+   This file lives in Archmarshal (kit/kit.css), which uses it itself. An app copies it WHOLE and unchanged (as
+   src/kit.css), imports it before its own stylesheet, and puts only what is its own in that. To change something
+   here, change it in Archmarshal and copy the file again.
+
+   It is built from Archmarshal's kit/parts/*.css by `npm run kit`: edit those parts there, never this file. */
+
+/* ---- The variables. Inside Archmarshal its theme sets them; these are the values an app has on its own: the trip
+   planner's dark colours, or its light ones when the system is light. ---- */
+:root {
+  --bg: #121212;
+  --sidebar: #0c0c0d;
+  --panel: #1b1b1c;
+  --field: #232325;
+  --ink: #ececea;
+  --muted: #a09d98;
+  --line: #2e2e30;
+  --line-strong: #414144;
+  --hover: #262628;
+  --accent: #ff5c74;
+  --accent-ink: #1b0a0d;
+  --accent-soft: #3a1d23;
+  --ok: #6cc890;
+  --ok-soft: #19301f;
+  --warn: #e6a640;
+  --focus: rgba(255, 92, 116, 0.35);
+  --shadow: none;
+  --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.5);
+  --radius: 8px;
+  --radius-lg: calc(var(--radius) * 1.5);
+  --radius-box: min(22px, calc(var(--radius) * 2.25));
+  --control-h: 36px;
+  --pad: 1;
+  --font: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-size: 14px;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-scheme]) {
+    --bg: #f4f4f2;
+    --sidebar: #ebeae6;
+    --panel: #ffffff;
+    --field: #fafaf9;
+    --ink: #1c1b1a;
+    --muted: #6b6864;
+    --line: #e3e1dd;
+    --line-strong: #cfccc6;
+    --hover: #f0efec;
+    --accent: #c8102e;
+    --accent-ink: #ffffff;
+    --accent-soft: #f6dadf;
+    --ok: #217a49;
+    --ok-soft: #dcefe4;
+    --warn: #b26a00;
+    --focus: rgba(200, 16, 46, 0.28);
+    --shadow: 0 1px 2px rgba(20, 18, 15, 0.04), 0 2px 10px rgba(20, 18, 15, 0.04);
+    --shadow-pop: 0 8px 28px rgba(20, 18, 15, 0.16);
+    color-scheme: light;
+  }
+}

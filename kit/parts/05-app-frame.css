@@ -1,0 +1,167 @@
+/* ---- The frame of an app's page: its places down the left, what's being worked on beside them, and (when asked
+   for) the chat at the right. Nothing here scrolls as a whole: each part scrolls by itself. ---- */
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+}
+.app.chatting {
+  grid-template-columns: 204px minmax(0, 1fr) minmax(300px, 370px);
+}
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 8px 10px 10px;
+}
+.app-nav .fill {
+  flex: 1;
+  min-height: 8px;
+}
+.app-nav hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 7px 4px;
+  width: auto;
+}
+/* The app's name: only when it runs on its own (inside Archmarshal the bar above the page says it). */
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 10px 12px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex: none;
+}
+.app-brand .lucide {
+  font-size: 17px;
+}
+/* The one main action, at the top of the bar (with .btn.primary). */
+.app-write {
+  height: 42px;
+  border-radius: var(--radius-lg);
+  justify-content: flex-start;
+  padding: 0 16px;
+  margin-bottom: 10px;
+  font-size: 1em;
+  flex: none;
+}
+.app-place {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 34px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  font-size: 0.93em;
+  flex: none;
+}
+.app-place:hover {
+  background: var(--hover);
+}
+.app-place.on {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.app-place > .lucide {
+  color: var(--muted);
+  font-size: 16px;
+}
+.app-place.on > .lucide {
+  color: var(--accent);
+}
+.app-place > span:not(.count) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+/* A list beside what is being looked at: a box with a head (a title, a count, icon buttons at its end) and rows. */
+.app-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--sidebar);
+  overflow: hidden;
+}
+.app-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.86em;
+  color: var(--muted);
+  min-height: 40px;
+  flex: none;
+}
+.app-list-head b {
+  color: var(--ink);
+  font-size: 1.1em;
+}
+.app-items {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px 12px;
+  gap: 1px;
+}
+.app-item {
+  display: grid;
+  padding: calc(9px * var(--pad)) 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  flex: none;
+}
+.app-item:hover {
+  background: var(--hover);
+}
+.app-item.on {
+  background: var(--accent-soft);
+}
+.app-item > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-item b {
+  font-weight: 600;
+}
+.app-item small {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.app > .chat-panel {
+  margin: 10px 14px 0 6px;
+}

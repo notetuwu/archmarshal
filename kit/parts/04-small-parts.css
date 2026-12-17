@@ -1,0 +1,91 @@
+/* ---- The small parts ---- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin: 14px 0 6px;
+}
+.tabs button {
+  border: 0;
+  background: none;
+  padding: 9px 12px;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs button.on {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  padding: calc(14px * var(--pad)) 16px;
+  display: grid;
+  gap: 12px;
+}
+.box + .box {
+  margin-top: 12px;
+}
+.box-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.box-head b {
+  font-size: 1.02em;
+}
+.box-head .fill {
+  flex: 1;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86em;
+  color: var(--muted);
+}
+.state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.state.up::before {
+  background: var(--ok);
+}
+.state.down::before {
+  background: var(--warn);
+}
+.box-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.box.inset {
+  background: var(--field);
+  box-shadow: none;
+}
+.empty {
+  color: var(--muted);
+  padding: 30px 0;
+  text-align: center;
+}
+/* A number beside a name (unread, to check). */
+.count {
+  font-size: 0.78em;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 0 6px;
+  min-width: 18px;
+  text-align: center;
+  line-height: 18px;
+  flex: none;
+}

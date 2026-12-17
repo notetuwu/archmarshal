@@ -1,0 +1,187 @@
+/* ---- The page, text, form controls and buttons ---- */
+[hidden] {
+  display: none !important;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--font-size)/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--accent);
+}
+svg.lucide {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+/* (Laid over what's there, and stronger than --accent-soft: one's own messages are on that, where it couldn't be seen.) */
+::selection {
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+h1 {
+  font-size: 1.45em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 0 0 4px;
+}
+h2 {
+  font-size: 0.82em;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+  margin: calc(26px * var(--pad)) 0 10px;
+  font-weight: 700;
+}
+p.lead {
+  color: var(--muted);
+  margin: 0 0 8px;
+  max-width: 70ch;
+}
+.muted {
+  color: var(--muted);
+}
+label.field {
+  display: grid;
+  gap: 5px;
+  font-size: 0.86em;
+  color: var(--muted);
+  font-weight: 500;
+  min-width: 0;
+}
+label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+input,
+select {
+  height: var(--control-h);
+}
+textarea {
+  padding: 8px 10px;
+  resize: vertical;
+  min-height: 64px;
+  line-height: 1.45;
+}
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--line-strong);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.6;
+}
+select {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) 50%,
+    calc(100% - 11px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+select option,
+select optgroup {
+  background: var(--panel);
+  color: var(--ink);
+}
+input[type="range"] {
+  padding: 0;
+  height: 20px;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  box-shadow: none;
+}
+input[type="color"] {
+  width: 34px;
+  height: 34px;
+  padding: 2px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  flex: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: var(--control-h);
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.93em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    filter 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+a.btn {
+  text-decoration: none;
+}
+.btn:hover {
+  background: var(--hover);
+}

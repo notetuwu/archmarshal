@@ -1,0 +1,187 @@
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.btn.primary:hover {
+  filter: brightness(1.08);
+}
+.btn.small {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.86em;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.86em;
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: calc(var(--radius) - 1px);
+  font-size: 15px;
+}
+.icon-btn:hover,
+.icon-btn.on {
+  background: var(--hover);
+  color: var(--ink);
+}
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--field);
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  padding: 0 12px;
+  height: calc(var(--control-h) - 2px);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+.seg button.on {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.fill {
+  flex: 1;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.warn {
+  color: var(--warn);
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Tick boxes and radio buttons are drawn (the browser's own are tiny and take the text field's look): the trip planner's. */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  display: inline-grid;
+  place-content: center;
+  vertical-align: -4px;
+  cursor: pointer;
+  background: var(--field);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.1s;
+}
+input[type="checkbox"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--accent-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+  transform: scale(0);
+  transition: transform 0.14s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+input[type="checkbox"]:hover,
+label:hover > input[type="checkbox"] {
+  border-color: var(--accent);
+}
+input[type="checkbox"]:focus {
+  box-shadow: none;
+}
+input[type="checkbox"]:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+input[type="checkbox"]:active {
+  transform: scale(0.9);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  display: inline-grid;
+  place-content: center;
+  vertical-align: -3px;
+  cursor: pointer;
+  background: var(--field);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+input[type="radio"]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform 0.12s;
+}
+input[type="radio"]:checked {
+  border-color: var(--accent);
+}
+input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+input[type="radio"]:focus {
+  box-shadow: none;
+}
+input[type="radio"]:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus);
+}

@@ -1,0 +1,83 @@
+.side-hints button span {
+  flex: 1;
+  min-width: 0;
+}
+.side-hints button .lucide {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  opacity: 0;
+  translate: -4px 0;
+  transition:
+    opacity 0.15s,
+    translate 0.15s,
+    color 0.15s;
+}
+.side-hints button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.side-hints button:hover:not(:disabled) .lucide {
+  opacity: 1;
+  translate: 0 0;
+  color: var(--accent);
+}
+.side-hints button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.chat.side .chat-foot {
+  padding: 6px 10px 10px;
+}
+.chat.side .chat-foot .cp-box {
+  width: 100%;
+}
+.chat.side .rc-msg {
+  font-size: 0.95em;
+}
+.chat.side {
+  min-width: 0;
+}
+.chat.side .cp-ring span {
+  display: none;
+}
+.chat.side .model-btn {
+  max-width: 100%;
+}
+/* The box measures itself: when it's tight, the ring and the thinking word go first, so the model's name keeps room. */
+.chat.side .cp-tools {
+  container-type: inline-size;
+  width: 100%;
+}
+.chat.side .cp-box {
+  width: 100%;
+  box-sizing: border-box;
+}
+.chat.side .chat-foot {
+  align-self: stretch;
+}
+.chat.side .model-btn {
+  min-width: 50px;
+}
+@container (max-width: 300px) {
+  .cp-tools > .cx-wrap {
+    display: none;
+  }
+  .cp-keep .cp-label {
+    display: none !important;
+  }
+  .cp-keep {
+    width: 30px !important;
+    padding: 0 !important;
+  }
+}
+/* The panel is narrower than the menu and cuts off what leaves it: here the menu spans the tools row instead. */
+.chat.side .menu-wrap {
+  position: static;
+}
+.chat.side .cp-tools .menu {
+  right: 0;
+  left: auto;
+  width: auto;
+  max-width: none;
+}

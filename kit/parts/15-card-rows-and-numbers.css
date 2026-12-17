@@ -1,0 +1,139 @@
+.mail-text {
+  margin: 0;
+  padding: 14px 16px;
+  border-top: 1px solid var(--line);
+  max-height: 340px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.93em;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--ink) 85%, var(--muted));
+  background: var(--field);
+}
+/* A person as a round badge (a sender, in a card's rows and in Mail). */
+.avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.78em;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.avatar.big {
+  width: 40px;
+  height: 40px;
+  font-size: 0.95em;
+}
+.stays li.faced {
+  grid-template-columns: 30px 1fr;
+  gap: 12px;
+}
+.row-top b.quiet {
+  font-weight: 500;
+}
+.row-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stays li.faced small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stays li.faced > div {
+  min-width: 0;
+}
+.card-head code {
+  font:
+    0.9em ui-monospace,
+    Consolas,
+    monospace;
+}
+/* A card's big numbers, and its amounts as bars. */
+.money-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.money-grid .stat {
+  padding: calc(12px * var(--pad)) 16px;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+}
+.money-grid .stat + .stat {
+  border-left: 1px solid var(--line);
+}
+.money-grid small {
+  color: var(--muted);
+  font-size: 0.78em;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-weight: 700;
+}
+.money-grid b {
+  font-size: 1.25em;
+  letter-spacing: -0.01em;
+}
+.money-grid b.pay {
+  font-size: 1em;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.money-grid b.pay span {
+  margin-left: auto;
+  color: var(--accent);
+}
+.money-grid span {
+  font-size: 0.86em;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 130px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 0.9em;
+}
+.bar span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar i {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--field);
+  overflow: hidden;
+}
+.bar em {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.bar b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .money-grid {
+    grid-template-columns: 1fr;
+  }
+  .money-grid .stat + .stat {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}

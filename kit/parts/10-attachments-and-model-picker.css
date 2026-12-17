@@ -1,0 +1,178 @@
+.cp-mode-foot {
+  padding: 7px 8px 4px;
+  border-top: 1px solid var(--line);
+  margin-top: 2px;
+  font-size: 0.78em;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.cp-box.over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+/* What's attached to the message being written, above the text. */
+.cp-attach {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 2px 0 4px;
+}
+.cp-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 26px 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  font-size: 0.84em;
+  max-width: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cp-file.pic {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 10px;
+}
+.cp-file.pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cp-file button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 11px;
+}
+.cp-file:not(.pic) button {
+  top: 5px;
+}
+.cp-note {
+  font-size: 0.82em;
+  color: var(--warn);
+  flex-basis: 100%;
+}
+.sent-files {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.sent-files img {
+  max-width: 220px;
+  max-height: 180px;
+  border-radius: 8px;
+  display: block;
+}
+
+/* The model picker: a quiet button, and a menu that opens above or below it. */
+.menu-wrap {
+  position: relative;
+  min-width: 0;
+}
+.model-btn {
+  max-width: 260px;
+  padding: 0 8px 0 9px;
+}
+.model-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-btn .lucide {
+  width: 14px;
+  height: 14px;
+  opacity: 0.8;
+  transition: rotate 0.15s;
+}
+.model-btn.open {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.model-btn.open .lucide {
+  rotate: 180deg;
+}
+/* --menu-room and --menu-left are set by the menu itself when it opens: the room on the side it opens to, and a shift
+   back when it is wider than the space to its right, so it never leaves the window or scrolls the page sideways. */
+.menu {
+  position: absolute;
+  left: var(--menu-left, 0px);
+  z-index: 40;
+  width: 320px;
+  max-width: calc(100vw - 40px);
+  max-height: var(--menu-room, none);
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: default;
+}
+.menu.up {
+  bottom: calc(100% + 8px);
+}
+.menu.down {
+  top: calc(100% + 8px);
+}
+.menu-find {
+  height: 32px;
+  font-size: 0.9em;
+  flex: none;
+}
+/* One column fixed to the list's width: a long name cuts with dots in its row, never widens the list or scrolls it sideways. */
+.menu-list {
+  max-height: min(340px, 46vh);
+  min-height: 0;
+  overflow: auto;
+  overflow-x: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.menu-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 9px 4px;
+  font-size: 0.72em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.menu-head > span,
+.menu-head > small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-head small {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  font-size: 1.1em;
+  opacity: 0.85;
+}

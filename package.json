@@ -12,7 +12,8 @@
     "live": "node scripts/live.mjs",
     "package": "node scripts/package.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "kit": "node scripts/build-kit.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

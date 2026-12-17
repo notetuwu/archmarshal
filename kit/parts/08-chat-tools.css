@@ -1,0 +1,186 @@
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88em;
+  color: var(--muted);
+}
+.tool .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tool .badge .lucide {
+  color: var(--accent);
+}
+.tool.error .badge .lucide {
+  color: var(--warn);
+}
+.tool .note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md a[href] {
+  color: var(--accent);
+}
+.row-top b a {
+  color: inherit;
+  text-decoration: none;
+}
+.row-top b a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.msg-error {
+  color: var(--warn);
+  font-size: 0.92em;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.dots::after {
+  content: "…";
+  animation: dots 1.2s steps(4, end) infinite;
+  display: inline-block;
+  width: 1.2em;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+@keyframes dots {
+  from {
+    width: 0;
+  }
+}
+
+/* The message box: the trip planner's. */
+.cp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px 6px 12px;
+  cursor: text;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-box);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.18),
+    0 0 0 1px var(--line);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.cp-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.cp-box textarea {
+  width: 100%;
+  min-height: 26px;
+  max-height: 200px;
+  height: 26px;
+  padding: 3px 0;
+  margin: 0;
+  resize: none;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  line-height: 20px;
+  font-size: 0.97em;
+}
+.cp-box textarea:focus,
+.cp-box textarea:hover {
+  border: 0;
+  box-shadow: none;
+}
+.cp-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  position: relative;
+}
+.cp-tools-fill {
+  flex: 1;
+  align-self: stretch;
+}
+.cp-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.86em;
+  cursor: pointer;
+  margin: 0;
+}
+.cp-tool:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.cp-tool .lucide {
+  width: 16px;
+  height: 16px;
+}
+.cp-tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cp-tool {
+  white-space: nowrap;
+}
+/* How full the model's context is: a ring that fills, and summarizes the older messages when clicked. */
+.cp-ring {
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.cp-ring .ring {
+  width: 16px;
+  height: 16px;
+}
+.cp-ring .ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+.cp-ring .ring .track {
+  stroke: var(--line-strong);
+}
+.cp-ring .ring .used {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.cp-ring.full {
+  color: var(--warn);
+}
+.cp-ring.full .ring .used {
+  stroke: var(--warn);
+}
+.cp-ring:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

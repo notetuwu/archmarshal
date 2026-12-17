@@ -1,0 +1,154 @@
+@media (max-width: 1250px) {
+  .app,
+  .app.chatting {
+    grid-template-columns: 58px minmax(0, 1fr);
+  }
+  .app.chatting > .chat-panel {
+    position: absolute;
+    top: 10px;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    width: min(380px, calc(100% - 28px));
+    z-index: 5;
+    box-shadow: var(--shadow-pop);
+  }
+  .app-nav {
+    padding: 10px 8px;
+    align-items: center;
+  }
+  .app-place > span,
+  .app-write span,
+  .app-brand span {
+    display: none;
+  }
+  .app-place,
+  .app-write {
+    width: 40px;
+    height: 40px;
+    min-height: 0;
+    padding: 0;
+    justify-content: center;
+    position: relative;
+  }
+  .app-place > .count {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: -2px;
+    font-size: 10px;
+    line-height: 15px;
+    min-width: 15px;
+    padding: 0 4px;
+  }
+  .app-brand {
+    padding: 2px 0 12px;
+  }
+}
+
+/* ---- Glass: with a background picture set in Archmarshal, the surfaces are see-through and what floats over the page
+   blurs what's behind it (--glass from the theme; none without a picture, and none on an app's own). ---- */
+dialog.dialog,
+.menu,
+.toast {
+  backdrop-filter: var(--glass, none);
+}
+
+/* ---- A window over the page: the browser's own <dialog class="dialog">, opened with showModal(). ---- */
+dialog.dialog {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  padding: 0;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+}
+dialog.dialog.wide {
+  width: min(640px, calc(100vw - 32px));
+}
+dialog.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+dialog.dialog:focus {
+  outline: none;
+}
+.dialog-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  max-height: calc(100vh - 50px);
+  overflow: auto;
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.dialog-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.25em;
+}
+.dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  flex: none;
+}
+/* The button of an action that deletes or loses something ("Delete", "Discard"): the primary, in --warn. */
+.btn.primary.danger {
+  background: var(--warn);
+  color: var(--accent-ink);
+}
+
+/* ---- "Done", said at the bottom of the page: a pill, with Undo in it wherever that's possible. As a popover
+   (popover="manual", shown again whenever one is added) it also shows over an open dialog. ---- */
+.toasts {
+  position: fixed;
+  inset: auto auto 18px 50%;
+  translate: -50% 0;
+  z-index: 60;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: min(560px, calc(100% - 24px));
+  pointer-events: none;
+}
+.toasts[popover]:not(:popover-open) {
+  display: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: var(--radius-box);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-pop);
+  font-size: 0.93em;
+  pointer-events: auto;
+}
+.toast.warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line-strong));
+}
+.toast > .lucide {
+  flex: none;
+  color: var(--ok);
+}
+.toast.warn > .lucide {
+  color: var(--warn);
+}

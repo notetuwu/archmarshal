@@ -1,0 +1,189 @@
+/* The usage warning at the top of the chat's message box (a limit nearly or fully used). */
+.cp-usage {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: -8px -8px 4px -12px;
+  padding: 10px 10px 9px 14px;
+  cursor: default;
+  font-size: 0.92em;
+  border-radius: calc(var(--radius-box) - 1px) calc(var(--radius-box) - 1px) 0 0;
+  background: color-mix(in srgb, var(--warn) 16%, var(--field));
+  color: color-mix(in srgb, var(--warn) 55%, var(--ink));
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+}
+.cp-usage.out {
+  background: color-mix(in srgb, #e5484d 18%, var(--field));
+  color: color-mix(in srgb, #e5484d 45%, var(--ink));
+  border-bottom-color: color-mix(in srgb, #e5484d 40%, transparent);
+}
+.cp-usage > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+}
+.cp-usage > span {
+  flex: 1;
+  min-width: 0;
+}
+.cp-usage a {
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.cp-usage a svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.cp-usage button {
+  flex: none;
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+}
+.cp-usage button:hover {
+  opacity: 1;
+}
+.cp-usage button svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---- The small chat: a panel beside the content, with a bar on top that names it and closes it ---- */
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--sidebar);
+  overflow: hidden;
+}
+.chat-panel-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 4px 6px 4px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.chat-panel-top b {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.92em;
+}
+.chat-panel-top b .lucide {
+  color: var(--accent);
+}
+.chat-panel-top .fill {
+  flex: 1;
+}
+.chat.side .chat-log {
+  padding: 12px 12px 6px;
+}
+.cp-mode {
+  white-space: nowrap;
+}
+/* Beside Mail there's little room: the mode buttons show only their icons (the tooltip says the rest). */
+.chat.side .cp-label {
+  display: none;
+}
+.chat.side .cp-mode {
+  width: 30px;
+  padding: 0;
+}
+.chat.side .cp-chev {
+  display: none;
+}
+/* (How much it thinks stays readable: a word of four letters at most.) */
+.chat.side .cp-keep {
+  width: auto;
+  padding: 0 7px;
+}
+.chat.side .cp-keep .cp-label {
+  display: inline;
+}
+.chat.side .cp-tools {
+  gap: 2px;
+}
+.chat.side .model-btn {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.chat.side .cp-box {
+  box-shadow: none;
+  border-radius: 16px;
+  padding: 8px 8px 6px 12px;
+}
+.chat.side .cp-box:not(:focus-within) {
+  border-color: var(--line);
+}
+.chat.side .cp-focus {
+  max-width: 100%;
+}
+/* An empty chat beside Mail: a short intro and the suggestions, sitting just above the message box. */
+.chat-log.side-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.side-hints {
+  display: grid;
+  gap: 8px;
+  padding: 6px 2px 4px;
+  font-size: 0.92em;
+}
+.side-intro {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-bottom: 8px;
+  line-height: 1.45;
+}
+.side-intro b {
+  font-size: 1.08em;
+}
+.side-intro i {
+  font-style: normal;
+  color: var(--ink);
+}
+.side-badge {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 6px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.side-badge .lucide {
+  width: 17px;
+  height: 17px;
+}
+.side-hints button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--field) 60%, transparent);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 9px 10px 9px 13px;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}

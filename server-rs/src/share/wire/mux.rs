@@ -218,7 +218,11 @@ async fn write_all(output: impl AsyncWrite + Unpin, mut rx: mpsc::UnboundedRecei
 async fn read_all(mut input: impl AsyncRead + Unpin, mux: &Mux, max: u32, other: Other) -> Res {
     let mut head = [0u8; 9];
     loop {
-        input.read_exact(&mut head).await?;
+        // (The other side gone between two frames: the end, not an error.)
+        match input.read_exact(&mut head).await {
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
+            r => r?,
+        };
         let chan = u32::from_le_bytes([head[1], head[2], head[3], head[4]]);
         let len = u32::from_le_bytes([head[5], head[6], head[7], head[8]]);
         if len > max || !(DATA..=MSG).contains(&head[0]) {

@@ -112,7 +112,16 @@ impl Locked {
         }
     }
 }
+#[cfg(test)]
+thread_local! {
+    /// Tests: the program the real helpers are started from (a test program can't be one: libtest writes on its output).
+    pub static TEST_EXE: RefCell<Option<std::path::PathBuf>> = const { RefCell::new(None) };
+}
 pub async fn start_locked(program: Program, o: LockOpts) -> Res<Rc<Locked>> {
+    #[cfg(test)]
+    if let Some(exe) = TEST_EXE.with_borrow(Clone::clone) {
+        return start_as(&exe, &["--locked", program.name()], program.name(), o);
+    }
     let exe = std::env::current_exe()?;
     start_as(&exe, &["--locked", program.name()], program.name(), o)
 }

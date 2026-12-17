@@ -25,6 +25,8 @@ pub mod page;
 pub mod server;
 pub mod state;
 pub mod store;
+#[cfg(test)]
+mod tests;
 pub mod tokens;
 pub mod tries;
 pub mod upload_names;

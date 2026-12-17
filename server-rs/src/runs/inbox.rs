@@ -78,7 +78,8 @@ impl Inbox {
         self.interrupt.replace(Some(interrupt));
         let waiting = self.queue();
         for q in waiting {
-            if !self.handed.borrow().contains(&q.id) && hand(&q) {
+            let given = self.handed.borrow().contains(&q.id);
+            if !given && hand(&q) {
                 self.handed.borrow_mut().insert(q.id);
             }
         }
@@ -108,7 +109,8 @@ impl Inbox {
         if !self.has(id) {
             return false;
         }
-        if self.handed.borrow().contains(id) && !self.back(id).await {
+        let handed = self.handed.borrow().contains(id);
+        if handed && !self.back(id).await {
             return false;
         }
         if !self.has(id) {

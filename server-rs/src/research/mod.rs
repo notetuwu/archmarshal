@@ -186,7 +186,8 @@ pub async fn run_research(r: Run) -> Res<String> {
             notes_by_source(&live, &notes.borrow(), each)
         ));
     }
-    let n = notes.borrow();
+    // (Taken out: no borrow is held while the report is written.)
+    let n = notes.take();
     write_report(&r, Report { live: &live, s: &s, asked: &asked, today: &today, notes: &n, notes_chars }).await?;
     Ok(String::new())
 }

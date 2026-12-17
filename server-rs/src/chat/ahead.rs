@@ -67,9 +67,15 @@ pub async fn read_ahead(b: &Value) -> Res<String> {
         return Ok(String::new());
     }
     AHEAD.with_borrow_mut(|a| a.busy = true);
-    let did = warm(&id, talk, found).await;
-    AHEAD.with_borrow_mut(|a| a.busy = false);
-    Ok(did)
+    // (As a `finally`: not busy any more however it ends.)
+    struct Done;
+    impl Drop for Done {
+        fn drop(&mut self) {
+            AHEAD.with_borrow_mut(|a| a.busy = false);
+        }
+    }
+    let _done = Done;
+    Ok(warm(&id, talk, found).await)
 }
 
 async fn warm(id: &str, talk: crate::talk::TalkTurn, found: crate::ai::Found) -> String {

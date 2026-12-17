@@ -79,7 +79,6 @@ impl W {
 }
 
 #[test]
-#[ignore = "needs code (the review's models and tests_run's runs) to be merged; run with --ignored once they are"]
 fn the_git_tools() {
     let _data = crate::store::testing::folder();
     let tmp = tempfile::tempdir().unwrap();

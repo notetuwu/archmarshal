@@ -3,15 +3,16 @@
 // offered to a model. Where a new folder may be made is checked in wheres.rs, before the person is asked and again
 // before it's made.
 mod make;
+mod places;
 
 use super::project_pick::{changed, known, made_of, pick, str, text};
 use super::tools::*;
-use super::wheres::natural_places;
 use crate::base::*;
 use crate::projects::{project_list, rename_project};
 use crate::refuse;
 use crate::runs::run_states;
 use crate::store::chat_info;
+use places::natural_places;
 use std::collections::HashMap;
 
 pub fn tools() -> Vec<OwnTool> {

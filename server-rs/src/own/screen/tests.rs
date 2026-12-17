@@ -86,7 +86,10 @@ async fn model_server(asked: Rc<RefCell<Vec<Value>>>, blind: Rc<Cell<bool>>) -> 
                 }
             };
             let reply = |status: &str, kind: &str, body: String| {
-                format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
             };
             let out = if !head.lines().next().unwrap_or("").contains("/chat/completions") {
                 reply("200 OK", "application/json", json!({ "data": [{ "id": "fake" }] }).to_string())
@@ -96,10 +99,17 @@ async fn model_server(asked: Rc<RefCell<Vec<Value>>>, blind: Rc<Cell<bool>>) -> 
                 let last = body["messages"].as_array().and_then(|m| m.last()).cloned().unwrap_or(Value::Null);
                 let pic = last["content"].is_array();
                 if pic && blind.get() {
-                    reply("400 Bad Request", "application/json", json!({ "error": { "message": "image input is not supported" } }).to_string())
+                    reply(
+                        "400 Bad Request",
+                        "application/json",
+                        json!({ "error": { "message": "image input is not supported" } }).to_string(),
+                    )
                 } else {
                     let said = js::text(&last["content"]);
-                    let look = last["role"] == "user" && !pic && said.contains("look") && !said.to_lowercase().contains("picture");
+                    let look = last["role"] == "user"
+                        && !pic
+                        && said.contains("look")
+                        && !said.to_lowercase().contains("picture");
                     let n = asked.borrow().len();
                     let delta = if look {
                         json!({ "tool_calls": [{ "index": 0, "id": format!("c{n}"), "type": "function", "function": { "name": "screen_look", "arguments": "{}" } }] })
@@ -155,7 +165,11 @@ fn how_the_picture_reaches_the_model() {
         turn("look").await;
         assert_eq!(pics(), ["PIC1", "PIC2"], "a few are kept, so what the model has read stays as it was");
         let a = asked.borrow();
-        assert_eq!(a.last().unwrap()["messages"][0]["content"], a[0]["messages"][0]["content"], "the instructions stay");
+        assert_eq!(
+            a.last().unwrap()["messages"][0]["content"],
+            a[0]["messages"][0]["content"],
+            "the instructions stay"
+        );
         drop(a);
         let shots = crate::store::read_chat(&id)
             .unwrap()

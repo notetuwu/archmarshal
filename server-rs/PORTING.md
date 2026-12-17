@@ -68,3 +68,7 @@ Each group has a git worktree and branch of its own: `C:\\Users\\lukas\\Document
 ## Parity requests
 
 Write `server-rs/parity/<your group>.json` as `parity/README.md` says: every route of yours, with good input, bad input, what's missing and what's refused. They're run against the Node server and the Rust one once everything is merged, so they are the real test of your part: be thorough (texts of errors included).
+
+## Working within the limits
+
+The person's plan has a limit on use, and an agent can be cut off at any moment. So: commit on your branch after every finished file or two (a one-line message, with the trailer), so that whoever goes on finds it. Start no agents of your own. Read a TypeScript file once, right before porting it; don't read other groups' code beyond the stubs you call. Keep command output short (`cargo check 2>&1 | grep -E '^(error|warning)' -A6 | head -60`). If `git log rust-server..` shows work of an earlier agent on your branch, go on from it: look at what's there against the list of TypeScript files, trust finished files, finish the half ones.

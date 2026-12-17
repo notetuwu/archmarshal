@@ -31,6 +31,17 @@ export function canCode(provider: Provider): boolean {
 /** The harness's own folder for everything that isn't the person's plan: no login, no settings, no memory of theirs. */
 const CONFIG = path.join(DATA, "code", "claude-config");
 
+/** How many tokens one answer of a local model may have, its thinking included, by the context it has. A file is written
+ *  in one answer: cut off in the middle it isn't written at all, and the model is only told its JSON is broken. (At 8192
+ *  for every context, 20 of 23 such failures seen until 2026-12-17 were answers cut off there.) */
+export const answerRoom = (context: number) => Math.min(32_000, Math.max(8192, Math.floor(context / 4)));
+/** The same for a model that drives the harness; undefined: one that isn't local, which has its own limit. */
+export function answerRoomOf(provider: Provider): number | undefined {
+  const how = howOf(provider),
+    ai = readSettings().ai;
+  return how === "strata" ? answerRoom(ai.strataCtx) : how === "ollama" ? answerRoom(ai.numCtx) : undefined;
+}
+
 /** The environment and the arguments that point the harness at this model. */
 export function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args: string[] } {
   const how = howOf(found.provider)!,
@@ -82,7 +93,7 @@ export function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args
       ANTHROPIC_BASE_URL: ai.strataUrl,
       ANTHROPIC_AUTH_TOKEN: "strata-local",
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.strataCtx),
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192",
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(answerRoom(ai.strataCtx)),
       // (It names a level in every request, "high" unless told otherwise, and that wins over the one Strata was started with.)
       CLAUDE_CODE_EFFORT_LEVEL: ai.codeEffort === "xhigh" ? "max" : ai.codeEffort === "off" ? "low" : ai.codeEffort,
     });
@@ -92,7 +103,7 @@ export function pointAt(found: CodeRun["found"]): { env: NodeJS.ProcessEnv; args
       ANTHROPIC_BASE_URL: found.provider.baseUrl,
       ANTHROPIC_AUTH_TOKEN: found.provider.apiKey || "ollama",
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(ai.numCtx),
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS: "8192",
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(answerRoom(ai.numCtx)),
     });
   return { env, args: [] };
 }

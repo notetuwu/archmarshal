@@ -1,5 +1,5 @@
 // mail_organize: conversations archived, binned, moved, marked as read or unread, starred.
-use super::ask::{Asked, ask_first};
+use super::ask::{Asked, as_run};
 use super::query::shown_list;
 use super::util::{plural, refused, text, writable};
 use super::{Help, saying};
@@ -7,6 +7,7 @@ use crate::apps::{LiveTool, ToolDone, tool};
 use crate::base::*;
 use crate::google::move_thread;
 use crate::mail_desk::{desk_command, desk_state};
+use crate::own::ask_first;
 use crate::shared::mail_desk::{DeskItem, DeskOrder};
 use crate::shared::protocol::ToolResult;
 
@@ -43,7 +44,9 @@ pub fn organize_tool(help: Help) -> LiveTool {
                 let all: Vec<&str> = ACTIONS.iter().map(|a| a.0).collect();
                 return Err(refused(format!("Say what to do: {}.", all.join(", "))));
             };
-            let text = ask_first(&help.own(&ctx), propose(&args, action, ask_as, done_as), ctx.ask.clone()).await?;
+            let a = args.clone();
+            let run = as_run(move || Box::pin(std::future::ready(propose(&a, action.clone(), ask_as, done_as))));
+            let text = ask_first("mail_organize", args, help.own(&ctx), run, ctx.ask.clone()).await?.text;
             Ok(ToolDone::from(ToolResult { text, ..Default::default() }))
         },
     );

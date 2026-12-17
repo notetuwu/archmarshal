@@ -25,7 +25,7 @@ fn describes_the_search() {
 }
 
 // ---- The tools against the made-up mailbox, with a stub of the page in place of Mail: it hears the commands and
-// keeps a compose window. (Conversation mode's change_confirm is own's: see ignored test below.)
+// keeps a compose window. (Conversation mode's yes is own's change_confirm.)
 use super::mail_app;
 use crate::apps::{AskPerson, LiveApp, RunContext, ToolDone};
 use crate::google::{FAKE_HERE, Outgoing, ThreadsAsked, fake, list_threads, send_mail};
@@ -263,7 +263,7 @@ fn finds_shows_writes_and_asks_before_sending() {
         let e = run(&app, "mail_send", json!({}), &c).await.unwrap_err();
         assert!(e.message.contains("No email is being written"), "{}", e.message);
 
-        // ---- In conversation mode: asked aloud, not sent (the yes is own's change_confirm)
+        // ---- In conversation mode: asked aloud, sent on the spoken yes
         let talk = mail_app(Kind::Talk);
         let tc = ctx(&chat.id, false);
         show_list("from:anna").await;
@@ -276,6 +276,20 @@ fn finds_shows_writes_and_asks_before_sending() {
         assert!(
             aloud.contains("Not done yet") && aloud.contains("Re: Dinner on Friday?") && fake::sent_log().len() == 1
         );
+        // The spoken yes: only in a message that came after the question, and then it's sent.
+        let own = crate::own::own_app(Kind::Talk, true, None, None);
+        let e = run(&own, "change_confirm", json!({ "allow": true }), &tc).await.unwrap_err();
+        assert!(e.message.contains("hasn't answered yet") && fake::sent_log().len() == 1, "{}", e.message);
+        let mut told = crate::store::read_chat(&chat.id).unwrap_or_else(|| chat.clone());
+        told.messages.push(crate::shared::types::ChatMessage {
+            role: crate::shared::types::Role::User,
+            text: Some("Yes, send it".into()),
+            at: crate::base::js::now() + 10,
+            ..Default::default()
+        });
+        crate::store::write_chat(&told).unwrap();
+        let sent = run(&own, "change_confirm", json!({ "allow": true }), &tc).await.unwrap().result.text;
+        assert!(sent.starts_with("Sent to") && fake::sent_log().len() == 2, "{sent}");
 
         // ---- Organising: asked too
         show_list("from:figma").await;

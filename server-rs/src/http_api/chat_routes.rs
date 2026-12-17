@@ -125,11 +125,16 @@ pub async fn chat_routes(req: &Rc<Req>) -> Handled {
     // (?model=…: with how full that model's context is with this chat.)
     if let Some(id) = one.as_deref().filter(|_| method == "GET") {
         let Some(c) = read_chat(id) else { return error(404, "No such chat") };
-        let mut v = serde_json::to_value(chat_for_page(&c))?;
-        if let Some(found) = crate::ai::find_model(&req.q("model")) {
-            v["context"] = json!(crate::chat::context_use(&c, &found.provider, None, None));
+        #[derive(serde::Serialize)]
+        struct Sent<'a> {
+            #[serde(flatten)]
+            chat: crate::shared::step_cut::PageChat<'a>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            context: Option<crate::shared::types::ContextUse>,
         }
-        return json(200, &v);
+        let context = crate::ai::find_model(&req.q("model"))
+            .map(|found| crate::chat::context_use(&c, &found.provider, None, None));
+        return json(200, &Sent { chat: chat_for_page(&c), context });
     }
     // One step's output and command in full, which the chat above was sent cut (shared::step_cut): from the turn that
     // runs now, else from the chat on disk.

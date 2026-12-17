@@ -339,7 +339,6 @@ fn a_start_refused() {
 }
 
 #[test]
-#[ignore = "needs code (workspace::used_folder, harness::can_code)"]
 fn a_start_on_a_project() {
     task::run(async {
         let data = testing::folder();

@@ -8,7 +8,11 @@ import type { ProjectTests } from "./tests";
 
 /** A project: its folder, its chats (newest first), and what a new chat in it starts with. Kept in data/projects/. */
 export interface Project {
-  id: string; name: string; folder: string; createdAt: number; updatedAt: number;
+  id: string;
+  name: string;
+  folder: string;
+  createdAt: number;
+  updatedAt: number;
   chats: string[];
   defaults: { model: string; allow: CodeAllow };
   /** Standing instructions every chat of the project is given (like a CLAUDE.md the person writes here). */
@@ -30,7 +34,20 @@ export interface Project {
 
 /** What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases
  *  and their backups. */
-export const DEFAULT_HIDE = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*_key", "**/*_key.pub", "**/id_rsa*", "**/id_ed25519*", "**/*.db", "**/*.sqlite", "**/*.sqlite3", "**/data/backups/**"];
+export const DEFAULT_HIDE = [
+  "**/.env",
+  "**/.env.*",
+  "**/*.pem",
+  "**/*.key",
+  "**/*_key",
+  "**/*_key.pub",
+  "**/id_rsa*",
+  "**/id_ed25519*",
+  "**/*.db",
+  "**/*.sqlite",
+  "**/*.sqlite3",
+  "**/data/backups/**",
+];
 
 /** Where a project's chat works: in the project's folder itself, or in a copy of its own (a git worktree on a branch
  *  of its own, under data/worktrees/), so chats that work at the same time don't change each other's files. */
@@ -39,16 +56,24 @@ export interface ChatPlace {
   /** The folder it works in (the project's, or its worktree's). */
   path: string;
   /** A worktree's branch, and the commit it started from. */
-  branch?: string; base?: string;
+  branch?: string;
+  base?: string;
   /** A worktree whose work went back into the project's folder ("merged"), or was thrown away. */
   ended?: "merged" | "discarded";
 }
 
 /** What a chat is doing, for the dots in the left bar and the project's list (Claude desktop's session states). */
 export type RunState = "idle" | "working" | "waiting" | "error";
-export interface HelperRun { id: string; name: string; state: "working" | "waiting" | "done" | "error"; doing?: string; since: number }
+export interface HelperRun {
+  id: string;
+  name: string;
+  state: "working" | "waiting" | "done" | "error";
+  doing?: string;
+  since: number;
+}
 export interface ChatRun {
-  chatId: string; state: RunState;
+  chatId: string;
+  state: RunState;
   /** In a few words, while working ("Editing src/app.ts", "Writing a Grep call"); why, when "error"; what it waits
    *  for, when "waiting" (an OK, an answer, a plan to approve). */
   doing?: string;
@@ -65,16 +90,28 @@ export interface ChatRun {
 
 /** GET /api/projects: every project, with its chats as the left bar lists them. */
 export interface ProjectSummary {
-  id: string; name: string; folder: string; updatedAt: number;
+  id: string;
+  name: string;
+  folder: string;
+  updatedAt: number;
   /** The project's other folders (Project.folders), when it has any. */
   folders?: { path: string; name?: string }[];
-  chats: { id: string; title: string; updatedAt: number; model?: string; place: ChatPlace; run: ChatRun; startedBy?: string; color: number;
+  chats: {
+    id: string;
+    title: string;
+    updatedAt: number;
+    model?: string;
+    place: ChatPlace;
+    run: ChatRun;
+    startedBy?: string;
+    color: number;
     /** The last thing said in it, as one line (its last paragraph): by the person ("user"), the model, or another chat;
      *  `cut`: that answer was cut off (the server stopped while it was written). */
     last?: { text: string; from: "user" | "assistant" | "chat"; at: number; cut?: boolean };
     /** The helpers (Claude's subagents) its turns of the last two weeks had, the latest last, at most 12: the office
      *  keeps them at their desks once the turn is over (ChatRun.helpers has them only while it runs). */
-    helpers?: { id: string; name: string; at: number }[] }[];
+    helpers?: { id: string; name: string; at: number }[];
+  }[];
 }
 
 /** How the person left a project's page, kept with the project (data/project-views/<id>.json) so it comes back the
@@ -151,7 +188,10 @@ export interface ProjectLayout {
 // marked `startedBy`. The person sees each of these calls as a step, and the started chat in the left bar.
 
 /** A message that came from another chat: how its turn's user message is marked (Chat.messages[].from). */
-export interface FromChat { chatId: string; title: string }
+export interface FromChat {
+  chatId: string;
+  title: string;
+}
 
 // ---- Messages sent while a chat works (the queue above the message box, as in Claude desktop) ----
 // The person can keep writing while a turn runs. What they send then waits in the chat's queue:
@@ -168,4 +208,9 @@ export interface FromChat { chatId: string; title: string }
 // The queue is part of ChatRun (`queue`), so /api/runs/watch says when it changes; and in the turn's events a message
 // that was picked up arrives as {type: "queued", id, text, images?} at the place in the answer where the model got it
 // (the page then shows it as a message of the person's in the middle of the answer, and drops it from the queue).
-export interface Queued { id: string; text: string; images?: { type: string; data: string }[]; at: number }
+export interface Queued {
+  id: string;
+  text: string;
+  images?: { type: string; data: string }[];
+  at: number;
+}

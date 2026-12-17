@@ -62,11 +62,24 @@ function script(name: string, text: string, env: Record<string, string>): Promis
   const file = path.join(os.tmpdir(), `archmarshal-${name}-${process.pid}.ps1`);
   fs.writeFileSync(file, text);
   return new Promise((resolve, reject) => {
-    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file], { windowsHide: true, timeout: 20_000, env: { ...process.env, ...env } }, (e, out, err) => {
-      fs.rm(file, { force: true }, () => {});
-      if (e) reject(new Error(String(err || e.message).trim().split("\n")[0].slice(0, 300)));
-      else resolve(String(out).trim().split(/\s+/).pop() || "");
-    });
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file],
+      { windowsHide: true, timeout: 20_000, env: { ...process.env, ...env } },
+      (e, out, err) => {
+        fs.rm(file, { force: true }, () => {});
+        if (e)
+          reject(
+            new Error(
+              String(err || e.message)
+                .trim()
+                .split("\n")[0]
+                .slice(0, 300),
+            ),
+          );
+        else resolve(String(out).trim().split(/\s+/).pop() || "");
+      },
+    );
   });
 }
 

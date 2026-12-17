@@ -5,7 +5,8 @@
 
 /** One thing that has to be true for the work to be done. */
 export interface LoopItem {
-  id: string; text: string;
+  id: string;
+  text: string;
   /** "open": not yet; "done": met, with `evidence`; "dropped": the person took it off the list. */
   state: "open" | "done" | "dropped";
   /** Why it counts as met (or what's still wrong with it), in a sentence, with what shows it (a test's name, a
@@ -18,11 +19,17 @@ export interface LoopItem {
 }
 
 /** An automatic check of a round: no opinion in it. */
-export interface LoopCheck { name: string; ok: boolean; /** What it found, cut to a few lines. */ detail?: string }
+export interface LoopCheck {
+  name: string;
+  ok: boolean;
+  /** What it found, cut to a few lines. */ detail?: string;
+}
 
 /** One round: the builder worked, its work was committed, checked, looked at, and (some rounds) judged. */
 export interface LoopRound {
-  n: number; startedAt: number; endedAt?: number;
+  n: number;
+  startedAt: number;
+  endedAt?: number;
   /** The commit of the round's work in the chat's copy ("" when it changed nothing). */
   commit?: string;
   /** Files changed, lines in and out. */
@@ -39,16 +46,16 @@ export interface LoopRound {
 }
 
 export type LoopStatus =
-  | "planning"   // writing the checklist
-  | "building"   // the builder's turn runs
-  | "checking"   // committing, automatic checks, screenshots
-  | "judging"    // the judge looks
-  | "waiting"    // a step wants the person's OK (a dangerous action): it goes on when that's answered
-  | "holding"    // the model crawls or isn't there (the card is busy): it waits and tries again by itself
-  | "paused"     // by the person
-  | "done"       // the judge says everything on the list is met
-  | "stopped"    // by the person, or a limit was reached (`why`)
-  | "failed";    // it can't go on (`why`)
+  | "planning" // writing the checklist
+  | "building" // the builder's turn runs
+  | "checking" // committing, automatic checks, screenshots
+  | "judging" // the judge looks
+  | "waiting" // a step wants the person's OK (a dangerous action): it goes on when that's answered
+  | "holding" // the model crawls or isn't there (the card is busy): it waits and tries again by itself
+  | "paused" // by the person
+  | "done" // the judge says everything on the list is met
+  | "stopped" // by the person, or a limit was reached (`why`)
+  | "failed"; // it can't go on (`why`)
 
 /** A chat's loop: kept in the chat (Chat.loop), so it survives a restart of the server and goes on from the round it
  *  was at. */
@@ -61,16 +68,21 @@ export interface LoopState {
   items: LoopItem[];
   rounds: LoopRound[];
   /** What it assumed where it would otherwise have asked, and the questions it keeps for the end. */
-  assumptions: string[]; questions: string[];
+  assumptions: string[];
+  questions: string[];
   /** The limits: rounds, minutes of work in all. And how often the judge looks (every n-th round; it always looks
    *  when the builder says it's done). */
-  maxRounds: number; maxMinutes: number; judgeEvery: number;
+  maxRounds: number;
+  maxMinutes: number;
+  judgeEvery: number;
   /** The models: who judges the rounds ("" = the builder's own model, in a fresh conversation each time), and who
    *  gives the final verdict before "done" ("" = the same as `judge`). */
-  judge: string; finalJudge: string;
+  judge: string;
+  finalJudge: string;
   /** Say only what's necessary (see Chat.quiet). */
   quiet: boolean;
-  startedAt: number; endedAt?: number;
+  startedAt: number;
+  endedAt?: number;
   /** Minutes of actual work so far (not the waiting). */
   workedMinutes: number;
   /** (Added by the loop.) Pause was asked while a step runs: it becomes "paused" when that step is through. */
@@ -85,9 +97,16 @@ export interface LoopState {
 
 /** POST /api/loop/start: a new chat of the project, in a separate copy, started on the ask. */
 export interface LoopStart {
-  project: string; text: string; model: string;
+  project: string;
+  text: string;
+  model: string;
   images?: { type: string; data: string }[];
-  maxRounds?: number; maxMinutes?: number; judgeEvery?: number; judge?: string; finalJudge?: string; quiet?: boolean;
+  maxRounds?: number;
+  maxMinutes?: number;
+  judgeEvery?: number;
+  judge?: string;
+  finalJudge?: string;
+  quiet?: boolean;
 }
 export const LOOP_DEFAULTS = { maxRounds: 12, maxMinutes: 240, judgeEvery: 2, quiet: true };
 

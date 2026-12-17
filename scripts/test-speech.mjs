@@ -14,17 +14,34 @@ const SAY = [
 ];
 fs.mkdirSync(folder, { recursive: true });
 const state = await (await fetch(`${base}/speech`)).json();
-if (!state.ready) { console.log("Reading aloud isn't set up: download it under Settings → Voice first."); process.exit(1); }
+if (!state.ready) {
+  console.log("Reading aloud isn't set up: download it under Settings → Voice first.");
+  process.exit(1);
+}
 for (const voice of voices.length ? voices : ["F1", "M1", ...(state.kokoro?.installed ? ["bm_george"] : [])]) {
   for (const [lang, text] of SAY) {
     const t = Date.now();
-    const r = await fetch(`${base}/speak`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice, lang }) });
-    if (!r.ok) { console.log(voice, lang, "failed:", (await r.json()).error); continue; }
-    const b = Buffer.from(await r.arrayBuffer()), rate = b.readUInt32LE(24), n = (b.length - 44) / 2;
+    const r = await fetch(`${base}/speak`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice, lang }),
+    });
+    if (!r.ok) {
+      console.log(voice, lang, "failed:", (await r.json()).error);
+      continue;
+    }
+    const b = Buffer.from(await r.arrayBuffer()),
+      rate = b.readUInt32LE(24),
+      n = (b.length - 44) / 2;
     let sum = 0;
-    for (let i = 0; i < n; i++) { const v = b.readInt16LE(44 + i * 2) / 32768; sum += v * v; }
+    for (let i = 0; i < n; i++) {
+      const v = b.readInt16LE(44 + i * 2) / 32768;
+      sum += v * v;
+    }
     const file = path.join(folder, `${voice}-${lang}.wav`);
     fs.writeFileSync(file, b);
-    console.log(`${voice} ${lang} (said by ${r.headers.get("x-speech-voice")}): ${(n / rate).toFixed(1)} s of sound in ${Date.now() - t} ms (loudness ${Math.sqrt(sum / n).toFixed(3)}) → ${file}`);
+    console.log(
+      `${voice} ${lang} (said by ${r.headers.get("x-speech-voice")}): ${(n / rate).toFixed(1)} s of sound in ${Date.now() - t} ms (loudness ${Math.sqrt(sum / n).toFixed(3)}) → ${file}`,
+    );
   }
 }

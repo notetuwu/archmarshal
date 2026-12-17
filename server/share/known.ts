@@ -10,15 +10,24 @@ import { cleanEmail } from "./store";
 
 const FILE = () => path.join(DATA, "drive-share-known.json");
 
-export interface KnownEmail { email: string; invited: number }
+export interface KnownEmail {
+  email: string;
+  invited: number;
+}
 
 function read(): KnownEmail[] {
   try {
     const s = JSON.parse(fs.readFileSync(FILE(), "utf8"));
-    return Array.isArray(s) ? s.filter((x): x is KnownEmail => !!x && typeof x.email === "string" && typeof x.invited === "number") : [];
-  } catch { return []; }
+    return Array.isArray(s)
+      ? s.filter((x): x is KnownEmail => !!x && typeof x.email === "string" && typeof x.invited === "number")
+      : [];
+  } catch {
+    return [];
+  }
 }
-function write(list: KnownEmail[]) { writeWhole(FILE(), JSON.stringify(list, null, 2)); }
+function write(list: KnownEmail[]) {
+  writeWhole(FILE(), JSON.stringify(list, null, 2));
+}
 
 /** Every address an invite was issued for, most recent first. */
 export const listKnown = (): KnownEmail[] => read().sort((a, b) => b.invited - a.invited);

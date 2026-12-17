@@ -17,9 +17,18 @@ function readAll(): DriveActivityEvent[] {
   try {
     const list = JSON.parse(fs.readFileSync(FILE(), "utf8"));
     return Array.isArray(list)
-      ? list.filter((e): e is DriveActivityEvent => !!e && typeof e.at === "number" && typeof e.drive === "string" && typeof e.rel === "string" && typeof e.what === "string")
+      ? list.filter(
+          (e): e is DriveActivityEvent =>
+            !!e &&
+            typeof e.at === "number" &&
+            typeof e.drive === "string" &&
+            typeof e.rel === "string" &&
+            typeof e.what === "string",
+        )
       : [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
 /** Events kept in all: past it the oldest go (the whole list is read and written for each one). */
@@ -41,8 +50,21 @@ export const recordActivity = (ev: NewEvent): void => recordAll([ev]);
 export function recordAll(evs: NewEvent[]): void {
   const events = evs.flatMap((ev): DriveActivityEvent[] => {
     let rel: string;
-    try { rel = segments(ev.rel).join("/"); } catch { return []; }
-    return [{ at: Date.now(), drive: String(ev.drive || ""), rel, who: ev.who || "me", what: ev.what, detail: String(ev.detail ?? "").slice(0, 300) }];
+    try {
+      rel = segments(ev.rel).join("/");
+    } catch {
+      return [];
+    }
+    return [
+      {
+        at: Date.now(),
+        drive: String(ev.drive || ""),
+        rel,
+        who: ev.who || "me",
+        what: ev.what,
+        detail: String(ev.detail ?? "").slice(0, 300),
+      },
+    ];
   });
   if (!events.length) return;
   try {
@@ -52,7 +74,9 @@ export function recordAll(evs: NewEvent[]): void {
     if (over > 0) list = list.filter((e) => !(guests(e) && over-- > 0));
     fs.mkdirSync(DATA, { recursive: true });
     fs.writeFileSync(FILE(), JSON.stringify(list.slice(-KEEP)));
-  } catch { /* the event is skipped; the action stands */ }
+  } catch {
+    /* the event is skipped; the action stands */
+  }
 }
 
 /** One drive's events at `rel` — or, with `subtree`, at everything under it (a folder's own history and its
@@ -60,7 +84,11 @@ export function recordAll(evs: NewEvent[]): void {
  *  the same millisecond — a burst of them — still come out the way they were made.) */
 export function activityFor(drive: string, rel: unknown, subtree: boolean): DriveActivityEvent[] {
   let r: string;
-  try { r = segments(rel).join("/"); } catch { return []; }
+  try {
+    r = segments(rel).join("/");
+  } catch {
+    return [];
+  }
   const below = r ? `${r}/` : "";
   return readAll()
     .filter((e) => e.drive === drive && (e.rel === r || (subtree && below && e.rel.startsWith(below))))
@@ -72,7 +100,11 @@ export function activityFor(drive: string, rel: unknown, subtree: boolean): Driv
 /** When `rel` was last opened (the newest "open" event's time for exactly that path), or 0 when it never was. */
 export function lastOpened(drive: string, rel: unknown): number {
   let r: string;
-  try { r = segments(rel).join("/"); } catch { return 0; }
+  try {
+    r = segments(rel).join("/");
+  } catch {
+    return 0;
+  }
   let at = 0;
   for (const e of readAll()) if (e.drive === drive && e.rel === r && e.what === "open" && e.at > at) at = e.at;
   return at;

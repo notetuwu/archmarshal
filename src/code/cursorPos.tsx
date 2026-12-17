@@ -5,13 +5,23 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
-export interface CursorAt { path: string; line: number; col: number; sel: number }
+export interface CursorAt {
+  path: string;
+  line: number;
+  col: number;
+  sel: number;
+}
 
 export class CursorStore {
   private now: CursorAt = { path: "", line: 1, col: 1, sel: 0 };
   private subs = new Set<() => void>();
   get = () => this.now;
-  sub = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
+  sub = (f: () => void) => {
+    this.subs.add(f);
+    return () => {
+      this.subs.delete(f);
+    };
+  };
   set(path: string, line: number, col: number, sel: number) {
     const c = this.now;
     if (c.path === path && c.line === line && c.col === col && c.sel === sel) return;
@@ -25,8 +35,14 @@ export function useSettledCursor(store: CursorStore, ms = 150): CursorAt {
   const [at, setAt] = useState(store.get);
   useEffect(() => {
     let timer = 0;
-    const off = store.sub(() => { clearTimeout(timer); timer = window.setTimeout(() => setAt(store.get()), ms); });
-    return () => { off(); clearTimeout(timer); };
+    const off = store.sub(() => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setAt(store.get()), ms);
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
   }, [store, ms]);
   return at;
 }
@@ -36,5 +52,11 @@ export function CursorPos({ store, path }: { store: CursorStore; path: string | 
   const { t } = useTranslation("code");
   const c = useSyncExternalStore(store.sub, store.get);
   if (c.path !== path) return null;
-  return <span title={t("cursorPos.tip")}>{c.sel ? t("cursorPos.selected", { line: c.line, col: c.col, count: c.sel }) : t("cursorPos.at", { line: c.line, col: c.col })}</span>;
+  return (
+    <span title={t("cursorPos.tip")}>
+      {c.sel
+        ? t("cursorPos.selected", { line: c.line, col: c.col, count: c.sel })
+        : t("cursorPos.at", { line: c.line, col: c.col })}
+    </span>
+  );
 }

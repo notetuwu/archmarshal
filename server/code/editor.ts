@@ -33,7 +33,14 @@ const KEYS_FILE = path.join(DATA, "keybindings.json");
 /** How many language servers may run at once (each is a program, some of them big). */
 const MOST = 12;
 
-class Bad extends Error { constructor(public status: number, message: string) { super(message); } }
+class Bad extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /** What npm installs: one folder each under data/lsp, which may hold several servers (the web one has three). */
 const KITS: Record<string, { pkgs: string[]; size: number }> = {
@@ -43,25 +50,80 @@ const KITS: Record<string, { pkgs: string[]; size: number }> = {
 };
 
 interface Server {
-  id: string; name: string; exts: string[];
+  id: string;
+  name: string;
+  exts: string[];
   /** A downloaded one: its kit, and the script run with Node from the kit's folder, or a program of its own in it
    *  (`exe`, given the kit's folder, or a folder with its own copy); and what it's told as it starts. */
-  kit?: string; main?: string; exe?: (dir: string) => string; init?: (dir: string) => object;
+  kit?: string;
+  main?: string;
+  exe?: (dir: string) => string;
+  init?: (dir: string) => object;
   /** One on the PATH: the program's name. */
   cmd?: string;
   args: string[];
 }
 const SERVERS: Server[] = [
   // (TypeScript 7 is a program of its own, in a package for each system, which npm picks.)
-  { id: "typescript", name: "TypeScript and JavaScript", exts: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], kit: "typescript", args: ["--lsp", "--stdio"],
-    exe: (dir) => path.join(dir, "node_modules", "@typescript", `typescript-${process.platform}-${process.arch}`, "lib", WIN ? "tsc.exe" : "tsc") },
-  { id: "python", name: "Python (Pyright)", exts: ["py", "pyi"], kit: "pyright", main: "node_modules/pyright/langserver.index.js", args: ["--stdio"] },
-  { id: "css", name: "CSS, SCSS and Less", exts: ["css", "scss", "less"], kit: "web", main: "node_modules/vscode-langservers-extracted/bin/vscode-css-language-server", args: ["--stdio"] },
-  { id: "html", name: "HTML", exts: ["html", "htm"], kit: "web", main: "node_modules/vscode-langservers-extracted/bin/vscode-html-language-server", args: ["--stdio"], init: () => ({ provideFormatter: true, embeddedLanguages: { css: true, javascript: true } }) },
-  { id: "json", name: "JSON", exts: ["json", "jsonc"], kit: "web", main: "node_modules/vscode-langservers-extracted/bin/vscode-json-language-server", args: ["--stdio"], init: () => ({ provideFormatter: true }) },
+  {
+    id: "typescript",
+    name: "TypeScript and JavaScript",
+    exts: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"],
+    kit: "typescript",
+    args: ["--lsp", "--stdio"],
+    exe: (dir) =>
+      path.join(
+        dir,
+        "node_modules",
+        "@typescript",
+        `typescript-${process.platform}-${process.arch}`,
+        "lib",
+        WIN ? "tsc.exe" : "tsc",
+      ),
+  },
+  {
+    id: "python",
+    name: "Python (Pyright)",
+    exts: ["py", "pyi"],
+    kit: "pyright",
+    main: "node_modules/pyright/langserver.index.js",
+    args: ["--stdio"],
+  },
+  {
+    id: "css",
+    name: "CSS, SCSS and Less",
+    exts: ["css", "scss", "less"],
+    kit: "web",
+    main: "node_modules/vscode-langservers-extracted/bin/vscode-css-language-server",
+    args: ["--stdio"],
+  },
+  {
+    id: "html",
+    name: "HTML",
+    exts: ["html", "htm"],
+    kit: "web",
+    main: "node_modules/vscode-langservers-extracted/bin/vscode-html-language-server",
+    args: ["--stdio"],
+    init: () => ({ provideFormatter: true, embeddedLanguages: { css: true, javascript: true } }),
+  },
+  {
+    id: "json",
+    name: "JSON",
+    exts: ["json", "jsonc"],
+    kit: "web",
+    main: "node_modules/vscode-langservers-extracted/bin/vscode-json-language-server",
+    args: ["--stdio"],
+    init: () => ({ provideFormatter: true }),
+  },
   { id: "rust", name: "Rust (rust-analyzer)", exts: ["rs"], cmd: "rust-analyzer", args: [] },
   { id: "go", name: "Go (gopls)", exts: ["go"], cmd: "gopls", args: [] },
-  { id: "c", name: "C and C++ (clangd)", exts: ["c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx"], cmd: "clangd", args: [] },
+  {
+    id: "c",
+    name: "C and C++ (clangd)",
+    exts: ["c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx"],
+    cmd: "clangd",
+    args: [],
+  },
 ];
 
 const kitDir = (kit: string) => path.join(LSP_DIR, kit);
@@ -69,7 +131,14 @@ const kitDir = (kit: string) => path.join(LSP_DIR, kit);
 function onPath(name: string, exts = WIN ? [".exe", ".cmd"] : [""]): string | null {
   for (const dir of (process.env.PATH || "").split(path.delimiter)) {
     if (!dir) continue;
-    for (const ext of exts) { const p = path.join(dir, name + ext); try { if (fs.statSync(p).isFile()) return p; } catch { /* not here */ } }
+    for (const ext of exts) {
+      const p = path.join(dir, name + ext);
+      try {
+        if (fs.statSync(p).isFile()) return p;
+      } catch {
+        /* not here */
+      }
+    }
   }
   return null;
 }
@@ -80,26 +149,56 @@ function node(): { cmd: string; env: Record<string, string> } {
   const own = onPath("node", WIN ? [".exe"] : [""]);
   return own ? { cmd: own, env: {} } : { cmd: process.execPath, env: { ARCHMARSHAL_AS_NODE: "1" } };
 }
-const isFile = (p: string) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+const isFile = (p: string) => {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
 /** The folder's own copy of a server (its own TypeScript 7), when it has one. */
 const ownIn = (s: Server, root?: string) => (s.exe && root && isFile(s.exe(root)) ? s.exe(root) : null);
-const ready = (s: Server, root?: string) => (s.kit ? !!ownIn(s, root) || isFile(s.exe ? s.exe(kitDir(s.kit)) : path.join(kitDir(s.kit), s.main!)) : !!onPath(s.cmd!));
+const ready = (s: Server, root?: string) =>
+  s.kit
+    ? !!ownIn(s, root) || isFile(s.exe ? s.exe(kitDir(s.kit)) : path.join(kitDir(s.kit), s.main!))
+    : !!onPath(s.cmd!);
 
 // ---- Downloads ----
 const installing = new Map<string, Promise<void>>();
 const failed = new Map<string, string>();
-const versionIn = (dir: string, p: string) => { try { return `${p} ${JSON.parse(fs.readFileSync(path.join(dir, "node_modules", p, "package.json"), "utf8")).version}`; } catch { return p; } };
+const versionIn = (dir: string, p: string) => {
+  try {
+    return `${p} ${JSON.parse(fs.readFileSync(path.join(dir, "node_modules", p, "package.json"), "utf8")).version}`;
+  } catch {
+    return p;
+  }
+};
 const versions = (kit: string) => KITS[kit].pkgs.map((p) => versionIn(kitDir(kit), p)).join(", ");
 function list(root?: string): LspList {
   return {
     npm: !!onPath("npm", WIN ? [".cmd", ".exe"] : [""]),
     servers: SERVERS.map((s): LspServerInfo => {
-      const own = ownIn(s, root), kitReady = !!s.kit && ready(s);
+      const own = ownIn(s, root),
+        kitReady = !!s.kit && ready(s);
       return {
-        id: s.id, name: s.name, exts: s.exts, source: s.kit ? "download" : "path", ready: ready(s, root),
+        id: s.id,
+        name: s.name,
+        exts: s.exts,
+        source: s.kit ? "download" : "path",
+        ready: ready(s, root),
         ...(s.kit && installing.has(s.kit) ? { installing: true } : {}),
-        ...(s.kit && failed.has(s.kit) ? { error: failed.get(s.kit) } : !s.kit && !ready(s) ? { error: `${s.cmd} isn't on the PATH.` } : {}),
-        what: own ? `the folder's own ${versionIn(root!, "typescript")}` : s.kit ? (kitReady ? versions(s.kit) : KITS[s.kit].pkgs.join(", ")) : s.cmd!,
+        ...(s.kit && failed.has(s.kit)
+          ? { error: failed.get(s.kit) }
+          : !s.kit && !ready(s)
+            ? { error: `${s.cmd} isn't on the PATH.` }
+            : {}),
+        what: own
+          ? `the folder's own ${versionIn(root!, "typescript")}`
+          : s.kit
+            ? kitReady
+              ? versions(s.kit)
+              : KITS[s.kit].pkgs.join(", ")
+            : s.cmd!,
         ...(s.kit ? { size: KITS[s.kit].size } : {}),
       };
     }),
@@ -108,23 +207,62 @@ function list(root?: string): LspList {
 function install(id: string): Promise<void> {
   const s = SERVERS.find((x) => x.id === id);
   if (!s?.kit) throw new Bad(400, "That one isn't a download: install it yourself, so it's on the PATH.");
-  const kit = s.kit, npm = onPath("npm", WIN ? [".cmd", ".exe"] : [""]);
-  if (!npm) throw new Bad(400, "Installing it needs npm, which comes with Node.js. Install Node.js from nodejs.org, then try again.");
+  const kit = s.kit,
+    npm = onPath("npm", WIN ? [".cmd", ".exe"] : [""]);
+  if (!npm)
+    throw new Bad(
+      400,
+      "Installing it needs npm, which comes with Node.js. Install Node.js from nodejs.org, then try again.",
+    );
   const was = installing.get(kit);
   if (was) return was;
   failed.delete(kit);
   const dir = kitDir(kit);
   const job = new Promise<void>((resolve, reject) => {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: `archmarshal-lsp-${kit}`, private: true, description: "A language server for Archmarshal's code editor" }, null, 2));
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify(
+        {
+          name: `archmarshal-lsp-${kit}`,
+          private: true,
+          description: "A language server for Archmarshal's code editor",
+        },
+        null,
+        2,
+      ),
+    );
     // (npm is a .cmd on Windows: run through the shell, with nothing but fixed words on its line.)
-    const child = spawn(WIN ? "npm" : npm, ["install", "--no-audit", "--no-fund", "--no-package-lock", "--omit=dev", "--loglevel=error", ...KITS[kit].pkgs.map((p) => `${p}@latest`)],
-      { cwd: dir, shell: WIN, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(
+      WIN ? "npm" : npm,
+      [
+        "install",
+        "--no-audit",
+        "--no-fund",
+        "--no-package-lock",
+        "--omit=dev",
+        "--loglevel=error",
+        ...KITS[kit].pkgs.map((p) => `${p}@latest`),
+      ],
+      { cwd: dir, shell: WIN, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
+    );
     let err = "";
-    child.stderr!.on("data", (d) => { err = (err + d).slice(-2000); });
+    child.stderr!.on("data", (d) => {
+      err = (err + d).slice(-2000);
+    });
     child.on("error", (e) => reject(e));
-    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(err.trim().split("\n").filter(Boolean).slice(-3).join(" ") || `npm stopped with code ${code}.`))));
-  }).catch((e) => { failed.set(kit, `It couldn't be installed: ${(e as Error).message}`); }).finally(() => installing.delete(kit));
+    child.on("exit", (code) =>
+      code === 0
+        ? resolve()
+        : reject(
+            new Error(err.trim().split("\n").filter(Boolean).slice(-3).join(" ") || `npm stopped with code ${code}.`),
+          ),
+    );
+  })
+    .catch((e) => {
+      failed.set(kit, `It couldn't be installed: ${(e as Error).message}`);
+    })
+    .finally(() => installing.delete(kit));
   installing.set(kit, job);
   return job;
 }
@@ -138,7 +276,12 @@ function remove(id: string) {
 }
 
 // ---- Running ones: a process per page connection ----
-interface Running { server: Server; proc: ChildProcess; ws: WebSocket; done: boolean }
+interface Running {
+  server: Server;
+  proc: ChildProcess;
+  ws: WebSocket;
+  done: boolean;
+}
 const running = new Set<Running>();
 let wss: WebSocketServer | null = null;
 
@@ -148,23 +291,43 @@ function stop(r: Running) {
   if (r.done) return;
   r.done = true;
   running.delete(r);
-  try { r.proc.stdin?.end(); } catch { /* gone */ }
+  try {
+    r.proc.stdin?.end();
+  } catch {
+    /* gone */
+  }
   const pid = r.proc.pid;
-  setTimeout(() => { if (r.proc.exitCode == null && pid) kill(pid); }, 1500).unref();
+  setTimeout(() => {
+    if (r.proc.exitCode == null && pid) kill(pid);
+  }, 1500).unref();
 }
 function kill(pid: number) {
   if (WIN) spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-  else try { process.kill(pid); } catch { /* gone */ }
+  else
+    try {
+      process.kill(pid);
+    } catch {
+      /* gone */
+    }
 }
-process.on("exit", () => { for (const r of running) if (r.proc.pid && r.proc.exitCode == null) kill(r.proc.pid); });
+process.on("exit", () => {
+  for (const r of running) if (r.proc.pid && r.proc.exitCode == null) kill(r.proc.pid);
+});
 
 export function lspUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, url: URL) {
-  const refuse = (status: string) => { socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
+  const refuse = (status: string) => {
+    socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+    socket.destroy();
+  };
   const s = SERVERS.find((x) => x.id === url.searchParams.get("server"));
   const raw = url.searchParams.get("root") || "";
   const root = raw && path.isAbsolute(raw) && !raw.includes("\0") ? path.resolve(raw) : "";
   let isDir = false;
-  try { isDir = !!root && fs.statSync(root).isDirectory(); } catch { /* not there */ }
+  try {
+    isDir = !!root && fs.statSync(root).isDirectory();
+  } catch {
+    /* not there */
+  }
   if (!s || !isDir) return refuse("400 Bad Request");
   if (running.size >= MOST) return refuse("503 Service Unavailable");
   wss ??= new WebSocketServer({ noServer: true });
@@ -174,25 +337,49 @@ export function lspUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, u
 function start(s: Server, root: string, ws: WebSocket) {
   /** Says to the page that the server is gone, and why (a notification of our own, then the socket closes). */
   const gone = (message: string) => {
-    if (ws.readyState === ws.OPEN) { ws.send(JSON.stringify({ jsonrpc: "2.0", method: "archmarshal/exit", params: { message } })); ws.close(1000); }
+    if (ws.readyState === ws.OPEN) {
+      ws.send(JSON.stringify({ jsonrpc: "2.0", method: "archmarshal/exit", params: { message } }));
+      ws.close(1000);
+    }
   };
-  if (!ready(s, root)) return gone(s.kit ? `The ${s.name} language server isn't installed.` : `${s.cmd} isn't on the PATH.`);
+  if (!ready(s, root))
+    return gone(s.kit ? `The ${s.name} language server isn't installed.` : `${s.cmd} isn't on the PATH.`);
   let proc: ChildProcess;
   const dir = s.kit ? kitDir(s.kit) : "";
   try {
     if (s.exe) proc = spawn(ownIn(s, root) || s.exe(dir), s.args, { cwd: root, windowsHide: true, stdio: "pipe" });
-    else if (s.kit) { const n = node(); proc = spawn(n.cmd, [path.join(dir, s.main!), ...s.args], { cwd: root, windowsHide: true, env: { ...process.env, ...n.env }, stdio: "pipe" }); }
-    else { const exe = onPath(s.cmd!)!; proc = spawn(exe, s.args, { cwd: root, windowsHide: true, stdio: "pipe", shell: WIN && /\.cmd$/i.test(exe) }); }
-  } catch (e) { return gone(`It couldn't be started: ${(e as Error).message}`); }
+    else if (s.kit) {
+      const n = node();
+      proc = spawn(n.cmd, [path.join(dir, s.main!), ...s.args], {
+        cwd: root,
+        windowsHide: true,
+        env: { ...process.env, ...n.env },
+        stdio: "pipe",
+      });
+    } else {
+      const exe = onPath(s.cmd!)!;
+      proc = spawn(exe, s.args, { cwd: root, windowsHide: true, stdio: "pipe", shell: WIN && /\.cmd$/i.test(exe) });
+    }
+  } catch (e) {
+    return gone(`It couldn't be started: ${(e as Error).message}`);
+  }
   const r: Running = { server: s, proc, ws, done: false };
   running.add(r);
   let err = "";
-  proc.stderr!.on("data", (d) => { err = (err + d).slice(-3000); });
-  proc.on("error", (e) => { stop(r); gone(`It couldn't be started: ${e.message}`); });
+  proc.stderr!.on("data", (d) => {
+    err = (err + d).slice(-3000);
+  });
+  proc.on("error", (e) => {
+    stop(r);
+    gone(`It couldn't be started: ${e.message}`);
+  });
   proc.on("exit", (code) => {
     const was = r.done;
     stop(r);
-    if (!was) gone(`The ${s.name} language server stopped${code ? ` (code ${code})` : ""}.${err.trim() ? ` It said: ${err.trim().split("\n").slice(-3).join(" ").slice(0, 600)}` : ""}`);
+    if (!was)
+      gone(
+        `The ${s.name} language server stopped${code ? ` (code ${code})` : ""}.${err.trim() ? ` It said: ${err.trim().split("\n").slice(-3).join(" ").slice(0, 600)}` : ""}`,
+      );
   });
   // Its output: "Content-Length: n\r\n…\r\n\r\n" and then n bytes of JSON, over and over.
   let buf: Buffer = Buffer.alloc(0);
@@ -202,7 +389,10 @@ function start(s: Server, root: string, ws: WebSocket) {
       const end = buf.indexOf("\r\n\r\n");
       if (end < 0) break;
       const len = Number(/content-length:\s*(\d+)/i.exec(buf.subarray(0, end).toString("ascii"))?.[1]);
-      if (!Number.isFinite(len)) { buf = buf.subarray(end + 4); continue; }
+      if (!Number.isFinite(len)) {
+        buf = buf.subarray(end + 4);
+        continue;
+      }
       if (buf.length < end + 4 + len) break;
       const msg = buf.subarray(end + 4, end + 4 + len).toString("utf8");
       buf = buf.subarray(end + 4 + len);
@@ -220,20 +410,38 @@ function start(s: Server, root: string, ws: WebSocket) {
         const m = JSON.parse(text);
         if (m.method === "initialize") {
           inited = true;
-          m.params = { ...m.params, processId: process.pid, workspaceFolders: m.params?.workspaceFolders ?? [{ uri: m.params?.rootUri, name: path.basename(root) }], ...(s.init ? { initializationOptions: { ...s.init(dir), ...(m.params?.initializationOptions || {}) } } : {}) };
+          m.params = {
+            ...m.params,
+            processId: process.pid,
+            workspaceFolders: m.params?.workspaceFolders ?? [{ uri: m.params?.rootUri, name: path.basename(root) }],
+            ...(s.init
+              ? { initializationOptions: { ...s.init(dir), ...(m.params?.initializationOptions || {}) } }
+              : {}),
+          };
           text = JSON.stringify(m);
         }
-      } catch { /* sent as it is */ }
+      } catch {
+        /* sent as it is */
+      }
     }
-    try { proc.stdin!.write(`Content-Length: ${Buffer.byteLength(text, "utf8")}\r\n\r\n${text}`); } catch { /* it's going */ }
+    try {
+      proc.stdin!.write(`Content-Length: ${Buffer.byteLength(text, "utf8")}\r\n\r\n${text}`);
+    } catch {
+      /* it's going */
+    }
   });
   const leave = () => stop(r);
-  ws.on("close", leave); ws.on("error", leave);
+  ws.on("close", leave);
+  ws.on("error", leave);
 }
 
 // ---- Keyboard shortcuts ----
 function readKeys(): KeyBindings {
-  try { return cleanKeys(JSON.parse(fs.readFileSync(KEYS_FILE, "utf8")).bindings); } catch { return {}; }
+  try {
+    return cleanKeys(JSON.parse(fs.readFileSync(KEYS_FILE, "utf8")).bindings);
+  } catch {
+    return {};
+  }
 }
 function cleanKeys(raw: unknown): KeyBindings {
   const out: KeyBindings = {};
@@ -252,20 +460,51 @@ function writeKeys(bindings: KeyBindings) {
 }
 
 /** The REST half: the language servers and the shortcuts. */
-export async function handleEditor(method: string, p: string, q: URLSearchParams, b: any, reply: (status: number, body: unknown) => void): Promise<boolean> {
+export async function handleEditor(
+  method: string,
+  p: string,
+  q: URLSearchParams,
+  b: any,
+  reply: (status: number, body: unknown) => void,
+): Promise<boolean> {
   try {
-    if (p === "/api/code/keys" && method === "GET") { reply(200, { bindings: readKeys() }); return true; }
-    if (p === "/api/code/keys" && method === "PUT") { const k = cleanKeys(b?.bindings); writeKeys(k); reply(200, { bindings: k }); return true; }
+    if (p === "/api/code/keys" && method === "GET") {
+      reply(200, { bindings: readKeys() });
+      return true;
+    }
+    if (p === "/api/code/keys" && method === "PUT") {
+      const k = cleanKeys(b?.bindings);
+      writeKeys(k);
+      reply(200, { bindings: k });
+      return true;
+    }
     if (p === "/api/code/lsp/real" && method === "GET") {
       const raw = q.get("path") || "";
       let real = "";
-      try { if (path.isAbsolute(raw) && !raw.includes("\0")) real = fs.realpathSync.native(raw); } catch { /* not there */ }
-      reply(real ? 200 : 404, real ? { path: real } : { error: "That isn't there." }); return true;
+      try {
+        if (path.isAbsolute(raw) && !raw.includes("\0")) real = fs.realpathSync.native(raw);
+      } catch {
+        /* not there */
+      }
+      reply(real ? 200 : 404, real ? { path: real } : { error: "That isn't there." });
+      return true;
     }
-    if (p === "/api/code/lsp" && method === "GET") { const r = q.get("root") || ""; reply(200, list(r && path.isAbsolute(r) && !r.includes("\0") ? path.resolve(r) : undefined)); return true; }
+    if (p === "/api/code/lsp" && method === "GET") {
+      const r = q.get("root") || "";
+      reply(200, list(r && path.isAbsolute(r) && !r.includes("\0") ? path.resolve(r) : undefined));
+      return true;
+    }
     const one = p.match(/^\/api\/code\/lsp\/([\w-]+)(\/install)?$/);
-    if (one && method === "POST" && one[2]) { await install(one[1]); reply(200, list()); return true; }
-    if (one && method === "DELETE" && !one[2]) { remove(one[1]); reply(200, list()); return true; }
+    if (one && method === "POST" && one[2]) {
+      await install(one[1]);
+      reply(200, list());
+      return true;
+    }
+    if (one && method === "DELETE" && !one[2]) {
+      remove(one[1]);
+      reply(200, list());
+      return true;
+    }
     return false;
   } catch (e) {
     reply(e instanceof Bad ? e.status : 500, { error: (e as Error).message });

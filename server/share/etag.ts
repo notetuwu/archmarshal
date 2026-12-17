@@ -7,11 +7,25 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 
 export function etagOf(st: fs.BigIntStats): string {
-  return crypto.createHash("sha256").update(`${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}`).digest("base64url").slice(0, 27);
+  return crypto
+    .createHash("sha256")
+    .update(`${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}`)
+    .digest("base64url")
+    .slice(0, 27);
 }
 /** The version of the file at `full`, or null when it isn't a file there. */
 export function etagAt(full: string): string | null {
-  try { const st = fs.statSync(full, { bigint: true }); return st.isFile() ? etagOf(st) : null; } catch { return null; }
+  try {
+    const st = fs.statSync(full, { bigint: true });
+    return st.isFile() ? etagOf(st) : null;
+  } catch {
+    return null;
+  }
 }
 /** An If-Match header's version (`"x"`, `W/"x"` or `x`); "" for none. */
-export const askedEtag = (h: unknown) => String(h ?? "").trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1").slice(0, 100);
+export const askedEtag = (h: unknown) =>
+  String(h ?? "")
+    .trim()
+    .replace(/^W\//, "")
+    .replace(/^"(.*)"$/, "$1")
+    .slice(0, 100);

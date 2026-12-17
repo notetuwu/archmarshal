@@ -9,36 +9,67 @@ import type { LSPClient } from "@codemirror/lsp-client";
 import type * as lsp from "vscode-languageserver-protocol";
 
 /** What the cursor is on. `defining`: the grammar calls it a name being defined (a guess, before the server says). */
-export interface Spot { kind: "name" | "comment" | "string" | "keyword" | "blank"; word: { from: number; to: number } | null; text: string; defining: boolean }
+export interface Spot {
+  kind: "name" | "comment" | "string" | "keyword" | "blank";
+  word: { from: number; to: number } | null;
+  text: string;
+  defining: boolean;
+}
 export function spotAt(state: EditorState, pos: number): Spot {
   const w = state.wordAt(pos);
   if (!w) return { kind: "blank", word: null, text: "", defining: false };
   const text = state.sliceDoc(w.from, w.to);
   const node = syntaxTree(state).resolveInner(w.from, 1);
   const kindOf = (name: string): Spot["kind"] | null =>
-    /comment/i.test(name) ? "comment"
-      // (Stream grammars name their tokens by style; Lezer's name a keyword by its own text.)
-      : /string/i.test(name) ? "string"
-        : name === text || /keyword|literal|^number$|^atom$|^bool|^null$|^this$|^super$/i.test(name) ? "keyword"
+    /comment/i.test(name)
+      ? "comment"
+      : // (Stream grammars name their tokens by style; Lezer's name a keyword by its own text.)
+        /string/i.test(name)
+        ? "string"
+        : name === text || /keyword|literal|^number$|^atom$|^bool|^null$|^this$|^super$/i.test(name)
+          ? "keyword"
           : null;
   let kind = kindOf(node.name);
   // (A word inside a comment or a string that the grammar parses further; a name in a template string's ${…} stays
   // a name.)
-  if (!kind && node.parent && !/interpolation/i.test(node.parent.name)) { const k = kindOf(node.parent.name); if (k === "comment" || k === "string") kind = k; }
-  return { kind: kind ?? "name", word: { from: w.from, to: w.to }, text, defining: !kind && /Definition$/.test(node.name) };
+  if (!kind && node.parent && !/interpolation/i.test(node.parent.name)) {
+    const k = kindOf(node.parent.name);
+    if (k === "comment" || k === "string") kind = k;
+  }
+  return {
+    kind: kind ?? "name",
+    word: { from: w.from, to: w.to },
+    text,
+    defining: !kind && /Definition$/.test(node.name),
+  };
 }
 
 /** The server's answer as a list of places (it may send one place, several, or links). */
 export function locsOf(r: lsp.Location | lsp.Location[] | lsp.LocationLink[] | null | undefined): lsp.Location[] {
-  return !r ? [] : (Array.isArray(r) ? r : [r]).map((l) => ("targetUri" in l ? { uri: l.targetUri, range: l.targetSelectionRange || l.targetRange } : l));
+  return !r
+    ? []
+    : (Array.isArray(r) ? r : [r]).map((l) =>
+        "targetUri" in l ? { uri: l.targetUri, range: l.targetSelectionRange || l.targetRange } : l,
+      );
 }
 /** One spelling of a file's URI (servers write the drive letter and the colon in different ways). */
-const fileKey = (uri: string) => { try { return decodeURIComponent(uri).replace(/\\/g, "/").toLowerCase(); } catch { return uri.toLowerCase(); } };
+const fileKey = (uri: string) => {
+  try {
+    return decodeURIComponent(uri).replace(/\\/g, "/").toLowerCase();
+  } catch {
+    return uri.toLowerCase();
+  }
+};
 export const sameFile = (a: string, b: string) => fileKey(a) === fileKey(b);
-const before = (a: lsp.Position, b: lsp.Position) => a.line < b.line || (a.line === b.line && a.character <= b.character);
+const before = (a: lsp.Position, b: lsp.Position) =>
+  a.line < b.line || (a.line === b.line && a.character <= b.character);
 /** Whether a place is the one at `pos` in file `uri` (the place's stretch holds it, ends included). */
-export const covers = (loc: lsp.Location, uri: string, pos: lsp.Position) => sameFile(loc.uri, uri) && before(loc.range.start, pos) && before(pos, loc.range.end);
-export const samePlace = (a: lsp.Location, b: lsp.Location) => sameFile(a.uri, b.uri) && a.range.start.line === b.range.start.line && a.range.start.character === b.range.start.character;
+export const covers = (loc: lsp.Location, uri: string, pos: lsp.Position) =>
+  sameFile(loc.uri, uri) && before(loc.range.start, pos) && before(pos, loc.range.end);
+export const samePlace = (a: lsp.Location, b: lsp.Location) =>
+  sameFile(a.uri, b.uri) &&
+  a.range.start.line === b.range.start.line &&
+  a.range.start.character === b.range.start.character;
 
 /** The answers that say where a name leads, judged from the place they were asked about. */
 export const judge = {
@@ -54,12 +85,25 @@ export const judge = {
 };
 
 /** Asks the server, giving up waiting after `ms` (undefined then, or when it failed; `fail` hears why it failed). */
-export function ask<T>(client: LSPClient, method: string, params: unknown, ms = 4000, fail?: (message: string) => void): Promise<T | undefined> {
+export function ask<T>(
+  client: LSPClient,
+  method: string,
+  params: unknown,
+  ms = 4000,
+  fail?: (message: string) => void,
+): Promise<T | undefined> {
   return new Promise((done) => {
     const t = setTimeout(() => done(undefined), ms);
     client.request<unknown, T>(method, params).then(
-      (r) => { clearTimeout(t); done(r); },
-      (e) => { clearTimeout(t); fail?.((e as Error)?.message || String(e)); done(undefined); },
+      (r) => {
+        clearTimeout(t);
+        done(r);
+      },
+      (e) => {
+        clearTimeout(t);
+        fail?.((e as Error)?.message || String(e));
+        done(undefined);
+      },
     );
   });
 }

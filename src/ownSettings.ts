@@ -34,7 +34,9 @@ export function browserSettings(): Record<string, unknown> {
     "talk.manner": mannerName(talkPrefs()),
     "talk.callMe": talkPrefs().address,
     "talk.mannerWords": ownInUse(talkPrefs())?.text ?? "",
-    "talk.ownManners": talkPrefs().own.map((m) => m.name.replace(/;/g, ",")).join("; "),
+    "talk.ownManners": talkPrefs()
+      .own.map((m) => m.name.replace(/;/g, ","))
+      .join("; "),
     "talk.tidy": talkPrefs().tidy,
     "talk.wait": talkPrefs().wait,
     "editor.save": save?.mode === "delay" || save?.mode === "leave" ? save.mode : "off",
@@ -51,7 +53,12 @@ export function browserSettings(): Record<string, unknown> {
 
 const listeners = new Set<() => void>();
 /** Something kept on the server was changed by a chat: the App reads its settings again. */
-export function onServerSettings(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
+export function onServerSettings(f: () => void) {
+  listeners.add(f);
+  return () => {
+    listeners.delete(f);
+  };
+}
 
 /** Carries out a "setting" event of a chat's turn. `onModel`: how this chat's model menu is set. */
 export function settingFromChat(ev: Extract<ChatEvent, { type: "setting" }>, onModel: (id: string) => void) {
@@ -63,25 +70,65 @@ export function settingFromChat(ev: Extract<ChatEvent, { type: "setting" }>, onM
     return;
   }
   switch (ev.id) {
-    case "chat.model": if (typeof v === "string" && v) onModel(v); break;
-    case "chat.suggestNext": if (typeof v === "boolean") setSuggestOn(v); break;
-    case "chat.alerts": if (v === "off" || v === "app" || v === "desktop") setChatAlerts(v as ChatAlerts); break;
-    case "talk.model": if (typeof v === "string") setTalkPrefs({ model: v }); break;
-    case "talk.listenAlways": if (typeof v === "boolean") setTalkPrefs({ always: v }); break;
-    case "talk.deafWhileSpeaking": if (typeof v === "boolean") setTalkPrefs({ deaf: v }); break;
-    case "talk.manner": if (typeof v === "string") pickManner(v); break;
-    case "talk.callMe": if (typeof v === "string") setTalkPrefs({ address: v }); break;
-    case "talk.mannerWords": if (typeof v === "string") setOwnWords(v); break;
-    case "talk.tidy": if (typeof v === "boolean") setTalkPrefs({ tidy: v }); break;
-    case "talk.wait": if (v === "quick" || v === "normal" || v === "patient") setTalkPrefs({ wait: v }); break;
-    case "editor.save": if (v === "off" || v === "delay" || v === "leave") setAutoSave({ mode: v }); break;
-    case "editor.saveDelay": if (typeof v === "number") setAutoSave({ delay: Math.round(v * 1000) }); break;
-    case "editor.formatOnSave": if (typeof v === "boolean") setAutoSave({ format: v }); break;
-    case "editor.breadcrumbs": if (typeof v === "boolean") setCrumbsShown(v); break;
-    case "editor.blame": if (typeof v === "boolean") setGitPrefs({ blame: v }); break;
-    case "editor.reviewModel": if (typeof v === "string") setGitPrefs({ reviewModel: v }); break;
-    case "editor.codeTheme": if (typeof v === "string") setCodeTheme({ id: v }); break;
-    case "editor.codeThemeBackground": if (typeof v === "boolean") setCodeTheme({ surface: v }); break;
-    case "app.language": if (isLanguage(v)) void setLanguage(v); break;
+    case "chat.model":
+      if (typeof v === "string" && v) onModel(v);
+      break;
+    case "chat.suggestNext":
+      if (typeof v === "boolean") setSuggestOn(v);
+      break;
+    case "chat.alerts":
+      if (v === "off" || v === "app" || v === "desktop") setChatAlerts(v as ChatAlerts);
+      break;
+    case "talk.model":
+      if (typeof v === "string") setTalkPrefs({ model: v });
+      break;
+    case "talk.listenAlways":
+      if (typeof v === "boolean") setTalkPrefs({ always: v });
+      break;
+    case "talk.deafWhileSpeaking":
+      if (typeof v === "boolean") setTalkPrefs({ deaf: v });
+      break;
+    case "talk.manner":
+      if (typeof v === "string") pickManner(v);
+      break;
+    case "talk.callMe":
+      if (typeof v === "string") setTalkPrefs({ address: v });
+      break;
+    case "talk.mannerWords":
+      if (typeof v === "string") setOwnWords(v);
+      break;
+    case "talk.tidy":
+      if (typeof v === "boolean") setTalkPrefs({ tidy: v });
+      break;
+    case "talk.wait":
+      if (v === "quick" || v === "normal" || v === "patient") setTalkPrefs({ wait: v });
+      break;
+    case "editor.save":
+      if (v === "off" || v === "delay" || v === "leave") setAutoSave({ mode: v });
+      break;
+    case "editor.saveDelay":
+      if (typeof v === "number") setAutoSave({ delay: Math.round(v * 1000) });
+      break;
+    case "editor.formatOnSave":
+      if (typeof v === "boolean") setAutoSave({ format: v });
+      break;
+    case "editor.breadcrumbs":
+      if (typeof v === "boolean") setCrumbsShown(v);
+      break;
+    case "editor.blame":
+      if (typeof v === "boolean") setGitPrefs({ blame: v });
+      break;
+    case "editor.reviewModel":
+      if (typeof v === "string") setGitPrefs({ reviewModel: v });
+      break;
+    case "editor.codeTheme":
+      if (typeof v === "string") setCodeTheme({ id: v });
+      break;
+    case "editor.codeThemeBackground":
+      if (typeof v === "boolean") setCodeTheme({ surface: v });
+      break;
+    case "app.language":
+      if (isLanguage(v)) void setLanguage(v);
+      break;
   }
 }

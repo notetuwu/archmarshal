@@ -31,12 +31,31 @@ function PdfPage({ src, title }: { src: string; title: string }) {
   }, []);
   return (
     <span ref={box} className="dv-pv-pdf">
-      {scale > 0 && <iframe src={`${src}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`} title={title} tabIndex={-1} style={{ width: PDF_W, height: PDF_W * 1.4, transform: `scale(${scale})` }} />}
+      {scale > 0 && (
+        <iframe
+          src={`${src}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
+          title={title}
+          tabIndex={-1}
+          style={{ width: PDF_W, height: PDF_W * 1.4, transform: `scale(${scale})` }}
+        />
+      )}
     </span>
   );
 }
 
-export function PreviewCard({ drive, rel, entry, color, onOpen }: { drive: string; rel: string; entry: DriveEntry | null; color?: string; onOpen: () => void }) {
+export function PreviewCard({
+  drive,
+  rel,
+  entry,
+  color,
+  onOpen,
+}: {
+  drive: string;
+  rel: string;
+  entry: DriveEntry | null;
+  color?: string;
+  onOpen: () => void;
+}) {
   const { t } = useTranslation("drive");
   const isDir = entry ? entry.dir : true;
   const kind = entry?.kind || "folder";
@@ -47,17 +66,44 @@ export function PreviewCard({ drive, rel, entry, color, onOpen }: { drive: strin
   const [face, setFace] = useState("");
 
   useEffect(() => {
-    setData(null); setBroken(false); setFace("");
+    setData(null);
+    setBroken(false);
+    setFace("");
     let live = true;
     if (isDir) {
-      get<{ entries: DriveEntry[] }>(`/list${q(drive)}&dir=${encodeURIComponent(rel)}`).then((r) => { if (live) setListed({ rel, entries: r.entries }); }, () => { if (live) setListed({ rel, entries: [] }); });
+      get<{ entries: DriveEntry[] }>(`/list${q(drive)}&dir=${encodeURIComponent(rel)}`).then(
+        (r) => {
+          if (live) setListed({ rel, entries: r.entries });
+        },
+        () => {
+          if (live) setListed({ rel, entries: [] });
+        },
+      );
     } else if (font) {
       const name = `dvf-${Math.random().toString(36).slice(2)}`;
-      new FontFace(name, `url("${fileUrl(drive, rel)}")`).load().then((f) => { if (!live) return; document.fonts.add(f); setFace(name); }, () => { if (live) setBroken(true); });
+      new FontFace(name, `url("${fileUrl(drive, rel)}")`).load().then(
+        (f) => {
+          if (!live) return;
+          document.fonts.add(f);
+          setFace(name);
+        },
+        () => {
+          if (live) setBroken(true);
+        },
+      );
     } else if (!ASKED.has(kind)) {
-      get<DrivePreview>(`/preview${q(drive)}&path=${encodeURIComponent(rel)}`).then((r) => { if (live) setData(r); }, () => { if (live) setData({ kind: "none" }); });
+      get<DrivePreview>(`/preview${q(drive)}&path=${encodeURIComponent(rel)}`).then(
+        (r) => {
+          if (live) setData(r);
+        },
+        () => {
+          if (live) setData({ kind: "none" });
+        },
+      );
     }
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   }, [drive, rel, isDir, kind, font]);
 
   const name = entry?.name || rel.split("/").pop() || "";
@@ -74,53 +120,113 @@ export function PreviewCard({ drive, rel, entry, color, onOpen }: { drive: strin
   let body: React.ReactNode;
   let tone = "";
   if (isDir) {
-    body = kids === null ? null : !kids.length ? <span className="dv-pv-plain"><FileGlyph name={name} kind="folder" dir full={false} size={44} color={color} /><small>{t("info.emptyFolder")}</small></span> : (
-      <span className="dv-pv-kids">
-        {kids.slice(0, 6).map((k) => (
-          <span key={k.name} className="dv-pv-kid">
-            {k.kind === "image" ? <img src={thumbUrl(drive, rel ? `${rel}/${k.name}` : k.name)} alt="" loading="lazy" draggable={false} />
-              : k.dir ? <Folder className="dv-pv-kid-dir" /> : <FileGlyph name={k.name} kind={k.kind} size={22} />}
-            <small>{k.name}</small>
-          </span>
-        ))}
-        {kids.length > 6 && <span className="dv-pv-more">{t("info.moreItems", { count: kids.length - 6 })}</span>}
-      </span>
-    );
+    body =
+      kids === null ? null : !kids.length ? (
+        <span className="dv-pv-plain">
+          <FileGlyph name={name} kind="folder" dir full={false} size={44} color={color} />
+          <small>{t("info.emptyFolder")}</small>
+        </span>
+      ) : (
+        <span className="dv-pv-kids">
+          {kids.slice(0, 6).map((k) => (
+            <span key={k.name} className="dv-pv-kid">
+              {k.kind === "image" ? (
+                <img src={thumbUrl(drive, rel ? `${rel}/${k.name}` : k.name)} alt="" loading="lazy" draggable={false} />
+              ) : k.dir ? (
+                <Folder className="dv-pv-kid-dir" />
+              ) : (
+                <FileGlyph name={k.name} kind={k.kind} size={22} />
+              )}
+              <small>{k.name}</small>
+            </span>
+          ))}
+          {kids.length > 6 && <span className="dv-pv-more">{t("info.moreItems", { count: kids.length - 6 })}</span>}
+        </span>
+      );
   } else if (broken) body = plain;
   else if (kind === "image") {
     tone = " media";
     // (SVG has no thumbnail: the file itself, which the browser draws.)
-    body = <img src={/\.svg$/i.test(name) ? fileUrl(drive, rel) : thumbUrl(drive, rel)} alt="" draggable={false} onError={() => setBroken(true)} />;
+    body = (
+      <img
+        src={/\.svg$/i.test(name) ? fileUrl(drive, rel) : thumbUrl(drive, rel)}
+        alt=""
+        draggable={false}
+        onError={() => setBroken(true)}
+      />
+    );
   } else if (kind === "video") {
     tone = " media";
-    body = <video src={`${fileUrl(drive, rel)}#t=0.5`} preload="metadata" muted playsInline onError={() => setBroken(true)} />;
+    body = (
+      <video
+        src={`${fileUrl(drive, rel)}#t=0.5`}
+        preload="metadata"
+        muted
+        playsInline
+        onError={() => setBroken(true)}
+      />
+    );
   } else if (kind === "pdf") {
     tone = " page";
     body = <PdfPage src={fileUrl(drive, rel)} title={name} />;
   } else if (font) {
-    body = face ? <span className="dv-pv-font" style={{ fontFamily: face }}><b>Aa</b><span>Aa Bb Cc Dd Ee<br />0123456789</span></span> : null;
+    body = face ? (
+      <span className="dv-pv-font" style={{ fontFamily: face }}>
+        <b>Aa</b>
+        <span>
+          Aa Bb Cc Dd Ee
+          <br />
+          0123456789
+        </span>
+      </span>
+    ) : null;
   } else if (!data) body = null;
   else if (data.kind === "text") {
     tone = " page";
     body = <pre className="dv-pv-text">{data.text}</pre>;
   } else if (data.kind === "doc") {
     tone = " page";
-    body = <span className="dv-pv-doc">{data.blocks.length ? data.blocks.map((b, i) => (b.head ? <b key={i}>{b.text}</b> : <span key={i}>{b.text}</span>)) : null}</span>;
+    body = (
+      <span className="dv-pv-doc">
+        {data.blocks.length
+          ? data.blocks.map((b, i) => (b.head ? <b key={i}>{b.text}</b> : <span key={i}>{b.text}</span>))
+          : null}
+      </span>
+    );
   } else if (data.kind === "table") {
     tone = " page";
     body = (
-      <table className="dv-pv-table"><tbody>
-        {data.rows.slice(0, 18).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}
-      </tbody></table>
+      <table className="dv-pv-table">
+        <tbody>
+          {data.rows.slice(0, 18).map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j}>{c}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     );
   } else if (data.kind === "slide") {
     tone = " slide";
-    body = <span className="dv-pv-slide"><b>{data.title}</b>{data.blocks.slice(0, 5).map((b, i) => <span key={i}>{b}</span>)}</span>;
+    body = (
+      <span className="dv-pv-slide">
+        <b>{data.title}</b>
+        {data.blocks.slice(0, 5).map((b, i) => (
+          <span key={i}>{b}</span>
+        ))}
+      </span>
+    );
   } else if (data.kind === "archive") {
     body = (
       <span className="dv-pv-zip">
         {data.entries.slice(0, 7).map((e) => (
-          <span key={e.name}>{e.dir ? <Folder /> : <FileGlyph name={e.name} kind="" size={14} />}<small>{e.name}</small>{!e.dir && <i>{fmtSize(e.size)}</i>}</span>
+          <span key={e.name}>
+            {e.dir ? <Folder /> : <FileGlyph name={e.name} kind="" size={14} />}
+            <small>{e.name}</small>
+            {!e.dir && <i>{fmtSize(e.size)}</i>}
+          </span>
         ))}
         {data.total > 7 && <span className="dv-pv-more">{t("info.moreItems", { count: data.total - 7 })}</span>}
       </span>
@@ -136,8 +242,19 @@ export function PreviewCard({ drive, rel, entry, color, onOpen }: { drive: strin
   } else body = plain;
 
   return (
-    <div className={`dv-pv${tone}`} role="button" tabIndex={0} title={t("info.previewTip")} onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}>
+    <div
+      className={`dv-pv${tone}`}
+      role="button"
+      tabIndex={0}
+      title={t("info.previewTip")}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    >
       {body ?? <span className="dv-pv-wait" />}
     </div>
   );

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version tag, e.g. v0.2.0 (empty: every release without \"What's new\")"
+        description: 'Version tag, e.g. v0.2.0 (empty: every release without "What''s new")'
         required: false
         default: ""
 

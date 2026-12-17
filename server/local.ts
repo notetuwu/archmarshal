@@ -16,9 +16,18 @@ import type { ToolDef } from "./ai";
 /** Another model is loaded and stays: the one asked for wasn't. */
 export class LocalBusy extends Error {}
 
-interface Loaded { providerId: string; provider: string; model: string }
-const same = (a: string, b: string) => a.toLowerCase().replace(/:latest$/, "") === b.toLowerCase().replace(/:latest$/, "");
-const getJson = (url: string) => fetch(url, { signal: AbortSignal.timeout(1500) }).then((r) => (r.ok ? r.json() : null), () => null) as Promise<any>;
+interface Loaded {
+  providerId: string;
+  provider: string;
+  model: string;
+}
+const same = (a: string, b: string) =>
+  a.toLowerCase().replace(/:latest$/, "") === b.toLowerCase().replace(/:latest$/, "");
+const getJson = (url: string) =>
+  fetch(url, { signal: AbortSignal.timeout(1500) }).then(
+    (r) => (r.ok ? r.json() : null),
+    () => null,
+  ) as Promise<any>;
 
 /** Models let in a moment ago, which their server may not list as loaded yet. */
 const letIn = new Map<string, { at: number; it: Loaded }>();
@@ -28,15 +37,30 @@ const LET_IN_MS = 60_000;
  *  loaded. (Embedding models are small and don't count.) */
 export async function loadedLocal(): Promise<Loaded[]> {
   const out: Loaded[] = [];
-  await Promise.all(providers().filter((p) => p.local).map(async (p) => {
-    const add = (names: unknown[]) => { for (const n of names) if (typeof n === "string" && n && !/embed/i.test(n)) out.push({ providerId: p.id, provider: p.name, model: n }); };
-    if (p.id === "strata") add(await strataNow());
-    else if (p.kind === "ollama") add(((await getJson(`${p.baseUrl}/api/ps`))?.models || []).map((m: any) => m?.name));
-    else if (p.id === "lmstudio") add(((await getJson(`${p.baseUrl.replace(/\/v1$/, "")}/api/v0/models`))?.data || []).filter((m: any) => m?.state === "loaded").map((m: any) => m?.id));
-  }));
+  await Promise.all(
+    providers()
+      .filter((p) => p.local)
+      .map(async (p) => {
+        const add = (names: unknown[]) => {
+          for (const n of names)
+            if (typeof n === "string" && n && !/embed/i.test(n))
+              out.push({ providerId: p.id, provider: p.name, model: n });
+        };
+        if (p.id === "strata") add(await strataNow());
+        else if (p.kind === "ollama")
+          add(((await getJson(`${p.baseUrl}/api/ps`))?.models || []).map((m: any) => m?.name));
+        else if (p.id === "lmstudio")
+          add(
+            ((await getJson(`${p.baseUrl.replace(/\/v1$/, "")}/api/v0/models`))?.data || [])
+              .filter((m: any) => m?.state === "loaded")
+              .map((m: any) => m?.id),
+          );
+      }),
+  );
   for (const [key, { at, it }] of letIn) {
     // (Once its server lists it, the server is believed: stopped there, it's gone here too.)
-    if (Date.now() - at > LET_IN_MS || out.some((l) => l.providerId === it.providerId && same(l.model, it.model))) letIn.delete(key);
+    if (Date.now() - at > LET_IN_MS || out.some((l) => l.providerId === it.providerId && same(l.model, it.model)))
+      letIn.delete(key);
     else out.push(it);
   }
   return out;
@@ -44,9 +68,14 @@ export async function loadedLocal(): Promise<Loaded[]> {
 
 /** Why the model that's loaded can't be taken out now; "" when it can. */
 export async function inUse(l: Loaded): Promise<string> {
-  if ([...letIn.values()].some(({ it }) => it.providerId === l.providerId && same(it.model, l.model))) return "is just being loaded for something else";
+  if ([...letIn.values()].some(({ it }) => it.providerId === l.providerId && same(it.model, l.model)))
+    return "is just being loaded for something else";
   if (l.providerId === "strata") return strataInUse();
-  return runStates().some((r) => (r.state === "working" || r.state === "waiting") && r.model?.startsWith(`${l.providerId}::`)) ? "is answering one of your chats" : "";
+  return runStates().some(
+    (r) => (r.state === "working" || r.state === "waiting") && r.model?.startsWith(`${l.providerId}::`),
+  )
+    ? "is answering one of your chats"
+    : "";
 }
 
 /** Takes a model out of memory, and waits until it's out. */
@@ -54,15 +83,25 @@ export async function unload(l: Loaded) {
   letIn.delete(`${l.providerId}::${l.model}`);
   if (l.providerId === "strata") return stopStrata();
   const p = providers().find((x) => x.id === l.providerId);
-  if (p?.kind !== "ollama") throw new LocalBusy(`${l.model} is loaded in ${l.provider}. Unload it there first: two models at once don't fit the graphics card.`);
+  if (p?.kind !== "ollama")
+    throw new LocalBusy(
+      `${l.model} is loaded in ${l.provider}. Unload it there first: two models at once don't fit the graphics card.`,
+    );
   // (Ollama lets go of it once it has answered what it's at.)
-  await fetch(`${p.baseUrl}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: l.model, keep_alive: 0 }), signal: AbortSignal.timeout(60_000) }).catch(() => {});
+  await fetch(`${p.baseUrl}/api/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: l.model, keep_alive: 0 }),
+    signal: AbortSignal.timeout(60_000),
+  }).catch(() => {});
   for (let i = 0; i < 60; i++) {
     const ps = await getJson(`${p.baseUrl}/api/ps`);
     if (!ps || !(ps.models || []).some((m: any) => same(String(m?.name || ""), l.model))) return;
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new LocalBusy(`${l.model} (${l.provider}) is still at work, so nothing else was loaded beside it. Try again when it's done.`);
+  throw new LocalBusy(
+    `${l.model} (${l.provider}) is still at work, so nothing else was loaded beside it. Try again when it's done.`,
+  );
 }
 
 let turn: Promise<unknown> = Promise.resolve();
@@ -78,16 +117,28 @@ export async function roomFor(provider: Provider, model: string, auto = false): 
   }
   const mine = turn.then(async () => {
     const isMine = (l: Loaded) => l.providerId === provider.id && same(l.model, model);
-    if (provider.kind === "ollama" && ((await getJson(`${provider.baseUrl}/api/ps`))?.models || []).some((m: any) => same(String(m?.name || ""), model))) return;
-    const loaded = await loadedLocal(), others = loaded.filter((l) => !isMine(l));
+    if (
+      provider.kind === "ollama" &&
+      ((await getJson(`${provider.baseUrl}/api/ps`))?.models || []).some((m: any) => same(String(m?.name || ""), model))
+    )
+      return;
+    const loaded = await loadedLocal(),
+      others = loaded.filter((l) => !isMine(l));
     if (cardHeld() && !loaded.some(isMine)) throw new LocalBusy(heldWords(model));
     for (const l of others) {
       const why = auto ? "is loaded, and only one model at a time is" : await inUse(l);
-      if (why) throw new LocalBusy(`${l.model} (${l.provider}) ${why}, so ${model} wasn't loaded.${auto ? "" : " Try again when it's done, or pick that one."}`);
+      if (why)
+        throw new LocalBusy(
+          `${l.model} (${l.provider}) ${why}, so ${model} wasn't loaded.${auto ? "" : " Try again when it's done, or pick that one."}`,
+        );
     }
     // (Strata takes its own model out when it starts another.)
     for (const l of others) if (!(provider.id === "strata" && l.providerId === "strata")) await unload(l);
-    if (!loaded.some(isMine)) letIn.set(`${provider.id}::${model}`, { at: Date.now(), it: { providerId: provider.id, provider: provider.name, model } });
+    if (!loaded.some(isMine))
+      letIn.set(`${provider.id}::${model}`, {
+        at: Date.now(),
+        it: { providerId: provider.id, provider: provider.name, model },
+      });
   });
   turn = mine.catch(() => {});
   await mine;
@@ -104,13 +155,22 @@ export async function roomForStrata(): Promise<void> {
 }
 
 /** Gets a model ready for an app that is about to ask it. */
-export async function readyForApp(provider: Provider, model: string, signal?: AbortSignal, auto = false): Promise<void> {
+export async function readyForApp(
+  provider: Provider,
+  model: string,
+  signal?: AbortSignal,
+  auto = false,
+): Promise<void> {
   if (!provider.local) return;
   await roomFor(provider, model, auto);
   try {
     if (provider.id === "strata") await strataReady(model, signal);
-    else if (provider.kind === "ollama" && !(await ensureOllama())) throw new Error("Ollama isn't running. Start it under Settings → Local models.");
-  } catch (e) { letIn.delete(`${provider.id}::${model}`); throw e; }
+    else if (provider.kind === "ollama" && !(await ensureOllama()))
+      throw new Error("Ollama isn't running. Start it under Settings → Local models.");
+  } catch (e) {
+    letIn.delete(`${provider.id}::${model}`);
+    throw e;
+  }
 }
 
 /** The provider a server's address belongs to: apps that talk to a server themselves know it by that. */
@@ -122,23 +182,44 @@ export function providerAt(base: string): Provider | null {
 /** GET /api/share/models: every model the chat's own menu has, with the server it answers at (for a local one), and the
  *  one an app should use unless the person picks another: the loaded one, else the one new chats start with. */
 export async function modelsForApp() {
-  const [{ models }, loaded] = await Promise.all([listModels(), loadedLocal()]), known = new Map(providers().map((p) => [p.id, p]));
-  const isLoaded = (m: ModelInfo) => loaded.some((l) => m.id.startsWith(`${l.providerId}::`) && same(l.model, m.id.slice(l.providerId.length + 2)));
+  const [{ models }, loaded] = await Promise.all([listModels(), loadedLocal()]),
+    known = new Map(providers().map((p) => [p.id, p]));
+  const isLoaded = (m: ModelInfo) =>
+    loaded.some((l) => m.id.startsWith(`${l.providerId}::`) && same(l.model, m.id.slice(l.providerId.length + 2)));
   const list = models.map((m) => {
     const p = known.get(m.providerId);
-    return { id: m.id, name: m.name, provider: m.provider, providerId: m.providerId, place: m.place, local: m.local, loaded: isLoaded(m), tools: m.tools, vision: m.vision, ...(m.thinking ? { thinking: m.thinking } : {}),
-      ...(p && p.place !== "online" && !p.apiKey ? { kind: p.kind, url: p.baseUrl.replace(/\/v1$/, "") } : {}) };
+    return {
+      id: m.id,
+      name: m.name,
+      provider: m.provider,
+      providerId: m.providerId,
+      place: m.place,
+      local: m.local,
+      loaded: isLoaded(m),
+      tools: m.tools,
+      vision: m.vision,
+      ...(m.thinking ? { thinking: m.thinking } : {}),
+      ...(p && p.place !== "online" && !p.apiKey ? { kind: p.kind, url: p.baseUrl.replace(/\/v1$/, "") } : {}),
+    };
   });
   const wanted = readSettings().ai.defaultModel;
-  return { thinking: APP_LEVEL[readSettings().ai.strataEffort], models: list, current: (list.find((m) => m.loaded) || list.find((m) => m.id === wanted))?.id || "" };
+  return {
+    thinking: APP_LEVEL[readSettings().ai.strataEffort],
+    models: list,
+    current: (list.find((m) => m.loaded) || list.find((m) => m.id === wanted))?.id || "",
+  };
 }
 
 /** POST /api/share/ready: an app is about to ask a model itself ({ model } as the list names it, or { url, name }). */
 export async function readyRequest(b: any, signal: AbortSignal) {
   const found = typeof b?.model === "string" ? findModel(b.model) : null;
-  const provider = found?.provider || (typeof b?.url === "string" ? providerAt(b.url) : null), model = found?.model || String(b?.name || "");
+  const provider = found?.provider || (typeof b?.url === "string" ? providerAt(b.url) : null),
+    model = found?.model || String(b?.name || "");
   // (A server on this computer that isn't in the settings isn't the app's to use.)
-  if (!provider || !model) { if (typeof b?.url === "string" && !isLocalUrl(b.url)) return; throw new Error("That model isn't one of those set up here."); }
+  if (!provider || !model) {
+    if (typeof b?.url === "string" && !isLocalUrl(b.url)) return;
+    throw new Error("That model isn't one of those set up here.");
+  }
   await readyForApp(provider, model, signal, b.auto === true);
 }
 
@@ -146,10 +227,27 @@ export async function readyRequest(b: any, signal: AbortSignal) {
 export async function chatForApp(b: any, signal: AbortSignal): Promise<Answer & { thinking: string }> {
   const found = findModel(String(b?.model || ""));
   if (!found) throw new Error("That model isn't set up here (any more). Pick another.");
-  const messages = (Array.isArray(b.messages) ? b.messages : []).filter((m: any) => ["system", "user", "assistant", "tool"].includes(m?.role) && typeof m.content === "string") as ModelMessage[];
-  const tools = (Array.isArray(b.tools) ? b.tools : []).filter((t: any) => typeof t?.name === "string").map((t: any): ToolDef => ({ name: t.name, description: String(t.description || ""), parameters: t.parameters || { type: "object", properties: {} } }));
+  const messages = (Array.isArray(b.messages) ? b.messages : []).filter(
+    (m: any) => ["system", "user", "assistant", "tool"].includes(m?.role) && typeof m.content === "string",
+  ) as ModelMessage[];
+  const tools = (Array.isArray(b.tools) ? b.tools : [])
+    .filter((t: any) => typeof t?.name === "string")
+    .map((t: any): ToolDef => ({
+      name: t.name,
+      description: String(t.description || ""),
+      parameters: t.parameters || { type: "object", properties: {} },
+    }));
   await readyForApp(found.provider, found.model, signal, b.auto === true);
   let thinking = "";
-  const answer = await askModel({ ...found, messages, tools, signal, onText: () => {}, onThinking: (d) => { thinking += d; } });
+  const answer = await askModel({
+    ...found,
+    messages,
+    tools,
+    signal,
+    onText: () => {},
+    onThinking: (d) => {
+      thinking += d;
+    },
+  });
   return { ...answer, thinking };
 }

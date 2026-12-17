@@ -29,10 +29,15 @@ const mails: { to: string; subject: string; text: string }[] = [];
 
 before(async () => {
   // The drive the shares name, as server/drive/store.ts would have it.
-  fs.writeFileSync(path.join(data, "drive.json"), JSON.stringify({ drives: [{ id: "dtest1", name: "Test", path: root, color: 0 }], pinned: [] }));
+  fs.writeFileSync(
+    path.join(data, "drive.json"),
+    JSON.stringify({ drives: [{ id: "dtest1", name: "Test", path: root, color: 0 }], pinned: [] }),
+  );
   S = await import("../server/share/server");
   T = await import("../server/share/tokens");
-  S.setSendMail((mail) => { mails.push(mail); }); // the mail piece wires Gmail in later; here the mail is caught
+  S.setSendMail((mail) => {
+    mails.push(mail);
+  }); // the mail piece wires Gmail in later; here the mail is caught
   // (An invite is only mailed when its link is public, so the funnel's address stands in here — as it would after setup.)
   S.setPublicBase("https://guests.example.test");
   port = await S.startShareServer({ port: 0, here: true });
@@ -42,7 +47,11 @@ after(async () => {
   for (const d of [data, root, outside]) fs.rmSync(d, { recursive: true, force: true });
 });
 
-const call = async (method: string, url: string, o: { cookie?: string; json?: unknown; raw?: string; headers?: Record<string, string> } = {}) => {
+const call = async (
+  method: string,
+  url: string,
+  o: { cookie?: string; json?: unknown; raw?: string; headers?: Record<string, string> } = {},
+) => {
   const res = await fetch(`http://127.0.0.1:${port}${url}`, {
     method,
     redirect: "manual",
@@ -57,7 +66,11 @@ const call = async (method: string, url: string, o: { cookie?: string; json?: un
   const setCookie = res.headers.get("set-cookie") || "";
   const text = await res.text();
   let json: any = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
   return { status: res.status, json, text, setCookie, cookie: /am_share=([^;]+)/.exec(setCookie)?.[1] || "" };
 };
 const guest = (cookie: string) => ({ cookie: `am_share=${cookie}` });
@@ -83,21 +96,37 @@ describe("the share server", () => {
     guestCookie = r.cookie;
     deviceCookie = /am_share_device=[^;]+/.exec(r.setCookie)![0];
     assert.equal((await call("POST", `/inv/${inv.token}`)).status, 403, "one use");
-    const kept = fs.readFileSync(path.join(data, "drive-share-invites.json"), "utf8") + fs.readFileSync(path.join(data, "drive-share-sessions.json"), "utf8");
+    const kept =
+      fs.readFileSync(path.join(data, "drive-share-invites.json"), "utf8") +
+      fs.readFileSync(path.join(data, "drive-share-sessions.json"), "utf8");
     assert.ok(!kept.includes(inv.token) && !kept.includes(r.cookie), "only hashes are kept");
     const state = await call("GET", "/api/drive/state", guest(guestCookie));
-    assert.deepEqual(state.json.drives.map((d: any) => d.id), [share.id]);
-    assert.ok(!state.text.includes(JSON.stringify(root).slice(1, -1)), "the folder's path on this computer is not shown");
+    assert.deepEqual(
+      state.json.drives.map((d: any) => d.id),
+      [share.id],
+    );
+    assert.ok(
+      !state.text.includes(JSON.stringify(root).slice(1, -1)),
+      "the folder's path on this computer is not shown",
+    );
     shareId = share.id;
     // (The address an invite went out for is on the list of known addresses — the way shares keep it, one address.)
     const known = JSON.parse(fs.readFileSync(path.join(data, "drive-share-known.json"), "utf8")) as { email: string }[];
-    assert.equal(known.filter((k) => k.email === "guest@example.com").length, 1, "the list holds the address invites went to, once");
+    assert.equal(
+      known.filter((k) => k.email === "guest@example.com").length,
+      1,
+      "the list holds the address invites went to, once",
+    );
   });
 
   it("a code signs a guest in", async () => {
     T.resetTries();
     const known = { cookie: deviceCookie };
-    assert.equal((await call("GET", "/api/known", known)).json.email, "guest@example.com", "a device that had access is known");
+    assert.equal(
+      (await call("GET", "/api/known", known)).json.email,
+      "guest@example.com",
+      "a device that had access is known",
+    );
     const asked = await call("POST", "/request-code", known);
     assert.equal(asked.status, 200);
     const code = /\b(\d{6})\b/.exec(mails.at(-1)?.text || "")?.[1];
@@ -108,12 +137,24 @@ describe("the share server", () => {
       assert.equal((await call("GET", "/api/known", o)).json.email, null);
       for (const email of ["guest@example.com", "nobody@example.com"]) {
         assert.equal((await call("POST", "/request-code", { ...o, json: { email } })).status, 403);
-        assert.equal((await call("POST", "/verify-code", { ...o, json: { email, code } })).status, 403, "not even with the right code");
+        assert.equal(
+          (await call("POST", "/verify-code", { ...o, json: { email, code } })).status,
+          403,
+          "not even with the right code",
+        );
       }
     }
-    assert.equal((await call("GET", "/api/drive/state", known)).status, 401, "and being known lets a device in nowhere");
+    assert.equal(
+      (await call("GET", "/api/drive/state", known)).status,
+      401,
+      "and being known lets a device in nowhere",
+    );
     assert.equal(mails.length, before, "no mail goes out");
-    assert.equal((await call("POST", "/verify-code", { ...known, json: { code: code === "000000" ? "1" : "000000" } })).status, 403, "a wrong code");
+    assert.equal(
+      (await call("POST", "/verify-code", { ...known, json: { code: code === "000000" ? "1" : "000000" } })).status,
+      403,
+      "a wrong code",
+    );
     const ok = await call("POST", "/verify-code", { ...known, json: { code } });
     assert.equal(ok.status, 200);
     assert.match(ok.setCookie, /HttpOnly; Secure; SameSite=Strict/);
@@ -125,36 +166,82 @@ describe("the share server", () => {
 
   it("refuses more than eight wrong tries a minute", async () => {
     T.resetTries();
-    for (let i = 0; i < 8; i++) assert.equal((await call("POST", "/verify-code", { cookie: deviceCookie, json: { code: "111111" } })).status, 403, `try ${i + 1}`);
-    assert.equal((await call("POST", "/verify-code", { cookie: deviceCookie, json: { code: "111111" } })).status, 429, "the ninth");
+    for (let i = 0; i < 8; i++)
+      assert.equal(
+        (await call("POST", "/verify-code", { cookie: deviceCookie, json: { code: "111111" } })).status,
+        403,
+        `try ${i + 1}`,
+      );
+    assert.equal(
+      (await call("POST", "/verify-code", { cookie: deviceCookie, json: { code: "111111" } })).status,
+      429,
+      "the ninth",
+    );
     assert.equal((await call("POST", "/inv/not-a-token")).status, 429, "invite links count the same");
     T.resetTries();
   });
 
   it("keeps a guest inside the shared folder", async () => {
     const g = guest(guestCookie);
-    for (const bad of ["../outside", "..%2Foutside", "%2e%2e/outside", "%252e%252e/outside", "..\\outside", "sub/../../outside", encodeURIComponent("C:\\windows"), "/etc", "\\\\server\\share"]) {
+    for (const bad of [
+      "../outside",
+      "..%2Foutside",
+      "%2e%2e/outside",
+      "%252e%252e/outside",
+      "..\\outside",
+      "sub/../../outside",
+      encodeURIComponent("C:\\windows"),
+      "/etc",
+      "\\\\server\\share",
+    ]) {
       assert.equal((await call("GET", `/api/drive/list?drive=${shareId}&dir=${bad}`, g)).status, 400, `listing ${bad}`);
     }
-    assert.equal((await call("GET", `/api/drive/file?drive=${shareId}&path=${encodeURIComponent("../outside/secret.txt")}`, g)).status, 400, "reading out");
+    assert.equal(
+      (await call("GET", `/api/drive/file?drive=${shareId}&path=${encodeURIComponent("../outside/secret.txt")}`, g))
+        .status,
+      400,
+      "reading out",
+    );
     // A junction inside the folder pointing out: refused like any link (server/drive/safe.ts).
     const link = path.join(root, "link");
     let made = true;
-    try { fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir"); } catch { made = false; }
+    try {
+      fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      made = false;
+    }
     if (made) {
       try {
-        assert.equal((await call("GET", `/api/drive/list?drive=${shareId}&dir=link`, g)).status, 400, "the junction itself");
-        assert.equal((await call("GET", `/api/drive/file?drive=${shareId}&path=link/secret.txt`, g)).status, 400, "through the junction");
-      } finally { fs.rmSync(link, { force: true }); }
+        assert.equal(
+          (await call("GET", `/api/drive/list?drive=${shareId}&dir=link`, g)).status,
+          400,
+          "the junction itself",
+        );
+        assert.equal(
+          (await call("GET", `/api/drive/file?drive=${shareId}&path=link/secret.txt`, g)).status,
+          400,
+          "through the junction",
+        );
+      } finally {
+        fs.rmSync(link, { force: true });
+      }
     }
     assert.equal((await call("GET", `/api/drive/list?drive=${shareId}&dir=sub`, g)).status, 200, "inside is fine");
-    assert.equal((await call("GET", `/api/drive/file?drive=${shareId}&path=a.txt`, g)).status, 200, "and reading a file is fine");
+    assert.equal(
+      (await call("GET", `/api/drive/file?drive=${shareId}&path=a.txt`, g)).status,
+      200,
+      "and reading a file is fine",
+    );
     assert.ok(!fs.existsSync(path.join(outside, "nope")), "nothing outside was written");
   });
 
   it("lets a view guest look, and nothing else", async () => {
     const g = guest(guestCookie);
-    assert.equal((await call("POST", `/api/drive/upload?drive=${shareId}&dir=&name=x.txt`, { ...g, raw: "data" })).status, 403, "a view guest can't upload");
+    assert.equal(
+      (await call("POST", `/api/drive/upload?drive=${shareId}&dir=&name=x.txt`, { ...g, raw: "data" })).status,
+      403,
+      "a view guest can't upload",
+    );
     assert.ok(!fs.existsSync(path.join(root, "x.txt")));
     for (const p of ["rename", "delete", "move", "mkdir", "write"].map((x) => `/api/drive/${x}?drive=${shareId}`)) {
       assert.equal((await call("POST", p, { ...g, json: {} })).status, 403, `${p} is not a guest's`);
@@ -171,13 +258,41 @@ describe("the share server", () => {
     assert.equal(fs.readFileSync(path.join(root, "sub", "up.txt"), "utf8"), "hello");
     const again = await call("POST", `/api/drive/upload?drive=${sub.id}&dir=&name=up.txt`, { ...g, raw: "hello" });
     assert.equal(again.json.name, "up (2).txt", "a taken name gets another");
-    assert.equal((await call("POST", `/api/drive/upload?drive=${sub.id}&dir=&name=..%2fescape.txt`, { ...g, raw: "x" })).status, 400, "the name goes through safe.ts");
-    assert.equal((await call("POST", `/api/drive/upload?drive=${shareId}&dir=&name=z.txt`, { ...g, raw: "x" })).status, 403, "the view share still can't");
+    assert.equal(
+      (await call("POST", `/api/drive/upload?drive=${sub.id}&dir=&name=..%2fescape.txt`, { ...g, raw: "x" })).status,
+      400,
+      "the name goes through safe.ts",
+    );
+    assert.equal(
+      (await call("POST", `/api/drive/upload?drive=${shareId}&dir=&name=z.txt`, { ...g, raw: "x" })).status,
+      403,
+      "the view share still can't",
+    );
     // Over the limit, refused before the file goes: the server answers on the Content-Length alone.
     const status = await new Promise<number>((done) => {
       let settled = false;
-      const req = http.request({ host: "127.0.0.1", port, method: "POST", path: `/api/drive/upload?drive=${sub.id}&dir=&name=big.bin`, headers: { "content-length": String(S.MAX_UPLOAD + 1), cookie: `am_share=${guestCookie}` } }, (res) => { res.resume(); if (!settled) { settled = true; done(res.statusCode || 0); } });
-      req.on("error", () => { if (!settled) { settled = true; done(0); } });
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port,
+          method: "POST",
+          path: `/api/drive/upload?drive=${sub.id}&dir=&name=big.bin`,
+          headers: { "content-length": String(S.MAX_UPLOAD + 1), cookie: `am_share=${guestCookie}` },
+        },
+        (res) => {
+          res.resume();
+          if (!settled) {
+            settled = true;
+            done(res.statusCode || 0);
+          }
+        },
+      );
+      req.on("error", () => {
+        if (!settled) {
+          settled = true;
+          done(0);
+        }
+      });
       req.write("x");
       req.end();
     });
@@ -194,7 +309,11 @@ describe("the share server", () => {
     assert.equal(S.removeShare(other.id), true);
     assert.equal((await call("GET", "/api/drive/state", g)).status, 401, "the share is gone at once");
     assert.equal((await call("GET", `/api/drive/list?drive=${other.id}`, g)).status, 401);
-    assert.equal((await call("GET", `/api/drive/list?drive=${other.id}`, guest(guestCookie))).status, 404, "and not anyone else's to ask for");
+    assert.equal(
+      (await call("GET", `/api/drive/list?drive=${other.id}`, guest(guestCookie))).status,
+      404,
+      "and not anyone else's to ask for",
+    );
   });
 
   it("keeps the addresses invites went to, one each, most recent first", async () => {
@@ -203,41 +322,112 @@ describe("the share server", () => {
     const known = () => JSON.parse(fs.readFileSync(file, "utf8")) as { email: string; invited: number }[];
     const a = S.createShare({ drive: "dtest1", rel: "", email: "Known@Example.com", role: "view" });
     await S.sendInvite(a.id);
-    assert.equal(known()[0].email, "known@example.com", "an invite puts its address on the list, the way shares keep it");
+    assert.equal(
+      known()[0].email,
+      "known@example.com",
+      "an invite puts its address on the list, the way shares keep it",
+    );
     await S.sendInvite(a.id); // a second invite for the same share
-    assert.equal(known().filter((k) => k.email === "known@example.com").length, 1, "an address is never on the list twice");
+    assert.equal(
+      known().filter((k) => k.email === "known@example.com").length,
+      1,
+      "an address is never on the list twice",
+    );
     const b = S.createShare({ drive: "dtest1", rel: "sub", email: "Second@Example.com", role: "view" });
     await S.sendInvite(b.id);
     const list = known();
-    assert.deepEqual(list.slice(0, 2).map((k) => k.email), ["second@example.com", "known@example.com"], "most recent first");
+    assert.deepEqual(
+      list.slice(0, 2).map((k) => k.email),
+      ["second@example.com", "known@example.com"],
+      "most recent first",
+    );
     assert.ok(list[0].invited >= list[1].invited, "with when each was invited");
     // (Removing the share takes its record away — the address stays on the list.)
     assert.equal(S.removeShare(a.id), true);
-    assert.deepEqual(known().slice(0, 2).map((k) => k.email), ["second@example.com", "known@example.com"], "the list outlives the share");
+    assert.deepEqual(
+      known()
+        .slice(0, 2)
+        .map((k) => k.email),
+      ["second@example.com", "known@example.com"],
+      "the list outlives the share",
+    );
   });
 
   it("refuses another site's page", async () => {
     const g = guest(guestCookie);
-    assert.equal((await call("GET", "/api/drive/state", { ...g, headers: { origin: "https://evil.example" } })).status, 403, "cross-site");
-    assert.equal((await call("GET", "/api/drive/state", { ...g, headers: { origin: "null" } })).status, 403, "a sandboxed frame");
-    assert.equal((await call("GET", "/api/drive/state", { ...g, headers: { origin: `http://127.0.0.1:${port}` } })).status, 200, "its own address");
+    assert.equal(
+      (await call("GET", "/api/drive/state", { ...g, headers: { origin: "https://evil.example" } })).status,
+      403,
+      "cross-site",
+    );
+    assert.equal(
+      (await call("GET", "/api/drive/state", { ...g, headers: { origin: "null" } })).status,
+      403,
+      "a sandboxed frame",
+    );
+    assert.equal(
+      (await call("GET", "/api/drive/state", { ...g, headers: { origin: `http://127.0.0.1:${port}` } })).status,
+      200,
+      "its own address",
+    );
   });
 
   it("has no route to anything but shares", async () => {
     const g = guest(guestCookie);
-    for (const p of ["/api/chats", "/api/settings", "/api/remote", "/api/term", "/api/drive/list?drive=dtest1", "/api/drive/file?drive=dtest1&path=a.txt", "/api/models", "/api/ollama"]) {
+    for (const p of [
+      "/api/chats",
+      "/api/settings",
+      "/api/remote",
+      "/api/term",
+      "/api/drive/list?drive=dtest1",
+      "/api/drive/file?drive=dtest1&path=a.txt",
+      "/api/models",
+      "/api/ollama",
+    ]) {
       assert.equal((await call("GET", p, g)).status, 404, `${p} isn't here`);
     }
-    assert.equal((await call("POST", "/api/drive/upload?drive=dtest1", { ...g, raw: "x" })).status, 404, "nor is the main server's drive upload");
+    assert.equal(
+      (await call("POST", "/api/drive/upload?drive=dtest1", { ...g, raw: "x" })).status,
+      404,
+      "nor is the main server's drive upload",
+    );
     // (Drive's routes here are the guest's own: their shares stand in as the drives, never the owner's.)
     const state = await call("GET", "/api/drive/state", g);
-    assert.ok(state.json.drives.every((d: any) => d.id !== "dtest1" && d.path === ""), "the guest's shares, not the owner's drives");
+    assert.ok(
+      state.json.drives.every((d: any) => d.id !== "dtest1" && d.path === ""),
+      "the guest's shares, not the owner's drives",
+    );
     // And structurally: nothing here reaches the chats, the settings, the terminals, the models or the drive's routes.
-    for (const f of ["server.ts", "guest.ts", "listen.ts", "front.ts", "front-child.ts", "desk.ts", "access.ts", "uploads.ts", "store.ts", "tokens.ts", "mail.ts", "page.ts", "log.ts", "limits.ts", "state.ts", "upload-names.ts"]) {
+    for (const f of [
+      "server.ts",
+      "guest.ts",
+      "listen.ts",
+      "front.ts",
+      "front-child.ts",
+      "desk.ts",
+      "access.ts",
+      "uploads.ts",
+      "store.ts",
+      "tokens.ts",
+      "mail.ts",
+      "page.ts",
+      "log.ts",
+      "limits.ts",
+      "state.ts",
+      "upload-names.ts",
+    ]) {
       const src = fs.readFileSync(new URL(`../server/share/${f}`, import.meta.url), "utf8");
-      assert.ok(!/from "\.\.\/(chat|term|ai|strata|ollama|remote|games|projects|office|mail-ai|google|searxng|limits|usage|update|desktop|claude|live|loop|place|suggest|runs|talk|voice|subscriptions|proxy|web|apps|code|mcp)(\/|")/.test(src), `${f} imports none of those`);
+      assert.ok(
+        !/from "\.\.\/(chat|term|ai|strata|ollama|remote|games|projects|office|mail-ai|google|searxng|limits|usage|update|desktop|claude|live|loop|place|suggest|runs|talk|voice|subscriptions|proxy|web|apps|code|mcp)(\/|")/.test(
+          src,
+        ),
+        `${f} imports none of those`,
+      );
       assert.ok(!/drive\/routes/.test(src), `${f} doesn't import the drive's routes`);
-      assert.ok(!/readSettings|writeSettings|allChats|readChat|handleRemote|deviceOf|listModels/.test(src), `${f} touches none of those`);
+      assert.ok(
+        !/readSettings|writeSettings|allChats|readChat|handleRemote|deviceOf|listModels/.test(src),
+        `${f} touches none of those`,
+      );
     }
   });
 
@@ -245,7 +435,11 @@ describe("the share server", () => {
     const log = fs.readFileSync(path.join(data, "drive-shares.log"), "utf8");
     assert.match(log, /guest@example\.com\tGET \/api\/drive\/list/, "who, what");
     const visitors = fs.readFileSync(path.join(data, "drive-shares-visitors.log"), "utf8");
-    assert.match(visitors, /—\tPOST \/inv\/…\t/, "and the invites tried before anyone is signed in, without their token");
+    assert.match(
+      visitors,
+      /—\tPOST \/inv\/…\t/,
+      "and the invites tried before anyone is signed in, without their token",
+    );
     assert.ok(log.split("\n").length > 5, "every access, not just some");
   });
 });

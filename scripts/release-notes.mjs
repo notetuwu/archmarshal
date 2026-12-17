@@ -8,14 +8,24 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["
 const tag = process.argv[2] || git("describe", "--tags", "--abbrev=0");
 
 let previous = "";
-try { previous = git("describe", "--tags", "--abbrev=0", `${tag}^`); } catch { /* the first release */ }
+try {
+  previous = git("describe", "--tags", "--abbrev=0", `${tag}^`);
+} catch {
+  /* the first release */
+}
 
 const commits = parseCommits(git("log", LOG_FORMAT, previous ? `${previous}..${tag}` : tag)).filter(isNews);
 
 const version = tag.replace(/^v/, "");
 // Written by hand when there is (docs/release-notes/<version>.md), else one line per change.
 const whatsNew = writtenNotes(process.cwd(), version)?.trim() || commits.map((c) => `- ${c.subject}`).join("\n");
-const date = (() => { try { return git("log", "-1", "--format=%cs", tag); } catch { return ""; } })();
+const date = (() => {
+  try {
+    return git("log", "-1", "--format=%cs", tag);
+  } catch {
+    return "";
+  }
+})();
 
 process.stdout.write(`## What's new in ${version}${date ? ` <sub>${date}</sub>` : ""}
 

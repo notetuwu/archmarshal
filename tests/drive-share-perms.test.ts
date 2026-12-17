@@ -32,12 +32,17 @@ const ids: Record<string, string> = {};
 
 before(async () => {
   // The drive the shares name, as server/drive/store.ts would have it.
-  fs.writeFileSync(path.join(data, "drive.json"), JSON.stringify({ drives: [{ id: "dtest1", name: "Test", path: root, color: 0 }], pinned: [] }));
+  fs.writeFileSync(
+    path.join(data, "drive.json"),
+    JSON.stringify({ drives: [{ id: "dtest1", name: "Test", path: root, color: 0 }], pinned: [] }),
+  );
   S = await import("../server/share/server");
   A = await import("../server/share/api");
   F = await import("../server/share/funnel");
   T = await import("../server/share/tokens");
-  S.setSendMail((mail) => { mails.push(mail); }); // the mail piece wires Gmail in later; here the mail is caught
+  S.setSendMail((mail) => {
+    mails.push(mail);
+  }); // the mail piece wires Gmail in later; here the mail is caught
   // (The owner's list asks Tailscale its state; a binary that isn't there keeps this off the real one.)
   F.useFunnelTools({ tailscale: [path.join(data, "no-tailscale.exe")] });
   port = await S.startShareServer({ port: 0, here: true });
@@ -61,17 +66,27 @@ const call = async (method: string, url: string, o: { cookie?: string; json?: un
   const setCookie = res.headers.get("set-cookie") || "";
   const text = await res.text();
   let json: any = null;
-  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
   return { status: res.status, json, text, cookie: /am_share=([^;]+)/.exec(setCookie)?.[1] || "" };
 };
 const guest = (cookie: string) => ({ cookie: `am_share=${cookie}` });
 
 /** The guest's requests, as their Drive makes them: `who` is the address' name (who@example.com), and the share asked is
  *  the topmost of theirs. */
-const shareIdOf = (who: string) => S.listShares().filter((s) => s.email === `${who}@example.com`).sort((a, b) => a.rel.length - b.rel.length)[0]?.id || "none";
-const ls = (g: { cookie: string }, who: string, dir: string) => call("GET", `/api/drive/list?drive=${shareIdOf(who)}&dir=${dir}`, g);
-const read = (g: { cookie: string }, who: string, p: string) => call("GET", `/api/drive/file?drive=${shareIdOf(who)}&path=${p}`, g);
-const up = (g: { cookie: string }, who: string, name: string, dir: string, raw: string) => call("POST", `/api/drive/upload?drive=${shareIdOf(who)}&dir=${dir}&name=${name}`, { ...g, raw });
+const shareIdOf = (who: string) =>
+  S.listShares()
+    .filter((s) => s.email === `${who}@example.com`)
+    .sort((a, b) => a.rel.length - b.rel.length)[0]?.id || "none";
+const ls = (g: { cookie: string }, who: string, dir: string) =>
+  call("GET", `/api/drive/list?drive=${shareIdOf(who)}&dir=${dir}`, g);
+const read = (g: { cookie: string }, who: string, p: string) =>
+  call("GET", `/api/drive/file?drive=${shareIdOf(who)}&path=${p}`, g);
+const up = (g: { cookie: string }, who: string, name: string, dir: string, raw: string) =>
+  call("POST", `/api/drive/upload?drive=${shareIdOf(who)}&dir=${dir}&name=${name}`, { ...g, raw });
 
 /** Signs an address in the way a guest does first: through an invite link. */
 const signIn = async (email: string) => {
@@ -83,21 +98,37 @@ const signIn = async (email: string) => {
 
 /** One call to the main server's routes (server/share/api.ts), as main.ts would hand it over. */
 const owner = async (method: string, url: string, body: object = {}) => {
-  let status = 0, sent = "";
+  let status = 0,
+    sent = "";
   await new Promise<void>((done) => {
     const res: any = {
-      headersSent: false, writableEnded: false,
-      writeHead(s: number) { status = s; this.headersSent = true; return this; },
-      end(c?: string) { if (c) sent = c; this.writableEnded = true; done(); },
+      headersSent: false,
+      writableEnded: false,
+      writeHead(s: number) {
+        status = s;
+        this.headersSent = true;
+        return this;
+      },
+      end(c?: string) {
+        if (c) sent = c;
+        this.writableEnded = true;
+        done();
+      },
     };
     const req: any = { method, url, headers: { host: "localhost" } };
-    void A.handleDriveShares(req, res, url.split("?")[0], true, async () => body).then((hit) => { if (!hit) { status = 404; done(); } });
+    void A.handleDriveShares(req, res, url.split("?")[0], true, async () => body).then((hit) => {
+      if (!hit) {
+        status = 404;
+        done();
+      }
+    });
   });
   return { status, body: sent ? JSON.parse(sent) : null };
 };
 
 describe("the union of a guest's shares", () => {
-  let alice = "", bob = "";
+  let alice = "",
+    bob = "";
 
   it("shares a folder whole and a folder under it apart", async () => {
     ids.top = S.createShare({ drive: "dtest1", rel: "", email: "Alice@Example.com", role: "view" }).id;
@@ -107,10 +138,18 @@ describe("the union of a guest's shares", () => {
     bob = await signIn("bob@example.com");
     const hers = await call("GET", "/api/drive/state", guest(alice));
     assert.equal(hers.status, 200);
-    assert.deepEqual(hers.json.drives.map((d: any) => d.id), [ids.top], "the whole folder; the share of the folder under it is merged into it");
+    assert.deepEqual(
+      hers.json.drives.map((d: any) => d.id),
+      [ids.top],
+      "the whole folder; the share of the folder under it is merged into it",
+    );
     assert.ok(!hers.text.includes(JSON.stringify(root).slice(1, -1)), "no path on this computer is shown");
     const his = await call("GET", "/api/drive/state", guest(bob));
-    assert.deepEqual(his.json.drives.map((d: any) => d.id), [ids.bobSub], "bob has the one share, on its own");
+    assert.deepEqual(
+      his.json.drives.map((d: any) => d.id),
+      [ids.bobSub],
+      "bob has the one share, on its own",
+    );
   });
 
   it("answers the covering shares of a folder: direct, and inherited from above", async () => {
@@ -129,14 +168,29 @@ describe("the union of a guest's shares", () => {
     const deep = await owner("GET", `/api/drive-shares?drive=dtest1&rel=${encodeURIComponent("sub/deep")}`);
     assert.equal(deep.status, 200);
     assert.equal(deep.body.shares.length, 3, "all three shares reach into what's under the subfolder");
-    assert.ok(deep.body.shares.every((s: any) => s.inherited), "none of them is this folder's own");
+    assert.ok(
+      deep.body.shares.every((s: any) => s.inherited),
+      "none of them is this folder's own",
+    );
     const top = await owner("GET", "/api/drive-shares?drive=dtest1&rel=");
     assert.equal(top.status, 200);
-    assert.deepEqual(top.body.shares.map((s: any) => s.id), [ids.top], "the top folder is shared whole, and nothing is above it");
+    assert.deepEqual(
+      top.body.shares.map((s: any) => s.id),
+      [ids.top],
+      "the top folder is shared whole, and nothing is above it",
+    );
     assert.equal(top.body.shares[0].inherited, false);
     // (What it refuses: a path that would leave the drive, and a folder asked for without its drive.)
-    assert.equal((await owner("GET", "/api/drive-shares?drive=dtest1&rel=../outside")).status, 400, "a path that leaves the drive");
-    assert.equal((await owner("GET", "/api/drive-shares?rel=sub")).status, 400, "a drive and a path together, or neither");
+    assert.equal(
+      (await owner("GET", "/api/drive-shares?drive=dtest1&rel=../outside")).status,
+      400,
+      "a path that leaves the drive",
+    );
+    assert.equal(
+      (await owner("GET", "/api/drive-shares?rel=sub")).status,
+      400,
+      "a drive and a path together, or neither",
+    );
   });
 
   it("a view share and a subfolder upload share: sees everything, uploads only under the subfolder", async () => {
@@ -148,18 +202,31 @@ describe("the union of a guest's shares", () => {
     assert.equal((await read(g, "alice", "a.txt")).text.trim(), "hi");
     assert.equal((await read(g, "alice", "sub/deep/c.txt")).text.trim(), "deep");
     // Uploading into the subfolder: through its own share, and through the folder above (the union of the two).
-    assert.equal((await call("POST", `/api/drive/upload?drive=${ids.sub}&dir=&name=up.txt`, { ...g, raw: "hello" })).status, 200);
+    assert.equal(
+      (await call("POST", `/api/drive/upload?drive=${ids.sub}&dir=&name=up.txt`, { ...g, raw: "hello" })).status,
+      200,
+    );
     assert.equal(fs.readFileSync(path.join(root, "sub", "up.txt"), "utf8"), "hello");
-    assert.equal((await call("GET", "/api/drive/list?dir=sub&drive=" + ids.top, g)).json.upload, true, "the page is told so");
+    assert.equal(
+      (await call("GET", "/api/drive/list?dir=sub&drive=" + ids.top, g)).json.upload,
+      true,
+      "the page is told so",
+    );
     assert.equal((await up(g, "alice", "up2.txt", "sub", "again")).status, 200);
     assert.equal(fs.readFileSync(path.join(root, "sub", "up2.txt"), "utf8"), "again");
     assert.equal((await up(g, "alice", "c2.txt", "sub/deep", "deeper")).status, 200, "and under the subfolder");
     // …and nowhere else: the top folder is view for her.
     assert.equal((await up(g, "alice", "no.txt", "", "x")).status, 403, "the view share refuses");
     assert.equal((await up(g, "alice", "no.txt", "nope", "x")).status, 400, "a folder that isn't there");
-    assert.ok(!fs.existsSync(path.join(root, "no.txt")) && !fs.existsSync(path.join(root, "nope")), "nothing was written");
+    assert.ok(
+      !fs.existsSync(path.join(root, "no.txt")) && !fs.existsSync(path.join(root, "nope")),
+      "nothing was written",
+    );
     // The name still goes through safe.ts.
-    assert.equal((await call("POST", `/api/drive/upload?drive=${ids.sub}&dir=&name=..%2fescape.txt`, { ...g, raw: "x" })).status, 400);
+    assert.equal(
+      (await call("POST", `/api/drive/upload?drive=${ids.sub}&dir=&name=..%2fescape.txt`, { ...g, raw: "x" })).status,
+      400,
+    );
   });
 
   it("a guest with only the subfolder's share reaches nothing above it", async () => {
@@ -172,7 +239,17 @@ describe("the union of a guest's shares", () => {
     assert.equal((await read(g, "bob", "a.txt")).status, 404, "a file of the top folder");
     assert.equal((await read(g, "bob", "sub/b.txt")).status, 404, "the subfolder by its path from the top");
     assert.equal((await ls(g, "bob", "sub")).status, 400, "nor the subfolder from above");
-    for (const bad of ["../outside", "..%2Foutside", "%2e%2e/outside", "%252e%252e/outside", "..\\outside", "sub/../../outside", encodeURIComponent("C:\\windows"), "/etc", "\\\\server\\share"]) {
+    for (const bad of [
+      "../outside",
+      "..%2Foutside",
+      "%2e%2e/outside",
+      "%252e%252e/outside",
+      "..\\outside",
+      "sub/../../outside",
+      encodeURIComponent("C:\\windows"),
+      "/etc",
+      "\\\\server\\share",
+    ]) {
       assert.equal((await ls(g, "bob", bad)).status, 400, `listing ${bad}`);
     }
     assert.equal((await read(g, "bob", "../outside/secret.txt")).status, 400, "reading out");
@@ -183,7 +260,11 @@ describe("the union of a guest's shares", () => {
     assert.equal(fs.readFileSync(path.join(root, "sub", "bob.txt"), "utf8"), "bob");
     assert.equal((await up(g, "bob", "bob.txt", "nope", "x")).status, 400, "a path that isn't under his share");
     // Each address sees only its own shares: her top folder is not his to ask for.
-    assert.equal((await call("GET", `/api/drive/list?drive=${ids.top}`, g)).status, 404, "her share is not his to ask for");
+    assert.equal(
+      (await call("GET", `/api/drive/list?drive=${ids.top}`, g)).status,
+      404,
+      "her share is not his to ask for",
+    );
   });
 
   it("a share taken away leaves the shares under it working, and the one above with it", async () => {
@@ -196,8 +277,16 @@ describe("the union of a guest's shares", () => {
     assert.equal(S.removeShare(daveSub), true);
     assert.equal((await ls(dave, "dave", "")).status, 200, "the top folder still answers");
     assert.equal((await read(dave, "dave", "a.txt")).status, 200);
-    assert.equal((await up(dave, "dave", "x.txt", "", "x")).status, 403, "…but with no upload share, nothing can be added");
-    assert.equal((await call("GET", `/api/drive/list?drive=${daveSub}`, dave)).status, 404, "and the taken share is not there to name");
+    assert.equal(
+      (await up(dave, "dave", "x.txt", "", "x")).status,
+      403,
+      "…but with no upload share, nothing can be added",
+    );
+    assert.equal(
+      (await call("GET", `/api/drive/list?drive=${daveSub}`, dave)).status,
+      404,
+      "and the taken share is not there to name",
+    );
     // The other way round: erin loses the top folder's share, and the subfolder's share answers on its own.
     const erinTop = S.createShare({ drive: "dtest1", rel: "", email: "Erin@Example.com", role: "view" }).id;
     const erinSub = S.createShare({ drive: "dtest1", rel: "sub", email: "erin@example.com", role: "upload" }).id;

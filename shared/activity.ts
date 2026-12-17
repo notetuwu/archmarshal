@@ -5,9 +5,11 @@
 
 export interface Activity {
   /** The app's id, and which of its tasks (an app can have several at once; "main" when it doesn't say). */
-  app: string; id: string;
+  app: string;
+  id: string;
   /** What it's doing, in a few words ("Planning your trip"), and optionally a line more ("Writing day 3 of 8"). */
-  label: string; detail?: string;
+  label: string;
+  detail?: string;
   /** How far along, 0 to 1; null when that isn't known (the ring turns instead of filling). */
   progress: number | null;
   state: "running" | "done" | "error";
@@ -31,8 +33,14 @@ export function cleanActivity(app: string, from: Activity["from"], b: any): Acti
   if (!label) return null;
   const p = Number(b.progress);
   return {
-    app, id, label, ...(str(b.detail, 160) ? { detail: str(b.detail, 160) } : {}),
-    progress: b.progress == null || !Number.isFinite(p) ? null : Math.max(0, Math.min(1, p > 1 && p <= 100 ? p / 100 : p)),
-    state: b.state === "done" || b.state === "error" ? b.state : "running", at: Date.now(), from,
+    app,
+    id,
+    label,
+    ...(str(b.detail, 160) ? { detail: str(b.detail, 160) } : {}),
+    progress:
+      b.progress == null || !Number.isFinite(p) ? null : Math.max(0, Math.min(1, p > 1 && p <= 100 ? p / 100 : p)),
+    state: b.state === "done" || b.state === "error" ? b.state : "running",
+    at: Date.now(),
+    from,
   };
 }

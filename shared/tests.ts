@@ -24,33 +24,52 @@ export interface ProjectTests {
   /** A run is stopped after this many minutes (TEST_MINUTES when unset). */
   minutes?: number;
 }
-export const SEND_BACK_MOST = 3, TEST_MINUTES = 5;
+export const SEND_BACK_MOST = 3,
+  TEST_MINUTES = 5;
 
 /** One run of a project's tests. `output` only when one run is asked for: its end, when it was long (`cut`). */
 export interface TestRun {
-  id: string; project: string; command: string; folder: string;
+  id: string;
+  project: string;
+  command: string;
+  folder: string;
   by: "hand" | "turn";
   /** The chat whose turn it followed, and that answer's `at` (ChatMessage.at). */
-  chatId?: string; answerAt?: number;
+  chatId?: string;
+  answerAt?: number;
   /** "replaced": a newer run took its place before it was through. */
   state: "running" | "passed" | "failed" | "timeout" | "stopped" | "replaced" | "error";
-  startedAt: number; ms?: number; code?: number | null;
+  startedAt: number;
+  ms?: number;
+  code?: number | null;
   /** Why it couldn't run ("error"), or why its failure wasn't sent back. */
   note?: string;
-  output?: string; cut?: boolean;
+  output?: string;
+  cut?: boolean;
   /** Its failure went back to the chat by itself: the how-manieth time, of how many. `limit`: it didn't, the times
    *  were used up (this many). */
-  auto?: { n: number; of: number }; limit?: number;
+  auto?: { n: number; of: number };
+  limit?: number;
 }
-export interface TestsState { running: TestRun | null; last: TestRun | null; runs: TestRun[] }
+export interface TestsState {
+  running: TestRun | null;
+  last: TestRun | null;
+  runs: TestRun[];
+}
 
 /** How a failure is put to the chat. `auto`: sent by itself (the server counts those by this beginning). */
 export const AUTO_SENT = "The project's tests failed after your changes (sent by itself";
 export function failureText(run: TestRun, auto?: { n: number; of: number }) {
-  const lines = (run.output || "").replace(/\r\n?/g, "\n").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().split("\n");
+  const lines = (run.output || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
+    .trimEnd()
+    .split("\n");
   let end = lines.slice(-120).join("\n");
   if (end.length > 6000) end = end.slice(-6000);
   const why = run.state === "timeout" ? "they were stopped: they took too long" : `exit code ${run.code ?? "unknown"}`;
-  const head = auto ? `${AUTO_SENT}, ${auto.n} of ${auto.of}: \`${run.command}\`, ${why}).` : `The project's tests failed (\`${run.command}\`, ${why}).`;
+  const head = auto
+    ? `${AUTO_SENT}, ${auto.n} of ${auto.of}: \`${run.command}\`, ${why}).`
+    : `The project's tests failed (\`${run.command}\`, ${why}).`;
   return `${head} The end of what they printed:\n\n\`\`\`\n${end.replace(/```/g, "'''") || "(nothing)"}\n\`\`\`\n\nFind out why and fix it. If a test itself is wrong, or can't pass here, say so rather than changing it just to make it pass.`;
 }

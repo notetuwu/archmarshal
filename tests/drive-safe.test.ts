@@ -6,14 +6,18 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { PathError, resolve, resolveDir, segments, uniqueName } from "../server/drive/safe";
 
-let root = "", outside = "";
+let root = "",
+  outside = "";
 before(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "drive-safe-"));
   outside = fs.mkdtempSync(path.join(os.tmpdir(), "drive-outside-"));
   fs.mkdirSync(path.join(root, "inner"));
   fs.writeFileSync(path.join(root, "a.txt"), "hi");
 });
-after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+after(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
+});
 
 describe("segments", () => {
   it("takes plain relative paths", () => {
@@ -23,7 +27,20 @@ describe("segments", () => {
     assert.deepEqual(segments("./a//b/"), ["a", "b"]);
   });
   it("refuses .. in every spelling", () => {
-    for (const bad of ["..", "../x", "a/..", "a/../b", "..\\..\\windows", "a\\..\\b", "%2e%2e", "%2e%2e/x", "%252e%252e", "..%2ff", "a/..%2fb", "..%5C..%5Cx"]) {
+    for (const bad of [
+      "..",
+      "../x",
+      "a/..",
+      "a/../b",
+      "..\\..\\windows",
+      "a\\..\\b",
+      "%2e%2e",
+      "%2e%2e/x",
+      "%252e%252e",
+      "..%2ff",
+      "a/..%2fb",
+      "..%5C..%5Cx",
+    ]) {
       assert.throws(() => segments(bad), PathError, `should refuse ${bad}`);
     }
   });
@@ -54,8 +71,12 @@ describe("resolve", () => {
   });
   it("refuses a junction pointing outside", (t) => {
     const link = path.join(root, "link");
-    try { fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir"); }
-    catch { t.skip("can't make links here"); return; }
+    try {
+      fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      t.skip("can't make links here");
+      return;
+    }
     assert.throws(() => resolve(root, "link/secret.txt"), PathError, "a junction out is refused");
     assert.throws(() => resolveDir(root, "link"), PathError, "a junction folder is refused");
     fs.rmSync(link, { force: true });
@@ -64,8 +85,12 @@ describe("resolve", () => {
     const secret = path.join(outside, "secret.txt");
     fs.writeFileSync(secret, "secret");
     const link = path.join(root, "secret.txt");
-    try { fs.symlinkSync(secret, link); }
-    catch { t.skip("can't make links here"); return; }
+    try {
+      fs.symlinkSync(secret, link);
+    } catch {
+      t.skip("can't make links here");
+      return;
+    }
     assert.throws(() => resolve(root, "secret.txt"), PathError);
     fs.rmSync(link, { force: true });
   });

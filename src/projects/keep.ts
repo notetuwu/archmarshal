@@ -48,11 +48,20 @@ export async function loadLayout(id: string): Promise<ProjectLayout> {
  *  meanwhile). */
 export function saveLayout(id: string, patch: ProjectLayout) {
   const was = known.get(id) || {};
-  const now: ProjectLayout = { ...was, ...patch, ...(patch.opened ? { opened: mergeOpened(was.opened, patch.opened) } : {}), at: Date.now() };
+  const now: ProjectLayout = {
+    ...was,
+    ...patch,
+    ...(patch.opened ? { opened: mergeOpened(was.opened, patch.opened) } : {}),
+    at: Date.now(),
+  };
   known.set(id, now);
   kept.set(LOCAL(id), now);
   const p = pending.get(id);
-  const next = { ...(p?.patch || {}), ...patch, ...(patch.opened ? { opened: mergeOpened(p?.patch.opened, patch.opened) } : {}) };
+  const next = {
+    ...(p?.patch || {}),
+    ...patch,
+    ...(patch.opened ? { opened: mergeOpened(p?.patch.opened, patch.opened) } : {}),
+  };
   window.clearTimeout(p?.timer);
   pending.set(id, { patch: next, timer: window.setTimeout(() => flushLayout(id), 1500) });
 }
@@ -63,19 +72,36 @@ export function flushLayout(id: string, leaving = false) {
   if (!p) return;
   window.clearTimeout(p.timer);
   pending.delete(id);
-  fetch(`/api/projects/${encodeURIComponent(id)}/view`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p.patch), keepalive: leaving }).catch(() => { /* the browser has it; the server gets it with the next change */ });
+  fetch(`/api/projects/${encodeURIComponent(id)}/view`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(p.patch),
+    keepalive: leaving,
+  }).catch(() => {
+    /* the browser has it; the server gets it with the next change */
+  });
 }
 
 /** The code view keeps its open files (by folder) and its widths in the browser: what it keeps now, to go with the layout. */
 /** (Open files the browser doesn't have at all are left out: what the server has stays. All of them closed is null.) */
 export const codeOf = (folder: string): NonNullable<ProjectLayout["code"]> => {
   const panes = kept.get<unknown>(`code-panes:${folder}`, undefined);
-  return { ...(panes !== undefined ? { panes } : {}), sideW: kept.get<number | undefined>("code-side-w", undefined), chatW: kept.get<number | undefined>("code-chat-w", undefined) };
+  return {
+    ...(panes !== undefined ? { panes } : {}),
+    sideW: kept.get<number | undefined>("code-side-w", undefined),
+    chatW: kept.get<number | undefined>("code-chat-w", undefined),
+  };
 };
 
 /** Gives the code view back what the server kept for it, where the browser doesn't have it: before the view starts. */
 export function restoreCode(folder: string, l: ProjectLayout) {
-  const has = (key: string) => { try { return localStorage.getItem(key) != null; } catch { return true; } };
+  const has = (key: string) => {
+    try {
+      return localStorage.getItem(key) != null;
+    } catch {
+      return true;
+    }
+  };
   if (l.code?.panes && !has(`code-panes:${folder}`)) kept.set(`code-panes:${folder}`, l.code.panes);
   if (l.code?.sideW && !has("code-side-w")) kept.set("code-side-w", l.code.sideW);
   if (l.code?.chatW && !has("code-chat-w")) kept.set("code-chat-w", l.code.chatW);

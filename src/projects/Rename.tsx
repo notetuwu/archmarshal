@@ -8,7 +8,10 @@ export function RenameField({ title, onDone }: { title: string; onDone: (title: 
   const [text, setText] = useState(title);
   const field = useRef<HTMLInputElement>(null);
   const over = useRef(false);
-  useEffect(() => { field.current?.focus(); field.current?.select(); }, []);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
   const end = (keep: boolean) => {
     if (over.current) return;
     over.current = true;
@@ -16,10 +19,33 @@ export function RenameField({ title, onDone }: { title: string; onDone: (title: 
     onDone(keep && t && t !== title ? t : null);
   };
   return (
-    <input ref={field} className="pj-rename" value={text} maxLength={80} aria-label={t("rename.aria")} spellCheck={false}
-      onChange={(e) => setText(e.target.value)} onBlur={() => end(true)}
-      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); end(true); } else if (e.key === "Escape") { e.preventDefault(); end(false); } }}
-      onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} draggable={false}
-      onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }} />
+    <input
+      ref={field}
+      className="pj-rename"
+      value={text}
+      maxLength={80}
+      aria-label={t("rename.aria")}
+      spellCheck={false}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => end(true)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          end(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          end(false);
+        }
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      draggable={false}
+      onDragStart={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    />
   );
 }

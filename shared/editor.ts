@@ -23,7 +23,10 @@ export interface LspServerInfo {
   size?: number;
 }
 
-export interface LspList { servers: LspServerInfo[]; /** npm can be run (a download can be installed). */ npm: boolean }
+export interface LspList {
+  servers: LspServerInfo[];
+  /** npm can be run (a download can be installed). */ npm: boolean;
+}
 
 /** The shortcuts the person changed: by command, the keys it has now ([] = none). Commands not named keep theirs. */
 export type KeyBindings = Record<string, string[]>;

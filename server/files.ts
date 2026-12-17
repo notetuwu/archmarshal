@@ -12,11 +12,28 @@ export function writeWhole(file: string, text: string, mode = 0o600): void {
   const tmp = `${file}.tmp`;
   try {
     const fd = fs.openSync(tmp, "w", mode);
-    try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try {
+      fs.writeFileSync(fd, text);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     // (Windows refuses while a virus scanner or a backup has the old one open: tried again for a moment.)
     for (let i = 0; ; i++) {
-      try { fs.renameSync(tmp, file); return; }
-      catch (e) { if (i >= 6 || !["EPERM", "EACCES", "EBUSY"].includes((e as NodeJS.ErrnoException).code || "")) throw e; hold(10 * (i + 1)); }
+      try {
+        fs.renameSync(tmp, file);
+        return;
+      } catch (e) {
+        if (i >= 6 || !["EPERM", "EACCES", "EBUSY"].includes((e as NodeJS.ErrnoException).code || "")) throw e;
+        hold(10 * (i + 1));
+      }
     }
-  } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { /* left there: written over next time */ } throw e; }
+  } catch (e) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* left there: written over next time */
+    }
+    throw e;
+  }
 }

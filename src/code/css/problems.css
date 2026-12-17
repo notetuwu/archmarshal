@@ -2,26 +2,123 @@
    it (errors only, fold all), the counts, a line saying what's covered when it isn't every file, then the list, which
    is the files' tree (its rows and their classes): a file with its count, under it its problems. The marks' colours
    are the problems' data colours of the text (--lens-*, css/errorlens.css). */
-.pb-top { flex: none; display: flex; align-items: center; gap: 1px; padding-right: 6px; margin: 8px 0; }
-.pb-top .cs-find { flex: 1; min-width: 0; margin: 0 4px 0 8px; }
-.pb-top > .icon-btn { flex: none; width: 26px; height: 26px; font-size: 14px; }
+.pb-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 6px;
+  margin: 8px 0;
+}
+.pb-top .cs-find {
+  flex: 1;
+  min-width: 0;
+  margin: 0 4px 0 8px;
+}
+.pb-top > .icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
 
-svg.pb-error { color: var(--lens-error); } svg.pb-warning { color: var(--lens-warning); } svg.pb-info { color: var(--lens-info); }
+svg.pb-error {
+  color: var(--lens-error);
+}
+svg.pb-warning {
+  color: var(--lens-warning);
+}
+svg.pb-info {
+  color: var(--lens-info);
+}
 
 /* The counts: errors and warnings in all, and that it's still going through the files. */
-.pb-sum { flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px 10px; color: var(--muted); font-size: .8em; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pb-sum > span { display: inline-flex; align-items: center; gap: 4px; }
-.pb-sum .lucide { width: 13px; height: 13px; }
-.pb-sum .pb-checking { font-weight: 400; }
-.pb-cover { flex: none; padding: 0 14px 12px; font-size: .82em; line-height: 1.45; }
+.pb-sum {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px 10px;
+  color: var(--muted);
+  font-size: 0.8em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pb-sum > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pb-sum .lucide {
+  width: 13px;
+  height: 13px;
+}
+.pb-sum .pb-checking {
+  font-weight: 400;
+}
+.pb-cover {
+  flex: none;
+  padding: 0 14px 12px;
+  font-size: 0.82em;
+  line-height: 1.45;
+}
 
-.pb-tree { padding-top: 0; }
-.pb-n { flex: none; min-width: 18px; margin-left: 8px; padding: 0 5px; border-radius: 999px; background: var(--hover); color: var(--ink); font-size: .8em; font-weight: 700; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
-.pb-file .cs-label small { color: var(--muted); font-size: .86em; }
+.pb-tree {
+  padding-top: 0;
+}
+.pb-n {
+  flex: none;
+  min-width: 18px;
+  margin-left: 8px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--ink);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pb-file .cs-label small {
+  color: var(--muted);
+  font-size: 0.86em;
+}
 /* A problem: its mark, the message's first line (two lines at most), then who found it and where. */
-.pb-item { align-items: flex-start; padding-top: calc(3px * var(--pad)); padding-bottom: calc(3px * var(--pad)); }
-.pb-item > svg.cs-ico { width: 14px; height: 14px; margin: 2px 7px 0 5px; }
-.pb-item > .pb-msg { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; overflow-wrap: anywhere; }
-.pb-item > small { flex: none; display: flex; gap: 6px; margin-left: 8px; color: var(--muted); font-size: .84em; line-height: 1.6; font-variant-numeric: tabular-nums; }
-.pb-item .pb-src { max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
-.pb-top ~ .cs-note { padding-left: 10px; padding-right: 10px; }
+.pb-item {
+  align-items: flex-start;
+  padding-top: calc(3px * var(--pad));
+  padding-bottom: calc(3px * var(--pad));
+}
+.pb-item > svg.cs-ico {
+  width: 14px;
+  height: 14px;
+  margin: 2px 7px 0 5px;
+}
+.pb-item > .pb-msg {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pb-item > small {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.84em;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.pb-item .pb-src {
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pb-top ~ .cs-note {
+  padding-left: 10px;
+  padding-right: 10px;
+}

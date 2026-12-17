@@ -38,25 +38,56 @@ const AGAIN_MS = 3000;
 function lineOf(url: string): Line {
   const had = lines.get(url);
   // (A reader more on a line that's there is told what a new connection is told first, too.)
-  if (had) { clearTimeout(had.end); if (had.leader) had.again(); else had.channel.postMessage({ hello: true } satisfies Told); return had; }
-  const name = `portal-events:${url}`, born = Date.now();
-  const l: Line = { subs: new Set(), channel: new BroadcastChannel(name), es: null, leader: false, release: null, wait: new AbortController(), retry: 0, end: 0, again: () => {} };
-  const tell = (m: Told) => { for (const s of [...l.subs]) { if (m.err) s.onerror?.(); else if (typeof m.data === "string") s.onmessage?.({ data: m.data }); } };
+  if (had) {
+    clearTimeout(had.end);
+    if (had.leader) had.again();
+    else had.channel.postMessage({ hello: true } satisfies Told);
+    return had;
+  }
+  const name = `portal-events:${url}`,
+    born = Date.now();
+  const l: Line = {
+    subs: new Set(),
+    channel: new BroadcastChannel(name),
+    es: null,
+    leader: false,
+    release: null,
+    wait: new AbortController(),
+    retry: 0,
+    end: 0,
+    again: () => {},
+  };
+  const tell = (m: Told) => {
+    for (const s of [...l.subs]) {
+      if (m.err) s.onerror?.();
+      else if (typeof m.data === "string") s.onmessage?.({ data: m.data });
+    }
+  };
   /** The connection, made (again): the one before is closed only once this one is open, so nothing falls between. */
   const connect = () => {
     if (!l.leader) return;
     clearTimeout(l.retry);
-    const old = l.es, es = new EventSource(url);
+    const old = l.es,
+      es = new EventSource(url);
     l.es = es;
     // (With every connection the browser allows in use, the new one would wait for the old one for ever.)
     const give = old ? window.setTimeout(() => old.close(), 2000) : 0;
-    es.onopen = () => { clearTimeout(give); old?.close(); };
-    es.onmessage = (e) => { const m: Told = { data: String(e.data) }; l.channel.postMessage(m); tell(m); };
+    es.onopen = () => {
+      clearTimeout(give);
+      old?.close();
+    };
+    es.onmessage = (e) => {
+      const m: Told = { data: String(e.data) };
+      l.channel.postMessage(m);
+      tell(m);
+    };
     es.onerror = () => {
       es.close();
       if (l.es !== es) return;
-      old?.close(); l.es = null;
-      l.channel.postMessage({ err: true } satisfies Told); tell({ err: true });
+      old?.close();
+      l.es = null;
+      l.channel.postMessage({ err: true } satisfies Told);
+      tell({ err: true });
       l.retry = window.setTimeout(connect, AGAIN_MS);
     };
   };
@@ -65,16 +96,32 @@ function lineOf(url: string): Line {
     const m = e.data as Told;
     if (!m || typeof m !== "object") return;
     // (A tab that just started reading wants what a new connection is told first.)
-    if (m.hello) { if (l.leader) connect(); return; }
+    if (m.hello) {
+      if (l.leader) connect();
+      return;
+    }
     if (l.leader) return;
     tell(m.lead ? { err: true } : m);
   };
-  void navigator.locks.request(name, { signal: l.wait.signal }, () => new Promise<void>((done) => {
-    l.leader = true; l.release = done;
-    // (Taken over from a tab that went: the others, and this one's own readers, may have missed something.)
-    if (Date.now() - born > 1500) { l.channel.postMessage({ lead: true } satisfies Told); tell({ err: true }); }
-    connect();
-  })).catch(() => { /* given up: nobody reads here any more */ });
+  void navigator.locks
+    .request(
+      name,
+      { signal: l.wait.signal },
+      () =>
+        new Promise<void>((done) => {
+          l.leader = true;
+          l.release = done;
+          // (Taken over from a tab that went: the others, and this one's own readers, may have missed something.)
+          if (Date.now() - born > 1500) {
+            l.channel.postMessage({ lead: true } satisfies Told);
+            tell({ err: true });
+          }
+          connect();
+        }),
+    )
+    .catch(() => {
+      /* given up: nobody reads here any more */
+    });
   l.channel.postMessage({ hello: true } satisfies Told);
   lines.set(url, l);
   return l;
@@ -85,7 +132,8 @@ function drop(url: string, l: Line) {
   lines.delete(url);
   clearTimeout(l.retry);
   l.wait.abort();
-  l.es?.close(); l.es = null;
+  l.es?.close();
+  l.es = null;
   l.leader = false;
   l.release?.();
   l.channel.close();
@@ -95,18 +143,36 @@ function drop(url: string, l: Line) {
 export function sharedEvents(url: string): Events {
   if (!usable()) return viaTabs(url);
   const ev: Events = { onmessage: null, onerror: null, close: () => {} };
-  let over = false, again = 0, stop = () => {}, old: Events | null = null;
+  let over = false,
+    again = 0,
+    stop = () => {},
+    old: Events | null = null;
   const go = () => {
     if (over) return;
     // (The socket turned out not to open here: the old way, from now on.)
-    if (!usable()) { old = viaTabs(url); old.onmessage = (m) => ev.onmessage?.(m); old.onerror = () => ev.onerror?.(); return; }
+    if (!usable()) {
+      old = viaTabs(url);
+      old.onmessage = (m) => ev.onmessage?.(m);
+      old.onerror = () => ev.onerror?.();
+      return;
+    }
     stop = stream(url, {
       data: (data) => ev.onmessage?.({ data }),
-      end: () => { stop = () => {}; if (over) return; ev.onerror?.(); if (!over) again = window.setTimeout(go, AGAIN_MS); },
+      end: () => {
+        stop = () => {};
+        if (over) return;
+        ev.onerror?.();
+        if (!over) again = window.setTimeout(go, AGAIN_MS);
+      },
     });
   };
   go();
-  ev.close = () => { over = true; clearTimeout(again); stop(); old?.close(); };
+  ev.close = () => {
+    over = true;
+    clearTimeout(again);
+    stop();
+    old?.close();
+  };
   return ev;
 }
 
@@ -124,7 +190,10 @@ function viaTabs(url: string): Events {
   l.subs.add(ev);
   ev.close = () => {
     if (!l.subs.delete(ev)) return;
-    if (!l.subs.size) { clearTimeout(l.end); l.end = window.setTimeout(() => drop(url, l), LINGER_MS); }
+    if (!l.subs.size) {
+      clearTimeout(l.end);
+      l.end = window.setTimeout(() => drop(url, l), LINGER_MS);
+    }
   };
   return ev;
 }

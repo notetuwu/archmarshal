@@ -11,16 +11,31 @@ import path from "node:path";
 import { writeWhole } from "../files";
 import { DATA } from "../store";
 
-export interface SharingState { on: boolean; paused: boolean; port: number }
+export interface SharingState {
+  on: boolean;
+  paused: boolean;
+  port: number;
+}
 const FILE = () => path.join(DATA, "drive-sharing.json");
 
 export function sharingState(): SharingState {
   let raw: string;
-  try { raw = fs.readFileSync(FILE(), "utf8"); } catch { return { on: false, paused: false, port: 0 }; } // never set up
   try {
-    const s = JSON.parse(raw), port = Number(s.port);
-    return { on: s.on === true, paused: s.paused !== false, port: Number.isInteger(port) && port > 1023 && port < 65536 ? port : 0 };
-  } catch { return { on: false, paused: true, port: 0 }; } // (There, but unreadable: closed, not open.)
+    raw = fs.readFileSync(FILE(), "utf8");
+  } catch {
+    return { on: false, paused: false, port: 0 };
+  } // never set up
+  try {
+    const s = JSON.parse(raw),
+      port = Number(s.port);
+    return {
+      on: s.on === true,
+      paused: s.paused !== false,
+      port: Number.isInteger(port) && port > 1023 && port < 65536 ? port : 0,
+    };
+  } catch {
+    return { on: false, paused: true, port: 0 };
+  } // (There, but unreadable: closed, not open.)
 }
 export function setSharingState(change: Partial<SharingState>): SharingState {
   const next = { ...sharingState(), ...change };

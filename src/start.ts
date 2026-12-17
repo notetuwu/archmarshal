@@ -11,10 +11,14 @@ import i18n from "i18next";
 import type { StartSettings } from "../shared/types";
 import type { View } from "./App";
 
-const TAB = "portal-tab-place", LAST = "portal-last-place";
+const TAB = "portal-tab-place",
+  LAST = "portal-last-place";
 /** Where the place comes from: it decides what's said when it's gone. */
 export type From = "address" | "tab" | "setting" | "last";
-export interface Opening { view: View; from: From }
+export interface Opening {
+  view: View;
+  from: From;
+}
 
 const ID = /^[\w.:%/-]{1,300}$/;
 function valid(v: unknown): View | null {
@@ -22,23 +26,46 @@ function valid(v: unknown): View | null {
   if (!x || typeof x !== "object") return null;
   if (x.kind === "chat") return { kind: "chat", id: typeof x.id === "string" && ID.test(x.id) ? x.id : null };
   if (x.kind === "search" || x.kind === "mail" || x.kind === "drive") return { kind: x.kind };
-  if ((x.kind === "project" || x.kind === "app") && typeof x.id === "string" && ID.test(x.id)) return { kind: x.kind, id: x.id };
+  if ((x.kind === "project" || x.kind === "app") && typeof x.id === "string" && ID.test(x.id))
+    return { kind: x.kind, id: x.id };
   return null;
 }
-const read = (store: () => Storage, key: string) => { try { return valid(JSON.parse(store().getItem(key) || "null")); } catch { return null; } };
-const write = (store: () => Storage, key: string, v: View) => { try { store().setItem(key, JSON.stringify(v)); } catch { /* storage blocked: nothing kept */ } };
+const read = (store: () => Storage, key: string) => {
+  try {
+    return valid(JSON.parse(store().getItem(key) || "null"));
+  } catch {
+    return null;
+  }
+};
+const write = (store: () => Storage, key: string, v: View) => {
+  try {
+    store().setItem(key, JSON.stringify(v));
+  } catch {
+    /* storage blocked: nothing kept */
+  }
+};
 
 /** The place an address names ("" or anything else: none). */
 export function placeOf(hash: string): View | null {
   const m = /^#(chat|project|app)\/(.+)$/.exec(hash) || /^#(mail|drive|search)$/.exec(hash);
   if (!m) return null;
   let id = "";
-  try { id = m[2] ? decodeURIComponent(m[2]) : ""; } catch { return null; }
+  try {
+    id = m[2] ? decodeURIComponent(m[2]) : "";
+  } catch {
+    return null;
+  }
   return valid(m[2] ? { kind: m[1], id } : { kind: m[1] });
 }
 /** The address of a place (a new chat has none). */
 export const hashOf = (v: View) =>
-  v.kind === "chat" ? (v.id ? `#chat/${encodeURIComponent(v.id)}` : "") : v.kind === "project" || v.kind === "app" ? `#${v.kind}/${encodeURIComponent(v.id)}` : `#${v.kind}`;
+  v.kind === "chat"
+    ? v.id
+      ? `#chat/${encodeURIComponent(v.id)}`
+      : ""
+    : v.kind === "project" || v.kind === "app"
+      ? `#${v.kind}/${encodeURIComponent(v.id)}`
+      : `#${v.kind}`;
 
 /** What shows first, from the address, this tab, or the setting (see the top). */
 export function opening(start: StartSettings): Opening {
@@ -46,9 +73,14 @@ export function opening(start: StartSettings): Opening {
   if (asked) return { view: asked, from: "address" };
   const tab = read(() => sessionStorage, TAB);
   if (tab) return { view: tab, from: "tab" };
-  if (start.show === "last") { const last = read(() => localStorage, LAST); if (last) return { view: last, from: "last" }; }
-  if (start.show === "project" && start.project) return { view: { kind: "project", id: start.project }, from: "setting" };
-  if (start.show === "app" && start.app) return { view: start.app === "mail" ? { kind: "mail" } : { kind: "app", id: start.app }, from: "setting" };
+  if (start.show === "last") {
+    const last = read(() => localStorage, LAST);
+    if (last) return { view: last, from: "last" };
+  }
+  if (start.show === "project" && start.project)
+    return { view: { kind: "project", id: start.project }, from: "setting" };
+  if (start.show === "app" && start.app)
+    return { view: start.app === "mail" ? { kind: "mail" } : { kind: "app", id: start.app }, from: "setting" };
   return { view: { kind: "chat", id: null }, from: "setting" };
 }
 
@@ -70,9 +102,24 @@ export function keepPlace(v: View, passing = false) {
 export function goneNote(v: View, from: From) {
   // (Whole keys, written out, so scripts/i18n-check.mjs sees each of them used.)
   const keys = {
-    project: { address: "start.gone.projectAddress", tab: "start.gone.projectTab", setting: "start.gone.projectSetting", last: "start.gone.projectLast" },
-    chat: { address: "start.gone.chatAddress", tab: "start.gone.chatTab", setting: "start.gone.chatSetting", last: "start.gone.chatLast" },
-    app: { address: "start.gone.appAddress", tab: "start.gone.appTab", setting: "start.gone.appSetting", last: "start.gone.appLast" },
+    project: {
+      address: "start.gone.projectAddress",
+      tab: "start.gone.projectTab",
+      setting: "start.gone.projectSetting",
+      last: "start.gone.projectLast",
+    },
+    chat: {
+      address: "start.gone.chatAddress",
+      tab: "start.gone.chatTab",
+      setting: "start.gone.chatSetting",
+      last: "start.gone.chatLast",
+    },
+    app: {
+      address: "start.gone.appAddress",
+      tab: "start.gone.appTab",
+      setting: "start.gone.appSetting",
+      last: "start.gone.appLast",
+    },
   } as const;
   return i18n.t(keys[v.kind === "project" ? "project" : v.kind === "chat" ? "chat" : "app"][from], { ns: "settings" });
 }

@@ -16,14 +16,20 @@ export class PathError extends Error {}
 
 const WIN = process.platform === "win32";
 
-function FAIL(why: string): never { throw new PathError(why); }
+function FAIL(why: string): never {
+  throw new PathError(why);
+}
 
 /** Decode a URL-encoded string until it stops changing (at most a few times), so %2e%2e and %252e%252e both end up seen. */
 function fullyDecoded(s: string): string {
   let cur = s;
   for (let i = 0; i < 5; i++) {
     let next: string;
-    try { next = decodeURIComponent(cur); } catch { return cur; } // a lone % or broken sequence stays as typed
+    try {
+      next = decodeURIComponent(cur);
+    } catch {
+      return cur;
+    } // a lone % or broken sequence stays as typed
     if (next === cur) return cur;
     cur = next;
   }
@@ -37,7 +43,8 @@ export function segments(rel: unknown): string[] {
   if (typeof rel !== "string") FAIL("That isn't a path.");
   const s: string = rel;
   if (s.includes("\0")) FAIL("That path isn't allowed.");
-  if (/^\w+:/.test(s) || s.startsWith("/") || s.startsWith("\\") || path.isAbsolute(s)) FAIL("Only paths inside the Drive folder are allowed.");
+  if (/^\w+:/.test(s) || s.startsWith("/") || s.startsWith("\\") || path.isAbsolute(s))
+    FAIL("Only paths inside the Drive folder are allowed.");
   // Decode fully; a decoded path may reveal separators or dots the raw one hid.
   const bare = fullyDecoded(s);
   if (bare.includes("\0")) FAIL("That path isn't allowed.");
@@ -52,7 +59,8 @@ export function segments(rel: unknown): string[] {
     if (p.includes("\0") || p.includes(":")) FAIL("That path isn't allowed.");
     // Windows names can't hold these; refusing keeps the same rules on every system.
     if (/[<>:"|?*]/.test(p) || /[\x00-\x1f]/.test(p)) FAIL(`"${p}" can't be a name here.`);
-    if (WIN && (/[. ]$/.test(p) || /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?$/i.test(p))) FAIL(`"${p}" can't be a name here.`);
+    if (WIN && (/[. ]$/.test(p) || /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?$/i.test(p)))
+      FAIL(`"${p}" can't be a name here.`);
     out.push(p);
   }
   return out;
@@ -72,7 +80,11 @@ export function resolve(root: string, rel: unknown): string {
   for (let i = 0; i < parts.length; i++) {
     cur = path.join(cur, parts[i]);
     let st: fs.Stats | fs.Dirent | null = null;
-    try { st = fs.lstatSync(cur); } catch { continue; } // doesn't exist yet: the rest are new names
+    try {
+      st = fs.lstatSync(cur);
+    } catch {
+      continue;
+    } // doesn't exist yet: the rest are new names
     if (!st) continue;
     if (st.isSymbolicLink()) FAIL("Links and junctions inside the Drive folder aren't used.");
     if (st.isDirectory()) continue;
@@ -95,7 +107,8 @@ export function resolve(root: string, rel: unknown): string {
 export function canonicalRel(root: string, rel: unknown): string {
   const parts = segments(rel);
   const base = fs.realpathSync.native(root);
-  let cur = base, i = 0;
+  let cur = base,
+    i = 0;
   for (; i < parts.length; i++) {
     const next = path.join(cur, parts[i]);
     if (!fs.existsSync(next)) break;
@@ -110,7 +123,11 @@ export function canonicalRel(root: string, rel: unknown): string {
 export function resolveDir(root: string, rel: unknown): string {
   const p = resolve(root, rel);
   let st: fs.Stats | null = null;
-  try { st = fs.statSync(p); } catch { FAIL("That folder isn't there."); }
+  try {
+    st = fs.statSync(p);
+  } catch {
+    FAIL("That folder isn't there.");
+  }
   if (!st || !st.isDirectory()) FAIL("That isn't a folder.");
   return p;
 }
@@ -124,7 +141,8 @@ export function uniqueName(dir: string, name: string): string {
   const counted = /^(.*) \((\d+)\)$/.exec(stem);
   if (counted) stem = counted[1];
   // (The folder's names are read once: asking the disk for each number held the program up for a fifth of a second.)
-  const fold = (s: string) => (WIN ? s.toLowerCase() : s), taken = new Set(fs.readdirSync(dir).map(fold));
+  const fold = (s: string) => (WIN ? s.toLowerCase() : s),
+    taken = new Set(fs.readdirSync(dir).map(fold));
   for (let n = 2; n < 10000; n++) {
     const cand = `${stem} (${n})${ext}`;
     if (!taken.has(fold(cand)) && !fs.existsSync(path.join(dir, cand))) return cand;

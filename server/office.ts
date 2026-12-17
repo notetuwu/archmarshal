@@ -19,28 +19,67 @@ Answer with JSON only, no code fence, no words before or after it, exactly this 
 const SKIP = /^(\.|node_modules$|dist$|build$|out$|target$|vendor$|coverage$|__pycache__$|venv$)/;
 /** The names of a folder's folders, and of those in them (only names: no file is read). */
 function foldersIn(root: string): string[] {
-  const dirs = (at: string) => { try { return fs.readdirSync(at, { withFileTypes: true }).filter((e) => e.isDirectory() && !SKIP.test(e.name)).map((e) => e.name); } catch { return []; } };
-  return dirs(root).slice(0, 30).flatMap((d) => [d, ...dirs(path.join(root, d)).slice(0, 12).map((x) => `${d}/${x}`)]).slice(0, 120);
+  const dirs = (at: string) => {
+    try {
+      return fs
+        .readdirSync(at, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !SKIP.test(e.name))
+        .map((e) => e.name);
+    } catch {
+      return [];
+    }
+  };
+  return dirs(root)
+    .slice(0, 30)
+    .flatMap((d) => [
+      d,
+      ...dirs(path.join(root, d))
+        .slice(0, 12)
+        .map((x) => `${d}/${x}`),
+    ])
+    .slice(0, 120);
 }
 
 /** The rooms in a model's answer, or null when there's no such answer in it. */
 export function roomsIn(answer: string): OfficeRoom[] | null {
-  const from = answer.indexOf("{"), to = answer.lastIndexOf("}");
-  try { const b = JSON.parse(answer.slice(from, to + 1)); return from >= 0 && Array.isArray(b?.rooms) ? officeOf(b).rooms : null; } catch { return null; }
+  const from = answer.indexOf("{"),
+    to = answer.lastIndexOf("}");
+  try {
+    const b = JSON.parse(answer.slice(from, to + 1));
+    return from >= 0 && Array.isArray(b?.rooms) ? officeOf(b).rooms : null;
+  } catch {
+    return null;
+  }
 }
 
 /** POST /api/projects/:id/office/suggest {model} → {rooms}. */
-export async function suggestRooms(p: Project, model: string): Promise<{ rooms: OfficeRoom[] } | { error: string; status: number }> {
+export async function suggestRooms(
+  p: Project,
+  model: string,
+): Promise<{ rooms: OfficeRoom[] } | { error: string; status: number }> {
   const found = findModel(model);
-  if (!found) return { status: 400, error: "Pick a model first: the one the project's chats start with suggests the rooms." };
-  const titles = p.chats.slice(0, 80).map((id) => readChat(id)?.title?.replace(/\s+/g, " ").slice(0, 100)).filter(Boolean);
+  if (!found)
+    return { status: 400, error: "Pick a model first: the one the project's chats start with suggests the rooms." };
+  const titles = p.chats
+    .slice(0, 80)
+    .map((id) => readChat(id)?.title?.replace(/\s+/g, " ").slice(0, 100))
+    .filter(Boolean);
   const answer = await askModel({
-    ...found, signal: AbortSignal.timeout(150_000), tools: [], onText: () => {}, onThinking: () => {},
+    ...found,
+    signal: AbortSignal.timeout(150_000),
+    tools: [],
+    onText: () => {},
+    onThinking: () => {},
     messages: [
       { role: "system", content: SYSTEM },
-      { role: "user", content: `The project: ${p.name}\n\nIts folders:\n${foldersIn(p.folder).join("\n") || "(none)"}\n\nIts chats:\n${titles.map((x) => `- ${x}`).join("\n") || "(none yet)"}` },
+      {
+        role: "user",
+        content: `The project: ${p.name}\n\nIts folders:\n${foldersIn(p.folder).join("\n") || "(none)"}\n\nIts chats:\n${titles.map((x) => `- ${x}`).join("\n") || "(none yet)"}`,
+      },
     ],
   });
   const rooms = roomsIn(answer.text);
-  return rooms ? { rooms } : { status: 502, error: "The model's answer wasn't a list of rooms. Try again, or pick another model." };
+  return rooms
+    ? { rooms }
+    : { status: 502, error: "The model's answer wasn't a list of rooms. Try again, or pick another model." };
 }

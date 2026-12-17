@@ -15,15 +15,24 @@ import type { Job } from "./pictures-child";
 export const PIXELS_MAX = 120_000_000;
 export type Whose = "owner" | "guests";
 type Wish = Omit<Job, "id" | "pixels" | "seconds">;
-interface Waiting { wish: Wish; alone: boolean; done: (jpeg: Buffer) => void; fail: (e: Error) => void; late?: NodeJS.Timeout }
+interface Waiting {
+  wish: Wish;
+  alone: boolean;
+  done: (jpeg: Buffer) => void;
+  fail: (e: Error) => void;
+  late?: NodeJS.Timeout;
+}
 
-const AT_ONCE = 4, IDLE = 60_000;
+const AT_ONCE = 4,
+  IDLE = 60_000;
 /** How long one picture may take. HEIC is slow. */
-const SECONDS = 20, HEIC_MS = 120_000;
+const SECONDS = 20,
+  HEIC_MS = 120_000;
 
 /** Where the packages that read pictures lie: all it may read, besides its own code. */
 function packages(): string[] {
-  const at = createRequire(import.meta.url).resolve("sharp"), i = at.lastIndexOf(`${path.sep}node_modules${path.sep}`);
+  const at = createRequire(import.meta.url).resolve("sharp"),
+    i = at.lastIndexOf(`${path.sep}node_modules${path.sep}`);
   return [at.slice(0, i + `${path.sep}node_modules`.length)];
 }
 
@@ -36,26 +45,37 @@ class Pictures {
   private idle?: NodeJS.Timeout;
 
   make(wish: Wish): Promise<Buffer> {
-    return new Promise((done, fail) => { this.line.push({ wish, alone: false, done, fail }); this.next(); });
+    return new Promise((done, fail) => {
+      this.line.push({ wish, alone: false, done, fail });
+      this.next();
+    });
   }
   private next() {
     clearTimeout(this.idle);
     while (this.line.length && this.on.size < AT_ONCE) {
       // (One that's made again goes alone.)
       if (this.on.size && (this.line[0].alone || [...this.on.values()].some((w) => w.alone))) return;
-      const w = this.line.shift()!, id = ++this.seq;
+      const w = this.line.shift()!,
+        id = ++this.seq;
       this.on.set(id, w);
       void this.hand(id, w);
     }
-    if (!this.on.size) { this.idle = setTimeout(() => void this.stop(), IDLE); this.idle.unref(); }
+    if (!this.on.size) {
+      this.idle = setTimeout(() => void this.stop(), IDLE);
+      this.idle.unref();
+    }
   }
   private async hand(id: number, w: Waiting) {
     try {
       const child = await (this.child ??= this.start());
       if (this.on.get(id) !== w) return; // (It went down meanwhile: in line again.)
       w.late = setTimeout(() => child.kill(), w.wish.heic ? HEIC_MS : SECONDS * 1500);
-      child.send({ id, pixels: PIXELS_MAX, seconds: SECONDS, ...w.wish } satisfies Job, (e) => { if (e) child.kill(); });
-    } catch (e) { this.end(id)?.fail(e as Error); }
+      child.send({ id, pixels: PIXELS_MAX, seconds: SECONDS, ...w.wish } satisfies Job, (e) => {
+        if (e) child.kill();
+      });
+    } catch (e) {
+      this.end(id)?.fail(e as Error);
+    }
   }
   /** One is over: out of the list, and the next ones go. */
   private end(id: number): Waiting | undefined {
@@ -80,20 +100,33 @@ class Pictures {
       this.next();
     };
     let child: ChildProcess;
-    try { child = await mine; } catch (e) { this.child = null; throw e; }
+    try {
+      child = await mine;
+    } catch (e) {
+      this.child = null;
+      throw e;
+    }
     child.on("message", (m: { id: number; jpeg?: Uint8Array; error?: string }) => {
       const w = this.end(Number(m?.id));
       if (!w) return;
-      if (m.jpeg instanceof Uint8Array) w.done(Buffer.from(m.jpeg)); else w.fail(new Error(String(m.error || "That picture couldn't be read.")));
+      if (m.jpeg instanceof Uint8Array) w.done(Buffer.from(m.jpeg));
+      else w.fail(new Error(String(m.error || "That picture couldn't be read.")));
     });
     this.pid = child.pid || 0;
-    child.once("exit", () => { this.pid = 0; down(); });
+    child.once("exit", () => {
+      this.pid = 0;
+      down();
+    });
     // (It doesn't keep Archmarshal from ending; a picture being made does, by its own timer.)
-    child.unref(); child.channel?.unref();
+    child.unref();
+    child.channel?.unref();
     for (const out of [child.stdout, child.stderr]) (out as unknown as { unref(): void } | null)?.unref();
     return child;
   }
-  async stop() { const c = await this.child?.catch(() => null); if (c) await endLocked(c); }
+  async stop() {
+    const c = await this.child?.catch(() => null);
+    if (c) await endLocked(c);
+  }
 }
 
 const all: Record<Whose, Pictures> = { owner: new Pictures(), guests: new Pictures() };

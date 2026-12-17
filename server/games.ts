@@ -23,7 +23,10 @@ import { DATA, readSettings } from "./store";
 import { ensureStrata, strataReady } from "./strata";
 
 /** `key`: what "Not a game" is kept by (a program's path, or "steam:<id>"). */
-export interface Game { key: string; name: string }
+export interface Game {
+  key: string;
+  name: string;
+}
 const WIN = process.platform === "win32";
 const EVERY_S = 4;
 /** How long after a game is gone the model comes back: a crash or a quick restart doesn't load it for nothing. */
@@ -72,12 +75,31 @@ export function lineOf(line: string): Game | null {
 /** Starts looking; `tell` gets each look. Returns what ends it. Tests put their own in. */
 export const eyes = {
   watch(extra: string[], not: string[], tell: (g: Game | null) => void, gone: () => void): () => void {
-    const child: ChildProcess = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LOOK], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GAME_EXTRA: extra.join("|"), GAME_NOT: not.join("|"), GAME_PARENT: String(process.pid) } });
-    let rest = "", ended = false;
-    child.stdout!.setEncoding("utf8").on("data", (d: string) => { const lines = (rest + d).split(/\r?\n/); rest = lines.pop() || ""; const last = lines.filter((l) => l.trim()).at(-1); if (last && !ended) tell(lineOf(last)); });
-    const over = () => { if (!ended) { ended = true; gone(); } };
-    child.on("error", over); child.on("close", over);
-    return () => { ended = true; child.kill(); };
+    const child: ChildProcess = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LOOK], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { ...process.env, GAME_EXTRA: extra.join("|"), GAME_NOT: not.join("|"), GAME_PARENT: String(process.pid) },
+    });
+    let rest = "",
+      ended = false;
+    child.stdout!.setEncoding("utf8").on("data", (d: string) => {
+      const lines = (rest + d).split(/\r?\n/);
+      rest = lines.pop() || "";
+      const last = lines.filter((l) => l.trim()).at(-1);
+      if (last && !ended) tell(lineOf(last));
+    });
+    const over = () => {
+      if (!ended) {
+        ended = true;
+        gone();
+      }
+    };
+    child.on("error", over);
+    child.on("close", over);
+    return () => {
+      ended = true;
+      child.kill();
+    };
   },
 };
 
@@ -85,15 +107,34 @@ export const eyes = {
 
 /** What leaves the card and comes back; tests put their own in. */
 export const card = {
-  loaded: loadedLocal, inUse, unload,
-  stopChats: (provider: string) => { for (const r of runStates()) if ((r.state === "working" || r.state === "waiting") && r.model?.startsWith(`${provider}::`)) stopRun(r.chatId); },
+  loaded: loadedLocal,
+  inUse,
+  unload,
+  stopChats: (provider: string) => {
+    for (const r of runStates())
+      if ((r.state === "working" || r.state === "waiting") && r.model?.startsWith(`${provider}::`)) stopRun(r.chatId);
+  },
   /** ("last": the one Strata ran last, when Archmarshal was started while the game ran.) */
   load: (model: string) => (model === "last" ? ensureStrata() : strataReady(model)),
 };
 const FILE = path.join(DATA, "game-mode.json");
 /** Strata's model that was taken off the card, to be put back: kept on disk, as Archmarshal may be started again meanwhile. */
-const readBack = (): string => { try { const v = JSON.parse(fs.readFileSync(FILE, "utf8")).back; return typeof v === "string" ? v : ""; } catch { return ""; } };
-function keepBack(back: string) { try { if (back) fs.writeFileSync(FILE, JSON.stringify({ back })); else fs.rmSync(FILE, { force: true }); } catch { /* then it isn't put back */ } }
+const readBack = (): string => {
+  try {
+    const v = JSON.parse(fs.readFileSync(FILE, "utf8")).back;
+    return typeof v === "string" ? v : "";
+  } catch {
+    return "";
+  }
+};
+function keepBack(back: string) {
+  try {
+    if (back) fs.writeFileSync(FILE, JSON.stringify({ back }));
+    else fs.rmSync(FILE, { force: true });
+  } catch {
+    /* then it isn't put back */
+  }
+}
 
 const s = { game: null as Game | null, byHand: false, since: 0, goneAt: 0, wait: "", freeing: false, looked: false };
 
@@ -114,9 +155,13 @@ async function free() {
         await card.unload(l);
         console.log(`Game mode: ${l.model} left the graphics card (${gameMode.name || "by hand"}).`);
         if (l.providerId === "strata") keepBack(l.model);
-      } catch (e) { s.wait = (e as Error).message; }
+      } catch (e) {
+        s.wait = (e as Error).message;
+      }
     }
-  } finally { s.freeing = false; }
+  } finally {
+    s.freeing = false;
+  }
 }
 /** Puts Strata's model back, unless something else was loaded meanwhile. */
 async function putBack() {
@@ -124,7 +169,9 @@ async function putBack() {
   if (!back) return;
   keepBack("");
   if ((await card.loaded()).length) return;
-  await Promise.resolve(card.load(back)).catch((e) => console.error(`Game mode: ${back} couldn't be loaded again: ${(e as Error).message}`));
+  await Promise.resolve(card.load(back)).catch((e) =>
+    console.error(`Game mode: ${back} couldn't be loaded again: ${(e as Error).message}`),
+  );
 }
 
 /** One look's outcome (also by hand, and for the tests: `now`). */
@@ -133,7 +180,10 @@ export async function seen(found: Game | null, now = Date.now()): Promise<void> 
   s.game = found;
   if (found || s.byHand) {
     s.goneAt = 0;
-    if (!gameMode.on) { Object.assign(gameMode, { on: true, anyway: false }); s.since = now; }
+    if (!gameMode.on) {
+      Object.assign(gameMode, { on: true, anyway: false });
+      s.since = now;
+    }
     gameMode.name = found?.name || "";
     if (cardHeld()) await free();
   } else if (gameMode.on) {
@@ -149,27 +199,38 @@ async function over() {
 /** On or off by hand. Off while a game runs: the model is loaded all the same, until the next game. */
 export async function byHand(on: boolean) {
   s.byHand = on;
-  if (on) { gameMode.anyway = false; return seen(s.game); }
+  if (on) {
+    gameMode.anyway = false;
+    return seen(s.game);
+  }
   if (!gameMode.on) return;
   if (s.game) return anyway();
   await over();
 }
 export async function anyway() {
   if (!cardHeld()) return;
-  gameMode.anyway = true; s.wait = "";
+  gameMode.anyway = true;
+  s.wait = "";
   await putBack();
 }
 /** Strata's last model was to start with Archmarshal, but the card is held: it's loaded after the game. */
-export function afterGame() { if (!readBack()) keepBack("last"); }
+export function afterGame() {
+  if (!readBack()) keepBack("last");
+}
 
 // ---- Running it --------------------------------------------------------------------------------------------------------
 
-let stop: (() => void) | null = null, started: string | null = null, retryAt = 0;
+let stop: (() => void) | null = null,
+  started: string | null = null,
+  retryAt = 0;
 /** Looks, or stops looking, as Settings says now. */
 export function keepLooking() {
-  const g = readSettings().games, want = WIN && g.on ? JSON.stringify([g.extra, g.not]) : "";
+  const g = readSettings().games,
+    want = WIN && g.on ? JSON.stringify([g.extra, g.not]) : "";
   if (want === started && (stop || !want || Date.now() < retryAt)) return;
-  stop?.(); stop = null; started = want;
+  stop?.();
+  stop = null;
+  started = want;
   if (!want) {
     // (Not looking, or not any more: what it did by itself is over. What was left to put back from before is put back.)
     Object.assign(s, { looked: true, game: null });
@@ -177,7 +238,16 @@ export function keepLooking() {
     return;
   }
   // (It ended by itself: tried again in half a minute.)
-  stop = eyes.watch(g.extra, g.not, (found) => void seen(found).catch(() => {}), () => { stop = null; retryAt = Date.now() + 30_000; s.looked = true; });
+  stop = eyes.watch(
+    g.extra,
+    g.not,
+    (found) => void seen(found).catch(() => {}),
+    () => {
+      stop = null;
+      retryAt = Date.now() + 30_000;
+      s.looked = true;
+    },
+  );
 }
 export function startGames() {
   keepLooking();
@@ -185,24 +255,62 @@ export function startGames() {
   process.on("exit", () => stop?.());
 }
 /** The first look is done (or takes too long): models may start by themselves, if the card isn't held. */
-export async function firstLook() { for (let i = 0; i < 40 && !s.looked; i++) await new Promise((r) => setTimeout(r, 200)); }
+export async function firstLook() {
+  for (let i = 0; i < 40 && !s.looked; i++) await new Promise((r) => setTimeout(r, 200));
+}
 
 /** The programs with a window now, to pick one to add. */
 function running(): Promise<{ name: string; path: string }[]> {
   if (!WIN) return Promise.resolve([]);
-  const script = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path } | Sort-Object Path -Unique | ForEach-Object { $d = $_.MainModule.FileVersionInfo.FileDescription; \"$($_.Path)`t$(if ($d) { $d } else { $_.ProcessName })\" }";
-  return new Promise((done) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 15_000, maxBuffer: 4e6 }, (_e, out) =>
-    done(String(out || "").split(/\r?\n/).map(lineOf).filter((g): g is Game => !!g).map((g) => ({ name: g.name, path: g.key })).sort((a, b) => a.name.localeCompare(b.name)))));
+  const script =
+    '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path } | Sort-Object Path -Unique | ForEach-Object { $d = $_.MainModule.FileVersionInfo.FileDescription; "$($_.Path)`t$(if ($d) { $d } else { $_.ProcessName })" }';
+  return new Promise((done) =>
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: 15_000, maxBuffer: 4e6 },
+      (_e, out) =>
+        done(
+          String(out || "")
+            .split(/\r?\n/)
+            .map(lineOf)
+            .filter((g): g is Game => !!g)
+            .map((g) => ({ name: g.name, path: g.key }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        ),
+    ),
+  );
 }
 
 /** /api/games and below. False: not one of them. */
-export async function handleGames(method: string, p: string, body: () => Promise<any>, json: (status: number, b: unknown) => void): Promise<boolean> {
+export async function handleGames(
+  method: string,
+  p: string,
+  body: () => Promise<any>,
+  json: (status: number, b: unknown) => void,
+): Promise<boolean> {
   if (p !== "/api/games" && !p.startsWith("/api/games/")) return false;
-  const state = () => ({ supported: WIN, on: gameMode.on, held: cardHeld(), name: gameMode.name, key: s.game?.key || "", byHand: s.byHand, since: s.since, ending: !!s.goneAt, waiting: cardHeld() ? s.wait : "", back: readBack() });
+  const state = () => ({
+    supported: WIN,
+    on: gameMode.on,
+    held: cardHeld(),
+    name: gameMode.name,
+    key: s.game?.key || "",
+    byHand: s.byHand,
+    since: s.since,
+    ending: !!s.goneAt,
+    waiting: cardHeld() ? s.wait : "",
+    back: readBack(),
+  });
   if (method === "GET" && p === "/api/games") json(200, state());
   else if (method === "GET" && p === "/api/games/running") json(200, await running());
-  else if (method === "POST" && p === "/api/games/now") { const on = (await body())?.on === true; void byHand(on).catch(() => {}); json(200, state()); }
-  else if (method === "POST" && p === "/api/games/anyway") { void anyway().catch(() => {}); json(200, state()); }
-  else json(404, { error: "Not found" });
+  else if (method === "POST" && p === "/api/games/now") {
+    const on = (await body())?.on === true;
+    void byHand(on).catch(() => {});
+    json(200, state());
+  } else if (method === "POST" && p === "/api/games/anyway") {
+    void anyway().catch(() => {});
+    json(200, state());
+  } else json(404, { error: "Not found" });
   return true;
 }

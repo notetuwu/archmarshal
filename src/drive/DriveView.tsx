@@ -16,8 +16,11 @@ interface Shared {
   state: DriveState;
   sel: DrivePlace;
   go: (p: DrivePlace) => void;
-  up: () => void; back: () => void; fwd: () => void;
-  canBack: boolean; canFwd: boolean;
+  up: () => void;
+  back: () => void;
+  fwd: () => void;
+  canBack: boolean;
+  canFwd: boolean;
   toast: (text: string, warn?: boolean) => void;
   uploadInto: (files: FileList | File[]) => Promise<void>;
   /** Counts up whenever files changed: what's shown reads again. */
@@ -40,7 +43,13 @@ export function DriveView({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation("drive");
   const [state, setState] = useState<DriveState | null>(null);
   const [down, setDown] = useState("");
-  const [sel, setSel] = useState<DrivePlace>(() => { try { return JSON.parse(localStorage.getItem("drive-place") || "") as DrivePlace; } catch { return { drive: "", rel: "" }; } });
+  const [sel, setSel] = useState<DrivePlace>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("drive-place") || "") as DrivePlace;
+    } catch {
+      return { drive: "", rel: "" };
+    }
+  });
   const [hist, setHist] = useState<DrivePlace[]>([]);
   const [at, setAt] = useState(-1);
   const [toasts, setToasts] = useState<{ id: number; text: string; warn: boolean }[]>([]);
@@ -55,13 +64,26 @@ export function DriveView({ hidden }: { hidden: boolean }) {
   const drags = useRef(0);
 
   const refresh = useCallback(() => {
-    get<DriveState>("/state").then((s) => {
-      setState(s); setDown("");
-      setSel((cur) => (cur.drive && s.drives.some((d) => d.id === cur.drive) ? cur : s.drives.length ? { drive: s.drives[0].id, rel: "" } : { drive: "", rel: "" }));
-    }).catch((e) => setDown((e as Error).message));
+    get<DriveState>("/state")
+      .then((s) => {
+        setState(s);
+        setDown("");
+        setSel((cur) =>
+          cur.drive && s.drives.some((d) => d.id === cur.drive)
+            ? cur
+            : s.drives.length
+              ? { drive: s.drives[0].id, rel: "" }
+              : { drive: "", rel: "" },
+        );
+      })
+      .catch((e) => setDown((e as Error).message));
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => { if (sel.drive) localStorage.setItem("drive-place", JSON.stringify(sel)); }, [sel]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+  useEffect(() => {
+    if (sel.drive) localStorage.setItem("drive-place", JSON.stringify(sel));
+  }, [sel]);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
   const toast = useCallback((text: string, warn = false) => {
     const id = Date.now() + Math.random();
@@ -69,69 +91,160 @@ export function DriveView({ hidden }: { hidden: boolean }) {
     setTimeout(() => setToasts((x) => x.filter((y) => y.id !== id)), warn ? 9000 : 4000);
   }, []);
 
-  const go = useCallback((p: DrivePlace) => {
-    setSel(p); setSide(false);
-    setHist((h) => [...h.slice(0, at + 1), p].slice(-60));
-    setAt((i) => Math.min(i + 1, 59));
-  }, [at]);
-  const jump = (dir: 1 | -1) => { const next = at + dir; if (next < 0 || next >= hist.length) return; setAt(next); setSel(hist[next]); };
-  const up = () => { const parts = sel.rel.split("/").filter(Boolean); parts.pop(); go({ drive: sel.drive, rel: parts.join("/") }); };
+  const go = useCallback(
+    (p: DrivePlace) => {
+      setSel(p);
+      setSide(false);
+      setHist((h) => [...h.slice(0, at + 1), p].slice(-60));
+      setAt((i) => Math.min(i + 1, 59));
+    },
+    [at],
+  );
+  const jump = (dir: 1 | -1) => {
+    const next = at + dir;
+    if (next < 0 || next >= hist.length) return;
+    setAt(next);
+    setSel(hist[next]);
+  };
+  const up = () => {
+    const parts = sel.rel.split("/").filter(Boolean);
+    parts.pop();
+    go({ drive: sel.drive, rel: parts.join("/") });
+  };
 
   // Files go up four at a time (a holiday's photos are hundreds), with one bar for all of them by their bytes, and one
   // word at the end — how many went up, and what didn't — instead of one for each.
-  const uploadInto = useCallback(async (files: FileList | File[]) => {
-    const all = Array.from(files);
-    if (!all.length || !sel.drive) return;
-    const { drive, rel } = sel;
-    const total = all.reduce((n, f) => n + f.size, 0) || 1;
-    const sentOf = new Map<File, number>();
-    const failed: string[] = [];
-    let finished = 0, next = 0;
-    const show = () => setUploading({
-      label: all.length === 1 ? t("drop.uploading", { name: all[0].name }) : t("drop.uploadingMany", { done: finished, count: all.length }),
-      frac: [...sentOf.values()].reduce((a, b) => a + b, 0) / total,
-    });
-    show();
-    const worker = async () => {
-      while (next < all.length) {
-        const file = all[next++];
-        try { await upload(drive, rel, file, (frac) => { sentOf.set(file, frac * file.size); show(); }); }
-        catch (e) { failed.push(t("act.uploadFailed", { name: file.name, error: (e as Error).message })); }
-        sentOf.set(file, file.size); finished++; show();
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(4, all.length) }, worker));
-    setUploading(null);
-    const ok = all.length - failed.length;
-    if (ok) toast(all.length === 1 ? t("act.uploaded", { name: all[0].name }) : t("act.uploadedMany", { count: ok }));
-    if (failed.length) toast(failed.length === 1 ? failed[0] : t("act.uploadFailedSome", { count: failed.length, first: failed[0] }), true);
-    changed();
-  }, [sel, toast, changed, t]);
+  const uploadInto = useCallback(
+    async (files: FileList | File[]) => {
+      const all = Array.from(files);
+      if (!all.length || !sel.drive) return;
+      const { drive, rel } = sel;
+      const total = all.reduce((n, f) => n + f.size, 0) || 1;
+      const sentOf = new Map<File, number>();
+      const failed: string[] = [];
+      let finished = 0,
+        next = 0;
+      const show = () =>
+        setUploading({
+          label:
+            all.length === 1
+              ? t("drop.uploading", { name: all[0].name })
+              : t("drop.uploadingMany", { done: finished, count: all.length }),
+          frac: [...sentOf.values()].reduce((a, b) => a + b, 0) / total,
+        });
+      show();
+      const worker = async () => {
+        while (next < all.length) {
+          const file = all[next++];
+          try {
+            await upload(drive, rel, file, (frac) => {
+              sentOf.set(file, frac * file.size);
+              show();
+            });
+          } catch (e) {
+            failed.push(t("act.uploadFailed", { name: file.name, error: (e as Error).message }));
+          }
+          sentOf.set(file, file.size);
+          finished++;
+          show();
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, all.length) }, worker));
+      setUploading(null);
+      const ok = all.length - failed.length;
+      if (ok) toast(all.length === 1 ? t("act.uploaded", { name: all[0].name }) : t("act.uploadedMany", { count: ok }));
+      if (failed.length)
+        toast(
+          failed.length === 1 ? failed[0] : t("act.uploadFailedSome", { count: failed.length, first: failed[0] }),
+          true,
+        );
+      changed();
+    },
+    [sel, toast, changed, t],
+  );
 
   // Files dropped on Drive go into the folder on screen (not while it's out of sight).
   useEffect(() => {
     if (hidden) return;
     const has = (e: DragEvent) => mayDrop.current && Array.from(e.dataTransfer?.types || []).includes("Files");
-    const enter = (e: DragEvent) => { if (has(e)) { drags.current++; setDragging(true); } };
-    const leave = () => { drags.current = Math.max(0, drags.current - 1); if (!drags.current) setDragging(false); };
-    const over = (e: DragEvent) => { if (has(e)) e.preventDefault(); };
-    const drop = (e: DragEvent) => { if (!has(e)) return; e.preventDefault(); drags.current = 0; setDragging(false); if (e.dataTransfer?.files.length) void uploadInto(e.dataTransfer.files); };
-    addEventListener("dragenter", enter); addEventListener("dragleave", leave); addEventListener("dragover", over); addEventListener("drop", drop);
-    return () => { removeEventListener("dragenter", enter); removeEventListener("dragleave", leave); removeEventListener("dragover", over); removeEventListener("drop", drop); };
+    const enter = (e: DragEvent) => {
+      if (has(e)) {
+        drags.current++;
+        setDragging(true);
+      }
+    };
+    const leave = () => {
+      drags.current = Math.max(0, drags.current - 1);
+      if (!drags.current) setDragging(false);
+    };
+    const over = (e: DragEvent) => {
+      if (has(e)) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      if (!has(e)) return;
+      e.preventDefault();
+      drags.current = 0;
+      setDragging(false);
+      if (e.dataTransfer?.files.length) void uploadInto(e.dataTransfer.files);
+    };
+    addEventListener("dragenter", enter);
+    addEventListener("dragleave", leave);
+    addEventListener("dragover", over);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragenter", enter);
+      removeEventListener("dragleave", leave);
+      removeEventListener("dragover", over);
+      removeEventListener("drop", drop);
+    };
   }, [uploadInto, hidden]);
 
-  const shared: Shared | null = state && { state, sel, go, up, back: () => jump(-1), fwd: () => jump(1), canBack: at > 0, canFwd: at < hist.length - 1, toast, uploadInto, version, changed, refresh, openSettings: () => setSettings(true), openSide: () => setSide(true), active: !hidden, canUpload, setCanUpload };
+  const shared: Shared | null = state && {
+    state,
+    sel,
+    go,
+    up,
+    back: () => jump(-1),
+    fwd: () => jump(1),
+    canBack: at > 0,
+    canFwd: at < hist.length - 1,
+    toast,
+    uploadInto,
+    version,
+    changed,
+    refresh,
+    openSettings: () => setSettings(true),
+    openSide: () => setSide(true),
+    active: !hidden,
+    canUpload,
+    setCanUpload,
+  };
   return (
     <div className="dv" hidden={hidden}>
-      {!shared ? <div className="empty">{down ? t("notAnswering", { error: down }) : t("loading")}</div> : (
+      {!shared ? (
+        <div className="empty">{down ? t("notAnswering", { error: down }) : t("loading")}</div>
+      ) : (
         <Ctx.Provider value={shared}>
           {!state!.drives.length ? (
-            GUEST ? <div className="empty dv-none">{t("guest.nothing")}</div>
-              : <div className="empty dv-none">{t("noDrives")}<br /><button type="button" className="btn primary" onClick={() => setSettings(true)}>{t("addDrive")}</button></div>
+            GUEST ? (
+              <div className="empty dv-none">{t("guest.nothing")}</div>
+            ) : (
+              <div className="empty dv-none">
+                {t("noDrives")}
+                <br />
+                <button type="button" className="btn primary" onClick={() => setSettings(true)}>
+                  {t("addDrive")}
+                </button>
+              </div>
+            )
           ) : (
             <div className="app dv-app">
-              <nav className={`app-nav dv-nav${side ? " open" : ""}`}><Side /></nav>
-              <main className="app-main"><Files /></main>
+              <nav className={`app-nav dv-nav${side ? " open" : ""}`}>
+                <Side />
+              </nav>
+              <main className="app-main">
+                <Files />
+              </main>
               {side && <div className="dv-away" onClick={() => setSide(false)} />}
             </div>
           )}
@@ -140,12 +253,34 @@ export function DriveView({ hidden }: { hidden: boolean }) {
       )}
       {(dragging || uploading) && (
         <div className="dv-veil">
-          <div>{uploading
-            ? <><b>{uploading.label}</b><span className="dv-track"><i style={{ width: `${Math.round(uploading.frac * 100)}%` }} /></span></>
-            : <><Upload /><b>{t("drop.title")}</b><span>{t("drop.into")}</span></>}</div>
+          <div>
+            {uploading ? (
+              <>
+                <b>{uploading.label}</b>
+                <span className="dv-track">
+                  <i style={{ width: `${Math.round(uploading.frac * 100)}%` }} />
+                </span>
+              </>
+            ) : (
+              <>
+                <Upload />
+                <b>{t("drop.title")}</b>
+                <span>{t("drop.into")}</span>
+              </>
+            )}
+          </div>
         </div>
       )}
-      {toasts.length > 0 && <div className="toasts" role="status">{toasts.map((x) => <div key={x.id} className={`toast${x.warn ? " warn" : ""}`}>{x.warn ? <TriangleAlert /> : <Check />}<span>{x.text}</span></div>)}</div>}
+      {toasts.length > 0 && (
+        <div className="toasts" role="status">
+          {toasts.map((x) => (
+            <div key={x.id} className={`toast${x.warn ? " warn" : ""}`}>
+              {x.warn ? <TriangleAlert /> : <Check />}
+              <span>{x.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

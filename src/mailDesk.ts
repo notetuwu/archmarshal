@@ -15,7 +15,8 @@ export function listenDesk(onCommand: (cmd: DeskCommand) => void): () => void {
     const cmd = (e as CustomEvent<DeskCommand>).detail;
     if (!cmd || typeof cmd !== "object" || typeof cmd.id !== "number") return;
     onCommand(cmd);
-    if (taker) taker(cmd); else if (early.push(cmd) > 20) early.shift();
+    if (taker) taker(cmd);
+    else if (early.push(cmd) > 20) early.shift();
   };
   window.addEventListener("mail-desk", on);
   return () => window.removeEventListener("mail-desk", on);
@@ -24,7 +25,9 @@ export function listenDesk(onCommand: (cmd: DeskCommand) => void): () => void {
 export function takeDesk(fn: (cmd: DeskCommand) => void): () => void {
   taker = fn;
   for (const cmd of early.splice(0)) fn(cmd);
-  return () => { if (taker === fn) taker = null; };
+  return () => {
+    if (taker === fn) taker = null;
+  };
 }
 /** What Mail shows now, and the answer to a command. */
 export const tellDesk = (b: { state?: Partial<DeskState>; ack?: DeskAck }) => post("/api/mail/desk", b).catch(() => {});

@@ -19,7 +19,10 @@ const tokens = new Map<string, string>();
 const tokenOf = (url: string) => tokens.get(url) || (tokens.set(url, crypto.randomUUID()), tokens.get(url)!);
 
 /** Added to every request the portal passes on to the app at `url`. */
-export const headersFor = (url: string) => ({ "x-portal-url": `http://127.0.0.1:${ports.api}`, "x-portal-token": tokenOf(url) });
+export const headersFor = (url: string) => ({
+  "x-portal-url": `http://127.0.0.1:${ports.api}`,
+  "x-portal-token": tokenOf(url),
+});
 
 /** The app a request's token belongs to (still added and switched on), or null. */
 export function appOf(authorization: string | undefined): AppEntry | null {
@@ -34,11 +37,14 @@ export const APP_LEVEL = { off: "off", low: "low", high: "high", xhigh: "most" }
 /** GET /api/share/ai, for an app's server: what this app was granted, nothing more. Local servers go as [name,
  *  address without /v1]. */
 export function sharedAi(app: AppEntry) {
-  const s = readSettings(), models = app.grants.models;
+  const s = readSettings(),
+    models = app.grants.models;
   return {
     name: s.theme.brand,
     grants: app.grants,
-    gmail: app.grants.gmail ? gmailAccounts().map(({ email, expired }) => ({ email, ...(expired ? { expired } : {}) })) : [],
+    gmail: app.grants.gmail
+      ? gmailAccounts().map(({ email, expired }) => ({ email, ...(expired ? { expired } : {}) }))
+      : [],
     // The Google account whose Drive the app may use (GET /api/share/drive-token hands out the token), if one is connected with it.
     drive: app.grants.drive && driveAccount() ? { email: driveAccount() } : null,
     // The Google account whose Cloud projects the app may read (GET /api/share/cloud-token hands out the token).
@@ -52,10 +58,16 @@ export function sharedAi(app: AppEntry) {
     strataUrl: models ? s.ai.strataUrl : "",
     // How much Strata's model thinks (Settings → Local models): apps ask it for the same.
     strataThinking: models ? APP_LEVEL[s.ai.strataEffort] : "",
-    localServers: models ? [
-      ["Strata", s.ai.strataUrl],
-      ...(s.ai.findLocal ? KNOWN_LOCAL.filter(([, , base]) => base !== s.ai.strataUrl).map(([, name, base]) => [name, base]) : []),
-      ...s.ai.servers.filter((x) => isLocalUrl(x.baseUrl) && !x.apiKey).map((x) => [x.name, x.baseUrl.replace(/\/v1$/, "")]),
-    ] : [],
+    localServers: models
+      ? [
+          ["Strata", s.ai.strataUrl],
+          ...(s.ai.findLocal
+            ? KNOWN_LOCAL.filter(([, , base]) => base !== s.ai.strataUrl).map(([, name, base]) => [name, base])
+            : []),
+          ...s.ai.servers
+            .filter((x) => isLocalUrl(x.baseUrl) && !x.apiKey)
+            .map((x) => [x.name, x.baseUrl.replace(/\/v1$/, "")]),
+        ]
+      : [],
   };
 }

@@ -16,21 +16,35 @@ export function Rebuild() {
   const [note, setNote] = useState("");
   const timer = useRef(0);
 
-  useEffect(() => { api<LiveView>("/api/live").then(setV).catch(() => {}); }, []);
+  useEffect(() => {
+    api<LiveView>("/api/live")
+      .then(setV)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!busy) return;
     const look = async () => {
       let now: LiveView | null = null;
-      try { now = await api<LiveView>("/api/live"); } catch { /* stopped for the switch: wait */ }
+      try {
+        now = await api<LiveView>("/api/live");
+      } catch {
+        /* stopped for the switch: wait */
+      }
       if (now?.rebuild && now.rebuild.at >= busy.at - 5000 && now.rebuild.state === "failed") {
-        setBusy(null); setV(now);
+        setBusy(null);
+        setV(now);
         setNote(t("rebuild.errorLog", { error: now.rebuild.error || t("rebuild.noReason") }));
         return;
       }
       // A new server answers: the new version (or, if it didn't start, the one before, which says why above).
       if (now && now.started > busy.started) {
-        if (now.rebuild?.state === "failed") { setBusy(null); setV(now); setNote(t("rebuild.error", { error: now.rebuild.error })); return; }
+        if (now.rebuild?.state === "failed") {
+          setBusy(null);
+          setV(now);
+          setNote(t("rebuild.error", { error: now.rebuild.error }));
+          return;
+        }
         location.reload();
         return;
       }
@@ -45,18 +59,38 @@ export function Rebuild() {
   const go = async () => {
     setNote("");
     const now = await api<LiveView>("/api/live").catch(() => v);
-    if (now.working && !await askConfirm({ ask: t("rebuild.confirm", { count: now.working }) })) return;
-    try { await post("/api/live/rebuild", {}); setBusy({ at: Date.now(), started: now.started }); }
-    catch (e) { setNote((e as Error).message); }
+    if (now.working && !(await askConfirm({ ask: t("rebuild.confirm", { count: now.working }) }))) return;
+    try {
+      await post("/api/live/rebuild", {});
+      setBusy({ at: Date.now(), started: now.started });
+    } catch (e) {
+      setNote((e as Error).message);
+    }
   };
 
   return (
     <>
-      <button className="nav" onClick={go} disabled={!!busy}
-        title={busy ? t("rebuild.busyTip") : v.commit ? t("rebuild.tipCommit", { commit: v.commit.slice(0, 7) }) : t("rebuild.tip")}>
-        {busy ? <LoaderCircle className="spin" /> : <RotateCw />}<span className="grow">{busy ? t("rebuild.busy") : t("rebuild.label")}</span>
+      <button
+        className="nav"
+        onClick={go}
+        disabled={!!busy}
+        title={
+          busy
+            ? t("rebuild.busyTip")
+            : v.commit
+              ? t("rebuild.tipCommit", { commit: v.commit.slice(0, 7) })
+              : t("rebuild.tip")
+        }
+      >
+        {busy ? <LoaderCircle className="spin" /> : <RotateCw />}
+        <span className="grow">{busy ? t("rebuild.busy") : t("rebuild.label")}</span>
       </button>
-      {note && <button className="nav warn" role="alert" title={note} onClick={() => setNote("")}><TriangleAlert /><span className="grow">{t("rebuild.failed")}</span></button>}
+      {note && (
+        <button className="nav warn" role="alert" title={note} onClick={() => setNote("")}>
+          <TriangleAlert />
+          <span className="grow">{t("rebuild.failed")}</span>
+        </button>
+      )}
     </>
   );
 }

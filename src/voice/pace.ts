@@ -19,10 +19,17 @@ const WORD_BY_WORD = true;
 /** A piece of a reply: in which part, where it begins and ends in that part's text (a part that isn't text: 0 and
  *  Infinity), what's said for it ("" for nothing), and whether it shows whole as soon as it's reached (a code block, a
  *  table, a formula: never cut in the middle). */
-export interface Seg { part: number; from: number; to: number; say: string; atOnce?: boolean }
+export interface Seg {
+  part: number;
+  from: number;
+  to: number;
+  say: string;
+  atOnce?: boolean;
+}
 
 const FENCE = /^\s*(`{3,}|~{3,})/;
-const SKIPPED = (l: string) => /^\s*\|/.test(l) || /\|\s*$/.test(l) || /^\s*([-*_]\s*){3,}$/.test(l) || /^\s*<\/?[a-z][^>]*>\s*$/i.test(l);
+const SKIPPED = (l: string) =>
+  /^\s*\|/.test(l) || /\|\s*$/.test(l) || /^\s*([-*_]\s*){3,}$/.test(l) || /^\s*<\/?[a-z][^>]*>\s*$/i.test(l);
 const OWN = /^\s{0,3}#{1,6}\s|^\s*(?:[-*+]|\d+[.)])\s/;
 /** Where a sentence ends inside a paragraph (as speak.ts's SENTENCE_END, once what follows has begun). */
 const ENDS = SENTENCE_ENDS;
@@ -31,43 +38,97 @@ const ENDS = SENTENCE_ENDS;
 const saidCache = new Map<string, { lang: Lang; len: number }>();
 function saidLength(text: string): number {
   let c = saidCache.get(text);
-  if (!c) { const lang = languageOf(text); c = { lang, len: spokenLength(text, lang) }; if (saidCache.size > 200) saidCache.clear(); saidCache.set(text, c); }
+  if (!c) {
+    const lang = languageOf(text);
+    c = { lang, len: spokenLength(text, lang) };
+    if (saidCache.size > 200) saidCache.clear();
+    saidCache.set(text, c);
+  }
   return c.len;
 }
-const writtenAfter = (text: string, n: number) => { saidLength(text); return writtenAt(text, saidCache.get(text)!.lang, n); };
+const writtenAfter = (text: string, n: number) => {
+  saidLength(text);
+  return writtenAt(text, saidCache.get(text)!.lang, n);
+};
 
 /** A part's Markdown in pieces: its blocks (a paragraph, a heading, a list item, a code block, a table), and the
  *  paragraphs and items in sentences. `whole`: no more text will come (else the last piece may still grow, and is left
  *  out). Each piece is [from, to) in the text; together they cover it. */
 export function mdPieces(text: string, whole: boolean): { from: number; to: number; atOnce: boolean }[] {
   const lines: { s: number; e: number; next: number }[] = [];
-  for (let i = 0; i < text.length;) { const j = text.indexOf("\n", i), e = j < 0 ? text.length : j; lines.push({ s: i, e, next: j < 0 ? text.length : j + 1 }); i = e === text.length ? e : j + 1; }
-  const cuts = new Set<number>(), once = new Set<number>();
+  for (let i = 0; i < text.length;) {
+    const j = text.indexOf("\n", i),
+      e = j < 0 ? text.length : j;
+    lines.push({ s: i, e, next: j < 0 ? text.length : j + 1 });
+    i = e === text.length ? e : j + 1;
+  }
+  const cuts = new Set<number>(),
+    once = new Set<number>();
   const line = (k: number) => text.slice(lines[k].s, lines[k].e);
   for (let k = 0; k < lines.length;) {
     const l = line(k);
-    if (!l.trim()) { k++; continue; }
+    if (!l.trim()) {
+      k++;
+      continue;
+    }
     cuts.add(lines[k].s);
     const f = FENCE.exec(l);
-    if (f) { once.add(lines[k].s); k++; while (k < lines.length && !line(k).trim().startsWith(f[1])) k++; k++; continue; }
-    if (/^\s*\$\$/.test(l)) { once.add(lines[k].s); const one = /^\s*\$\$.+\$\$\s*$/.test(l); k++; if (!one) { while (k < lines.length && !/\$\$\s*$/.test(line(k))) k++; k++; } continue; }
-    if (SKIPPED(l)) { once.add(lines[k].s); while (k < lines.length && line(k).trim() && SKIPPED(line(k))) k++; continue; }
-    if (/^\s{0,3}#{1,6}\s/.test(l)) { k++; continue; }
+    if (f) {
+      once.add(lines[k].s);
+      k++;
+      while (k < lines.length && !line(k).trim().startsWith(f[1])) k++;
+      k++;
+      continue;
+    }
+    if (/^\s*\$\$/.test(l)) {
+      once.add(lines[k].s);
+      const one = /^\s*\$\$.+\$\$\s*$/.test(l);
+      k++;
+      if (!one) {
+        while (k < lines.length && !/\$\$\s*$/.test(line(k))) k++;
+        k++;
+      }
+      continue;
+    }
+    if (SKIPPED(l)) {
+      once.add(lines[k].s);
+      while (k < lines.length && line(k).trim() && SKIPPED(line(k))) k++;
+      continue;
+    }
+    if (/^\s{0,3}#{1,6}\s/.test(l)) {
+      k++;
+      continue;
+    }
     // A paragraph, a list item or a quote: its lines up to a blank one or the next block; cut where sentences end.
-    const quote = /^\s*>/.test(l), from = lines[k].s;
+    const quote = /^\s*>/.test(l),
+      from = lines[k].s;
     k++;
-    while (k < lines.length) { const n = line(k); if (!n.trim() || FENCE.test(n) || SKIPPED(n) || OWN.test(n) || /^\s*\$\$/.test(n) || /^\s*>/.test(n) !== quote) break; k++; }
-    const to = lines[k - 1].e, block = text.slice(from, to);
+    while (k < lines.length) {
+      const n = line(k);
+      if (!n.trim() || FENCE.test(n) || SKIPPED(n) || OWN.test(n) || /^\s*\$\$/.test(n) || /^\s*>/.test(n) !== quote)
+        break;
+      k++;
+    }
+    const to = lines[k - 1].e,
+      block = text.slice(from, to);
     for (const m of block.matchAll(ENDS)) cuts.add(from + m.index! + m[0].length);
   }
   const at = [...cuts].filter((c) => c > 0 && c < text.length).sort((a, b) => a - b);
   const out: { from: number; to: number; atOnce: boolean }[] = [];
   let start = 0;
-  for (const c of [...at, text.length]) { if (c > start) out.push({ from: start, to: c, atOnce: once.has(start) || (start === 0 && once.has(firstLine(text))) }); start = c; }
+  for (const c of [...at, text.length]) {
+    if (c > start)
+      out.push({ from: start, to: c, atOnce: once.has(start) || (start === 0 && once.has(firstLine(text))) });
+    start = c;
+  }
   if (!whole) out.pop();
   return out;
 }
-const firstLine = (text: string) => { const m = /\S/.exec(text); if (!m) return 0; return text.lastIndexOf("\n", m.index) + 1; };
+const firstLine = (text: string) => {
+  const m = /\S/.exec(text);
+  if (!m) return 0;
+  return text.lastIndexOf("\n", m.index) + 1;
+};
 
 /** A reply's parts in pieces, in order: each text part's pieces, and one piece for every other part (a tool says its
  *  `say`, when the server gave it one: the line said for a tool the model called without a word first). Only what's
@@ -75,10 +136,24 @@ const firstLine = (text: string) => { const m = /\S/.exec(text); if (!m) return 
 export function segsOf(parts: Part[], done: boolean, speakable: (md: string) => string): Seg[] {
   const out: Seg[] = [];
   for (let i = 0; i < parts.length; i++) {
-    const p = parts[i], whole = done || i < parts.length - 1;
-    if (p.type !== "text") { out.push({ part: i, from: 0, to: Infinity, say: p.type === "tool" && p.say ? p.say : "" }); continue; }
-    if (!p.text.trim()) { if (whole) out.push({ part: i, from: 0, to: Infinity, say: "" }); continue; }
-    for (const x of mdPieces(p.text, whole)) out.push({ part: i, from: x.from, to: x.to, say: speakable(p.text.slice(x.from, x.to)).trim(), ...(x.atOnce ? { atOnce: true } : {}) });
+    const p = parts[i],
+      whole = done || i < parts.length - 1;
+    if (p.type !== "text") {
+      out.push({ part: i, from: 0, to: Infinity, say: p.type === "tool" && p.say ? p.say : "" });
+      continue;
+    }
+    if (!p.text.trim()) {
+      if (whole) out.push({ part: i, from: 0, to: Infinity, say: "" });
+      continue;
+    }
+    for (const x of mdPieces(p.text, whole))
+      out.push({
+        part: i,
+        from: x.from,
+        to: x.to,
+        say: speakable(p.text.slice(x.from, x.to)).trim(),
+        ...(x.atOnce ? { atOnce: true } : {}),
+      });
     if (!whole) break;
   }
   return out;
@@ -87,8 +162,17 @@ export function segsOf(parts: Part[], done: boolean, speakable: (md: string) => 
 // ---- Where the voice is --------------------------------------------------------------------------------------------
 
 /** When a line's sound began and how long it lasts, by the clock it plays to (speak.ts). */
-export interface Timing { start: number; dur: number; clock: () => number }
-interface Line { first: number; last: number; text: string; t: Timing }
+export interface Timing {
+  start: number;
+  dur: number;
+  clock: () => number;
+}
+interface Line {
+  first: number;
+  last: number;
+  text: string;
+  t: Timing;
+}
 
 /** One reply being said: its pieces, how many show whole, and the line being said. */
 export class Pace {
@@ -101,7 +185,11 @@ export class Pace {
   v = 0;
   key = "";
   /** Pieces that came whole (`at`: how many there were before them). */
-  add(at: number, segs: Seg[]) { if (this.over) return; this.segs = [...this.segs.slice(0, at), ...segs]; this.settle(); }
+  add(at: number, segs: Seg[]) {
+    if (this.over) return;
+    this.segs = [...this.segs.slice(0, at), ...segs];
+    this.settle();
+  }
   /** A line's sound starts: it covers pieces `first` to `last`. */
   begin(first: number, last: number, text: string, t: Timing) {
     if (this.over) return;
@@ -114,18 +202,44 @@ export class Pace {
   end(last: number) {
     if (this.over) return;
     this.full = Math.max(this.full, last + 1);
-    if (this.line && this.line.last <= last) { if (said?.text === this.line.text) said = { text: this.line.text, t: null }; this.line = null; }
+    if (this.line && this.line.last <= last) {
+      if (said?.text === this.line.text) said = { text: this.line.text, t: null };
+      this.line = null;
+    }
     this.settle();
   }
   /** Everything shows from now on. */
-  reveal() { if (this.over) return; this.over = true; this.line = null; if (live === this) { said = null; live = null; } this.touch(); if (paces.get(this.key) === this) paces.delete(this.key); }
+  reveal() {
+    if (this.over) return;
+    this.over = true;
+    this.line = null;
+    if (live === this) {
+      said = null;
+      live = null;
+    }
+    this.touch();
+    if (paces.get(this.key) === this) paces.delete(this.key);
+  }
   /** It's the one drawn for this key (a chat's answer, ChatView), and the one the island shows. */
-  attach(key: string) { if (this.over || paces.get(key) === this) return; if (this.key && paces.get(this.key) === this) paces.delete(this.key); this.key = key; paces.set(key, this); if (live !== this) { live = this; said = { text: "", t: null }; } this.touch(); }
+  attach(key: string) {
+    if (this.over || paces.get(key) === this) return;
+    if (this.key && paces.get(this.key) === this) paces.delete(this.key);
+    this.key = key;
+    paces.set(key, this);
+    if (live !== this) {
+      live = this;
+      said = { text: "", t: null };
+    }
+    this.touch();
+  }
   private settle() {
     if (!this.line) while (this.full < this.segs.length && !this.segs[this.full].say) this.full++;
     this.touch();
   }
-  private touch() { this.v++; ping(); }
+  private touch() {
+    this.v++;
+    ping();
+  }
 }
 
 const paces = new Map<string, Pace>();
@@ -134,8 +248,16 @@ let live: Pace | null = null;
 let said: { text: string; t: Timing | null } | null = null;
 let version = 0;
 const fans = new Set<() => void>();
-function ping() { version++; for (const f of fans) f(); }
-const subscribe = (f: () => void) => { fans.add(f); return () => { fans.delete(f); }; };
+function ping() {
+  version++;
+  for (const f of fans) f();
+}
+const subscribe = (f: () => void) => {
+  fans.add(f);
+  return () => {
+    fans.delete(f);
+  };
+};
 
 /** How far into a line's sound it is, 0 to 1. */
 const progress = (t: Timing) => (t.dur > 0 ? Math.min(1, Math.max(0, (t.clock() - t.start) / t.dur)) : 1);
@@ -144,19 +266,36 @@ const progress = (t: Timing) => (t.dur > 0 ? Math.min(1, Math.max(0, (t.clock() 
  *  on that is outside code and links, at `end` at the latest. And what has to be closed there (`**`, `` ` ``…) so the
  *  Markdown drawn up to it doesn't show its marks. */
 export function cutAt(text: string, from: number, pos: number, end = text.length): { at: number; close: string } {
-  let code = false, link = 0;
+  let code = false,
+    link = 0;
   const open: string[] = [];
   const closing = () => [...open].reverse().join("");
   for (let i = from; i < Math.min(end, text.length); i++) {
     const c = text[i];
-    if (code) { if (c === "`") code = false; continue; }
-    if (link === 2) { if (c === ")") link = 0; continue; }
+    if (code) {
+      if (c === "`") code = false;
+      continue;
+    }
+    if (link === 2) {
+      if (c === ")") link = 0;
+      continue;
+    }
     if (c === "`") code = true;
     else if (c === "[") link = 1;
-    else if (c === "]" && link === 1) { if (text[i + 1] === "(") { link = 2; i++; } else link = 0; }
-    else if (text.startsWith("**", i) || text.startsWith("__", i) || text.startsWith("~~", i)) { const m = text.slice(i, i + 2); if (open[open.length - 1] === m) open.pop(); else open.push(m); i++; }
-    else if (c === "*" && !(/\s/.test(text[i - 1] || " ") && /\s/.test(text[i + 1] || " "))) { if (open[open.length - 1] === "*") open.pop(); else open.push("*"); }
-    else if (/\s/.test(c) && !link && i > from && i >= pos) return { at: i, close: closing() };
+    else if (c === "]" && link === 1) {
+      if (text[i + 1] === "(") {
+        link = 2;
+        i++;
+      } else link = 0;
+    } else if (text.startsWith("**", i) || text.startsWith("__", i) || text.startsWith("~~", i)) {
+      const m = text.slice(i, i + 2);
+      if (open[open.length - 1] === m) open.pop();
+      else open.push(m);
+      i++;
+    } else if (c === "*" && !(/\s/.test(text[i - 1] || " ") && /\s/.test(text[i + 1] || " "))) {
+      if (open[open.length - 1] === "*") open.pop();
+      else open.push("*");
+    } else if (/\s/.test(c) && !link && i > from && i >= pos) return { at: i, close: closing() };
   }
   return { at: Math.min(end, text.length), close: "" };
 }
@@ -177,19 +316,36 @@ export function drawn(parts: Part[], pace: Pace | null | undefined): Part[] {
     let left = WORD_BY_WORD ? progress(L.t) * total : total;
     for (const s of segs) {
       const len = saidLength(s.say);
-      if (s.atOnce || s.to === Infinity || left >= len || !len) { show(s, s.to); left -= len; if (left < 0) break; continue; }
+      if (s.atOnce || s.to === Infinity || left >= len || !len) {
+        show(s, s.to);
+        left -= len;
+        if (left < 0) break;
+        continue;
+      }
       const p = parts[s.part];
       if (p?.type === "text") {
-        const c = cutAt(p.text, s.from, s.from + Math.floor((writtenAfter(s.say, left) / s.say.length) * (s.to - s.from)), s.to);
-        if (c.at > s.from) { show(s, c.at); if (c.close) cut.set(s.part, c.close); }
+        const c = cutAt(
+          p.text,
+          s.from,
+          s.from + Math.floor((writtenAfter(s.say, left) / s.say.length) * (s.to - s.from)),
+          s.to,
+        );
+        if (c.at > s.from) {
+          show(s, c.at);
+          if (c.close) cut.set(s.part, c.close);
+        }
       }
       break;
     }
   }
   const out: Part[] = [];
   for (let i = 0; i < parts.length && upTo.has(i); i++) {
-    const p = parts[i], to = upTo.get(i)!;
-    if (p.type !== "text" || to >= p.text.length) { out.push(p); continue; }
+    const p = parts[i],
+      to = upTo.get(i)!;
+    if (p.type !== "text" || to >= p.text.length) {
+      out.push(p);
+      continue;
+    }
     const text = p.text.slice(0, to).trimEnd() + (cut.get(i) || "");
     if (text.trim()) out.push({ ...p, text });
   }
@@ -226,6 +382,7 @@ export function useSaidLine(): string | null {
   if (!said) return null;
   if (!said.t) return said.text;
   // (A word shows as the voice begins it.)
-  const n = writtenAfter(said.text, progress(said.t) * saidLength(said.text)), sp = said.text.indexOf(" ", n + 1);
+  const n = writtenAfter(said.text, progress(said.t) * saidLength(said.text)),
+    sp = said.text.indexOf(" ", n + 1);
   return !WORD_BY_WORD || sp < 0 ? said.text : `${said.text.slice(0, sp)}…`;
 }

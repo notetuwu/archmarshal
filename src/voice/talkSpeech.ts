@@ -9,13 +9,20 @@
 
 /** A line to say as one sound, and who's told when its sound starts (when it began and how long it lasts, by the clock
  *  it plays to) and when it's over (said, or skipped). As ./speak.ts has it. */
-export interface LineToSay { text: string; begin?: (t: { start: number; dur: number; clock: () => number }) => void; end?: () => void }
+export interface LineToSay {
+  text: string;
+  begin?: (t: { start: number; dur: number; clock: () => number }) => void;
+  end?: () => void;
+}
 
 /** What ./speak.ts gives. */
 export interface SpeakModule {
   speakReady(): Promise<boolean>;
   speak(text: string, opts?: { voice?: string; rate?: number; interrupt?: boolean; lang?: "en" | "de" }): Promise<void>;
-  speakLines(items: LineToSay[], opts?: { voice?: string; rate?: number; interrupt?: boolean; lang?: "en" | "de" }): Promise<void>;
+  speakLines(
+    items: LineToSay[],
+    opts?: { voice?: string; rate?: number; interrupt?: boolean; lang?: "en" | "de" },
+  ): Promise<void>;
   stopSpeaking(): void;
   pauseSpeaking(): void;
   resumeSpeaking(): void;
@@ -26,40 +33,121 @@ export interface SpeakModule {
 
 const found = import.meta.glob<SpeakModule>("./speak.ts");
 const load = found["./speak.ts"];
-let real: SpeakModule | null = null, asked: Promise<boolean> | null = null;
-const whole = (m: Partial<SpeakModule> | null): m is SpeakModule => !!m && (["speakReady", "speak", "speakLines", "stopSpeaking", "pauseSpeaking", "resumeSpeaking", "isSpeaking", "onSpeaking", "speakable"] as const).every((k) => typeof m[k] === "function");
+let real: SpeakModule | null = null,
+  asked: Promise<boolean> | null = null;
+const whole = (m: Partial<SpeakModule> | null): m is SpeakModule =>
+  !!m &&
+  (
+    [
+      "speakReady",
+      "speak",
+      "speakLines",
+      "stopSpeaking",
+      "pauseSpeaking",
+      "resumeSpeaking",
+      "isSpeaking",
+      "onSpeaking",
+      "speakable",
+    ] as const
+  ).every((k) => typeof m[k] === "function");
 
 // ---- The stand-in ----------------------------------------------------------------------------------------------------
-declare global { interface Window { __talkSaid?: string[] } }
+declare global {
+  interface Window {
+    __talkSaid?: string[];
+  }
+}
 const fans = new Set<(on: boolean) => void>();
-let talking = false, end: (() => void) | null = null, timer = 0, due = 0, left = 0;
+let talking = false,
+  end: (() => void) | null = null,
+  timer = 0,
+  due = 0,
+  left = 0;
 const queue: { text: string; done: () => void }[] = [];
-const msPerWord = () => { try { return Math.max(0, Number(localStorage.getItem("talk-stand-in-ms")) || 0); } catch { return 0; } };
-const set = (on: boolean) => { if (talking === on) return; talking = on; for (const f of fans) f(on); };
-const wait = (ms: number) => { due = Date.now() + ms; timer = window.setTimeout(() => { end?.(); next(); }, ms); };
+const msPerWord = () => {
+  try {
+    return Math.max(0, Number(localStorage.getItem("talk-stand-in-ms")) || 0);
+  } catch {
+    return 0;
+  }
+};
+const set = (on: boolean) => {
+  if (talking === on) return;
+  talking = on;
+  for (const f of fans) f(on);
+};
+const wait = (ms: number) => {
+  due = Date.now() + ms;
+  timer = window.setTimeout(() => {
+    end?.();
+    next();
+  }, ms);
+};
 function next() {
   const q = queue.shift();
-  if (!q) { set(false); return; }
+  if (!q) {
+    set(false);
+    return;
+  }
   (window.__talkSaid ||= []).push(q.text);
   const ms = msPerWord() * q.text.split(/\s+/).filter(Boolean).length;
-  if (!ms) { q.done(); return next(); }
+  if (!ms) {
+    q.done();
+    return next();
+  }
   set(true);
-  end = () => { end = null; clearTimeout(timer); q.done(); };
+  end = () => {
+    end = null;
+    clearTimeout(timer);
+    q.done();
+  };
   wait(ms);
 }
 const standIn: SpeakModule = {
   speakReady: async () => false,
-  speak: (text, opts) => new Promise<void>((done) => { if (opts?.interrupt) standIn.stopSpeaking(); queue.push({ text, done }); if (!talking) next(); }),
+  speak: (text, opts) =>
+    new Promise<void>((done) => {
+      if (opts?.interrupt) standIn.stopSpeaking();
+      queue.push({ text, done });
+      if (!talking) next();
+    }),
   // (Lines are said as one text: nothing is told when each starts, as nothing is drawn by them without a voice.)
   speakLines: (items, opts) => standIn.speak(items.map((x) => x.text).join(" "), opts),
-  stopSpeaking: () => { left = 0; for (const q of queue.splice(0)) q.done(); end?.(); set(false); },
-  pauseSpeaking: () => { if (!end || left) return; clearTimeout(timer); left = Math.max(1, due - Date.now()); },
-  resumeSpeaking: () => { if (!left) return; const ms = left; left = 0; if (end) wait(ms); },
+  stopSpeaking: () => {
+    left = 0;
+    for (const q of queue.splice(0)) q.done();
+    end?.();
+    set(false);
+  },
+  pauseSpeaking: () => {
+    if (!end || left) return;
+    clearTimeout(timer);
+    left = Math.max(1, due - Date.now());
+  },
+  resumeSpeaking: () => {
+    if (!left) return;
+    const ms = left;
+    left = 0;
+    if (end) wait(ms);
+  },
   isSpeaking: () => talking,
-  onSpeaking: (fn) => { fans.add(fn); return () => { fans.delete(fn); }; },
+  onSpeaking: (fn) => {
+    fans.add(fn);
+    return () => {
+      fans.delete(fn);
+    };
+  },
   // Markdown as it would be read: no marks, no code, links as their words.
-  speakable: (md) => md.replace(/```[\s\S]*?```/g, " ").replace(/`([^`]*)`/g, "$1").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "").replace(/(\*\*|__|\*|_|~~)(?=\S)([\s\S]*?\S)\1/g, "$2").replace(/\s+/g, " ").trim(),
+  speakable: (md) =>
+    md
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`([^`]*)`/g, "$1")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
+      .replace(/(\*\*|__|\*|_|~~)(?=\S)([\s\S]*?\S)\1/g, "$2")
+      .replace(/\s+/g, " ")
+      .trim(),
 };
 
 /** Whether a real voice speaks (the speech module is there and says it's ready). Asked once; `again` asks anew. */
@@ -68,9 +156,16 @@ export function voiceReady(again = false): Promise<boolean> {
   asked = (async () => {
     try {
       const m = load ? await load() : null;
-      if (!whole(m) || !(await m.speakReady())) { real = null; return false; }
-      real = m; return true;
-    } catch { real = null; return false; }
+      if (!whole(m) || !(await m.speakReady())) {
+        real = null;
+        return false;
+      }
+      real = m;
+      return true;
+    } catch {
+      real = null;
+      return false;
+    }
   })();
   return asked;
 }
@@ -82,16 +177,30 @@ export const speakLines: SpeakModule["speakLines"] = (items, opts) => now().spea
 /** A real voice speaks (its lines say when they start, so the reply can be drawn in step: pace.ts). */
 export const voiceIsReal = () => !!real;
 /** Stops both (the stand-in may still be "speaking" from before the module was ready). */
-export const stopSpeaking = () => { standIn.stopSpeaking(); real?.stopSpeaking(); };
+export const stopSpeaking = () => {
+  standIn.stopSpeaking();
+  real?.stopSpeaking();
+};
 /** Holds what's being said (someone may be starting to talk), and goes on with it. */
-export const pauseSpeaking = () => { standIn.pauseSpeaking(); real?.pauseSpeaking(); };
-export const resumeSpeaking = () => { standIn.resumeSpeaking(); real?.resumeSpeaking(); };
+export const pauseSpeaking = () => {
+  standIn.pauseSpeaking();
+  real?.pauseSpeaking();
+};
+export const resumeSpeaking = () => {
+  standIn.resumeSpeaking();
+  real?.resumeSpeaking();
+};
 export const isSpeaking = () => standIn.isSpeaking() || !!real?.isSpeaking();
 export const onSpeaking: SpeakModule["onSpeaking"] = (fn) => {
   const offs = [standIn.onSpeaking(() => fn(isSpeaking()))];
   let gone = false;
   // (The module's own, once it's known.)
-  void voiceReady().then(() => { if (!gone && real) offs.push(real.onSpeaking(() => fn(isSpeaking()))); });
-  return () => { gone = true; offs.forEach((f) => f()); };
+  void voiceReady().then(() => {
+    if (!gone && real) offs.push(real.onSpeaking(() => fn(isSpeaking())));
+  });
+  return () => {
+    gone = true;
+    offs.forEach((f) => f());
+  };
 };
 export const speakable = (md: string) => (real ? real.speakable(md) : standIn.speakable(md));

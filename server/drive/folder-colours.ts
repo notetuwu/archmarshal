@@ -14,9 +14,14 @@ function readAll(): Colours {
   try {
     const n = JSON.parse(fs.readFileSync(FILE(), "utf8"));
     return n && typeof n === "object" && !Array.isArray(n) ? n : {};
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
-function write(all: Colours) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(FILE(), JSON.stringify(all, null, 2)); }
+function write(all: Colours) {
+  fs.mkdirSync(DATA, { recursive: true });
+  fs.writeFileSync(FILE(), JSON.stringify(all, null, 2));
+}
 
 const key = (drive: string, rel: string) => `${drive}|${rel}`;
 

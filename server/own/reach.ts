@@ -8,17 +8,26 @@ import { runStates, tellTurn } from "../runs";
 import { ports } from "../share";
 import { readSettings } from "../store";
 
-export interface Answer { status: number; body: any }
+export interface Answer {
+  status: number;
+  body: any;
+}
 
 async function route(method: string, p: string, body?: unknown): Promise<Answer> {
   if (!ports.api) throw new Error("Archmarshal's server isn't listening yet.");
   const r = await fetch(`http://127.0.0.1:${ports.api}${p}`, {
-    method, headers: body === undefined ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
+    method,
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
     // (Stopping Strata's model can take a few minutes: Strata waits for it to let go of the card.)
     signal: AbortSignal.timeout(240_000),
   });
   let got: any = null;
-  try { got = await r.json(); } catch { /* not JSON */ }
+  try {
+    got = await r.json();
+  } catch {
+    /* not JSON */
+  }
   return { status: r.status, body: got };
 }
 
@@ -28,12 +37,25 @@ async function ollamaLoaded(): Promise<{ name: string; vram: number; size: numbe
     const r = await fetch(`${readSettings().ai.ollamaUrl}/api/ps`, { signal: AbortSignal.timeout(1500) });
     if (!r.ok) return null;
     const d: any = await r.json();
-    return (Array.isArray(d?.models) ? d.models : []).map((m: any) => ({ name: String(m.name), vram: Number(m.size_vram) || 0, size: Number(m.size) || 0, context: Number(m.context_length) || 0 }));
-  } catch { return null; }
+    return (Array.isArray(d?.models) ? d.models : []).map((m: any) => ({
+      name: String(m.name),
+      vram: Number(m.size_vram) || 0,
+      size: Number(m.size) || 0,
+      context: Number(m.context_length) || 0,
+    }));
+  } catch {
+    return null;
+  }
 }
 
 /** The context Strata's served model runs with (0: none, or it doesn't say). Never starts it. */
-const strataContext = () => fetch(`${readSettings().ai.strataUrl}/health`, { signal: AbortSignal.timeout(800) }).then((r) => r.json()).then((d: any) => Number(d?.max_context) || 0, () => 0);
+const strataContext = () =>
+  fetch(`${readSettings().ai.strataUrl}/health`, { signal: AbortSignal.timeout(800) })
+    .then((r) => r.json())
+    .then(
+      (d: any) => Number(d?.max_context) || 0,
+      () => 0,
+    );
 
 export const reach = {
   route,

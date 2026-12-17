@@ -7,8 +7,15 @@ import { useSheetPull } from "./gestures";
 
 export function PhoneSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useTranslation("common");
-  const sheet = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null);
-  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, [onClose]);
+  const sheet = useRef<HTMLDivElement>(null),
+    body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
   useSheetPull(sheet, body, onClose);
   return (
     <div className="ph-sheet-wrap" onClick={onClose}>
@@ -16,9 +23,13 @@ export function PhoneSheet({ title, onClose, children }: { title: string; onClos
         <div className="ph-grip" />
         <div className="ph-sheet-head">
           <b>{title}</b>
-          <button type="button" className="ph-round" aria-label={t("actions.close")} onClick={onClose}><X /></button>
+          <button type="button" className="ph-round" aria-label={t("actions.close")} onClick={onClose}>
+            <X />
+          </button>
         </div>
-        <div ref={body} className="ph-sheet-body">{children}</div>
+        <div ref={body} className="ph-sheet-body">
+          {children}
+        </div>
       </div>
     </div>
   );

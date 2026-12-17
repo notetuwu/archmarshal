@@ -3,7 +3,11 @@
 // program for something, so nothing is started into it or cut off.
 import type { ProgramUpdateStatus } from "../shared/program-update";
 
-export interface Versions { installed: string; latest: string; newer: boolean }
+export interface Versions {
+  installed: string;
+  latest: string;
+  newer: boolean;
+}
 export interface Updatable {
   /** A key of its own: the job is kept under it. */
   key: string;
@@ -22,7 +26,8 @@ export interface Updatable {
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type Job = ProgramUpdateStatus["job"];
-const KEEP = 3600_000, KEEP_FAILED = 60_000;
+const KEEP = 3600_000,
+  KEEP_FAILED = 60_000;
 const idle = (): Job => ({ phase: "idle", step: "", pct: null, error: "" });
 
 export function programUpdate(it: Updatable) {
@@ -34,8 +39,11 @@ export function programUpdate(it: Updatable) {
 
   async function versions(fresh: boolean) {
     if (!fresh && cache && Date.now() - cache.at < (cache.value ? KEEP : KEEP_FAILED)) return cache;
-    try { cache = { at: Date.now(), value: await it.versions(), error: "" }; }
-    catch (e) { cache = { at: Date.now(), value: null, error: errMsg(e).slice(0, 300) }; }
+    try {
+      cache = { at: Date.now(), value: await it.versions(), error: "" };
+    } catch (e) {
+      cache = { at: Date.now(), value: null, error: errMsg(e).slice(0, 300) };
+    }
     return cache;
   }
 
@@ -45,15 +53,37 @@ export function programUpdate(it: Updatable) {
     async settled(signal?: AbortSignal): Promise<void> {
       if (!running()) return;
       if (signal?.aborted) throw new Error("Stopped");
-      await Promise.race([live.over, new Promise<never>((_, no) => signal?.addEventListener("abort", () => no(new Error("Stopped")), { once: true }))]);
+      await Promise.race([
+        live.over,
+        new Promise<never>((_, no) =>
+          signal?.addEventListener("abort", () => no(new Error("Stopped")), { once: true }),
+        ),
+      ]);
     },
     async status(fresh = false): Promise<ProgramUpdateStatus> {
       const managed = it.managed();
       const base = { managed, canRun: it.canRun, command: it.command };
       // (While it's being replaced it isn't asked anything: the last answer stands.)
-      if (!managed || running()) return { ...base, job: { ...live.job }, installed: cache?.value?.installed || "", latest: cache?.value?.latest || "", newer: cache?.value?.newer ?? null, checkError: "", blocked: "" };
+      if (!managed || running())
+        return {
+          ...base,
+          job: { ...live.job },
+          installed: cache?.value?.installed || "",
+          latest: cache?.value?.latest || "",
+          newer: cache?.value?.newer ?? null,
+          checkError: "",
+          blocked: "",
+        };
       const [v, blocked] = await Promise.all([versions(fresh), it.blocked().catch(errMsg)]);
-      return { ...base, job: { ...live.job }, installed: v.value?.installed || await it.installed().catch(() => ""), latest: v.value?.latest || "", newer: v.value?.newer ?? null, checkError: v.error, blocked };
+      return {
+        ...base,
+        job: { ...live.job },
+        installed: v.value?.installed || (await it.installed().catch(() => "")),
+        latest: v.value?.latest || "",
+        newer: v.value?.newer ?? null,
+        checkError: v.error,
+        blocked,
+      };
     },
     /** Starts the update in the background; "" when it started (or already runs), else why not. */
     async start(): Promise<string> {
@@ -62,16 +92,29 @@ export function programUpdate(it: Updatable) {
       if (!it.canRun) return `Run this in a terminal: ${it.command}`;
       let finish = () => {};
       // (Marked as running before looking whether it may: whatever asks meanwhile already waits.)
-      live.over = new Promise<void>((done) => { finish = done; });
-      const job: Job = live.job = { ...idle(), phase: "running", step: "Checking…" };
+      live.over = new Promise<void>((done) => {
+        finish = done;
+      });
+      const job: Job = (live.job = { ...idle(), phase: "running", step: "Checking…" });
       const why = await it.blocked().catch(errMsg);
-      if (why) { live.job = idle(); finish(); return why; }
+      if (why) {
+        live.job = idle();
+        finish();
+        return why;
+      }
       void (async () => {
         try {
-          await it.update((step, pct) => { if (step) job.step = step.slice(0, 300); job.pct = pct; });
+          await it.update((step, pct) => {
+            if (step) job.step = step.slice(0, 300);
+            job.pct = pct;
+          });
           Object.assign(job, { phase: "done", step: "", pct: null });
-        } catch (e) { Object.assign(job, { phase: "error", step: "", pct: null, error: errMsg(e).slice(0, 600) }); }
-        finally { cache = null; finish(); }
+        } catch (e) {
+          Object.assign(job, { phase: "error", step: "", pct: null, error: errMsg(e).slice(0, 600) });
+        } finally {
+          cache = null;
+          finish();
+        }
       })();
       return "";
     },

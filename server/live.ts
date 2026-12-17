@@ -13,19 +13,43 @@ const STARTED = Date.now();
 
 function view(): LiveView {
   let s: { commit?: string; rebuild?: LiveView["rebuild"] } = {};
-  try { s = JSON.parse(fs.readFileSync(path.join(DATA, "live.json"), "utf8")); } catch { /* none yet */ }
-  return { live: !!SCRIPT && fs.existsSync(SCRIPT), commit: s.commit, started: STARTED, rebuild: s.rebuild, working: runStates().filter((r) => r.state === "working" || r.state === "waiting").length };
+  try {
+    s = JSON.parse(fs.readFileSync(path.join(DATA, "live.json"), "utf8"));
+  } catch {
+    /* none yet */
+  }
+  return {
+    live: !!SCRIPT && fs.existsSync(SCRIPT),
+    commit: s.commit,
+    started: STARTED,
+    rebuild: s.rebuild,
+    working: runStates().filter((r) => r.state === "working" || r.state === "waiting").length,
+  };
 }
 
 export function handleLive(method: string, p: string, reply: (status: number, body: unknown) => void): boolean {
-  if (p === "/api/live" && method === "GET") { reply(200, view()); return true; }
+  if (p === "/api/live" && method === "GET") {
+    reply(200, view());
+    return true;
+  }
   if (p === "/api/live/rebuild" && method === "POST") {
     const v = view();
-    if (!v.live) { reply(400, { error: "Only the built copy rebuilds itself (npm run live)." }); return true; }
-    if (v.rebuild?.state === "building" && Date.now() - v.rebuild.at < 10 * 60_000) { reply(409, { error: "It's rebuilding already." }); return true; }
+    if (!v.live) {
+      reply(400, { error: "Only the built copy rebuilds itself (npm run live)." });
+      return true;
+    }
+    if (v.rebuild?.state === "building" && Date.now() - v.rebuild.at < 10 * 60_000) {
+      reply(409, { error: "It's rebuilding already." });
+      return true;
+    }
     fs.mkdirSync(path.join(DATA, "logs"), { recursive: true });
     const log = fs.openSync(path.join(DATA, "logs", "live.log"), "a");
-    spawn(process.execPath, [SCRIPT, "rebuild"], { cwd: path.dirname(path.dirname(SCRIPT)), detached: true, windowsHide: true, stdio: ["ignore", log, log] }).unref();
+    spawn(process.execPath, [SCRIPT, "rebuild"], {
+      cwd: path.dirname(path.dirname(SCRIPT)),
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", log, log],
+    }).unref();
     fs.closeSync(log);
     reply(200, { ok: true });
     return true;

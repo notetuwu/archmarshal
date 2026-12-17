@@ -19,9 +19,11 @@ const WIN = process.platform === "win32";
 export interface Scope {
   /** The folder the chat works in, and the project's folders besides it (those that are there), each with the name
    *  it's shown by. */
-  folder: string; extras: { path: string; name: string }[];
+  folder: string;
+  extras: { path: string; name: string }[];
   /** The patterns of what's kept from the model; and every folder they hold in. */
-  hide: string[]; roots: string[];
+  hide: string[];
+  roots: string[];
 }
 
 /** What a chat may reach. A chat that isn't in a project has its folder, and nothing is kept from it. */
@@ -29,15 +31,28 @@ export function scopeOf(chat: Chat, folder: string): Scope {
   const project = chat.project ? readProject(chat.project) : null;
   if (!project) return { folder, extras: [], hide: [], roots: [folder] };
   const used = new Set<string>();
-  const extras = (project.folders || []).filter((f) => { try { return fs.statSync(f.path).isDirectory(); } catch { return false; } }).map((f) => {
-    // (Two folders with the same last name: told apart by a number.)
-    let name = (f.name || path.basename(f.path) || f.path).trim(), n = 2;
-    const base = name;
-    while (used.has(name.toLowerCase())) name = `${base} ${n++}`;
-    used.add(name.toLowerCase());
-    return { path: path.resolve(f.path), name };
-  });
-  const roots = [folder, ...(path.resolve(project.folder) !== path.resolve(folder) ? [project.folder] : []), ...extras.map((e) => e.path)];
+  const extras = (project.folders || [])
+    .filter((f) => {
+      try {
+        return fs.statSync(f.path).isDirectory();
+      } catch {
+        return false;
+      }
+    })
+    .map((f) => {
+      // (Two folders with the same last name: told apart by a number.)
+      let name = (f.name || path.basename(f.path) || f.path).trim(),
+        n = 2;
+      const base = name;
+      while (used.has(name.toLowerCase())) name = `${base} ${n++}`;
+      used.add(name.toLowerCase());
+      return { path: path.resolve(f.path), name };
+    });
+  const roots = [
+    folder,
+    ...(path.resolve(project.folder) !== path.resolve(folder) ? [project.folder] : []),
+    ...extras.map((e) => e.path),
+  ];
   return { folder, extras, hide: project.hide ?? DEFAULT_HIDE, roots };
 }
 
@@ -49,7 +64,13 @@ function matcher(pattern: string): RegExp {
     const c = p[i];
     if (c === "*" && p[i + 1] === "*") {
       // "**/": any folders, or none; "**" at the end: everything below.
-      if (p[i + 2] === "/") { re += "(?:.*/)?"; i += 2; } else { re += ".*"; i++; }
+      if (p[i + 2] === "/") {
+        re += "(?:.*/)?";
+        i += 2;
+      } else {
+        re += ".*";
+        i++;
+      }
     } else if (c === "*") re += "[^/]*";
     else if (c === "?") re += "[^/]";
     else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
@@ -57,7 +78,15 @@ function matcher(pattern: string): RegExp {
   return new RegExp(`^${re}$`, WIN ? "i" : "");
 }
 const made = new Map<string, RegExp>();
-const test = (pattern: string, rel: string) => { let m = made.get(pattern); if (!m) { m = matcher(pattern); if (made.size > 500) made.clear(); made.set(pattern, m); } return m.test(rel); };
+const test = (pattern: string, rel: string) => {
+  let m = made.get(pattern);
+  if (!m) {
+    m = matcher(pattern);
+    if (made.size > 500) made.clear();
+    made.set(pattern, m);
+  }
+  return m.test(rel);
+};
 
 /** Whether a file (or folder) is one of those kept from the model: `file` as the harness names it, absolute or
  *  relative to the chat's folder. */
@@ -98,18 +127,27 @@ function rulePath(p: string): string {
 export function denySettings(scope: Scope): object | null {
   if (!scope.hide.length) return null;
   const deny: string[] = [];
-  for (const root of scope.roots) for (const p of scope.hide) {
-    const at = `${rulePath(root)}/${p.replace(/\\/g, "/").replace(/^\.?\//, "")}`;
-    deny.push(`Read(${at})`, `Edit(${at})`);
-  }
+  for (const root of scope.roots)
+    for (const p of scope.hide) {
+      const at = `${rulePath(root)}/${p.replace(/\\/g, "/").replace(/^\.?\//, "")}`;
+      deny.push(`Read(${at})`, `Edit(${at})`);
+    }
   return { permissions: { deny } };
 }
 
 /** A file as a step names it: relative to the chat's folder; in one of the project's other folders, under that
  *  folder's name, with the folder itself as `root`; anywhere else, in full. Forward slashes. */
-export function placeOf(scope: Scope | undefined, folder: string, file: unknown): { file: string; root?: string } | undefined {
+export function placeOf(
+  scope: Scope | undefined,
+  folder: string,
+  file: unknown,
+): { file: string; root?: string } | undefined {
   if (typeof file !== "string" || !file) return undefined;
-  const full = path.resolve(folder, file), inside = (root: string) => { const rel = path.relative(root, full); return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : null; };
+  const full = path.resolve(folder, file),
+    inside = (root: string) => {
+      const rel = path.relative(root, full);
+      return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel.split(path.sep).join("/") : null;
+    };
   const own = inside(folder);
   if (own) return { file: own };
   for (const e of scope?.extras || []) {

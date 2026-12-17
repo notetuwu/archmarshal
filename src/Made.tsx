@@ -13,7 +13,18 @@ import { Projects } from "./projects/runs";
 export function OwnAsk({ part, chatId }: { part: Extract<Part, { type: "tool" }>; chatId: string | null }) {
   return (
     <StepsHost.Provider value={{ chatId }}>
-      <Approval step={{ type: "code", id: part.id, tool: "Archmarshal", kind: "other", label: part.label, status: "asking", once: true, ask: part.ask || part.label }} />
+      <Approval
+        step={{
+          type: "code",
+          id: part.id,
+          tool: "Archmarshal",
+          kind: "other",
+          label: part.label,
+          status: "asking",
+          once: true,
+          ask: part.ask || part.label,
+        }}
+      />
     </StepsHost.Provider>
   );
 }
@@ -26,8 +37,13 @@ export function MadeCard({ made }: { made: Made }) {
   const now = pj.projects.find((p) => p.id === made.id);
   const gone = pj.projects.length > 0 && !now;
   return (
-    <button type="button" className="art-card" disabled={gone} onClick={() => pj.openProject(made.id)}
-      title={gone ? t("made.projectGoneTip") : t("made.openTip", { name: now?.name || made.name })}>
+    <button
+      type="button"
+      className="art-card"
+      disabled={gone}
+      onClick={() => pj.openProject(made.id)}
+      title={gone ? t("made.projectGoneTip") : t("made.openTip", { name: now?.name || made.name })}
+    >
       <FolderKanban />
       <b>{now?.name || made.name}</b>
       <small>{gone ? t("made.projectGone") : t("made.project", { folder: now?.folder || made.folder })}</small>
@@ -38,11 +54,16 @@ export function MadeCard({ made }: { made: Made }) {
 /** A chat another one started (server/own/chats.ts, chat_start): a click opens it, in its project when it's in one. */
 function ChatCard({ made }: { made: Extract<Made, { kind: "chat" }> }) {
   const { t } = useTranslation("chat");
-  const pj = useContext(Projects), project = made.project ? pj.projects.find((p) => p.id === made.project) : undefined;
+  const pj = useContext(Projects),
+    project = made.project ? pj.projects.find((p) => p.id === made.project) : undefined;
   const title = pj.byChat.get(made.id)?.title || made.name;
   return (
-    <button type="button" className="art-card" onClick={() => pj.openChat(made.id)}
-      title={t("made.openTip", { name: title })}>
+    <button
+      type="button"
+      className="art-card"
+      onClick={() => pj.openChat(made.id)}
+      title={t("made.openTip", { name: title })}
+    >
       <MessageSquare />
       <b>{title}</b>
       <small>{project ? t("made.chatIn", { project: project.name }) : t("made.chat")}</small>

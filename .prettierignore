@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+data-dev/
+design/
+packaging/
+public/
+docs/
+*.md
+package-lock.json
+src/i18n/locales/

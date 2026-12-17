@@ -11,7 +11,8 @@ export type Kind = Tag | "open" | "done";
 export interface Found {
   kind: Kind;
   /** Where the word or the box starts and ends in the line (columns from 1). */
-  col: number; endCol: number;
+  col: number;
+  endCol: number;
   /** What it says (the rest of the line, without what closes a comment). */
   text: string;
 }
@@ -20,15 +21,26 @@ export interface Found {
 export const MAYBE = /\b(?:TODO|FIXME|BUG|HACK|NOTE|XXX)\b|@(?:todo|fixme|bug|hack|note|xxx)\b|\[[ xX]\]/;
 
 // What opens a comment, per family of languages (each is looked for anywhere in the line).
-const SLASH = /(?<![:\\])\/\/[/!]?|\/\*+!?|^\s*\*+(?!\/)/g, HASH = /(?<![^\s])#+!?|"""|'''/g, HTML = /<!--+/g;
-const DASH = /(?<![^\s])--+\[*/g, SEMI = /(?<![^\s]);+/g, PCT = /(?<![^\s])%+/g, REM = /(?<![^\s])(?:rem\b|::)/gi;
+const SLASH = /(?<![:\\])\/\/[/!]?|\/\*+!?|^\s*\*+(?!\/)/g,
+  HASH = /(?<![^\s])#+!?|"""|'''/g,
+  HTML = /<!--+/g;
+const DASH = /(?<![^\s])--+\[*/g,
+  SEMI = /(?<![^\s]);+/g,
+  PCT = /(?<![^\s])%+/g,
+  REM = /(?<![^\s])(?:rem\b|::)/gi;
 /** Markdown and plain text: the line's start, past a quote, a heading, a list's mark and the start of bold or code. */
 const PROSE = /^\s*(?:>\s*)*(?:#{1,6}\s+)?(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*|__|`)?/g;
 const STYLES: [RegExp, RegExp[]][] = [
   [/\.(md|markdown|mdx|txt|text|rst|adoc|org)$|(^|\/)(todo|notes?|readme|changelog|changes|roadmap)$/i, [PROSE, HTML]],
-  [/\.(jsx?|tsx?|[mc][jt]s|c|h|cc|cpp|cxx|hpp|cs|java|kts?|swift|go|rs|scala|dart|s?css|less|jsonc?|json5|groovy|gradle|mm?|zig|proto|glsl|wgsl)$/i, [SLASH]],
+  [
+    /\.(jsx?|tsx?|[mc][jt]s|c|h|cc|cpp|cxx|hpp|cs|java|kts?|swift|go|rs|scala|dart|s?css|less|jsonc?|json5|groovy|gradle|mm?|zig|proto|glsl|wgsl)$/i,
+    [SLASH],
+  ],
   [/\.(vue|svelte|astro|html?|xml|xaml|php|ejs|hbs|njk)$/i, [SLASH, HTML, HASH]],
-  [/\.(py|pyi|rb|sh|bash|zsh|fish|ya?ml|toml|pl|pm|r|ps[md]?1|conf|cfg|env|nix|tf|exs?|jl|cmake|mk|properties|graphql|gql)$|(^|\/)(dockerfile|makefile|rakefile|gemfile|justfile|\.[a-z]+(rc|ignore)|\.env(\.[\w.]+)?)$/i, [HASH]],
+  [
+    /\.(py|pyi|rb|sh|bash|zsh|fish|ya?ml|toml|pl|pm|r|ps[md]?1|conf|cfg|env|nix|tf|exs?|jl|cmake|mk|properties|graphql|gql)$|(^|\/)(dockerfile|makefile|rakefile|gemfile|justfile|\.[a-z]+(rc|ignore)|\.env(\.[\w.]+)?)$/i,
+    [HASH],
+  ],
   [/\.(sql|lua|hs|elm|adb|ads)$/i, [DASH, SLASH]],
   [/\.(lisp|cljs?|edn|el|scm|rkt|asm|s|ini)$/i, [SEMI, HASH]],
   [/\.(tex|sty|cls|bib|erl|hrl)$/i, [PCT]],
@@ -40,7 +52,8 @@ const styleOf = (path: string) => STYLES.find(([re]) => re.test(path))?.[1] || A
 
 /** Right after what opens the comment: a list's mark at most, then the word (with a name in brackets and a colon,
  *  as some write them; not the start of a longer word or of a file's name, "TODO.md") or the box. */
-const BODY = /\s*(?:[-*+]\s+)?(?:(?:@(todo|fixme|bug|hack|note|xxx|TODO|FIXME|BUG|HACK|NOTE|XXX)|(TODO|FIXME|BUG|HACK|NOTE|XXX))(?![\w-]|\.\w)(?:\s*\([^)]{0,40}\))?(?:\*\*|__|`)?\s*[:：]?\s*|\[([ xX])\](?=\s|$)\s*)/y;
+const BODY =
+  /\s*(?:[-*+]\s+)?(?:(?:@(todo|fixme|bug|hack|note|xxx|TODO|FIXME|BUG|HACK|NOTE|XXX)|(TODO|FIXME|BUG|HACK|NOTE|XXX))(?![\w-]|\.\w)(?:\s*\([^)]{0,40}\))?(?:\*\*|__|`)?\s*[:：]?\s*|\[([ xX])\](?=\s|$)\s*)/y;
 /** What closes a comment at a line's end. */
 const TAIL = /\s*(?:\*+\/\}?|--+>|\]\]|"""|''')\s*$/;
 
@@ -53,12 +66,23 @@ export function scanLine(path: string, line: string): Found | null {
       BODY.lastIndex = m.index + m[0].length;
       const b = BODY.exec(line);
       if (b) {
-        const word = b[1] || b[2], mark = word ? (b[1] ? `@${word}` : word) : `[${b[3]}]`, at = line.indexOf(mark, m.index + m[0].length);
-        const text = line.slice(b.index + b[0].length).replace(TAIL, "").trim();
+        const word = b[1] || b[2],
+          mark = word ? (b[1] ? `@${word}` : word) : `[${b[3]}]`,
+          at = line.indexOf(mark, m.index + m[0].length);
+        const text = line
+          .slice(b.index + b[0].length)
+          .replace(TAIL, "")
+          .trim();
         // In prose a heading that is only the word ("## TODO") names a part of the page, and "NOTE that…" is a
         // sentence: neither is something to do.
-        if (opener === PROSE && word && ((!text && m[0].includes("#")) || (word === "NOTE" && !/[:：]/.test(b[0])))) break;
-        return { kind: word ? (word.toLowerCase() as Tag) : b[3] === " " ? "open" : "done", col: at + 1, endCol: at + 1 + mark.length, text };
+        if (opener === PROSE && word && ((!text && m[0].includes("#")) || (word === "NOTE" && !/[:：]/.test(b[0]))))
+          break;
+        return {
+          kind: word ? (word.toLowerCase() as Tag) : b[3] === " " ? "open" : "done",
+          col: at + 1,
+          endCol: at + 1 + mark.length,
+          text,
+        };
       }
       if (!m[0].length) break; // (the line's start, found once)
     }

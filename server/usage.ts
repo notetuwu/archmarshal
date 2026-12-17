@@ -12,14 +12,29 @@ const PACIFIC = "America/Los_Angeles";
 /** Gemini's quota day ("2026-12-01"), and when the next one starts. */
 export function quotaDay(now = new Date()) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: PACIFIC }).format(now);
-  const [h, m, s] = new Intl.DateTimeFormat("en-GB", { timeZone: PACIFIC, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  const [h, m, s] = new Intl.DateTimeFormat("en-GB", {
+    timeZone: PACIFIC,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(now)
+    .split(":")
+    .map(Number);
   return { day, resetAt: Math.round((now.getTime() + (86400 - (h * 3600 + m * 60 + s)) * 1000) / 60_000) * 60_000 };
 }
 
 let kept: { day: string; models: Record<string, number> } | null = null;
 function today() {
   const { day } = quotaDay();
-  if (!kept) { try { kept = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch { /* none yet */ } }
+  if (!kept) {
+    try {
+      kept = JSON.parse(fs.readFileSync(FILE, "utf8"));
+    } catch {
+      /* none yet */
+    }
+  }
   if (!kept || kept.day !== day || typeof kept.models !== "object") kept = { day, models: {} };
   return kept;
 }
@@ -28,7 +43,12 @@ function today() {
 export function countGemini(model: string) {
   const t = today();
   t.models[model] = (t.models[model] || 0) + 1;
-  try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(t)); } catch { /* counted in memory */ }
+  try {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true });
+    fs.writeFileSync(FILE, JSON.stringify(t));
+  } catch {
+    /* counted in memory */
+  }
 }
 /** How many requests the portal sent with this model in today's quota day. */
 export const geminiUsed = (model: string) => today().models[model] || 0;

@@ -5,8 +5,13 @@
 // first remembers where the cursor is now, so Go Forward comes back to it; a jump after going back drops the places
 // ahead, as a browser's history does.
 
-export interface Place { path: string; line: number; col: number }
-const MAX = 60, NEAR = 10;
+export interface Place {
+  path: string;
+  line: number;
+  col: number;
+}
+const MAX = 60,
+  NEAR = 10;
 const near = (a: Place, b: Place) => a.path === b.path && Math.abs(a.line - b.line) <= NEAR;
 
 export class NavHistory {
@@ -17,7 +22,10 @@ export class NavHistory {
   private going = 0;
   /** A file just came to the front: the cursor's first move there is its arrival, not a jump of its own. */
   private came = { path: "", t: 0 };
-  constructor(private here: () => Place | null, private go: (p: Place) => void) {}
+  constructor(
+    private here: () => Place | null,
+    private go: (p: Place) => void,
+  ) {}
 
   /** The cursor left `from` by a jump. */
   left(from: Place) {
@@ -25,7 +33,8 @@ export class NavHistory {
     if (this.came.path === from.path && Date.now() - this.came.t < 1500) return;
     this.list.length = Math.min(this.at, this.list.length);
     const last = this.list[this.list.length - 1];
-    if (last && near(last, from)) this.list[this.list.length - 1] = from; else this.list.push(from);
+    if (last && near(last, from)) this.list[this.list.length - 1] = from;
+    else this.list.push(from);
     if (this.list.length > MAX) this.list.splice(0, this.list.length - MAX);
     this.at = this.list.length;
   }
@@ -35,18 +44,30 @@ export class NavHistory {
     this.came = { path: to, t: Date.now() };
   }
   /** The place was reached: what happens from now on is the person's again. */
-  arrived() { this.going = Date.now() + 150; }
+  arrived() {
+    this.going = Date.now() + 150;
+  }
   /** Forgets everything (another folder). */
-  clear() { this.list = []; this.at = 0; }
-  canBack() { return this.at > 0 && this.list.length > 0; }
-  canForward() { return this.at < this.list.length - 1; }
+  clear() {
+    this.list = [];
+    this.at = 0;
+  }
+  canBack() {
+    return this.at > 0 && this.list.length > 0;
+  }
+  canForward() {
+    return this.at < this.list.length - 1;
+  }
 
   back(): boolean {
     const here = this.here();
     if (this.at >= this.list.length) {
       const last = this.list[this.list.length - 1];
-      if (here) { if (last && near(last, here)) this.list[this.list.length - 1] = here; else this.list.push(here); this.at = this.list.length - 1; }
-      else this.at = this.list.length;
+      if (here) {
+        if (last && near(last, here)) this.list[this.list.length - 1] = here;
+        else this.list.push(here);
+        this.at = this.list.length - 1;
+      } else this.at = this.list.length;
     } else if (here) this.list[this.at] = here;
     if (this.at <= 0) return false;
     this.at--;
@@ -76,24 +97,31 @@ const views = new Map<HTMLElement, { back: () => void; forward: () => void }>();
 /** Lets the mouse's back and forward buttons work in a code view (`el`) while it's there. */
 export function mouseNav(el: HTMLElement, nav: { back: () => void; forward: () => void }) {
   views.set(el, nav);
-  return () => { views.delete(el); };
+  return () => {
+    views.delete(el);
+  };
 }
 function viewAt(target: EventTarget | null) {
   const t = target instanceof Element ? target : null;
   if (!t) return null;
   for (const [el, nav] of views) if (el.contains(t)) return nav;
   // (A menu or a box drawn on the page's body: the code view that's shown.)
-  if (t.closest(".menu, .cm-tooltip, .cs-ctx, dialog.palette")) for (const [el, nav] of views) if (el.isConnected && el.offsetParent !== null) return nav;
+  if (t.closest(".menu, .cm-tooltip, .cs-ctx, dialog.palette"))
+    for (const [el, nav] of views) if (el.isConnected && el.offsetParent !== null) return nav;
   return null;
 }
 const navButton = (e: MouseEvent) => e.button === 3 || e.button === 4;
 for (const type of ["mousedown", "mouseup", "auxclick", "click"] as const) {
-  addEventListener(type, (e) => {
-    if (!navButton(e)) return;
-    const nav = viewAt(e.target);
-    if (!nav) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (type === "mouseup") (e.button === 3 ? nav.back : nav.forward)();
-  }, true);
+  addEventListener(
+    type,
+    (e) => {
+      if (!navButton(e)) return;
+      const nav = viewAt(e.target);
+      if (!nav) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (type === "mouseup") (e.button === 3 ? nav.back : nav.forward)();
+    },
+    true,
+  );
 }

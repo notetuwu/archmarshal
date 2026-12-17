@@ -12,7 +12,18 @@ export { LANGUAGES, type LanguageCode };
 export { i18n };
 
 /** One file per area of the page; `common` is the default. An area's texts go only into its own file. */
-export const NAMESPACES = ["common", "chat", "settings", "code", "codeTools", "projects", "mail", "voice", "drive", "share"] as const;
+export const NAMESPACES = [
+  "common",
+  "chat",
+  "settings",
+  "code",
+  "codeTools",
+  "projects",
+  "mail",
+  "voice",
+  "drive",
+  "share",
+] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
 const KEY = "portal-language";
@@ -28,14 +39,29 @@ const loaded = new Set<string>(["en"]);
 async function load(code: LanguageCode) {
   if (loaded.has(code)) return;
   const files = Object.entries(others).filter(([path]) => path.startsWith(`./locales/${code}/`));
-  await Promise.all(files.map(async ([path, get]) => { i18n.addResourceBundle(code, nsOf(path), await get(), true, true); }));
+  await Promise.all(
+    files.map(async ([path, get]) => {
+      i18n.addResourceBundle(code, nsOf(path), await get(), true, true);
+    }),
+  );
   loaded.add(code);
 }
 
 /** The language kept in this browser, else the browser's own when it's one of ours, else English. */
 function chosen(): LanguageCode {
-  try { const kept = localStorage.getItem(KEY); if (isLanguage(kept)) return kept; } catch { /* storage blocked */ }
-  return bestLanguage(typeof navigator === "undefined" ? [] : navigator.languages?.length ? navigator.languages : [navigator.language || "en"]);
+  try {
+    const kept = localStorage.getItem(KEY);
+    if (isLanguage(kept)) return kept;
+  } catch {
+    /* storage blocked */
+  }
+  return bestLanguage(
+    typeof navigator === "undefined"
+      ? []
+      : navigator.languages?.length
+        ? navigator.languages
+        : [navigator.language || "en"],
+  );
 }
 
 const said = new Set<string>();
@@ -58,14 +84,24 @@ export async function startI18n() {
     saveMissing: import.meta.env.DEV,
     missingKeyHandler: (_lngs, ns, key) => {
       const k = `${ns}:${key}`;
-      if (!said.has(k)) { said.add(k); console.warn(`[i18n] missing key ${k} (add it to src/i18n/locales/en/${ns}.json)`); }
+      if (!said.has(k)) {
+        said.add(k);
+        console.warn(`[i18n] missing key ${k} (add it to src/i18n/locales/en/${ns}.json)`);
+      }
     },
   });
-  i18n.on("languageChanged", (lng) => { document.documentElement.lang = lng; });
+  i18n.on("languageChanged", (lng) => {
+    document.documentElement.lang = lng;
+  });
   document.documentElement.lang = "en";
-  if (first !== "en") { await load(first); await i18n.changeLanguage(first); }
+  if (first !== "en") {
+    await load(first);
+    await i18n.changeLanguage(first);
+  }
   // Another tab picked a language: this one follows.
-  addEventListener("storage", (e) => { if (e.key === KEY && isLanguage(e.newValue) && e.newValue !== i18n.language) void show(e.newValue); });
+  addEventListener("storage", (e) => {
+    if (e.key === KEY && isLanguage(e.newValue) && e.newValue !== i18n.language) void show(e.newValue);
+  });
 }
 
 async function show(code: LanguageCode) {
@@ -76,14 +112,23 @@ async function show(code: LanguageCode) {
 /** Shows the page in `code` and keeps the choice in this browser (and so in its other tabs). */
 export async function setLanguage(code: LanguageCode) {
   if (!isLanguage(code)) return;
-  try { localStorage.setItem(KEY, code); } catch { /* storage blocked: this tab only */ }
+  try {
+    localStorage.setItem(KEY, code);
+  } catch {
+    /* storage blocked: this tab only */
+  }
   await show(code);
 }
 
 /** The language shown now (a code of LANGUAGES). */
 export const currentLanguage = (): LanguageCode => (isLanguage(i18n.language) ? i18n.language : "en");
 
-const subscribe = (f: () => void) => { i18n.on("languageChanged", f); return () => { i18n.off("languageChanged", f); }; };
+const subscribe = (f: () => void) => {
+  i18n.on("languageChanged", f);
+  return () => {
+    i18n.off("languageChanged", f);
+  };
+};
 /** The language shown now, re-rendering when it changes (`useTranslation` does this too; this is for a component that
  *  formats or picks without texts of its own). */
 export const useLanguage = () => useSyncExternalStore(subscribe, currentLanguage);

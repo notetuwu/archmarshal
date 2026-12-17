@@ -15,7 +15,11 @@ const keyOf = (chatId: string, id: string) => `${chatId}\n${id}`;
 export function waitForOk(chatId: string, id: string, signal?: AbortSignal): Promise<boolean> {
   return new Promise((done) => {
     const key = keyOf(chatId, id);
-    const settle = (yes: boolean) => { if (waiting.get(key) === settle) waiting.delete(key); signal?.removeEventListener("abort", no); done(yes); };
+    const settle = (yes: boolean) => {
+      if (waiting.get(key) === settle) waiting.delete(key);
+      signal?.removeEventListener("abort", no);
+      done(yes);
+    };
     const no = () => settle(false);
     if (signal?.aborted) return done(false);
     waiting.set(key, settle);
@@ -34,9 +38,12 @@ export function answerOk(chatId: string, id: string, yes: boolean): boolean {
 /** What a tool made in a code chat, until the harness's step of that call takes it (the call's answer reaches the
  *  harness after this, through the MCP line). By chat, then tool. */
 const made = new Map<string, Made[]>();
-export function noteMade(chatId: string, tool: string, m: Made) { made.set(keyOf(chatId, tool), [...(made.get(keyOf(chatId, tool)) || []), m].slice(-8)); }
+export function noteMade(chatId: string, tool: string, m: Made) {
+  made.set(keyOf(chatId, tool), [...(made.get(keyOf(chatId, tool)) || []), m].slice(-8));
+}
 export function takeMade(chatId: string, tool: string): Made | undefined {
-  const list = made.get(keyOf(chatId, tool)), m = list?.shift();
+  const list = made.get(keyOf(chatId, tool)),
+    m = list?.shift();
   if (list && !list.length) made.delete(keyOf(chatId, tool));
   return m;
 }

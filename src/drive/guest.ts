@@ -4,4 +4,8 @@
 export let GUEST = false;
 /** The signed-in guest's address, and signing out (the share server's /sign-out). */
 export const guest = { email: "", signOut: () => {} };
-export function setGuest(email: string, signOut: () => void) { GUEST = true; guest.email = email; guest.signOut = signOut; }
+export function setGuest(email: string, signOut: () => void) {
+  GUEST = true;
+  guest.email = email;
+  guest.signOut = signOut;
+}

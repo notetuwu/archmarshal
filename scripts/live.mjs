@@ -24,20 +24,61 @@ const state = path.join(data, "live.json");
 const PORT = Number(process.env.LIVE_PORT) || 5180;
 const win = process.platform === "win32";
 
-const run = (cmd, args, cwd = root, quiet = false) => execFileSync(cmd, args, { cwd, stdio: quiet ? "pipe" : "inherit", windowsHide: true, shell: win && /^(npm|npx)$/.test(cmd), encoding: "utf8" });
-const read = () => { try { return JSON.parse(fs.readFileSync(state, "utf8")); } catch { return {}; } };
+const run = (cmd, args, cwd = root, quiet = false) =>
+  execFileSync(cmd, args, {
+    cwd,
+    stdio: quiet ? "pipe" : "inherit",
+    windowsHide: true,
+    shell: win && /^(npm|npx)$/.test(cmd),
+    encoding: "utf8",
+  });
+const read = () => {
+  try {
+    return JSON.parse(fs.readFileSync(state, "utf8"));
+  } catch {
+    return {};
+  }
+};
 const write = (s) => fs.writeFileSync(state, JSON.stringify(s, null, 2));
-const alive = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
-const free = (port) => new Promise((ok) => { const s = net.createServer(); s.once("error", () => ok(false)); s.listen(port, "127.0.0.1", () => s.close(() => ok(true))); });
-const answers = async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/api/settings`, { signal: AbortSignal.timeout(2000) })).ok; } catch { return false; } };
+const alive = (pid) => {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const free = (port) =>
+  new Promise((ok) => {
+    const s = net.createServer();
+    s.once("error", () => ok(false));
+    s.listen(port, "127.0.0.1", () => s.close(() => ok(true)));
+  });
+const answers = async () => {
+  try {
+    return (await fetch(`http://127.0.0.1:${PORT}/api/settings`, { signal: AbortSignal.timeout(2000) })).ok;
+  } catch {
+    return false;
+  }
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function stop() {
   const s = read();
-  if (!alive(s.pid)) { console.log("It isn't running."); write({ ...s, pid: 0 }); return; }
+  if (!alive(s.pid)) {
+    console.log("It isn't running.");
+    write({ ...s, pid: 0 });
+    return;
+  }
   // (The whole tree: the server and the apps' helpers it started.)
-  if (win) { try { run("taskkill", ["/T", "/F", "/PID", String(s.pid)], root, true); } catch { /* gone meanwhile */ } }
-  else process.kill(s.pid);
+  if (win) {
+    try {
+      run("taskkill", ["/T", "/F", "/PID", String(s.pid)], root, true);
+    } catch {
+      /* gone meanwhile */
+    }
+  } else process.kill(s.pid);
   for (let i = 0; i < 40 && alive(s.pid); i++) await sleep(100);
   write({ ...s, pid: 0 });
   console.log("Stopped.");
@@ -45,17 +86,28 @@ async function stop() {
 
 async function start() {
   const s = read();
-  if (alive(s.pid) && await answers()) { console.log(`It runs already: http://127.0.0.1:${PORT}`); return; }
-  if (!fs.existsSync(path.join(live, "dist", "index.html"))) throw new Error("There's no built copy yet: run `node scripts/live.mjs update` first.");
+  if (alive(s.pid) && (await answers())) {
+    console.log(`It runs already: http://127.0.0.1:${PORT}`);
+    return;
+  }
+  if (!fs.existsSync(path.join(live, "dist", "index.html")))
+    throw new Error("There's no built copy yet: run `node scripts/live.mjs update` first.");
   // (The usual address must be free: the page keeps what it remembers per address. `npm run dev` moves aside by itself
   // when it's started after this; one that runs already has to be stopped first.)
-  if (!(await free(PORT))) throw new Error(`Port ${PORT} is taken (is \`npm run dev\` running from before? Stop it, start this, then start it again: it takes the next free port and its own data).`);
+  if (!(await free(PORT)))
+    throw new Error(
+      `Port ${PORT} is taken (is \`npm run dev\` running from before? Stop it, start this, then start it again: it takes the next free port and its own data).`,
+    );
   fs.mkdirSync(path.join(data, "logs"), { recursive: true });
   const log = fs.openSync(path.join(data, "logs", "live.log"), "a");
   const { PORTAL_DATA: _d, APP_PORT: _a, API_PORT: _i, ...env } = process.env;
   const child = spawn(process.execPath, ["--import", "tsx", "server/main.ts", "--prod"], {
     // (ARCHMARSHAL_LIVE: this script, for its Rebuild button; see server/live.ts.)
-    cwd: live, env: { ...env, PORT: String(PORT), PORTAL_DATA: data, ARCHMARSHAL_LIVE: path.join(root, "scripts", "live.mjs") }, detached: true, windowsHide: true, stdio: ["ignore", log, log],
+    cwd: live,
+    env: { ...env, PORT: String(PORT), PORTAL_DATA: data, ARCHMARSHAL_LIVE: path.join(root, "scripts", "live.mjs") },
+    detached: true,
+    windowsHide: true,
+    stdio: ["ignore", log, log],
   });
   child.unref();
   write({ ...s, pid: child.pid, startedAt: Date.now() });
@@ -69,15 +121,24 @@ async function start() {
 // of the one checked out, made with an index of its own: the branch, and what's staged here, stay as they are.
 function snapshot() {
   const idx = path.join(data, "live-index");
-  const git = (args) => execFileSync("git", args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: idx }, windowsHide: true, encoding: "utf8" }).trim();
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      env: { ...process.env, GIT_INDEX_FILE: idx },
+      windowsHide: true,
+      encoding: "utf8",
+    }).trim();
   fs.rmSync(idx, { force: true });
   try {
     git(["read-tree", "HEAD"]);
     git(["add", "-A"]);
-    const tree = git(["write-tree"]), head = git(["rev-parse", "HEAD"]);
+    const tree = git(["write-tree"]),
+      head = git(["rev-parse", "HEAD"]);
     if (tree === git(["rev-parse", "HEAD^{tree}"])) return head;
     return git(["commit-tree", tree, "-p", head, "-m", "Archmarshal as it was in the folder (built copy)"]);
-  } finally { fs.rmSync(idx, { force: true }); }
+  } finally {
+    fs.rmSync(idx, { force: true });
+  }
 }
 
 async function update() {
@@ -86,12 +147,18 @@ async function update() {
   else run("git", ["checkout", "--detach", "--force", take], live);
   const commit = run("git", ["rev-parse", "HEAD"], live, true).trim();
   // Packages only when the lock file changed since the last install there.
-  const lock = crypto.createHash("sha1").update(fs.readFileSync(path.join(live, "package-lock.json"))).digest("hex");
+  const lock = crypto
+    .createHash("sha1")
+    .update(fs.readFileSync(path.join(live, "package-lock.json")))
+    .digest("hex");
   const s = read();
   if (s.lock !== lock || !fs.existsSync(path.join(live, "node_modules"))) {
     // (The copy in use runs from these packages, and Windows won't replace a program that runs (tsx's esbuild.exe, the
     // terminal's and onnxruntime's .node files): it's stopped first. Until then it goes on as it was.)
-    if (alive(read().pid)) { console.log("Stopping the copy in use, so its packages can be replaced…"); await stop(); }
+    if (alive(read().pid)) {
+      console.log("Stopping the copy in use, so its packages can be replaced…");
+      await stop();
+    }
     console.log("Installing packages…");
     run("npm", ["ci", "--no-audit", "--no-fund"], live);
   }
@@ -104,15 +171,33 @@ async function update() {
 
 // Its own window, as the trip planner has without WebView2: a Chromium browser in app mode (no tabs, no address bar),
 // with a profile of its own in data/window. Chrome, Brave or Chromium before Edge (Edge adds its own prompts).
-const BROWSERS = ["Google\\Chrome\\Application\\chrome.exe", "BraveSoftware\\Brave-Browser\\Application\\brave.exe", "Chromium\\Application\\chrome.exe", "Microsoft\\Edge\\Application\\msedge.exe"]
-  .flatMap((exe) => [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter(Boolean).map((base) => path.join(base, exe)));
+const BROWSERS = [
+  "Google\\Chrome\\Application\\chrome.exe",
+  "BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+  "Chromium\\Application\\chrome.exe",
+  "Microsoft\\Edge\\Application\\msedge.exe",
+].flatMap((exe) =>
+  [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA]
+    .filter(Boolean)
+    .map((base) => path.join(base, exe)),
+);
 
 async function open() {
   if (!(await answers())) await start();
   const browser = BROWSERS.find((p) => fs.existsSync(p));
-  if (!browser) throw new Error(`No Chromium browser found for a window of its own; open http://127.0.0.1:${PORT} in a browser.`);
-  spawn(browser, [`--app=http://127.0.0.1:${PORT}/`, `--user-data-dir=${path.join(data, "window")}`, "--no-first-run", "--no-default-browser-check", "--window-size=1500,950"],
-    { stdio: "ignore", detached: true }).unref();
+  if (!browser)
+    throw new Error(`No Chromium browser found for a window of its own; open http://127.0.0.1:${PORT} in a browser.`);
+  spawn(
+    browser,
+    [
+      `--app=http://127.0.0.1:${PORT}/`,
+      `--user-data-dir=${path.join(data, "window")}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--window-size=1500,950",
+    ],
+    { stdio: "ignore", detached: true },
+  ).unref();
   console.log(`Opened its window (${path.basename(browser)}).`);
 }
 
@@ -128,22 +213,34 @@ async function rebuild() {
       // On Windows a process started as a child, detached or not, is found again by stop()'s taskkill /T through its
       // parents (seen: the rebuild was ended with the server, after building). Started by WMI, its parent is WMI's.
       const cmd = `cmd.exe /d /c ""${process.execPath}" "${import.meta.filename}" rebuild --apart > "${logFile}" 2>&1"`;
-      const ps = "$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; " +
+      const ps =
+        "$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; " +
         "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:LIVE_CMD; CurrentDirectory = $env:LIVE_DIR; ProcessStartupInformation = $s }; " +
-        "if ($r.ReturnValue -ne 0) { throw \"Win32_Process.Create: $($r.ReturnValue)\" }; $r.ProcessId";
-      const pid = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { env: { ...process.env, LIVE_CMD: cmd, LIVE_DIR: root }, windowsHide: true, encoding: "utf8" }).trim();
+        'if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create: $($r.ReturnValue)" }; $r.ProcessId';
+      const pid = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+        env: { ...process.env, LIVE_CMD: cmd, LIVE_DIR: root },
+        windowsHide: true,
+        encoding: "utf8",
+      }).trim();
       console.log(`Rebuilding apart from it (pid ${pid}); how it goes: ${logFile}`);
     } else {
       const log = fs.openSync(logFile, "w");
-      spawn(process.execPath, [import.meta.filename, "rebuild", "--apart"], { cwd: root, detached: true, stdio: ["ignore", log, log] }).unref();
+      spawn(process.execPath, [import.meta.filename, "rebuild", "--apart"], {
+        cwd: root,
+        detached: true,
+        stdio: ["ignore", log, log],
+      }).unref();
     }
     return;
   }
-  const at = Date.now(), before = read().commit;
+  const at = Date.now(),
+    before = read().commit;
   write({ ...read(), rebuild: { at, state: "building" } });
   console.log(`--- Rebuild asked for, ${new Date(at).toLocaleString()} ---`);
-  try { await update(); write({ ...read(), rebuild: { at, state: "done" } }); }
-  catch (e) {
+  try {
+    await update();
+    write({ ...read(), rebuild: { at, state: "done" } });
+  } catch (e) {
     let error = String(e.message || e).slice(0, 2000);
     // A build that fails stops before the running copy is touched. A new version that doesn't start is put back to
     // the one before (built again), so there's always one to use.
@@ -154,10 +251,19 @@ async function rebuild() {
         // (Its packages too: a failed install may have left them half there.)
         run("npm", ["ci", "--no-audit", "--no-fund"], live);
         run("npx", ["vite", "build", "--logLevel", "warn"], live);
-        write({ ...read(), commit: before, lock: crypto.createHash("sha1").update(fs.readFileSync(path.join(live, "package-lock.json"))).digest("hex") });
+        write({
+          ...read(),
+          commit: before,
+          lock: crypto
+            .createHash("sha1")
+            .update(fs.readFileSync(path.join(live, "package-lock.json")))
+            .digest("hex"),
+        });
         await start();
         error += "\n\nThe version before is running again.";
-      } catch (e2) { error += `\n\nPutting the version before back didn't work either: ${e2.message}`; }
+      } catch (e2) {
+        error += `\n\nPutting the version before back didn't work either: ${e2.message}`;
+      }
     }
     write({ ...read(), rebuild: { at, state: "failed", error } });
     throw e;
@@ -168,10 +274,19 @@ async function status() {
   const s = read();
   console.log(alive(s.pid) ? `Running (pid ${s.pid}) on http://127.0.0.1:${PORT}` : "Not running.");
   if (s.commit) console.log(`Version: ${s.commit.slice(0, 7)}, built ${new Date(s.builtAt).toLocaleString()}`);
-  if (s.rebuild) console.log(`Last rebuild: ${s.rebuild.state}, ${new Date(s.rebuild.at).toLocaleString()}${s.rebuild.error ? `\n${s.rebuild.error}` : ""}`);
+  if (s.rebuild)
+    console.log(
+      `Last rebuild: ${s.rebuild.state}, ${new Date(s.rebuild.at).toLocaleString()}${s.rebuild.error ? `\n${s.rebuild.error}` : ""}`,
+    );
 }
 
 const what = process.argv[2] || "status";
 const todo = { update, start, stop, status, open, rebuild }[what];
-if (!todo) { console.log("node scripts/live.mjs update | start | stop | status | open | rebuild"); process.exit(1); }
-todo().catch((e) => { console.error(e.message); process.exit(1); });
+if (!todo) {
+  console.log("node scripts/live.mjs update | start | stop | status | open | rebuild");
+  process.exit(1);
+}
+todo().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

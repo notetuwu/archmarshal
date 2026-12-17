@@ -11,41 +11,57 @@ export const LOG_FORMAT = "--format=%x1e%cs%x1f%D%x1f%B";
  *  line ending in ":" ("Map:") starts a group of points under that heading, and other lines before the first point are
  *  an introduction. */
 export function parseCommits(log) {
-  return log.split("\x1e").filter((c) => c.trim()).map((c) => {
-    const [date, refs, message = ""] = c.split("\x1f");
-    const [first = "", ...body] = message.trim().split("\n");
-    // A message written without the empty line after its subject may have run into one line: the subject ends at the
-    // version.
-    const [, subject = first, rest = ""] = first.match(/^(.*?version \d+\.\d+\.\d+)\s+(\S.*)$/i) || [];
-    const groups = [{ head: "", points: [] }], intro = [];
-    for (const raw of [...(rest ? [rest] : []), ...body]) {
-      const l = raw.trim();
-      if (!l || /^co-authored-by:/i.test(l)) continue;
-      if (l.startsWith("- ")) groups[groups.length - 1].points.push(l.slice(2));
-      else if (/^[^-].{0,40}:$/.test(l)) groups.push({ head: l.slice(0, -1), points: [] });
-      else if (groups.length === 1 && !groups[0].points.length) intro.push(l);
-    }
-    return {
-      date,
-      // The version this commit completes: its tag, else the one its subject names.
-      version: refs.match(/tag: v(\d+\.\d+\.\d+)/)?.[1] || subject.match(/version (\d+\.\d+\.\d+)\s*$/i)?.[1] || "",
-      // "…; version 3.5.0" says nothing new next to the version.
-      subject: subject.trim().replace(/;?\s*version \d+\.\d+\.\d+\s*$/i, "").trim(),
-      intro: intro.join(" "),
-      groups: groups.filter((g) => g.points.length),
-    };
-  });
+  return log
+    .split("\x1e")
+    .filter((c) => c.trim())
+    .map((c) => {
+      const [date, refs, message = ""] = c.split("\x1f");
+      const [first = "", ...body] = message.trim().split("\n");
+      // A message written without the empty line after its subject may have run into one line: the subject ends at the
+      // version.
+      const [, subject = first, rest = ""] = first.match(/^(.*?version \d+\.\d+\.\d+)\s+(\S.*)$/i) || [];
+      const groups = [{ head: "", points: [] }],
+        intro = [];
+      for (const raw of [...(rest ? [rest] : []), ...body]) {
+        const l = raw.trim();
+        if (!l || /^co-authored-by:/i.test(l)) continue;
+        if (l.startsWith("- ")) groups[groups.length - 1].points.push(l.slice(2));
+        else if (/^[^-].{0,40}:$/.test(l)) groups.push({ head: l.slice(0, -1), points: [] });
+        else if (groups.length === 1 && !groups[0].points.length) intro.push(l);
+      }
+      return {
+        date,
+        // The version this commit completes: its tag, else the one its subject names.
+        version: refs.match(/tag: v(\d+\.\d+\.\d+)/)?.[1] || subject.match(/version (\d+\.\d+\.\d+)\s*$/i)?.[1] || "",
+        // "…; version 3.5.0" says nothing new next to the version.
+        subject: subject
+          .trim()
+          .replace(/;?\s*version \d+\.\d+\.\d+\s*$/i, "")
+          .trim(),
+        intro: intro.join(" "),
+        groups: groups.filter((g) => g.points.length),
+      };
+    });
 }
 
 /** Commits worth telling about: not merges and housekeeping, nor what Keep going commits by itself (rounds), nor to-do notes. */
-export const isNews = (c) => !!c.subject && !/^(merge|bump|stash|wip|test|first commit|round \d+:|to do:)/i.test(c.subject);
+export const isNews = (c) =>
+  !!c.subject && !/^(merge|bump|stash|wip|test|first commit|round \d+:|to do:)/i.test(c.subject);
 
 /** A version's notes written by hand (docs/release-notes/<version>.md): the "- " lines, which are told instead of its
  *  commits. Used where the commits say too much, e.g. the first release, which has the whole history before it. */
 export function writtenNotes(cwd, version) {
-  try { return fs.readFileSync(path.join(cwd, "docs", "release-notes", `${version}.md`), "utf8"); } catch { return null; }
+  try {
+    return fs.readFileSync(path.join(cwd, "docs", "release-notes", `${version}.md`), "utf8");
+  } catch {
+    return null;
+  }
 }
-const points = (md) => md.split(/\r?\n/).filter((l) => l.startsWith("- ")).map((l) => l.slice(2).trim());
+const points = (md) =>
+  md
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("- "))
+    .map((l) => l.slice(2).trim());
 
 /** Every version with its changes (one line each), newest first. `commits` are oldest first; those after the last
  *  version aren't in one yet and are left out. */
@@ -57,7 +73,11 @@ export function releases(commits, cwd) {
     if (!c.version) continue;
     const written = cwd ? writtenNotes(cwd, c.version) : null;
     const subjects = written ? points(written) : waiting.map((w) => w.subject);
-    out.push({ version: c.version, date: c.date, changes: subjects.map((subject) => ({ subject, intro: "", groups: [] })) });
+    out.push({
+      version: c.version,
+      date: c.date,
+      changes: subjects.map((subject) => ({ subject, intro: "", groups: [] })),
+    });
     waiting = [];
   }
   return out.reverse();
@@ -66,7 +86,14 @@ export function releases(commits, cwd) {
 /** The update log of the repository in `cwd`; empty without git or its history (a downloaded source archive). */
 export function readChangelog(cwd) {
   try {
-    const log = execFileSync("git", ["log", "--reverse", "--decorate=short", LOG_FORMAT], { cwd, encoding: "utf8", maxBuffer: 64e6, stdio: ["ignore", "pipe", "ignore"] });
+    const log = execFileSync("git", ["log", "--reverse", "--decorate=short", LOG_FORMAT], {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64e6,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     return releases(parseCommits(log), cwd);
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }

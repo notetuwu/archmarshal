@@ -7,19 +7,36 @@ import type { Part } from "../shared/types";
 
 type Tool = Extract<Part, { type: "tool" }>;
 /** A tool part that is such a suggestion. In the conversation it shows as the tool's pill only. */
-export const isSkillNotice = (p: Part): p is Tool & { card: Card } => p.type === "tool" && p.app === "skills" && p.name === "skills_suggest" && p.status === "done" && !!p.card?.title;
+export const isSkillNotice = (p: Part): p is Tool & { card: Card } =>
+  p.type === "tool" && p.app === "skills" && p.name === "skills_suggest" && p.status === "done" && !!p.card?.title;
 
 /** The suggestions that were dismissed or acted on: kept while the tab is open. */
 const KEY = "portal-skill-notices-done";
 export function noticesDone(): Set<string> {
-  try { return new Set(JSON.parse(sessionStorage.getItem(KEY) || "[]")); } catch { return new Set(); }
+  try {
+    return new Set(JSON.parse(sessionStorage.getItem(KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
 }
 export function noticeDone(id: string) {
-  try { sessionStorage.setItem(KEY, JSON.stringify([...noticesDone(), id].slice(-200))); } catch { /* remembered until the page is loaded again */ }
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify([...noticesDone(), id].slice(-200)));
+  } catch {
+    /* remembered until the page is loaded again */
+  }
 }
 
 /** `onAction` does what the button says (the same way a card's button does); `onDismiss` takes the notice away. */
-export function SkillNotice({ card, onAction, onDismiss }: { card: Card; onAction: (a: Action) => void; onDismiss: () => void }) {
+export function SkillNotice({
+  card,
+  onAction,
+  onDismiss,
+}: {
+  card: Card;
+  onAction: (a: Action) => void;
+  onDismiss: () => void;
+}) {
   const { t } = useTranslation("chat");
   return (
     <div className="skill-notice" role="status">
@@ -29,11 +46,22 @@ export function SkillNotice({ card, onAction, onDismiss }: { card: Card; onActio
         {card.text && <span>{card.text}</span>}
         {!!card.actions?.length && (
           <div className="skill-notice-acts">
-            {card.actions.map((a, i) => <button key={i} type="button" className={`btn small${a.primary ? " primary" : ""}`} onClick={() => onAction(a)}>{a.label}</button>)}
+            {card.actions.map((a, i) => (
+              <button
+                key={i}
+                type="button"
+                className={`btn small${a.primary ? " primary" : ""}`}
+                onClick={() => onAction(a)}
+              >
+                {a.label}
+              </button>
+            ))}
           </div>
         )}
       </div>
-      <button type="button" className="icon-btn" title={t("common:actions.dismiss")} onClick={onDismiss}><X /></button>
+      <button type="button" className="icon-btn" title={t("common:actions.dismiss")} onClick={onDismiss}>
+        <X />
+      </button>
     </div>
   );
 }

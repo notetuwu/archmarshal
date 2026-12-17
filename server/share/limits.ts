@@ -16,7 +16,11 @@ export function clientOf(req: IncomingMessage): string {
   const sock = req.socket?.remoteAddress || "";
   const loopback = sock === "127.0.0.1" || sock === "::1" || sock === "::ffff:127.0.0.1";
   const fwd = req.headers["x-forwarded-for"];
-  const last = (Array.isArray(fwd) ? fwd.join(",") : fwd || "").split(",").map((s) => s.trim()).filter(Boolean).pop();
+  const last = (Array.isArray(fwd) ? fwd.join(",") : fwd || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .pop();
   return loopback && last && /^[\d.:a-fA-F]{2,45}$/.test(last) ? network(last) : sock || "unknown";
 }
 /** An IPv6 visitor counts by their network (the first 64 bits): one connection at home has billions of addresses in it,
@@ -24,15 +28,22 @@ export function clientOf(req: IncomingMessage): string {
 function network(ip: string): string {
   const v4 = ip.match(/(\d+\.\d+\.\d+\.\d+)$/)?.[1];
   if (v4 || !ip.includes(":")) return v4 || ip;
-  const [head, tail = ""] = ip.toLowerCase().split("::"), a = head.split(":").filter(Boolean), b = tail.split(":").filter(Boolean);
+  const [head, tail = ""] = ip.toLowerCase().split("::"),
+    a = head.split(":").filter(Boolean),
+    b = tail.split(":").filter(Boolean);
   const all = ip.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
-  return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+  return `${all
+    .slice(0, 4)
+    .map((x) => x.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
 }
 
 /** How many times `key` was counted within the last `ms`. */
 export function count(key: string, ms: number): number {
-  const now = Date.now(), list = (windows.get(key) || []).filter((t) => now - t < ms);
-  if (list.length) windows.set(key, list); else windows.delete(key);
+  const now = Date.now(),
+    list = (windows.get(key) || []).filter((t) => now - t < ms);
+  if (list.length) windows.set(key, list);
+  else windows.delete(key);
   return list.length;
 }
 /** Counts one for `key` now. */
@@ -45,13 +56,17 @@ export function note(key: string): void {
   sweep();
 }
 /** The longest window there is: a key not counted for this long is forgotten. */
-const LONGEST = 3_600_000, KEYS_MAX = 50_000;
+const LONGEST = 3_600_000,
+  KEYS_MAX = 50_000;
 let swept = 0;
 /** Keeps the table small: what's past every window goes (looked at once a minute), and never more than KEYS_MAX keys,
  *  the oldest going first. (On 2026-12-15 nothing was ever forgotten: anyone could fill the memory.) */
 function sweep() {
   const now = Date.now();
-  if (now - swept > 60_000) { swept = now; for (const [k, l] of windows) if (now - (l[l.length - 1] || 0) > LONGEST) windows.delete(k); }
+  if (now - swept > 60_000) {
+    swept = now;
+    for (const [k, l] of windows) if (now - (l[l.length - 1] || 0) > LONGEST) windows.delete(k);
+  }
   while (windows.size > KEYS_MAX) windows.delete(windows.keys().next().value!);
 }
 /** How many keys are kept (tests). */
@@ -63,7 +78,9 @@ export function take(key: string, max: number, ms: number): boolean {
   return true;
 }
 /** Forgets every counter (tests). */
-export function resetLimits(): void { windows.clear(); }
+export function resetLimits(): void {
+  windows.clear();
+}
 
 /** At most `max` of these at once; more wait in line, and past `line` waiting they're refused (429). For what costs the
  *  computer real work (thumbnails, previews), which a guest could otherwise ask for hundreds of times at once. */
@@ -76,8 +93,13 @@ export function gate(max: number, line: number) {
       if (waiting.length >= line) throw Object.assign(new Error("Too many requests. Wait a minute."), { status: 429 });
       await new Promise<void>((go) => waiting.push(go));
     }
-    try { return await work(); }
-    finally { const next = waiting.shift(); if (next) next(); else on--; }
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else on--;
+    }
   };
 }
 

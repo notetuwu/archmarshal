@@ -5,5 +5,6 @@
  *  Helfern"); never the word in passing ("a swarm of bees"). The model is then told so with the message
  *  itself (SWARM), right where it reads the request, not in the instructions before the conversation (they'd change
  *  for one message, and a model on this computer would have to read them all again). */
-const SWARM_WORDS = /\b(swarm|zerg)\s+(it|this|that|mode|rush)\b|^\W*(swarm|zerg)\b|\b(swarm|zerg)\W*$|\bsplit\s+(it|this|that|the\s+work)(\s+up)?\s+(into|among|between|across)\s+(several\s+)?(helpers|agents|sub-?agents)\b|\buse\s+(helpers|sub-?agents|several\s+agents)\b|\bteil\s+es\s+auf\b|\bmit\s+helfern\b/i;
+const SWARM_WORDS =
+  /\b(swarm|zerg)\s+(it|this|that|mode|rush)\b|^\W*(swarm|zerg)\b|\b(swarm|zerg)\W*$|\bsplit\s+(it|this|that|the\s+work)(\s+up)?\s+(into|among|between|across)\s+(several\s+)?(helpers|agents|sub-?agents)\b|\buse\s+(helpers|sub-?agents|several\s+agents)\b|\bteil\s+es\s+auf\b|\bmit\s+helfern\b/i;
 export const asksSwarm = (text: string) => SWARM_WORDS.test(text);

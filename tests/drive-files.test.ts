@@ -10,34 +10,56 @@ import { after, before, describe, it } from "node:test";
 import { list, mkdir, move, rename, saveUpload, trash, writeText } from "../server/drive/files";
 import { PathError } from "../server/drive/safe";
 
-let root = "", outside = "";
-const put = (rel: string, content = "x") => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, content); return p; };
+let root = "",
+  outside = "";
+const put = (rel: string, content = "x") => {
+  const p = path.join(root, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, content);
+  return p;
+};
 const streamOf = (text: string) => Readable.from([Buffer.from(text)]);
 
 before(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "drive-files-"));
   outside = fs.mkdtempSync(path.join(os.tmpdir(), "drive-out-"));
-  put("alpha.txt", "a"); put("beta.txt", "bb"); put("notes.md", "# n");
-  put("sub/gamma.txt", "ggg"); put("sub/deep/delta.txt", "d");
+  put("alpha.txt", "a");
+  put("beta.txt", "bb");
+  put("notes.md", "# n");
+  put("sub/gamma.txt", "ggg");
+  put("sub/deep/delta.txt", "d");
 });
-after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(outside, { recursive: true, force: true }); });
+after(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
+});
 
 describe("list", () => {
   it("lists a folder, folders first, and hides .trash", async () => {
     const top = await list(root, "");
-    assert.deepEqual(top.map((e) => e.name), ["sub", "alpha.txt", "beta.txt", "notes.md"]);
+    assert.deepEqual(
+      top.map((e) => e.name),
+      ["sub", "alpha.txt", "beta.txt", "notes.md"],
+    );
     assert.equal(top[0].dir, true);
-    assert.ok(top.every((e) => e.ctime > 0), "every entry carries its created date");
-    await mkdir(root, "", ".trash"); put(".trash/old.txt", "");
+    assert.ok(
+      top.every((e) => e.ctime > 0),
+      "every entry carries its created date",
+    );
+    await mkdir(root, "", ".trash");
+    put(".trash/old.txt", "");
     const again = await list(root, "");
     assert.ok(!again.some((e) => e.name === ".trash"));
   });
   it("sorts by name, date and size", async () => {
     const byName = await list(root, "", { sort: "name" });
-    assert.deepEqual(byName.filter((e) => !e.dir).map((e) => e.name), ["alpha.txt", "beta.txt", "notes.md"]);
+    assert.deepEqual(
+      byName.filter((e) => !e.dir).map((e) => e.name),
+      ["alpha.txt", "beta.txt", "notes.md"],
+    );
     const bySize = await list(root, "", { sort: "size", dir: "desc" });
     assert.equal(bySize.filter((e) => !e.dir)[0].name, "notes.md"); // "# n" is the biggest of the three
-    assert.ok((bySize.find((e) => e.name === "notes.md")!.size) > (bySize.find((e) => e.name === "alpha.txt")!.size));
+    assert.ok(bySize.find((e) => e.name === "notes.md")!.size > bySize.find((e) => e.name === "alpha.txt")!.size);
     const byDate = await list(root, "", { sort: "date" });
     assert.ok(byDate.length === 4); // the three files and the sub folder
   });
@@ -50,11 +72,17 @@ describe("list", () => {
   });
   it("searches within the folder only", async () => {
     const found = await list(root, "", { q: "BETA" });
-    assert.deepEqual(found.map((e) => e.name), ["beta.txt"]);
+    assert.deepEqual(
+      found.map((e) => e.name),
+      ["beta.txt"],
+    );
     const none = await list(root, "", { q: "gamma" }); // in sub/, not in this folder
     assert.deepEqual(none, []);
     const inSub = await list(root, "sub", { q: "gam" });
-    assert.deepEqual(inSub.map((e) => e.name), ["gamma.txt"]);
+    assert.deepEqual(
+      inSub.map((e) => e.name),
+      ["gamma.txt"],
+    );
   });
 });
 
@@ -105,7 +133,8 @@ describe("move", () => {
   });
   it("gives a moved file a free name when one is taken", async () => {
     put("sub/notes.md", "other");
-    put("dup.txt", "one"); put("sub/dup.txt", "two");
+    put("dup.txt", "one");
+    put("sub/dup.txt", "two");
     await move(root, "", ["dup.txt"], "sub");
     assert.ok(fs.existsSync(path.join(root, "sub", "dup (2).txt")));
   });
@@ -123,7 +152,10 @@ describe("delete into .trash", () => {
     assert.ok(!fs.existsSync(path.join(root, "gone.txt")));
     const trashDir = path.join(root, ".trash");
     const inside = await fsp.readdir(trashDir);
-    assert.ok(inside.some((n) => n.endsWith("gone.txt")), `trash holds ${inside.join(", ")}`);
+    assert.ok(
+      inside.some((n) => n.endsWith("gone.txt")),
+      `trash holds ${inside.join(", ")}`,
+    );
     const moved = inside.find((n) => n.endsWith("gone.txt"))!;
     assert.equal(await fsp.readFile(path.join(trashDir, moved), "utf8"), "keep me");
   });
@@ -158,8 +190,12 @@ describe("writeText", () => {
 describe("links pointing outside", () => {
   it("refuses everything through a junction", async (t) => {
     const link = path.join(root, "outlink");
-    try { fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir"); }
-    catch { t.skip("can't make links here"); return; }
+    try {
+      fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      t.skip("can't make links here");
+      return;
+    }
     await assert.rejects(() => list(root, "outlink"), PathError);
     await assert.rejects(() => saveUpload(root, "outlink", "x.txt", streamOf("x")), PathError);
     await assert.rejects(() => mkdir(root, "outlink", "x"), PathError);

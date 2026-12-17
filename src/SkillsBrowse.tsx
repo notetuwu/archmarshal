@@ -9,10 +9,28 @@ import { api, post } from "./api";
 import { formatNumber } from "./i18n/format";
 import type { SkillRef } from "./SkillReader";
 
-interface Listing { source: string; skillId: string; name: string; installs: number; installed: boolean; page: string }
+interface Listing {
+  source: string;
+  skillId: string;
+  name: string;
+  installs: number;
+  installed: boolean;
+  page: string;
+}
 /** Topics to start from: the key of the name on the button, and the word the directory is asked (it matches skill
  *  names, in English). */
-const TOPICS: [string, string][] = [["skillsBrowse.topics.coding", "code"], ["skillsBrowse.topics.review", "review"], ["skillsBrowse.topics.debugging", "debug"], ["skillsBrowse.topics.testing", "test"], ["skillsBrowse.topics.design", "design"], ["skillsBrowse.topics.writing", "write"], ["skillsBrowse.topics.documents", "docs"], ["skillsBrowse.topics.data", "data"], ["skillsBrowse.topics.git", "git"], ["skillsBrowse.topics.research", "research"]];
+const TOPICS: [string, string][] = [
+  ["skillsBrowse.topics.coding", "code"],
+  ["skillsBrowse.topics.review", "review"],
+  ["skillsBrowse.topics.debugging", "debug"],
+  ["skillsBrowse.topics.testing", "test"],
+  ["skillsBrowse.topics.design", "design"],
+  ["skillsBrowse.topics.writing", "write"],
+  ["skillsBrowse.topics.documents", "docs"],
+  ["skillsBrowse.topics.data", "data"],
+  ["skillsBrowse.topics.git", "git"],
+  ["skillsBrowse.topics.research", "research"],
+];
 const count = (n: number) => formatNumber(n, { notation: "compact", maximumFractionDigits: 1 });
 
 // Descriptions are asked for a few at a time (each makes the server look into a repository), and kept while the page is open.
@@ -25,22 +43,51 @@ function describe(s: Listing): Promise<string> {
   return new Promise((resolve) => {
     const go = () => {
       running++;
-      api<{ description: string }>(`/api/skills/describe?source=${encodeURIComponent(s.source)}&id=${encodeURIComponent(s.skillId)}`)
-        .then((d) => d.description, () => "").then((text) => { known.set(key, text); resolve(text); })
-        .finally(() => { running--; waiting.shift()?.(); });
+      api<{ description: string }>(
+        `/api/skills/describe?source=${encodeURIComponent(s.source)}&id=${encodeURIComponent(s.skillId)}`,
+      )
+        .then(
+          (d) => d.description,
+          () => "",
+        )
+        .then((text) => {
+          known.set(key, text);
+          resolve(text);
+        })
+        .finally(() => {
+          running--;
+          waiting.shift()?.();
+        });
     };
-    if (running < 4) go(); else waiting.push(go);
+    if (running < 4) go();
+    else waiting.push(go);
   });
 }
 function About({ s }: { s: Listing }) {
   const { t } = useTranslation("settings");
   const [text, setText] = useState<string | null>(known.get(`${s.source}/${s.skillId}`) ?? null);
-  useEffect(() => { let on = true; describe(s).then((t) => { if (on) setText(t); }); return () => { on = false; }; }, [s]);
-  return <small title={text || ""}>{text === null ? t("skillsBrowse.describing") : text || t("skills.noDescription")}</small>;
+  useEffect(() => {
+    let on = true;
+    describe(s).then((t) => {
+      if (on) setText(t);
+    });
+    return () => {
+      on = false;
+    };
+  }, [s]);
+  return (
+    <small title={text || ""}>{text === null ? t("skillsBrowse.describing") : text || t("skills.noDescription")}</small>
+  );
 }
 
 /** `onInstalled`: a skill was got (the list of the ones here is read again). */
-export function SkillsBrowse({ onInstalled, onRead }: { onInstalled: () => void; /** Open one to read. */ onRead: (s: SkillRef) => void }) {
+export function SkillsBrowse({
+  onInstalled,
+  onRead,
+}: {
+  onInstalled: () => void;
+  /** Open one to read. */ onRead: (s: SkillRef) => void;
+}) {
   const { t } = useTranslation("settings");
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState("");
@@ -52,48 +99,140 @@ export function SkillsBrowse({ onInstalled, onRead }: { onInstalled: () => void;
    *  directory's order, which is by how well a skill fits the words). */
   const look = (words: string, topic = "") => {
     const n = ++latest.current;
-    setAsked(topic || words); setList("loading"); setNote("");
-    api<{ skills: Listing[] }>(`/api/skills/browse?q=${encodeURIComponent(words)}`).then((d) => { if (n === latest.current) setList(topic ? [...d.skills].sort((a, b) => b.installs - a.installs) : d.skills); }).catch((e) => { if (n === latest.current) { setList([]); setNote((e as Error).message); } });
+    setAsked(topic || words);
+    setList("loading");
+    setNote("");
+    api<{ skills: Listing[] }>(`/api/skills/browse?q=${encodeURIComponent(words)}`)
+      .then((d) => {
+        if (n === latest.current) setList(topic ? [...d.skills].sort((a, b) => b.installs - a.installs) : d.skills);
+      })
+      .catch((e) => {
+        if (n === latest.current) {
+          setList([]);
+          setNote((e as Error).message);
+        }
+      });
   };
-  useEffect(() => { look(""); }, []);
+  useEffect(() => {
+    look("");
+  }, []);
   const install = async (s: Listing) => {
     const key = `${s.source}/${s.skillId}`;
-    setGetting(key); setNote("");
+    setGetting(key);
+    setNote("");
     try {
       await post("/api/skills/install", { source: s.source, skillId: s.skillId });
       setList((l) => (Array.isArray(l) ? l.map((x) => (x === s ? { ...x, installed: true } : x)) : l));
       onInstalled();
-    } catch (e) { setNote((e as Error).message); }
+    } catch (e) {
+      setNote((e as Error).message);
+    }
     setGetting("");
   };
 
-  return <>
-    <div className="box">
-      <form className="search-box" onSubmit={(e) => { e.preventDefault(); look(q.trim()); }}>
-        <Search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("skillsBrowse.placeholder")} aria-label={t("skillsBrowse.placeholder")} />
-      </form>
-      <div className="row">
-        {TOPICS.map(([name, word]) => <button key={name} className={`btn small${asked === name ? " on" : ""}`} onClick={() => { setQ(""); look(word, name); }}>{t(name)}</button>)}
-      </div>
-      <span className="sub">{!asked ? t("skillsBrowse.top") : TOPICS.some(([name]) => name === asked) ? t("skillsBrowse.topic", { topic: t(asked) }) : t("skillsBrowse.for", { words: asked })}</span>
-      <div className="rows">
-        {list === "loading" && <div className="src"><span className="muted"><LoaderCircle className="spin" /> {t("searching")}</span></div>}
-        {Array.isArray(list) && list.map((s) => {
-          const key = `${s.source}/${s.skillId}`;
-          return (
-            <div className="src" key={key}>
-              <b><button className="skill-name" title={t("skills.readTip", { name: s.name })} onClick={() => onRead({ name: s.name, source: s.source, skillId: s.skillId })}>{s.name}</button> <span className="chip" title={t("skillsBrowse.installsTip")}>{t("skillsBrowse.installs", { count: s.installs, n: count(s.installs) })}</span></b>
-              {s.installed ? <span className="state up">{t("installed")}</span>
-                : <button className="btn small" disabled={!!getting} onClick={() => install(s)}>{getting === key ? <><LoaderCircle className="spin" /> {t("installing")}</> : <><Download /> {t("common:actions.install")}</>}</button>}
-              <About s={s} />
-              <small><a className="link-btn" href={s.page} target="_blank" rel="noreferrer" title={t("skillsBrowse.pageTip")}>{s.source} <ExternalLink /></a></small>
+  return (
+    <>
+      <div className="box">
+        <form
+          className="search-box"
+          onSubmit={(e) => {
+            e.preventDefault();
+            look(q.trim());
+          }}
+        >
+          <Search />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("skillsBrowse.placeholder")}
+            aria-label={t("skillsBrowse.placeholder")}
+          />
+        </form>
+        <div className="row">
+          {TOPICS.map(([name, word]) => (
+            <button
+              key={name}
+              className={`btn small${asked === name ? " on" : ""}`}
+              onClick={() => {
+                setQ("");
+                look(word, name);
+              }}
+            >
+              {t(name)}
+            </button>
+          ))}
+        </div>
+        <span className="sub">
+          {!asked
+            ? t("skillsBrowse.top")
+            : TOPICS.some(([name]) => name === asked)
+              ? t("skillsBrowse.topic", { topic: t(asked) })
+              : t("skillsBrowse.for", { words: asked })}
+        </span>
+        <div className="rows">
+          {list === "loading" && (
+            <div className="src">
+              <span className="muted">
+                <LoaderCircle className="spin" /> {t("searching")}
+              </span>
             </div>
-          );
-        })}
-        {Array.isArray(list) && !list.length && !note && <div className="src"><span className="muted">{t("skillsBrowse.empty")}</span></div>}
+          )}
+          {Array.isArray(list) &&
+            list.map((s) => {
+              const key = `${s.source}/${s.skillId}`;
+              return (
+                <div className="src" key={key}>
+                  <b>
+                    <button
+                      className="skill-name"
+                      title={t("skills.readTip", { name: s.name })}
+                      onClick={() => onRead({ name: s.name, source: s.source, skillId: s.skillId })}
+                    >
+                      {s.name}
+                    </button>{" "}
+                    <span className="chip" title={t("skillsBrowse.installsTip")}>
+                      {t("skillsBrowse.installs", { count: s.installs, n: count(s.installs) })}
+                    </span>
+                  </b>
+                  {s.installed ? (
+                    <span className="state up">{t("installed")}</span>
+                  ) : (
+                    <button className="btn small" disabled={!!getting} onClick={() => install(s)}>
+                      {getting === key ? (
+                        <>
+                          <LoaderCircle className="spin" /> {t("installing")}
+                        </>
+                      ) : (
+                        <>
+                          <Download /> {t("common:actions.install")}
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <About s={s} />
+                  <small>
+                    <a
+                      className="link-btn"
+                      href={s.page}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={t("skillsBrowse.pageTip")}
+                    >
+                      {s.source} <ExternalLink />
+                    </a>
+                  </small>
+                </div>
+              );
+            })}
+          {Array.isArray(list) && !list.length && !note && (
+            <div className="src">
+              <span className="muted">{t("skillsBrowse.empty")}</span>
+            </div>
+          )}
+        </div>
+        {note && <span className="warn">{note}</span>}
+        <span className="muted small">{t("skillsBrowse.source")}</span>
       </div>
-      {note && <span className="warn">{note}</span>}
-      <span className="muted small">{t("skillsBrowse.source")}</span>
-    </div>
-  </>;
+    </>
+  );
 }

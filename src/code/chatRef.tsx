@@ -36,25 +36,38 @@ export interface Ref {
   /** The file as the code view names it ("src/app.ts"; "[docs]/x.md" in another folder of the project). */
   path: string;
   /** The folder it's in (absolute) and its path there. */
-  root: string; rel: string;
+  root: string;
+  rel: string;
   /** The file as the model is told it: its path in the chat's folder, or the whole path when it's in another one. */
   file: string;
   /** The lines (from 1), when only some are meant. */
-  from?: number; to?: number;
+  from?: number;
+  to?: number;
   /** The text the ordinary chat sends (the lines, or the file): read when the chip was added. null: it couldn't be. */
   text?: string | null;
 }
 /** A reference as it was sent (read back out of a message). */
-export interface SentRef { file: string; from?: number; to?: number; text?: string }
+export interface SentRef {
+  file: string;
+  from?: number;
+  to?: number;
+  text?: string;
+}
 
 const keyOf = (r: { file: string; from?: number; to?: number }) => `${r.file}#${r.from || ""}-${r.to || ""}`;
-const linesOf = (r: { from?: number; to?: number }) => (r.from ? (r.to && r.to !== r.from ? `${r.from}-${r.to}` : `${r.from}`) : "");
+const linesOf = (r: { from?: number; to?: number }) =>
+  r.from ? (r.to && r.to !== r.from ? `${r.from}-${r.to}` : `${r.from}`) : "";
 const slash = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
 /** "chat.ts:120-134" */
-export const refLabel = (r: { file: string; from?: number; to?: number }) => `${baseName(r.file)}${r.from ? `:${linesOf(r)}` : ""}`;
+export const refLabel = (r: { file: string; from?: number; to?: number }) =>
+  `${baseName(r.file)}${r.from ? `:${linesOf(r)}` : ""}`;
 /** "server/chat.ts, lines 120–134", in the page's language (shown, never sent). */
-const refWords = (r: { file: string; from?: number; to?: number }) => (!r.from ? r.file
-  : r.to && r.to !== r.from ? i18n.t("code:chatRef.lines", { file: r.file, from: r.from, to: r.to }) : i18n.t("code:chatRef.line", { file: r.file, line: r.from }));
+const refWords = (r: { file: string; from?: number; to?: number }) =>
+  !r.from
+    ? r.file
+    : r.to && r.to !== r.from
+      ? i18n.t("code:chatRef.lines", { file: r.file, from: r.from, to: r.to })
+      : i18n.t("code:chatRef.line", { file: r.file, line: r.from });
 /** The most of a file's text an ordinary chat is sent for one reference. */
 const MOST_TEXT = 100_000;
 const MOST_REFS = 12;
@@ -67,27 +80,49 @@ export function refBlock(r: Ref, code: boolean, auto = false): string {
   if (code) {
     // (Claude Code's own way of naming a file and its lines; a path with a space in it is in quotes.)
     const name = /\s/.test(r.file) ? `"${r.file}"` : r.file;
-    const note = auto ? (r.from ? "selected in the editor; read those lines in the file" : "open in the editor; it may or may not matter here")
-      : r.from ? "read those lines in the file" : "read the file";
+    const note = auto
+      ? r.from
+        ? "selected in the editor; read those lines in the file"
+        : "open in the editor; it may or may not matter here"
+      : r.from
+        ? "read those lines in the file"
+        : "read the file";
     return `\n\n[Reference: @${name}${at} (${note})]`;
   }
   const name = /\s/.test(r.file) ? `"${r.file}"` : r.file;
   if (r.text == null) return `\n\n[Reference: ${name}${at} (its text couldn't be read)]`;
-  if (r.text.length > MOST_TEXT) return `\n\n[Reference: ${name}${at} (too long to include here: ${r.text.split("\n").length.toLocaleString("en")} lines)]`;
+  if (r.text.length > MOST_TEXT)
+    return `\n\n[Reference: ${name}${at} (too long to include here: ${r.text.split("\n").length.toLocaleString("en")} lines)]`;
   // (A fence longer than any run of backticks in the text, so the text stays as it is.)
   const fence = "`".repeat(Math.max(3, ...[...r.text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   const lang = /\.([a-z0-9]+)$/i.exec(r.file)?.[1]?.toLowerCase() || "";
   return `\n\n[Reference: ${name}${at} (${r.from ? "its text is below" : "the whole file, below"})]\n${fence}${lang}\n${r.text.replace(/\n$/, "")}\n${fence}`;
 }
-const SENT = /\n*\[Reference: @?(?:"([^"\n]+)"|([^\s\]]+?))(?:#L(\d+)(?:-(\d+))?)?(?: \([^)\n]*\))?\](?:\n(`{3,})[^\n]*\n([\s\S]*?)\n\5)?/g;
+const SENT =
+  /\n*\[Reference: @?(?:"([^"\n]+)"|([^\s\]]+?))(?:#L(\d+)(?:-(\d+))?)?(?: \([^)\n]*\))?\](?:\n(`{3,})[^\n]*\n([\s\S]*?)\n\5)?/g;
 /** A sent message's text without its references, and the references. */
 export function splitRefs(text: string): { said: string; refs: SentRef[] } {
   if (!text.includes("[Reference: ")) return { said: text, refs: [] };
   const refs: SentRef[] = [];
-  const said = text.replace(SENT, (_all, quoted: string | undefined, plain: string | undefined, from?: string, to?: string, _f?: string, body?: string) => {
-    refs.push({ file: quoted || plain || "", ...(from ? { from: Number(from), to: Number(to || from) } : {}), ...(body != null ? { text: body } : {}) });
-    return "";
-  });
+  const said = text.replace(
+    SENT,
+    (
+      _all,
+      quoted: string | undefined,
+      plain: string | undefined,
+      from?: string,
+      to?: string,
+      _f?: string,
+      body?: string,
+    ) => {
+      refs.push({
+        file: quoted || plain || "",
+        ...(from ? { from: Number(from), to: Number(to || from) } : {}),
+        ...(body != null ? { text: body } : {}),
+      });
+      return "";
+    },
+  );
   return { said, refs };
 }
 
@@ -105,18 +140,34 @@ interface Source {
   open(r: SentRef): boolean;
   say(text: string, ok?: boolean): void;
 }
-interface Target { form: () => HTMLElement | null; add: (r: Ref) => void }
+interface Target {
+  form: () => HTMLElement | null;
+  add: (r: Ref) => void;
+}
 const sources = new Map<HTMLElement, Source>();
 const targets = new Set<Target>();
 let version = 0;
 const listeners = new Set<() => void>();
-function bump() { version++; for (const l of listeners) l(); }
-const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+function bump() {
+  version++;
+  for (const l of listeners) l();
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
 const getVersion = () => version;
-const visible = (el: HTMLElement | null) => !!el && el.isConnected && (el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null);
+const visible = (el: HTMLElement | null) =>
+  !!el && el.isConnected && (el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null);
 /** The code view an element sits in. */
 function sourceOf(el: Element | null): Source | null {
-  for (let at = el?.closest?.(".cs") as HTMLElement | null; at; at = at.parentElement?.closest(".cs") as HTMLElement | null) {
+  for (
+    let at = el?.closest?.(".cs") as HTMLElement | null;
+    at;
+    at = at.parentElement?.closest(".cs") as HTMLElement | null
+  ) {
     const s = sources.get(at);
     if (s) return s;
   }
@@ -125,27 +176,47 @@ function sourceOf(el: Element | null): Source | null {
 /** The chat a reference goes to: of those in the code view and shown, the one the keyboard is in, else the one in the
  *  tile with the focus (a project's chats), else the first. */
 function targetIn(root: HTMLElement): Target | null {
-  const shown = [...targets].filter((t) => { const f = t.form(); return !!f && root.contains(f) && visible(f) && sourceOf(f)?.el === root; });
+  const shown = [...targets].filter((t) => {
+    const f = t.form();
+    return !!f && root.contains(f) && visible(f) && sourceOf(f)?.el === root;
+  });
   const at = document.activeElement;
-  return shown.find((t) => t.form()!.contains(at)) || shown.find((t) => t.form()!.closest(".pj-tile.focused")) || shown[0] || null;
+  return (
+    shown.find((t) => t.form()!.contains(at)) ||
+    shown.find((t) => t.form()!.closest(".pj-tile.focused")) ||
+    shown[0] ||
+    null
+  );
 }
 
 /** The lines a selection covers (a selection that ends at a line's start doesn't take that line). */
 function selLines(view: EditorView): { from: number; to: number } | null {
   const sel = view.state.selection.main;
   if (sel.empty) return null;
-  const doc = view.state.doc, a = doc.lineAt(sel.from), b = doc.lineAt(sel.to);
+  const doc = view.state.doc,
+    a = doc.lineAt(sel.from),
+    b = doc.lineAt(sel.to);
   const to = b.number > a.number && sel.to === b.from ? b.number - 1 : b.number;
   return { from: a.number, to };
 }
 
 /** The code view's side (CodeSpace.tsx): what it shows, for the chats in it, and the command that adds to one. */
-export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
-  folder: string | null; active: string | null; ready: boolean; cursor: unknown; editors: Editors | null;
-  roots: { path: string; prefix: string }[]; where: (path: string) => { root: string; rel: string };
-  pathOf: (file: string) => string | null; hidden?: (rel: string) => boolean;
-  openAt: (path: string, at?: { line: number }) => void; say: (text: string, ok?: boolean) => void;
-}) {
+export function useRefSource(
+  rootEl: RefObject<HTMLDivElement | null>,
+  o: {
+    folder: string | null;
+    active: string | null;
+    ready: boolean;
+    cursor: unknown;
+    editors: Editors | null;
+    roots: { path: string; prefix: string }[];
+    where: (path: string) => { root: string; rel: string };
+    pathOf: (file: string) => string | null;
+    hidden?: (rel: string) => boolean;
+    openAt: (path: string, at?: { line: number }) => void;
+    say: (text: string, ok?: boolean) => void;
+  },
+) {
   const live = useRef(o);
   live.current = o;
   /** A file of the view's folders as a reference. */
@@ -162,14 +233,20 @@ export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
   useEffect(() => {
     const el = rootEl.current;
     if (!el) return;
-    let now: Ref | null = null, kept = false;
+    let now: Ref | null = null,
+      kept = false;
     if (folder && active && ready && !active.startsWith("git:") && !active.startsWith("web:")) {
-      const w = live.current.where(active), view = editors?.viewOf(active);
+      const w = live.current.where(active),
+        view = editors?.viewOf(active);
       const r = make(w.root, w.rel, view ? selLines(view) : null);
-      if (typeof r === "string") kept = true; else now = r;
+      if (typeof r === "string") kept = true;
+      else now = r;
     }
     const s: Source = {
-      el, now, kept, refOf: (root, rel) => make(root, rel),
+      el,
+      now,
+      kept,
+      refOf: (root, rel) => make(root, rel),
       say: (t, ok) => live.current.say(t, ok),
       open: (r) => {
         const path = live.current.pathOf(r.file);
@@ -182,8 +259,17 @@ export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
             const v = live.current.editors?.viewOf(path);
             if (v && v.state.doc.lines >= r.from!) {
               clearInterval(t);
-              const doc = v.state.doc, a = doc.line(r.from!), b = doc.line(Math.min(doc.lines, Math.max(r.from!, r.to || r.from!)));
-              window.setTimeout(() => v.dispatch({ selection: { anchor: a.from, head: b.to }, effects: EditorView.scrollIntoView(a.from, { y: "center" }) }), 60);
+              const doc = v.state.doc,
+                a = doc.line(r.from!),
+                b = doc.line(Math.min(doc.lines, Math.max(r.from!, r.to || r.from!)));
+              window.setTimeout(
+                () =>
+                  v.dispatch({
+                    selection: { anchor: a.from, head: b.to },
+                    effects: EditorView.scrollIntoView(a.from, { y: "center" }),
+                  }),
+                60,
+              );
             } else if (++n > 80) clearInterval(t);
           }, 50);
         }
@@ -191,20 +277,39 @@ export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
       },
     };
     const was = sources.get(el);
-    if (was && was.kept === kept && keyOf(was.now || { file: "" }) === keyOf(now || { file: "" }) && was.now?.path === now?.path) { sources.set(el, { ...s, now: was.now }); return; }
+    if (
+      was &&
+      was.kept === kept &&
+      keyOf(was.now || { file: "" }) === keyOf(now || { file: "" }) &&
+      was.now?.path === now?.path
+    ) {
+      sources.set(el, { ...s, now: was.now });
+      return;
+    }
     sources.set(el, s);
     bump();
   }, [rootEl, folder, active, ready, cursor, editors, make]);
-  useEffect(() => { const el = rootEl.current; return () => { if (el) { sources.delete(el); bump(); } }; }, [rootEl]);
+  useEffect(() => {
+    const el = rootEl.current;
+    return () => {
+      if (el) {
+        sources.delete(el);
+        bump();
+      }
+    };
+  }, [rootEl]);
 
   /** Adds a reference to the chat in front, or says why it can't. */
-  const give = useCallback((r: Ref | string) => {
-    const el = rootEl.current;
-    if (typeof r === "string") return live.current.say(r);
-    const t = el ? targetIn(el) : null;
-    if (!t) return live.current.say(i18n.t("code:chatRef.noChat"));
-    t.add(r);
-  }, [rootEl]);
+  const give = useCallback(
+    (r: Ref | string) => {
+      const el = rootEl.current;
+      if (typeof r === "string") return live.current.say(r);
+      const t = el ? targetIn(el) : null;
+      if (!t) return live.current.say(i18n.t("code:chatRef.noChat"));
+      t.add(r);
+    },
+    [rootEl],
+  );
   // The command: the editor the keyboard is in (or the file in front), with its selection.
   useCommands(rootEl, {
     "chat.addRef": () => {
@@ -214,9 +319,17 @@ export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
       const inView = dom && rootEl.current?.contains(dom) ? EditorView.findFromDOM(dom) : null;
       const path = (inView && inView.state.facet(fileOf)) || a;
       const view = inView || (path ? e?.viewOf(path) : null);
-      if (!path || path.startsWith("git:") || path.startsWith("web:")) return void live.current.say(i18n.t("code:chatRef.noFile"));
-      const w = where(path), lines = view ? selLines(view) : null, r = make(w.root, w.rel, lines);
-      if (typeof r !== "string") r.text = view ? (lines ? view.state.sliceDoc(view.state.doc.line(lines.from).from, view.state.doc.line(lines.to).to) : view.state.doc.toString()) : undefined;
+      if (!path || path.startsWith("git:") || path.startsWith("web:"))
+        return void live.current.say(i18n.t("code:chatRef.noFile"));
+      const w = where(path),
+        lines = view ? selLines(view) : null,
+        r = make(w.root, w.rel, lines);
+      if (typeof r !== "string")
+        r.text = view
+          ? lines
+            ? view.state.sliceDoc(view.state.doc.line(lines.from).from, view.state.doc.line(lines.to).to)
+            : view.state.doc.toString()
+          : undefined;
       give(r);
     },
   });
@@ -224,7 +337,10 @@ export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
   useEffect(() => {
     const el = rootEl.current;
     if (!el) return;
-    const on = (e: Event) => { const d = (e as CustomEvent<{ root: string; path: string }>).detail; if (d?.root && d.path) give(make(d.root, d.path)); };
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ root: string; path: string }>).detail;
+      if (d?.root && d.path) give(make(d.root, d.path));
+    };
     el.addEventListener("cs:chat-ref", on);
     return () => el.removeEventListener("cs:chat-ref", on);
   }, [rootEl, give, make]);
@@ -232,11 +348,23 @@ export function useRefSource(rootEl: RefObject<HTMLDivElement | null>, o: {
 
 /** The chat's side (ChatView.tsx): the chips for the message box, what they add to a message, and dropping a file
  *  from the tree onto the box. `on`: false for the small side chat (it never sits beside an editor). */
-export function useChatRefs({ form, box, on, onNote }: { form: RefObject<HTMLElement | null>; box: RefObject<HTMLTextAreaElement | null>; on: boolean; onNote: (text: string) => void }) {
+export function useChatRefs({
+  form,
+  box,
+  on,
+  onNote,
+}: {
+  form: RefObject<HTMLElement | null>;
+  box: RefObject<HTMLTextAreaElement | null>;
+  on: boolean;
+  onNote: (text: string) => void;
+}) {
   useSyncExternalStore(subscribe, getVersion);
   // (Looked for again once the box is on the page: the first drawing has no element yet.)
   const [, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const source = on ? sourceOf(form.current) : null;
   /** The chip that follows the editor is switched off (until it's switched on again). */
   const [off, setOff] = useState(false);
@@ -244,22 +372,40 @@ export function useChatRefs({ form, box, on, onNote }: { form: RefObject<HTMLEle
   const auto = source?.now || null;
 
   /** A reference added on purpose: kept (once), its text read for an ordinary chat, and the keyboard put in the box. */
-  const add = useCallback((r: Ref) => {
-    setPinned((now) => {
-      if (now.some((x) => keyOf(x) === keyOf(r))) return now;
-      if (now.length >= MOST_REFS) { onNote(i18n.t("code:chatRef.tooMany", { count: MOST_REFS })); return now; }
-      return [...now, r];
-    });
-    if (r.text === undefined) getFile(r.root, r.rel).then((f) => setPinned((now) => now.map((x) => (keyOf(x) === keyOf(r) && x.text === undefined ? { ...x, text: f.text ?? null } : x))), () => setPinned((now) => now.map((x) => (keyOf(x) === keyOf(r) && x.text === undefined ? { ...x, text: null } : x))));
-    requestAnimationFrame(() => box.current?.focus());
-  }, [box, onNote]);
+  const add = useCallback(
+    (r: Ref) => {
+      setPinned((now) => {
+        if (now.some((x) => keyOf(x) === keyOf(r))) return now;
+        if (now.length >= MOST_REFS) {
+          onNote(i18n.t("code:chatRef.tooMany", { count: MOST_REFS }));
+          return now;
+        }
+        return [...now, r];
+      });
+      if (r.text === undefined)
+        getFile(r.root, r.rel).then(
+          (f) =>
+            setPinned((now) =>
+              now.map((x) => (keyOf(x) === keyOf(r) && x.text === undefined ? { ...x, text: f.text ?? null } : x)),
+            ),
+          () =>
+            setPinned((now) =>
+              now.map((x) => (keyOf(x) === keyOf(r) && x.text === undefined ? { ...x, text: null } : x)),
+            ),
+        );
+      requestAnimationFrame(() => box.current?.focus());
+    },
+    [box, onNote],
+  );
   const addNow = useRef(add);
   addNow.current = add;
   useEffect(() => {
     if (!on) return;
     const t: Target = { form: () => form.current, add: (r) => addNow.current(r) };
     targets.add(t);
-    return () => { targets.delete(t); };
+    return () => {
+      targets.delete(t);
+    };
   }, [on, form]);
 
   /** What the references add to the message being sent (`code`: the harness reads the files itself). */
@@ -278,7 +424,12 @@ export function useChatRefs({ form, box, on, onNote }: { form: RefObject<HTMLEle
       const v = EditorView.findFromDOM(d);
       if (v && v.state.facet(fileOf) === r.path) {
         const doc = v.state.doc;
-        return { ...r, text: r.from ? v.state.sliceDoc(doc.line(r.from).from, doc.line(Math.min(doc.lines, r.to || r.from)).to) : doc.toString() };
+        return {
+          ...r,
+          text: r.from
+            ? v.state.sliceDoc(doc.line(r.from).from, doc.line(Math.min(doc.lines, r.to || r.from)).to)
+            : doc.toString(),
+        };
       }
     }
     return { ...r, text: null };
@@ -289,42 +440,87 @@ export function useChatRefs({ form, box, on, onNote }: { form: RefObject<HTMLEle
   /** A file dragged from the tree onto the box: added as a reference. True: it was one (taken). */
   const drop = (e: React.DragEvent) => {
     if (!canDrop(e)) return false;
-    const d = treeDragged(), s = source!;
+    const d = treeDragged(),
+      s = source!;
     if (!d) return true;
-    if (d.dir) { s.say(i18n.t("code:chatRef.folder")); return true; }
+    if (d.dir) {
+      s.say(i18n.t("code:chatRef.folder"));
+      return true;
+    }
     const r = s.refOf(d.root, d.path);
-    if (typeof r === "string") s.say(r); else add(r);
+    if (typeof r === "string") s.say(r);
+    else add(r);
     return true;
   };
 
   const k = keysOf("chat.addRef")[0];
-  const goTo = (r: Ref) => { if (!source?.open({ file: r.file, from: r.from, to: r.to })) onNote(i18n.t("code:chatRef.openError", { file: r.file })); };
-  const chips = on && (pinned.length > 0 || (auto && source)) ? (
-    <>
-      {auto && (
-        <button type="button" className={`cp-file ref auto${off ? " off" : ""}`} aria-pressed={!off} onClick={() => setOff((x) => !x)}
-          title={off ? i18n.t("code:chatRef.autoOffTip", { ref: refWords(auto) })
-            : `${i18n.t("code:chatRef.autoOnTip", { ref: refWords(auto) })}${k ? `\n${i18n.t("code:chatRef.pinTip", { key: label(k) })}` : ""}`}>
-          <FileCode /><span className="cp-ref-name">{baseName(auto.path)}</span>{auto.from && <small>:{linesOf(auto)}</small>}
-          <span className="cp-ref-eye">{off ? <EyeOff /> : <Eye />}</span>
-        </button>
-      )}
-      {pinned.map((r) => (
-        <span key={keyOf(r)} className="cp-file ref" role="button" tabIndex={0} title={i18n.t("code:chatRef.pinnedTip", { ref: refWords(r) })}
-          onClick={() => goTo(r)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); goTo(r); } }}>
-          <FileCode /><span className="cp-ref-name">{baseName(r.path)}</span>{r.from && <small>:{linesOf(r)}</small>}
-          <button type="button" title={i18n.t("common:actions.remove")} onClick={(e) => { e.stopPropagation(); setPinned((now) => now.filter((x) => x !== r)); }}><X /></button>
-        </span>
-      ))}
-    </>
-  ) : null;
+  const goTo = (r: Ref) => {
+    if (!source?.open({ file: r.file, from: r.from, to: r.to }))
+      onNote(i18n.t("code:chatRef.openError", { file: r.file }));
+  };
+  const chips =
+    on && (pinned.length > 0 || (auto && source)) ? (
+      <>
+        {auto && (
+          <button
+            type="button"
+            className={`cp-file ref auto${off ? " off" : ""}`}
+            aria-pressed={!off}
+            onClick={() => setOff((x) => !x)}
+            title={
+              off
+                ? i18n.t("code:chatRef.autoOffTip", { ref: refWords(auto) })
+                : `${i18n.t("code:chatRef.autoOnTip", { ref: refWords(auto) })}${k ? `\n${i18n.t("code:chatRef.pinTip", { key: label(k) })}` : ""}`
+            }
+          >
+            <FileCode />
+            <span className="cp-ref-name">{baseName(auto.path)}</span>
+            {auto.from && <small>:{linesOf(auto)}</small>}
+            <span className="cp-ref-eye">{off ? <EyeOff /> : <Eye />}</span>
+          </button>
+        )}
+        {pinned.map((r) => (
+          <span
+            key={keyOf(r)}
+            className="cp-file ref"
+            role="button"
+            tabIndex={0}
+            title={i18n.t("code:chatRef.pinnedTip", { ref: refWords(r) })}
+            onClick={() => goTo(r)}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                goTo(r);
+              }
+            }}
+          >
+            <FileCode />
+            <span className="cp-ref-name">{baseName(r.path)}</span>
+            {r.from && <small>:{linesOf(r)}</small>}
+            <button
+              type="button"
+              title={i18n.t("common:actions.remove")}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPinned((now) => now.filter((x) => x !== r));
+              }}
+            >
+              <X />
+            </button>
+          </span>
+        ))}
+      </>
+    ) : null;
 
   return {
-    chips, any: !!chips,
+    chips,
+    any: !!chips,
     /** References added on purpose (a message of only those can be sent). */
     pinned: pinned.length,
-    text, clear: () => setPinned([]),
-    canDrop, drop,
+    text,
+    clear: () => setPinned([]),
+    canDrop,
+    drop,
   };
 }
 
@@ -335,9 +531,21 @@ export function SentRefs({ refs }: { refs: SentRef[] }) {
   return (
     <>
       {refs.map((r, i) => (
-        <button key={i} type="button" className="att-tile sent-file sent-ref" title={refWords(r)}
-          onClick={(e) => { const s = sourceOf(e.currentTarget); if (s?.open(r)) return; if (r.text != null) setReading(r); else s?.say(i18n.t("code:chatRef.gone", { file: r.file })); }}>
-          <FileCode /><span className="att-name">{baseName(r.file)}</span>{r.from ? <small>{linesOf(r)}</small> : null}
+        <button
+          key={i}
+          type="button"
+          className="att-tile sent-file sent-ref"
+          title={refWords(r)}
+          onClick={(e) => {
+            const s = sourceOf(e.currentTarget);
+            if (s?.open(r)) return;
+            if (r.text != null) setReading(r);
+            else s?.say(i18n.t("code:chatRef.gone", { file: r.file }));
+          }}
+        >
+          <FileCode />
+          <span className="att-name">{baseName(r.file)}</span>
+          {r.from ? <small>{linesOf(r)}</small> : null}
         </button>
       ))}
       {reading && <TextReader title={refWords(reading)} text={reading.text || ""} onClose={() => setReading(null)} />}

@@ -16,7 +16,9 @@ function readAll(): Notes {
   try {
     const n = JSON.parse(fs.readFileSync(FILE(), "utf8"));
     return n && typeof n === "object" && !Array.isArray(n) ? n : {};
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 
 const key = (drive: string, rel: string) => `${drive}|${rel}`;

@@ -13,7 +13,11 @@ export type ServerKind = "ollama" | "openai";
 
 /** The host of an address ("" when it isn't one), lower case, without the brackets of an IPv6 address. */
 export function hostOf(url: string): string {
-  try { return new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch { return ""; }
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
 }
 
 function ipv4(host: string): number[] | null {
@@ -26,7 +30,10 @@ function ipv4(host: string): number[] | null {
 /** Where a host is: loopback is this computer; private, link-local and Tailscale addresses and local names are the
  *  person's network; anything else is online. */
 export function placeOfHost(host: string): ModelPlace {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const h = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
   if (!h) return "online";
   if (h === "localhost" || h.endsWith(".localhost") || h === "::1" || h === "0:0:0:0:0:0:0:1") return "here";
   const v4 = ipv4(h) || (h.startsWith("::ffff:") ? ipv4(h.slice(7)) : null);
@@ -60,7 +67,11 @@ export function looseAddress(typed: string): { root: string; path: string } | nu
   if (!s || /\s/.test(s)) return null;
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = `http://${s}`;
   let u: URL;
-  try { u = new URL(s); } catch { return null; }
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
   if (u.protocol !== "http:" && u.protocol !== "https:") return null;
   if (!u.hostname) return null;
   const root = `${u.protocol}//${u.host}`;
@@ -79,7 +90,8 @@ export function baseFor(kind: ServerKind, a: { root: string; path: string }): st
 }
 
 /** A key over plain http to a place that isn't the person's own: worth a warning (not a stop). */
-export const keyInTheOpen = (url: string, hasKey: boolean) => hasKey && /^http:/i.test(url) && placeOfUrl(url) === "online";
+export const keyInTheOpen = (url: string, hasKey: boolean) =>
+  hasKey && /^http:/i.test(url) && placeOfUrl(url) === "online";
 
 /** Where a server added by hand is: as the person said ("this is my own computer", or not), else as its address
  *  shows. An address on this computer stays "here" whatever was said. */

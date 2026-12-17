@@ -9,14 +9,20 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import sharp from "sharp";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "drive-heic-")), data = fs.mkdtempSync(path.join(os.tmpdir(), "drive-heic-data-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "drive-heic-")),
+  data = fs.mkdtempSync(path.join(os.tmpdir(), "drive-heic-data-"));
 process.env.PORTAL_DATA = data; // (Set before anything reads it.)
 let thumbnail: typeof import("../server/drive/thumb").thumbnail;
-before(async () => { ({ thumbnail } = await import("../server/drive/thumb")); });
+before(async () => {
+  ({ thumbnail } = await import("../server/drive/thumb"));
+});
 const cache = path.join(root, ".cache");
 fs.copyFileSync(path.join(import.meta.dirname, "fixtures", "example.heic"), path.join(root, "IMG_0001.HEIC"));
 fs.writeFileSync(path.join(root, "broken.heic"), "not a picture at all");
-after(async () => { await (await import("../server/drive/pictures")).stopPictures(); for (const d of [root, data]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+after(async () => {
+  await (await import("../server/drive/pictures")).stopPictures();
+  for (const d of [root, data]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 describe("HEIC pictures", () => {
   it("get a square thumbnail", async () => {
@@ -24,14 +30,16 @@ describe("HEIC pictures", () => {
     assert.ok(hit && fs.existsSync(hit));
     const m = await sharp(hit!).metadata();
     assert.equal(m.format, "jpeg");
-    assert.equal(m.width, 360); assert.equal(m.height, 360);
+    assert.equal(m.width, 360);
+    assert.equal(m.height, 360);
   });
 
   it("get a full-size JPEG for the viewer, never larger than the picture", async () => {
     const hit = await thumbnail(root, cache, "IMG_0001.HEIC", true);
     const m = await sharp(hit!).metadata();
     assert.equal(m.format, "jpeg");
-    assert.equal(m.width, 1280); assert.equal(m.height, 854);
+    assert.equal(m.width, 1280);
+    assert.equal(m.height, 854);
     assert.equal(await thumbnail(root, cache, "IMG_0001.HEIC", true), hit, "cached");
   });
 
@@ -45,11 +53,16 @@ describe("HEIC pictures", () => {
     assert.equal(await thumbnail(root, cache, "broken.heic"), null);
     fs.rmSync(cache, { recursive: true, force: true });
     assert.ok(await thumbnail(root, cache, "IMG_0001.HEIC"));
-    assert.equal(fs.statSync(path.join(root, "IMG_0001.HEIC")).size, fs.statSync(path.join(import.meta.dirname, "fixtures", "example.heic")).size);
+    assert.equal(
+      fs.statSync(path.join(root, "IMG_0001.HEIC")).size,
+      fs.statSync(path.join(import.meta.dirname, "fixtures", "example.heic")).size,
+    );
   });
 
   it("only HEIC is made whole: other pictures the browser shows itself", async () => {
-    await sharp({ create: { width: 10, height: 10, channels: 3, background: "#f00" } }).png().toFile(path.join(root, "a.png"));
+    await sharp({ create: { width: 10, height: 10, channels: 3, background: "#f00" } })
+      .png()
+      .toFile(path.join(root, "a.png"));
     assert.equal(await thumbnail(root, cache, "a.png", true), null);
     assert.ok(await thumbnail(root, cache, "a.png"));
   });

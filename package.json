@@ -10,7 +10,9 @@
     "start": "tsx server/main.ts --prod",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "live": "node scripts/live.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -54,6 +56,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "esbuild": "^0.28.2",
     "postject": "^1.0.0-alpha.6",
+    "prettier": "^3.10.3",
     "rcedit": "^5.0.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

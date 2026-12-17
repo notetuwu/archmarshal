@@ -11,7 +11,9 @@ import { NameDialog } from "./drive/NameDialog";
 export type ConfirmAsk = {
   /** The whole question as one sentence or more ("Delete “Plans”? This can't be undone."): its first sentence, up to
    *  the first "?", becomes the title and the rest the text under it. Or give the two yourself. */
-  ask?: string; title?: string; text?: string;
+  ask?: string;
+  title?: string;
+  text?: string;
   /** The button that goes ahead ("Delete"); OK when left out. */
   ok?: string;
   /** Destroys or loses something: the button is warn-coloured. */
@@ -24,7 +26,9 @@ type Req =
   | { id: number; kind: "text"; ask: TextAsk; resolve: (v: string | null) => void };
 
 const queue: Req[] = [];
-let nextId = 1, poke: (() => void) | null = null, mounted = false;
+let nextId = 1,
+  poke: (() => void) | null = null,
+  mounted = false;
 
 function push(r: Req) {
   queue.push(r);
@@ -51,14 +55,20 @@ export function askText(ask: TextAsk): Promise<string | null> {
  *  question goes under the rest of it.) */
 function split(a: ConfirmAsk): { title: string; text: string } {
   if (a.title) return { title: a.title, text: a.text ?? "" };
-  const s = (a.ask ?? "").trim(), i = s.search(/\?(\s|$)/);
+  const s = (a.ask ?? "").trim(),
+    i = s.search(/\?(\s|$)/);
   const [title, rest] = i < 0 ? [s, ""] : [s.slice(0, i + 1), s.slice(i + 1).trim()];
   return { title, text: [rest, a.text].filter(Boolean).join("\n\n") };
 }
 
 function AskHost() {
   const [, setN] = useState(0);
-  useEffect(() => { poke = () => setN((n) => n + 1); return () => { poke = null; }; }, []);
+  useEffect(() => {
+    poke = () => setN((n) => n + 1);
+    return () => {
+      poke = null;
+    };
+  }, []);
   const r = queue[0];
   if (!r) return null;
   // The element that had the keyboard before gets it back afterwards.
@@ -68,50 +78,104 @@ function AskHost() {
     (r.resolve as (v: unknown) => void)(v);
     setN((n) => n + 1);
   };
-  if (r.kind === "text")
-    return <TextAskDialog key={r.id} ask={r.ask} onAnswer={done} />;
+  if (r.kind === "text") return <TextAskDialog key={r.id} ask={r.ask} onAnswer={done} />;
   return <ConfirmDialog key={r.id} ask={r.ask} onAnswer={done} />;
 }
 
 /** Puts the keyboard back where it was once the dialog has gone. */
 function useGiveBack() {
   const was = useRef<Element | null>(document.activeElement);
-  useEffect(() => () => { const el = was.current; if (el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true }); }, []);
+  useEffect(
+    () => () => {
+      const el = was.current;
+      if (el instanceof HTMLElement && el.isConnected) el.focus({ preventScroll: true });
+    },
+    [],
+  );
 }
 
 function TextAskDialog({ ask, onAnswer }: { ask: TextAsk; onAnswer: (v: string | null) => void }) {
   const { t } = useTranslation("common");
   useGiveBack();
-  return <NameDialog title={ask.title} label={ask.label ?? ""} placeholder={ask.placeholder} initial={ask.value ?? ""} submit={ask.ok ?? t("ask.ok")}
-    onClose={() => onAnswer(null)} onDone={async (v) => onAnswer(v)} />;
+  return (
+    <NameDialog
+      title={ask.title}
+      label={ask.label ?? ""}
+      placeholder={ask.placeholder}
+      initial={ask.value ?? ""}
+      submit={ask.ok ?? t("ask.ok")}
+      onClose={() => onAnswer(null)}
+      onDone={async (v) => onAnswer(v)}
+    />
+  );
 }
 
 function ConfirmDialog({ ask, onAnswer }: { ask: ConfirmAsk; onAnswer: (v: boolean) => void }) {
   const { t } = useTranslation("common");
-  const box = useRef<HTMLDialogElement>(null), go = useRef<HTMLButtonElement>(null), downOn = useRef<EventTarget | null>(null);
+  const box = useRef<HTMLDialogElement>(null),
+    go = useRef<HTMLButtonElement>(null),
+    downOn = useRef<EventTarget | null>(null);
   const said = useRef(false);
-  const say = (v: boolean) => { if (said.current) return; said.current = true; box.current?.close(); onAnswer(v); };
+  const say = (v: boolean) => {
+    if (said.current) return;
+    said.current = true;
+    box.current?.close();
+    onAnswer(v);
+  };
   useGiveBack();
   // (The button that goes ahead has the keyboard, as the browser's own confirm() had: Enter goes ahead.)
-  useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); go.current?.focus(); }, []);
+  useEffect(() => {
+    const d = box.current;
+    if (d && !d.open) d.showModal();
+    go.current?.focus();
+  }, []);
   const { title, text } = split(ask);
   return (
-    <dialog ref={box} className="dialog ask" onClose={() => say(false)}
-      onPointerDown={(e) => { downOn.current = e.target; }}
-      onClick={(e) => { if (e.target === e.currentTarget && downOn.current === e.currentTarget) say(false); }}
+    <dialog
+      ref={box}
+      className="dialog ask"
+      onClose={() => say(false)}
+      onPointerDown={(e) => {
+        downOn.current = e.target;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && downOn.current === e.currentTarget) say(false);
+      }}
       onKeyDown={(e) => {
         if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
         // Enter on another button (tabbed to on purpose) does that button's thing.
         if (e.target instanceof HTMLButtonElement && e.target !== go.current) return;
-        e.preventDefault(); say(true);
-      }}>
+        e.preventDefault();
+        say(true);
+      }}
+    >
       <div className="dialog-in">
-        <div className="dialog-head"><h3>{title}</h3><button type="button" className="icon-btn" tabIndex={-1} title={t("actions.cancelEscTip")} onClick={() => say(false)}><X /></button></div>
+        <div className="dialog-head">
+          <h3>{title}</h3>
+          <button
+            type="button"
+            className="icon-btn"
+            tabIndex={-1}
+            title={t("actions.cancelEscTip")}
+            onClick={() => say(false)}
+          >
+            <X />
+          </button>
+        </div>
         {text && <p className="ask-text">{text}</p>}
         <div className="dialog-foot">
           <span className="fill" />
-          <button type="button" className="btn" onClick={() => say(false)}>{t("actions.cancel")}</button>
-          <button type="button" ref={go} className={ask.danger ? "btn primary danger" : "btn primary"} onClick={() => say(true)}>{ask.ok ?? t("ask.ok")}</button>
+          <button type="button" className="btn" onClick={() => say(false)}>
+            {t("actions.cancel")}
+          </button>
+          <button
+            type="button"
+            ref={go}
+            className={ask.danger ? "btn primary danger" : "btn primary"}
+            onClick={() => say(true)}
+          >
+            {ask.ok ?? t("ask.ok")}
+          </button>
         </div>
       </div>
     </dialog>

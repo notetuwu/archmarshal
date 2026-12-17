@@ -12,15 +12,34 @@ export function Pair() {
   useEffect(() => {
     if (!token) return;
     history.replaceState(null, "", location.pathname);
-    fetch("/api/remote/claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) })
-      .then(async (r) => { if (r.ok) location.reload(); else setNote((await r.json().catch(() => null))?.error || t("phone.pair.failed")); }, () => setNote(t("phone.pair.failed")));
+    fetch("/api/remote/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    }).then(
+      async (r) => {
+        if (r.ok) location.reload();
+        else setNote((await r.json().catch(() => null))?.error || t("phone.pair.failed"));
+      },
+      () => setNote(t("phone.pair.failed")),
+    );
   }, [token, t]);
   return (
     <div className="ph-pair">
       <Mark />
       <h1>{t("phone.pair.title")}</h1>
-      {note ? <p>{note}</p> : <p><LoaderCircle className="spin" /> {t("phone.pair.pairing")}</p>}
-      {note && <p className="muted"><Smartphone /> {t("phone.pair.where")}</p>}
+      {note ? (
+        <p>{note}</p>
+      ) : (
+        <p>
+          <LoaderCircle className="spin" /> {t("phone.pair.pairing")}
+        </p>
+      )}
+      {note && (
+        <p className="muted">
+          <Smartphone /> {t("phone.pair.where")}
+        </p>
+      )}
     </div>
   );
 }

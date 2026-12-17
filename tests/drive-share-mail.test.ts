@@ -16,7 +16,7 @@ import { after, before, describe, it } from "node:test";
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "drive-share-mail-data-"));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "drive-share-mail-root-"));
 process.env.PORTAL_DATA = data; // the data folder, set before anything imports it
-process.env.MAIL_FAKE = "1";    // Gmail is the stand-in mailbox (tests/mail-fake.ts): google.ts never reaches Google
+process.env.MAIL_FAKE = "1"; // Gmail is the stand-in mailbox (tests/mail-fake.ts): google.ts never reaches Google
 fs.mkdirSync(path.join(root, "sub"));
 fs.writeFileSync(path.join(root, "a.txt"), "hi");
 
@@ -37,7 +37,10 @@ globalThis.fetch = ((input: any, init?: any) => {
 }) as typeof globalThis.fetch;
 
 before(async () => {
-  fs.writeFileSync(path.join(data, "drive.json"), JSON.stringify({ drives: [{ id: "dtest1", name: "Test", path: root, color: 0 }], pinned: [] }));
+  fs.writeFileSync(
+    path.join(data, "drive.json"),
+    JSON.stringify({ drives: [{ id: "dtest1", name: "Test", path: root, color: 0 }], pinned: [] }),
+  );
   S = await import("../server/share/server");
   A = await import("../server/share/api");
   F = await import("../server/share/funnel");
@@ -53,15 +56,30 @@ after(async () => {
 
 /** One call to the main server's routes (server/share/api.ts), as main.ts would hand it over. */
 const call = async (method: string, p: string, body: object = {}, local = true) => {
-  let status = 0, sent = "";
+  let status = 0,
+    sent = "";
   await new Promise<void>((done) => {
     const res: any = {
-      headersSent: false, writableEnded: false,
-      writeHead(s: number) { status = s; this.headersSent = true; return this; },
-      end(c?: string) { if (c) sent = c; this.writableEnded = true; done(); },
+      headersSent: false,
+      writableEnded: false,
+      writeHead(s: number) {
+        status = s;
+        this.headersSent = true;
+        return this;
+      },
+      end(c?: string) {
+        if (c) sent = c;
+        this.writableEnded = true;
+        done();
+      },
     };
     const req: any = { method, url: p, headers: { host: "localhost" } };
-    void A.handleDriveShares(req, res, p, local, async () => body).then((hit) => { if (!hit) { status = 404; done(); } });
+    void A.handleDriveShares(req, res, p, local, async () => body).then((hit) => {
+      if (!hit) {
+        status = 404;
+        done();
+      }
+    });
   });
   return { status, body: sent ? JSON.parse(sent) : null };
 };
@@ -70,12 +88,21 @@ const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 describe("funnel setup", () => {
   it("sets Tailscale Funnel up from one button", async () => {
     process.env.FAKE_TS = path.join(data, "fake-ts.json");
-    const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs"), opened: string[] = [], reached: string[] = [];
+    const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs"),
+      opened: string[] = [],
+      reached: string[] = [];
     const state = () => JSON.parse(fs.readFileSync(process.env.FAKE_TS!, "utf8"));
     F.useFunnelTools({
-      tailscale: [process.execPath, fake, "tailscale"], winget: [process.execPath, fake, "winget"],
-      open: (u: string) => { opened.push(u); },
-      reaches: async (origin: string) => { reached.push(origin); await sleep(500); return !!state().reaches; },
+      tailscale: [process.execPath, fake, "tailscale"],
+      winget: [process.execPath, fake, "winget"],
+      open: (u: string) => {
+        opened.push(u);
+      },
+      reaches: async (origin: string) => {
+        reached.push(origin);
+        await sleep(500);
+        return !!state().reaches;
+      },
       patience: 3000,
     });
     const made = await call("POST", "/api/drive-shares/setup");
@@ -91,16 +118,27 @@ describe("funnel setup", () => {
     }
     assert.equal(r.body.funnel.setup.step, "done", r.body.funnel.setup.error);
     assert.ok(seen.has("install") && seen.has("signin") && seen.has("enable") && seen.has("verify"), [...seen].join());
-    assert.deepEqual(opened, ["https://login.tailscale.com/a/fake1", "https://login.tailscale.com/f/funnel?node=fake2"], "the sign-in page, then Tailscale's own page that allows Funnel");
+    assert.deepEqual(
+      opened,
+      ["https://login.tailscale.com/a/fake1", "https://login.tailscale.com/f/funnel?node=fake2"],
+      "the sign-in page, then Tailscale's own page that allows Funnel",
+    );
     // (The funnel command: the share server's port, over HTTPS — the stand-in kept what it was given.)
     assert.ok(state().funnel, "funnel is on");
     assert.match(state().funnelCmd, /--https=8443/);
     assert.ok(state().funnelCmd.includes(`http://127.0.0.1:${port}`), state().funnelCmd);
-    assert.ok(reached.includes("https://pc.tail1.ts.net:8443"), "the address really answered, through the funnel's own port");
+    assert.ok(
+      reached.includes("https://pc.tail1.ts.net:8443"),
+      "the address really answered, through the funnel's own port",
+    );
     assert.equal(r.body.funnel.address, "https://pc.tail1.ts.net:8443");
     assert.equal(r.body.funnel.port, port);
     assert.equal(r.body.funnel.running, true);
-    assert.equal(S.baseFor(), "https://pc.tail1.ts.net:8443", "invite links and the Origin allow-list use it from here on");
+    assert.equal(
+      S.baseFor(),
+      "https://pc.tail1.ts.net:8443",
+      "invite links and the Origin allow-list use it from here on",
+    );
   });
 
   it("switches Funnel on even when the phone's serve is on 443 already, and leaves that serve alone", async () => {
@@ -108,11 +146,24 @@ describe("funnel setup", () => {
     // phone's Archmarshal answered the bare address, and invite links went to its "Pair this phone" page.)
     await F.teardownFunnel();
     process.env.FAKE_TS = path.join(data, "fake-ts-phone.json");
-    fs.writeFileSync(process.env.FAKE_TS, JSON.stringify({ installed: true, state: "Running", https: true, serving: true, servePort: 5180 }));
-    const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs"), reached: string[] = [];
+    fs.writeFileSync(
+      process.env.FAKE_TS,
+      JSON.stringify({ installed: true, state: "Running", https: true, serving: true, servePort: 5180 }),
+    );
+    const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs"),
+      reached: string[] = [];
     const state = () => JSON.parse(fs.readFileSync(process.env.FAKE_TS!, "utf8"));
     // (Only the share server's own port, through Funnel, counts as answering.)
-    F.useFunnelTools({ tailscale: [process.execPath, fake, "tailscale"], winget: [process.execPath, fake, "winget"], open: () => {}, reaches: async (o: string) => { reached.push(o); return state().funnel && state().funnelPort === port && o.endsWith(":8443"); }, patience: 3000 });
+    F.useFunnelTools({
+      tailscale: [process.execPath, fake, "tailscale"],
+      winget: [process.execPath, fake, "winget"],
+      open: () => {},
+      reaches: async (o: string) => {
+        reached.push(o);
+        return state().funnel && state().funnelPort === port && o.endsWith(":8443");
+      },
+      patience: 3000,
+    });
     assert.equal((await F.tailscaleStatus()).funnel, false, "the phone's serve isn't Funnel");
     await call("POST", "/api/drive-shares/setup");
     let r: any;
@@ -134,7 +185,8 @@ describe("funnel setup", () => {
   it("comes back after a restart only where sharing was on, and leaves another copy's Funnel alone", async () => {
     const St = await import("../server/share/state");
     process.env.FAKE_TS = path.join(data, "fake-ts-restore.json");
-    const ts = (o: object) => fs.writeFileSync(process.env.FAKE_TS!, JSON.stringify({ installed: true, state: "Running", https: true, ...o }));
+    const ts = (o: object) =>
+      fs.writeFileSync(process.env.FAKE_TS!, JSON.stringify({ installed: true, state: "Running", https: true, ...o }));
     const state = () => JSON.parse(fs.readFileSync(process.env.FAKE_TS!, "utf8"));
     const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs");
     F.useFunnelTools({ tailscale: [process.execPath, fake, "tailscale"] });
@@ -151,7 +203,10 @@ describe("funnel setup", () => {
     assert.equal(state().funnel, false, "and off when Archmarshal quits");
     // (A share server of another copy answers there.)
     const http = await import("node:http");
-    const other = http.createServer((_q, r) => { r.setHeader(S.SHARE_MARK, "1"); r.end(); });
+    const other = http.createServer((_q, r) => {
+      r.setHeader(S.SHARE_MARK, "1");
+      r.end();
+    });
     await new Promise<void>((ok) => other.listen(0, "127.0.0.1", ok));
     const at = (other.address() as { port: number }).port;
     await F.teardownFunnel();
@@ -166,19 +221,35 @@ describe("funnel setup", () => {
   it("pauses: nobody gets in until it's resumed, over a restart too; and stops for good", async () => {
     const St = await import("../server/share/state");
     process.env.FAKE_TS = path.join(data, "fake-ts-pause.json");
-    fs.writeFileSync(process.env.FAKE_TS, JSON.stringify({ installed: true, state: "Running", https: true, serving: true, servePort: 5180 }));
+    fs.writeFileSync(
+      process.env.FAKE_TS,
+      JSON.stringify({ installed: true, state: "Running", https: true, serving: true, servePort: 5180 }),
+    );
     const state = () => JSON.parse(fs.readFileSync(process.env.FAKE_TS!, "utf8"));
     const fake = path.join(import.meta.dirname, "fixtures", "fake-tailscale.mjs");
-    F.useFunnelTools({ tailscale: [process.execPath, fake, "tailscale"], open: () => {}, reaches: async () => state().funnel === true, patience: 3000 });
+    F.useFunnelTools({
+      tailscale: [process.execPath, fake, "tailscale"],
+      open: () => {},
+      reaches: async () => state().funnel === true,
+      patience: 3000,
+    });
     const setUp = async () => {
       assert.equal((await call("POST", "/api/drive-shares/setup")).status, 200);
-      for (let i = 0; i < 100; i++) { const st = F.funnelState().setup?.step; if (st === "done" || st === "failed") break; await sleep(50); }
+      for (let i = 0; i < 100; i++) {
+        const st = F.funnelState().setup?.step;
+        if (st === "done" || st === "failed") break;
+        await sleep(50);
+      }
       assert.equal(F.funnelState().setup?.step, "done", F.funnelState().setup?.error);
     };
     await setUp();
     const share = S.createShare({ drive: "dtest1", rel: "sub", email: "pia@example.org", role: "view" });
     const inv = await S.sendInvite(share.id);
-    const cookie = (await fetch(`http://127.0.0.1:${S.ports.share}/inv/${inv!.token}`, { method: "POST", redirect: "manual" })).headers.get("set-cookie")!.split(";")[0];
+    const cookie = (
+      await fetch(`http://127.0.0.1:${S.ports.share}/inv/${inv!.token}`, { method: "POST", redirect: "manual" })
+    ).headers
+      .get("set-cookie")!
+      .split(";")[0];
     const was = S.ports.share;
     const paused = await call("POST", "/api/drive-shares/pause", {}, false); // (From a paired phone too.)
     assert.equal(paused.status, 200);
@@ -189,7 +260,11 @@ describe("funnel setup", () => {
     assert.equal(state().serving, true, "the phone's own address stays");
     await assert.rejects(fetch(`http://127.0.0.1:${was}/`), "the share server is down");
     await assert.rejects(S.startShareServer(), /paused/, "and nothing starts it");
-    assert.equal((await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", email: "new@example.org" })).status, 409, "nobody is invited meanwhile");
+    assert.equal(
+      (await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", email: "new@example.org" })).status,
+      409,
+      "nobody is invited meanwhile",
+    );
     await F.restoreFunnel();
     assert.equal(S.ports.share, 0, "a restart doesn't bring it back");
     assert.equal(state().funnel, false);
@@ -212,15 +287,25 @@ describe("funnel setup", () => {
     assert.deepEqual([stopped.body.funnel.on, stopped.body.funnel.paused], [false, false]);
     assert.equal(S.listShares().length, 0);
     assert.equal(state().funnel, false);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(data, "drive-share-sessions.json"), "utf8")).length, 0, "no sign-in left");
-    assert.equal(JSON.parse(fs.readFileSync(path.join(data, "drive-share-invites.json"), "utf8")).length, 0, "no link left");
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(data, "drive-share-sessions.json"), "utf8")).length,
+      0,
+      "no sign-in left",
+    );
+    assert.equal(
+      JSON.parse(fs.readFileSync(path.join(data, "drive-share-invites.json"), "utf8")).length,
+      0,
+      "no link left",
+    );
     assert.ok(fs.existsSync(path.join(root, "a.txt")), "the files stay");
     assert.equal(St.sharingState().on, false);
     port = await S.startShareServer({ port: 0, here: true }); // (for the tests after this one)
   });
 
   it("stays closed when what it keeps can't be read", async () => {
-    const St = await import("../server/share/state"), file = path.join(data, "drive-sharing.json"), kept = fs.readFileSync(file, "utf8");
+    const St = await import("../server/share/state"),
+      file = path.join(data, "drive-sharing.json"),
+      kept = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, "{ half");
     assert.equal(St.sharingState().paused, true);
     fs.writeFileSync(file, kept);
@@ -229,7 +314,13 @@ describe("funnel setup", () => {
   it("reports Tailscale missing without breaking, and tears down cleanly", async () => {
     process.env.FAKE_TS = path.join(data, "fake-ts-missing.json");
     const missing = path.join(data, "no-tailscale.exe");
-    F.useFunnelTools({ tailscale: [missing], winget: [missing], open: () => {}, reaches: async () => false, patience: 300 });
+    F.useFunnelTools({
+      tailscale: [missing],
+      winget: [missing],
+      open: () => {},
+      reaches: async () => false,
+      patience: 300,
+    });
     const made = await call("POST", "/api/drive-shares/setup");
     assert.equal(made.status, 200);
     let r: any;
@@ -255,7 +346,12 @@ describe("the owner's routes", () => {
     A.wireShareMail(); // (as server/main.ts does at start; the hook checks the accounts when the mail is handed over)
     S.setPublicBase("https://pc.tail1.ts.net"); // (as the funnel setup does once the address answers)
     const sentBefore = fakeMail.sentLog.length;
-    const made = await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", email: "Friend@Example.org", role: "view" });
+    const made = await call("POST", "/api/drive-shares", {
+      drive: "dtest1",
+      rel: "",
+      email: "Friend@Example.org",
+      role: "view",
+    });
     assert.equal(made.status, 200);
     const { share, invite } = made.body;
     assert.ok(share.id);
@@ -281,7 +377,10 @@ describe("the owner's routes", () => {
     // (Sharing not set up: the link would be 127.0.0.1, useless to them — so nothing goes to the mailbox.)
     assert.equal(made.body.invite.sent, false);
     assert.equal(fakeMail.sentLog.length, sentBefore, "nothing went to the mailbox");
-    assert.ok(made.body.invite.link.startsWith(`http://127.0.0.1:${port}/inv/`), "the local link is still there to copy");
+    assert.ok(
+      made.body.invite.link.startsWith(`http://127.0.0.1:${port}/inv/`),
+      "the local link is still there to copy",
+    );
   });
 
   it("shows the invite's link when no mail is connected", async () => {
@@ -299,17 +398,31 @@ describe("the owner's routes", () => {
     A.wireShareMail();
     S.setPublicBase("https://pc.tail1.ts.net");
     const sentBefore = fakeMail.sentLog.length;
-    const made = await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", emails: ["Ann@Example.org", "bob@example.org"] });
+    const made = await call("POST", "/api/drive-shares", {
+      drive: "dtest1",
+      rel: "",
+      emails: ["Ann@Example.org", "bob@example.org"],
+    });
     assert.equal(made.status, 200);
     // (The old shape still answers: share/invite are the first of the batch.)
     assert.equal(made.body.share.email, "ann@example.org");
     assert.ok(made.body.invite.sent);
     assert.equal(made.body.shares.length, 2);
-    assert.deepEqual(made.body.shares.map((s: any) => s.email), ["ann@example.org", "bob@example.org"], "one share per address, each kept as one address");
+    assert.deepEqual(
+      made.body.shares.map((s: any) => s.email),
+      ["ann@example.org", "bob@example.org"],
+      "one share per address, each kept as one address",
+    );
     assert.equal(made.body.invites.length, 2);
-    assert.ok(made.body.invites.every((i: any) => i.sent), "an invite went by mail for each");
+    assert.ok(
+      made.body.invites.every((i: any) => i.sent),
+      "an invite went by mail for each",
+    );
     assert.equal(fakeMail.sentLog.length, sentBefore + 2, "one mail each");
-    assert.deepEqual(fakeMail.sentLog.slice(sentBefore).map((m: any) => m.to), ["ann@example.org", "bob@example.org"]);
+    assert.deepEqual(
+      fakeMail.sentLog.slice(sentBefore).map((m: any) => m.to),
+      ["ann@example.org", "bob@example.org"],
+    );
     // (Each address is on the list of addresses invites went to.)
     const got = await call("GET", "/api/drive-shares");
     const known = got.body.known.map((k: any) => k.email);
@@ -320,7 +433,11 @@ describe("the owner's routes", () => {
   it("refuses a whole batch when one address isn't one", async () => {
     const sentBefore = fakeMail.sentLog.length;
     const sharesBefore = (await call("GET", "/api/drive-shares")).body.shares.length;
-    const made = await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", emails: ["Good@Example.org", "not an email"] });
+    const made = await call("POST", "/api/drive-shares", {
+      drive: "dtest1",
+      rel: "",
+      emails: ["Good@Example.org", "not an email"],
+    });
     assert.equal(made.status, 400);
     assert.equal(fakeMail.sentLog.length, sentBefore, "no mail went out");
     assert.equal((await call("GET", "/api/drive-shares")).body.shares.length, sharesBefore, "no share was made");
@@ -331,13 +448,22 @@ describe("the owner's routes", () => {
     assert.equal(made.status, 200);
     const id: string = made.body.share.id;
     // (The guest signs in through the invite link, on the share server itself.)
-    const inv = await fetch(`http://127.0.0.1:${port}/inv/${made.body.invite.token}`, { method: "POST", redirect: "manual" });
+    const inv = await fetch(`http://127.0.0.1:${port}/inv/${made.body.invite.token}`, {
+      method: "POST",
+      redirect: "manual",
+    });
     assert.equal(inv.status, 200);
     const cookie = inv.headers.get("set-cookie") || "";
     const guest = { cookie };
-    const list = async () => (await fetch(`http://127.0.0.1:${port}/api/drive/list?drive=${id}`, { headers: guest })).json();
+    const list = async () =>
+      (await fetch(`http://127.0.0.1:${port}/api/drive/list?drive=${id}`, { headers: guest })).json();
     assert.equal((await list()).upload, false);
-    assert.equal((await fetch(`http://127.0.0.1:${port}/inv/${made.body.invite.token}`, { method: "POST", redirect: "manual" })).status, 403, "the link works once");
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${port}/inv/${made.body.invite.token}`, { method: "POST", redirect: "manual" }))
+        .status,
+      403,
+      "the link works once",
+    );
     // (The role changes, and the guest sees it.)
     const patched = await call("PATCH", `/api/drive-shares/${id}`, { role: "upload" });
     assert.equal(patched.status, 200);
@@ -348,7 +474,11 @@ describe("the owner's routes", () => {
     // (The share goes, and its guest is refused on its very next request.)
     assert.equal((await call("DELETE", `/api/drive-shares/${id}`)).status, 200);
     assert.equal((await call("DELETE", `/api/drive-shares/${id}`)).status, 404, "gone");
-    assert.equal((await fetch(`http://127.0.0.1:${port}/api/drive/state`, { headers: guest })).status, 401, "refused at once");
+    assert.equal(
+      (await fetch(`http://127.0.0.1:${port}/api/drive/state`, { headers: guest })).status,
+      401,
+      "refused at once",
+    );
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/drive/list?drive=${id}`, { headers: guest })).status, 401);
   });
 
@@ -356,17 +486,40 @@ describe("the owner's routes", () => {
     const got = await call("GET", "/api/drive-shares");
     assert.equal(got.status, 200);
     assert.ok(Array.isArray(got.body.shares) && got.body.shares.length >= 1);
-    assert.ok(got.body.shares.every((s: any) => s.id && s.email && s.role && typeof s.name === "string" && typeof s.problem === "string"));
-    assert.ok(Array.isArray(got.body.known) && got.body.known.every((k: any) => typeof k.email === "string" && typeof k.invited === "number"), "the addresses invites went to, for the dialog to complete with");
-    assert.ok(got.body.funnel && typeof got.body.funnel.running === "boolean" && typeof got.body.funnel.port === "number");
+    assert.ok(
+      got.body.shares.every(
+        (s: any) => s.id && s.email && s.role && typeof s.name === "string" && typeof s.problem === "string",
+      ),
+    );
+    assert.ok(
+      Array.isArray(got.body.known) &&
+        got.body.known.every((k: any) => typeof k.email === "string" && typeof k.invited === "number"),
+      "the addresses invites went to, for the dialog to complete with",
+    );
+    assert.ok(
+      got.body.funnel && typeof got.body.funnel.running === "boolean" && typeof got.body.funnel.port === "number",
+    );
     assert.ok(got.body.tailscale && typeof got.body.tailscale.installed === "boolean");
     assert.equal(got.body.mail.connected, true, "the stand-in account can send");
     // (What it refuses: an address that isn't one, a drive and a folder that aren't there, and the setup from
     // anywhere but this computer.)
-    assert.equal((await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", email: "not an email" })).status, 400);
-    assert.equal((await call("POST", "/api/drive-shares", { drive: "nosuchdrive", rel: "", email: "a@b.c" })).status, 409);
-    assert.equal((await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "nosuchfolder", email: "a@b.c" })).status, 409);
-    assert.equal((await call("POST", "/api/drive-shares/setup", {}, false)).status, 403, "the setup is this computer's alone");
+    assert.equal(
+      (await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "", email: "not an email" })).status,
+      400,
+    );
+    assert.equal(
+      (await call("POST", "/api/drive-shares", { drive: "nosuchdrive", rel: "", email: "a@b.c" })).status,
+      409,
+    );
+    assert.equal(
+      (await call("POST", "/api/drive-shares", { drive: "dtest1", rel: "nosuchfolder", email: "a@b.c" })).status,
+      409,
+    );
+    assert.equal(
+      (await call("POST", "/api/drive-shares/setup", {}, false)).status,
+      403,
+      "the setup is this computer's alone",
+    );
     assert.equal((await call("GET", "/api/drive-shares/nope")).status, 404);
     // (And structurally: the share server's own files still reach nothing of the main server's, api.ts and
     // funnel.ts excepted — they are the main server's side.)

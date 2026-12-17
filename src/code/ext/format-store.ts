@@ -21,13 +21,23 @@ export type PrettierAnswer =
   | { skip: "none" | "unknown" | "ignored" | "big"; by?: "own" | "download"; version?: string }
   | { error: string; line?: number; col?: number; by?: "own" | "download"; version?: string };
 
-export const formatInfo = (root?: string) => api<FormatInfo>(`/api/code/x/format${root ? `?${new URLSearchParams({ root })}` : ""}`);
+export const formatInfo = (root?: string) =>
+  api<FormatInfo>(`/api/code/x/format${root ? `?${new URLSearchParams({ root })}` : ""}`);
 export const installPrettier = () => post<FormatInfo>("/api/code/x/format/install", {});
 export const removePrettier = () => api<FormatInfo>("/api/code/x/format", { method: "DELETE" });
 
 /** Asks Prettier to format a file's text (`range`: only that stretch, as offsets in it). */
-export async function prettier(root: string, path: string, text: string, range?: [number, number]): Promise<PrettierAnswer> {
-  const res = await fetch("/api/code/x/format", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root, path, text, ...(range ? { range } : {}) }) });
+export async function prettier(
+  root: string,
+  path: string,
+  text: string,
+  range?: [number, number],
+): Promise<PrettierAnswer> {
+  const res = await fetch("/api/code/x/format", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ root, path, text, ...(range ? { range } : {}) }),
+  });
   const data = await res.json().catch(() => null);
   // (A syntax error is an answer of its own, 422, with where it is.)
   if (res.status === 422 && data?.error) return data;
@@ -37,10 +47,19 @@ export async function prettier(root: string, path: string, text: string, range?:
 /** "Prettier 3.3.3 (from the folder)", for notes and tooltips: in the language shown when it's called. */
 export const prettierName = (a: { by?: string; version?: string }) => {
   const name = `Prettier${a.version ? ` ${a.version}` : ""}`;
-  return a.by === "own" ? i18n.t("codeTools:format.prettierOwn", { name }) : a.by === "download" ? i18n.t("codeTools:format.prettierDownloaded", { name }) : name;
+  return a.by === "own"
+    ? i18n.t("codeTools:format.prettierOwn", { name })
+    : a.by === "download"
+      ? i18n.t("codeTools:format.prettierDownloaded", { name })
+      : name;
 };
 
 /** Who formatted each file last, and when (the status bar's "Saved" says it in its tooltip). */
 const lastBy = new Map<string, { by: string; at: number }>();
-export const noteFormatted = (path: string, by: string) => { lastBy.set(path, { by, at: Date.now() }); };
-export const formattedBy = (path: string) => { const l = lastBy.get(path); return l ? i18n.t("codeTools:format.lastBy", { formatter: l.by, time: formatTime(l.at) }) : ""; };
+export const noteFormatted = (path: string, by: string) => {
+  lastBy.set(path, { by, at: Date.now() });
+};
+export const formattedBy = (path: string) => {
+  const l = lastBy.get(path);
+  return l ? i18n.t("codeTools:format.lastBy", { formatter: l.by, time: formatTime(l.at) }) : "";
+};

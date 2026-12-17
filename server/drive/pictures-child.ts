@@ -7,30 +7,63 @@ import sharp from "sharp";
 // named photo.jpg was drawn, and an SVG may show other files: a guest who may upload could so see into a folder closed to
 // them, or keep the computer busy for as long as they liked (found 2026-12-15). Never let SVG in again.
 sharp.block({ operation: ["VipsForeignLoad"] });
-sharp.unblock({ operation: ["VipsForeignLoadJpeg", "VipsForeignLoadPng", "VipsForeignLoadWebp", "VipsForeignLoadHeif", "VipsForeignLoadNsgif", "VipsForeignLoadTiff"] });
+sharp.unblock({
+  operation: [
+    "VipsForeignLoadJpeg",
+    "VipsForeignLoadPng",
+    "VipsForeignLoadWebp",
+    "VipsForeignLoadHeif",
+    "VipsForeignLoadNsgif",
+    "VipsForeignLoadTiff",
+  ],
+});
 sharp.cache(false);
 
 /** One picture to draw. `square`: a thumbnail, cut to a square of `side`; else the whole picture, `side` on its longer
  *  side at most. `pixels`: a picture of more than this isn't unpacked (a small file can claim to be a huge one). */
-export interface Job { id: number; bytes: Uint8Array; heic: boolean; side: number; square: boolean; pixels: number; seconds: number }
+export interface Job {
+  id: number;
+  bytes: Uint8Array;
+  heic: boolean;
+  side: number;
+  square: boolean;
+  pixels: number;
+  seconds: number;
+}
 
 async function draw({ bytes, heic, side, square, pixels, seconds }: Job): Promise<Buffer> {
-  const size = { fit: square ? ("cover" as const) : ("inside" as const), withoutEnlargement: true }, quality = square ? 82 : 88;
+  const size = { fit: square ? ("cover" as const) : ("inside" as const), withoutEnlargement: true },
+    quality = square ? 82 : 88;
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (!heic) return sharp(buffer, { animated: false, limitInputPixels: pixels }).rotate().resize(side, side, size).jpeg({ quality }).timeout({ seconds }).toBuffer();
+  if (!heic)
+    return sharp(buffer, { animated: false, limitInputPixels: pixels })
+      .rotate()
+      .resize(side, side, size)
+      .jpeg({ quality })
+      .timeout({ seconds })
+      .toBuffer();
   // (Neither sharp's own build, which reads AVIF only of that family, nor the browser can show HEIC: libheif, compiled to
   // WebAssembly.)
-  const decode = require("heic-decode"), all = await decode.all({ buffer });
+  const decode = require("heic-decode"),
+    all = await decode.all({ buffer });
   let img: { width: number; height: number; data: Uint8ClampedArray };
   try {
     if (!(all[0].width * all[0].height <= pixels)) throw new Error("That picture is too large to show.");
     img = await all[0].decode();
-  } finally { all.dispose(); }
+  } finally {
+    all.dispose();
+  }
   const raw = Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength);
-  return sharp(raw, { raw: { width: img.width, height: img.height, channels: 4 } }).resize(side, side, size).jpeg({ quality }).toBuffer();
+  return sharp(raw, { raw: { width: img.width, height: img.height, channels: 4 } })
+    .resize(side, side, size)
+    .jpeg({ quality })
+    .toBuffer();
 }
 
 process.on("message", (job: Job) => {
-  draw(job).then((jpeg) => process.send!({ id: job.id, jpeg }), (e) => process.send!({ id: job.id, error: String((e as Error)?.message || e).slice(0, 300) }));
+  draw(job).then(
+    (jpeg) => process.send!({ id: job.id, jpeg }),
+    (e) => process.send!({ id: job.id, error: String((e as Error)?.message || e).slice(0, 300) }),
+  );
 });
 process.on("disconnect", () => process.exit(0));

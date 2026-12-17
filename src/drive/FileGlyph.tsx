@@ -14,20 +14,76 @@ import mitTs from "@iconify-icons/material-icon-theme/typescript";
 import mitYaml from "@iconify-icons/material-icon-theme/yaml";
 import { extOf } from "./api";
 
-interface Glyph { left?: number; top?: number; width?: number; height?: number; body?: string }
+interface Glyph {
+  left?: number;
+  top?: number;
+  width?: number;
+  height?: number;
+  body?: string;
+}
 const BY_EXT: Record<string, Glyph> = {
-  ts: mitTs, mts: mitTs, cts: mitTs, tsx: mitReactTs, js: mitJs, mjs: mitJs, cjs: mitJs, jsx: mitReact,
-  json: mitJson, jsonc: mitJson, md: mitMarkdown, markdown: mitMarkdown, html: mitHtml, htm: mitHtml, css: mitCss,
-  yaml: mitYaml, yml: mitYaml, py: mitPython, pdf: mitPdf,
+  ts: mitTs,
+  mts: mitTs,
+  cts: mitTs,
+  tsx: mitReactTs,
+  js: mitJs,
+  mjs: mitJs,
+  cjs: mitJs,
+  jsx: mitReact,
+  json: mitJson,
+  jsonc: mitJson,
+  md: mitMarkdown,
+  markdown: mitMarkdown,
+  html: mitHtml,
+  htm: mitHtml,
+  css: mitCss,
+  yaml: mitYaml,
+  yml: mitYaml,
+  py: mitPython,
+  pdf: mitPdf,
 };
 const AUDIO = new Set(["mp3", "wav", "ogg", "m4a", "flac"]);
 
 /** A folder can wear a colour of its own (Drive's folder colours); `color` is that hex, and only the folder's icon
  *  takes it — files keep the colour of their kind. */
-export function FileGlyph({ name, kind, dir, full, size = 17, color }: { name: string; kind: string; dir?: boolean; full?: boolean; size?: number; color?: string }) {
-  if (dir) return <Folder className="dv-t-folder" style={color ? { color } : undefined} size={size} fill={full ? "currentColor" : "none"} />;
-  const ext = extOf(name), g = BY_EXT[ext];
-  if (g?.body) return <svg className="dv-glyph" width={size} height={size} viewBox={`${g.left || 0} ${g.top || 0} ${g.width || 32} ${g.height || 32}`} aria-hidden="true"><g dangerouslySetInnerHTML={{ __html: g.body }} /></svg>;
+export function FileGlyph({
+  name,
+  kind,
+  dir,
+  full,
+  size = 17,
+  color,
+}: {
+  name: string;
+  kind: string;
+  dir?: boolean;
+  full?: boolean;
+  size?: number;
+  color?: string;
+}) {
+  if (dir)
+    return (
+      <Folder
+        className="dv-t-folder"
+        style={color ? { color } : undefined}
+        size={size}
+        fill={full ? "currentColor" : "none"}
+      />
+    );
+  const ext = extOf(name),
+    g = BY_EXT[ext];
+  if (g?.body)
+    return (
+      <svg
+        className="dv-glyph"
+        width={size}
+        height={size}
+        viewBox={`${g.left || 0} ${g.top || 0} ${g.width || 32} ${g.height || 32}`}
+        aria-hidden="true"
+      >
+        <g dangerouslySetInnerHTML={{ __html: g.body }} />
+      </svg>
+    );
   if (kind === "image") return <ImageIcon className="dv-t-image" size={size} />;
   if (kind === "video") return <Film className="dv-t-video" size={size} />;
   if (AUDIO.has(ext)) return <Music className="dv-t-video" size={size} />;

@@ -9,17 +9,35 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const freePort = () => new Promise<number>((r) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address() as net.AddressInfo; s.close(() => r(port)); }); });
+const freePort = () =>
+  new Promise<number>((r) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address() as net.AddressInfo;
+      s.close(() => r(port));
+    });
+  });
 const base = fs.mkdtempSync(path.join(os.tmpdir(), "program-update-"));
-const strataDir = path.join(base, "strata"), data = path.join(base, "data"), models = path.join(base, "ollama-models");
-const strataPort = await freePort(), ollamaPort = await freePort();
+const strataDir = path.join(base, "strata"),
+  data = path.join(base, "data"),
+  models = path.join(base, "ollama-models");
+const strataPort = await freePort(),
+  ollamaPort = await freePort();
 fs.mkdirSync(path.join(strataDir, "terminal", "current", "bin"), { recursive: true });
 fs.mkdirSync(path.join(models, "blobs"), { recursive: true });
 fs.mkdirSync(data);
 const fake = fileURLToPath(new URL("./fixtures/fake-strata.mjs", import.meta.url));
-fs.writeFileSync(path.join(strataDir, "terminal", "current", "bin", "strata.cmd"), `@"${process.execPath}" "${fake}" %*\r\n`);
+fs.writeFileSync(
+  path.join(strataDir, "terminal", "current", "bin", "strata.cmd"),
+  `@"${process.execPath}" "${fake}" %*\r\n`,
+);
 // (Set before the server is loaded: never the repo's data/, the real Strata or the real Ollama.)
-Object.assign(process.env, { PORTAL_DATA: data, STRATA_DATA_DIR: strataDir, STRATA_COMPONENTS_DIR: path.join(base, "components"), OLLAMA_MODELS: models, FAKE_STRATA_LOAD_S: "1" });
+Object.assign(process.env, {
+  PORTAL_DATA: data,
+  STRATA_DATA_DIR: strataDir,
+  STRATA_COMPONENTS_DIR: path.join(base, "components"),
+  OLLAMA_MODELS: models,
+  FAKE_STRATA_LOAD_S: "1",
+});
 const { writeSettings } = await import("../server/store");
 writeSettings({ ai: { strataUrl: `http://127.0.0.1:${strataPort}`, ollamaUrl: `http://127.0.0.1:${ollamaPort}` } });
 
@@ -28,14 +46,17 @@ const ollama = { installed: true, up: true, version: "0.40.1", latest: "v0.40.22
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input);
-  if (url.startsWith("https://api.github.com/repos/ollama/")) return ollama.github ? Response.json({ tag_name: ollama.latest }) : new Response("", { status: 403 });
+  if (url.startsWith("https://api.github.com/repos/ollama/"))
+    return ollama.github ? Response.json({ tag_name: ollama.latest }) : new Response("", { status: 403 });
   if (url.startsWith(`http://127.0.0.1:${ollamaPort}/`)) {
     if (!ollama.up) throw new TypeError("fetch failed");
     // (A download that goes on until it's cancelled.)
-    if (url.endsWith("/api/pull")) return new Promise((_, no) => init.signal.addEventListener("abort", () => no(new Error("aborted"))));
+    if (url.endsWith("/api/pull"))
+      return new Promise((_, no) => init.signal.addEventListener("abort", () => no(new Error("aborted"))));
     return Response.json(url.endsWith("/api/version") ? { version: ollama.version } : { models: [] });
   }
-  if (/^http:\/\/(127\.0\.0\.1|localhost):(11434|8080)\//.test(url)) throw new TypeError("the test never asks the real ones");
+  if (/^http:\/\/(127\.0\.0\.1|localhost):(11434|8080)\//.test(url))
+    throw new TypeError("the test never asks the real ones");
   return realFetch(input, init);
 }) as typeof fetch;
 
@@ -43,16 +64,39 @@ const { handleOllama, ollamaSystem, ollamaUpdate } = await import("../server/oll
 const { handleStrata, strataUpdate, strataReady } = await import("../server/strata");
 
 type Answer = { status: number; body: any };
-const ask = (run: (send: (status: number, body: unknown) => void) => Promise<unknown>) => new Promise<Answer>((r) => { void run((status, body) => r({ status, body })); });
+const ask = (run: (send: (status: number, body: unknown) => void) => Promise<unknown>) =>
+  new Promise<Answer>((r) => {
+    void run((status, body) => r({ status, body }));
+  });
 const strata = (method: string, p: string, body: unknown = {}) => ask((send) => handleStrata(method, p, body, send));
-const ol = (method: string, p: string, body: unknown = {}) => ask((send) => handleOllama(method, p, new URLSearchParams(), body, send));
+const ol = (method: string, p: string, body: unknown = {}) =>
+  ask((send) => handleOllama(method, p, new URLSearchParams(), body, send));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(what: () => Promise<boolean> | boolean, ms = 30_000) {
-  for (const end = Date.now() + ms; !(await what());) { assert.ok(Date.now() < end, "waited too long"); await sleep(200); }
+  for (const end = Date.now() + ms; !(await what());) {
+    assert.ok(Date.now() < end, "waited too long");
+    await sleep(200);
+  }
 }
-const fakeState = () => { try { return JSON.parse(fs.readFileSync(path.join(strataDir, "fake.json"), "utf8")); } catch { return {}; } };
-const setFake = (change: object) => fs.writeFileSync(path.join(strataDir, "fake.json"), JSON.stringify({ installed: ["qwen4-35b-a3b-balanced"], ...fakeState(), ...change }));
-const served = () => realFetch(`http://127.0.0.1:${strataPort}/v1/models`).then((r) => r.json()).then((d: any) => d.data[0]?.id || "", () => "");
+const fakeState = () => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(strataDir, "fake.json"), "utf8"));
+  } catch {
+    return {};
+  }
+};
+const setFake = (change: object) =>
+  fs.writeFileSync(
+    path.join(strataDir, "fake.json"),
+    JSON.stringify({ installed: ["qwen4-35b-a3b-balanced"], ...fakeState(), ...change }),
+  );
+const served = () =>
+  realFetch(`http://127.0.0.1:${strataPort}/v1/models`)
+    .then((r) => r.json())
+    .then(
+      (d: any) => d.data[0]?.id || "",
+      () => "",
+    );
 
 after(async () => {
   await strata("POST", "/api/strata/stop");
@@ -104,7 +148,9 @@ test("Strata: updated, with requests held back meanwhile and the model started a
   await until(async () => (await strata("POST", "/api/strata/update")).status === 202);
   assert.equal((await strata("POST", "/api/strata/start")).status, 409);
   let through = false;
-  const waiting = strataReady("qwen4-35b-a3b-balanced").then(() => { through = true; });
+  const waiting = strataReady("qwen4-35b-a3b-balanced").then(() => {
+    through = true;
+  });
   await sleep(100);
   assert.equal(through, false);
   await until(() => !strataUpdate.running());
@@ -150,14 +196,24 @@ test("Ollama: progress, the installer's error, an unchanged version, then update
     await until(() => !ollamaUpdate.running());
     return (await ol("GET", "/api/ollama/update")).body.job;
   };
-  ollamaSystem.install = async (line) => { line("Invoke-WebRequest : no connection"); return 1; };
+  ollamaSystem.install = async (line) => {
+    line("Invoke-WebRequest : no connection");
+    return 1;
+  };
   assert.deepEqual([(await run()).error], ["Invoke-WebRequest : no connection"]);
 
   ollamaSystem.install = async () => 0;
   assert.match((await run()).error, /still 0\.40\.1/);
 
   let finish = () => {};
-  ollamaSystem.install = (line) => new Promise((done) => { line("Downloading 42%"); finish = () => { ollama.version = "0.40.22"; done(0); }; });
+  ollamaSystem.install = (line) =>
+    new Promise((done) => {
+      line("Downloading 42%");
+      finish = () => {
+        ollama.version = "0.40.22";
+        done(0);
+      };
+    });
   assert.equal(await ollamaUpdate.start(), "");
   await until(async () => (await ol("GET", "/api/ollama/update")).body.job.pct === 42);
   assert.equal((await ol("POST", "/api/ollama/pull", { name: "tiny:1b" })).status, 409);

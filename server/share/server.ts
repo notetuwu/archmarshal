@@ -38,15 +38,20 @@ export async function startShareServer(opts: { port?: number; here?: boolean } =
   if (sharingState().paused) throw paused();
   if (ports.share) return ports.share;
   const mine = turn;
-  const chosen = opts.port ?? (Number(process.env.PORTAL_SHARE_PORT) || 0), from = opts.port ?? (chosen || sharingPort());
+  const chosen = opts.port ?? (Number(process.env.PORTAL_SHARE_PORT) || 0),
+    from = opts.port ?? (chosen || sharingPort());
   let port: number;
   if (opts.here) {
-    const desk = openDesk(), server = shareServer(desk);
+    const desk = openDesk(),
+      server = shareServer(desk);
     port = await listenFrom(server, from);
     here = { server, desk };
   } else port = await openFront(from);
   // (Paused while this one was getting its port: it isn't kept.)
-  if (mine !== turn || sharingState().paused) { await end(); throw paused(); }
+  if (mine !== turn || sharingState().paused) {
+    await end();
+    throw paused();
+  }
   ports.share = port;
   clearInterval(follow);
   follow = setInterval(lookAfter, 15_000);
@@ -61,14 +66,24 @@ export async function startShareServer(opts: { port?: number; here?: boolean } =
  *  (store.ts's followSaved); and folders moved outside Archmarshal may be read where they are now, and no others. (It
  *  runs on a timer, where an error would end Archmarshal: a list that can't be written once is tried again.) */
 export function lookAfter(): void {
-  try { listOverrides(); } catch (e) { console.error("[share]", (e as Error).message); }
+  try {
+    listOverrides();
+  } catch (e) {
+    console.error("[share]", (e as Error).message);
+  }
   void sharesChanged();
 }
 
 async function end() {
   const was = here;
   here = null;
-  if (was) { await new Promise<void>((resolve) => { was.server.close(() => resolve()); was.server.closeAllConnections(); }); await was.desk.gone(); }
+  if (was) {
+    await new Promise<void>((resolve) => {
+      was.server.close(() => resolve());
+      was.server.closeAllConnections();
+    });
+    await was.desk.gone();
+  }
   await closeFront();
 }
 /** Stops it and forgets its port. Connections are cut, uploads under way dropped. */
@@ -83,15 +98,38 @@ export async function stopShareServer(): Promise<void> {
 /** What's shared has changed: the front may read that from now on, and nothing else. */
 export async function sharesChanged(): Promise<void> {
   if (!ports.share || here) return;
-  try { await renewFront(); } catch (e) { console.error("[share]", (e as Error).message); }
+  try {
+    await renewFront();
+  } catch (e) {
+    console.error("[share]", (e as Error).message);
+  }
 }
 /** The address the share server is published at (the funnel's), for the links and the Origin check. */
-export function setPublicBase(url: string): void { setBase(url); tellBase(); }
+export function setPublicBase(url: string): void {
+  setBase(url);
+  tellBase();
+}
 
 // What the rest of Archmarshal takes from here: the shares, the overrides over them, uploads and the mail hook.
 export { SHARE_MARK } from "./listen";
 export { MAX_UPLOAD, resetUploads, uploadUsage } from "./uploads";
-export { removeAllShares, createShare, listShares, removeShare, setShareRole, setShareAccess, shareFolder, shareOf, sharesWithEmail, listOverrides, overridesOf, setOverride, removeOverride, sharesDamaged, shareTarget } from "./store";
+export {
+  removeAllShares,
+  createShare,
+  listShares,
+  removeShare,
+  setShareRole,
+  setShareAccess,
+  shareFolder,
+  shareOf,
+  sharesWithEmail,
+  listOverrides,
+  overridesOf,
+  setOverride,
+  removeOverride,
+  sharesDamaged,
+  shareTarget,
+} from "./store";
 export { baseFor, deliverMail, sendInvite, setSendMail } from "./mail";
 export { listKnown, type KnownEmail } from "./known";
 export { COOKIE as SHARE_COOKIE, CODE_MS, INVITE_MS, SESSION_MS } from "./tokens";

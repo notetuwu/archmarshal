@@ -5,15 +5,23 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 
 export interface Choice<T extends string> {
-  id: T; icon: LucideIcon; label: string; tip: string;
+  id: T;
+  icon: LucideIcon;
+  label: string;
+  tip: string;
   /** Can't be picked now; why is its `tip`. */
   off?: boolean;
   /** A switch under the choices, on or off by itself. */
-  extra?: boolean; on?: boolean;
+  extra?: boolean;
+  on?: boolean;
 }
 interface Props<T extends string> {
-  value: T; choices: Choice<T>[]; onPick: (id: T) => void;
-  head: string; headMore?: ReactNode; foot?: string;
+  value: T;
+  choices: Choice<T>[];
+  onPick: (id: T) => void;
+  head: string;
+  headMore?: ReactNode;
+  foot?: string;
   title: string;
   /** The icon alone (what's picked is in the tooltip). */
   small?: boolean;
@@ -23,23 +31,51 @@ interface Props<T extends string> {
   onOpen?: () => void;
 }
 
-export function PickMenu<T extends string>({ value, choices, onPick, head, headMore, foot, title, small, left, className, onOpen }: Props<T>) {
-  const [open, setOpen] = useState(false), [up, setUp] = useState(true);
+export function PickMenu<T extends string>({
+  value,
+  choices,
+  onPick,
+  head,
+  headMore,
+  foot,
+  title,
+  small,
+  left,
+  className,
+  onOpen,
+}: Props<T>) {
+  const [open, setOpen] = useState(false),
+    [up, setUp] = useState(true);
   const wrap = useRef<HTMLDivElement>(null);
-  const now = choices.find((c) => c.id === value) || choices[0], Icon = now.icon;
+  const now = choices.find((c) => c.id === value) || choices[0],
+    Icon = now.icon;
   useEffect(() => {
     if (!open) return;
-    const away = (e: Event) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: Event) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
     const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); setOpen(false); wrap.current?.querySelector("button")?.focus(); return; }
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        wrap.current?.querySelector("button")?.focus();
+        return;
+      }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const items = [...(wrap.current?.querySelectorAll<HTMLButtonElement>(".cp-mode-item:not([aria-disabled=true])") || [])], at = items.indexOf(document.activeElement as HTMLButtonElement);
-      e.preventDefault(); e.stopPropagation();
+      const items = [
+          ...(wrap.current?.querySelectorAll<HTMLButtonElement>(".cp-mode-item:not([aria-disabled=true])") || []),
+        ],
+        at = items.indexOf(document.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      e.stopPropagation();
       items[(at + (e.key === "ArrowDown" ? 1 : items.length - (at < 0 ? 0 : 1))) % items.length]?.focus();
     };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", keys, true);
-    return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", keys, true); };
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", keys, true);
+    };
   }, [open]);
   // Which side has more room, and how much (the menu's cap); and back from the window's edges.
   useLayoutEffect(() => {
@@ -47,9 +83,13 @@ export function PickMenu<T extends string>({ value, choices, onPick, head, headM
     const fit = () => {
       const menu = wrap.current?.querySelector<HTMLElement>(".cp-mode-menu");
       if (!menu) return;
-      const r = wrap.current!.getBoundingClientRect(), upward = r.top > window.innerHeight - r.bottom;
+      const r = wrap.current!.getBoundingClientRect(),
+        upward = r.top > window.innerHeight - r.bottom;
       setUp(upward);
-      menu.style.setProperty("--menu-room", `${Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120)}px`);
+      menu.style.setProperty(
+        "--menu-room",
+        `${Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120)}px`,
+      );
       const over = left ? r.left + menu.offsetWidth - (window.innerWidth - 8) : 8 - (r.right - menu.offsetWidth);
       menu.style.setProperty("--menu-shift", `${Math.max(0, over)}px`);
     };
@@ -60,21 +100,55 @@ export function PickMenu<T extends string>({ value, choices, onPick, head, headM
 
   return (
     <div className="cp-pick-wrap" ref={wrap}>
-      <button type="button" className={`cp-tool cp-mode cp-pick${small ? " small" : ""}${open ? " open" : ""}${className ? ` ${className}` : ""}`} data-mode={value}
-        aria-haspopup="menu" aria-expanded={open} aria-label={`${head}: ${now.label}`} title={title} onClick={() => setOpen((o) => { if (!o) onOpen?.(); return !o; })}>
-        <Icon />{!small && <span className="cp-label">{now.label}</span>}{!small && <ChevronDown className="cp-chev" />}
+      <button
+        type="button"
+        className={`cp-tool cp-mode cp-pick${small ? " small" : ""}${open ? " open" : ""}${className ? ` ${className}` : ""}`}
+        data-mode={value}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${head}: ${now.label}`}
+        title={title}
+        onClick={() =>
+          setOpen((o) => {
+            if (!o) onOpen?.();
+            return !o;
+          })
+        }
+      >
+        <Icon />
+        {!small && <span className="cp-label">{now.label}</span>}
+        {!small && <ChevronDown className="cp-chev" />}
       </button>
       {open && (
         <div className={`cp-mode-menu ${up ? "up" : "down"}${left ? " left" : ""}`} role="menu" aria-label={head}>
-          <div className="cp-mode-head">{head} {headMore && <span className="muted">{headMore}</span>}</div>
+          <div className="cp-mode-head">
+            {head} {headMore && <span className="muted">{headMore}</span>}
+          </div>
           {choices.map((c, i) => {
-            const I = c.icon, on = c.extra ? !!c.on : c.id === value;
+            const I = c.icon,
+              on = c.extra ? !!c.on : c.id === value;
             return (
               <Fragment key={c.id}>
                 {c.extra && !choices[i - 1]?.extra && <hr />}
-                <button type="button" role={c.extra ? "menuitemcheckbox" : "menuitemradio"} aria-checked={on} aria-disabled={c.off || undefined} className={`cp-mode-item${on ? " on" : ""}`} data-mode={c.id}
-                  onClick={() => { if (c.off) return; onPick(c.id); setOpen(false); }}>
-                  <I /><span><b>{c.label}</b><small>{c.tip}</small></span>{on && <Check className="cp-mode-on" />}
+                <button
+                  type="button"
+                  role={c.extra ? "menuitemcheckbox" : "menuitemradio"}
+                  aria-checked={on}
+                  aria-disabled={c.off || undefined}
+                  className={`cp-mode-item${on ? " on" : ""}`}
+                  data-mode={c.id}
+                  onClick={() => {
+                    if (c.off) return;
+                    onPick(c.id);
+                    setOpen(false);
+                  }}
+                >
+                  <I />
+                  <span>
+                    <b>{c.label}</b>
+                    <small>{c.tip}</small>
+                  </span>
+                  {on && <Check className="cp-mode-on" />}
                 </button>
               </Fragment>
             );

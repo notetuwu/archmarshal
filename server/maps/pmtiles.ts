@@ -5,19 +5,43 @@
 import zlib from "node:zlib";
 
 export interface Header {
-  rootOffset: number; rootLength: number; metaOffset: number; metaLength: number; leafOffset: number; leafLength: number;
-  dataOffset: number; dataLength: number; internal: number; minZoom: number; maxZoom: number;
+  rootOffset: number;
+  rootLength: number;
+  metaOffset: number;
+  metaLength: number;
+  leafOffset: number;
+  leafLength: number;
+  dataOffset: number;
+  dataLength: number;
+  internal: number;
+  minZoom: number;
+  maxZoom: number;
 }
-export interface Entry { id: number; offset: number; length: number; run: number }
+export interface Entry {
+  id: number;
+  offset: number;
+  length: number;
+  run: number;
+}
 
 const u64 = (v: DataView, at: number) => Number(v.getBigUint64(at, true));
 
 export function readHeader(b: Uint8Array): Header {
-  if (b.length < 127 || new TextDecoder().decode(b.subarray(0, 7)) !== "PMTiles" || b[7] !== 3) throw new Error("That isn't a PMTiles file of version 3.");
+  if (b.length < 127 || new TextDecoder().decode(b.subarray(0, 7)) !== "PMTiles" || b[7] !== 3)
+    throw new Error("That isn't a PMTiles file of version 3.");
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   return {
-    rootOffset: u64(v, 8), rootLength: u64(v, 16), metaOffset: u64(v, 24), metaLength: u64(v, 32), leafOffset: u64(v, 40), leafLength: u64(v, 48),
-    dataOffset: u64(v, 56), dataLength: u64(v, 64), internal: b[97], minZoom: b[100], maxZoom: b[101],
+    rootOffset: u64(v, 8),
+    rootLength: u64(v, 16),
+    metaOffset: u64(v, 24),
+    metaLength: u64(v, 32),
+    leafOffset: u64(v, 40),
+    leafLength: u64(v, 48),
+    dataOffset: u64(v, 56),
+    dataLength: u64(v, 64),
+    internal: b[97],
+    minZoom: b[100],
+    maxZoom: b[101],
   };
 }
 
@@ -36,15 +60,32 @@ export function readDirectory(raw: Uint8Array, how: number): Entry[] {
   const b = unpack(raw, how);
   let at = 0;
   // (Numbers past 2^53 don't occur: tile ids to zoom 26 and offsets of files under 9 PB.)
-  const varint = () => { let n = 0, mul = 1, byte: number; do { if (at >= b.length) throw new Error("This PMTiles file is damaged."); byte = b[at++]; n += (byte & 0x7f) * mul; mul *= 128; } while (byte & 0x80); return n; };
+  const varint = () => {
+    let n = 0,
+      mul = 1,
+      byte: number;
+    do {
+      if (at >= b.length) throw new Error("This PMTiles file is damaged.");
+      byte = b[at++];
+      n += (byte & 0x7f) * mul;
+      mul *= 128;
+    } while (byte & 0x80);
+    return n;
+  };
   const count = varint();
   if (count > b.length / 4) throw new Error("This PMTiles file is damaged."); // (Four numbers each: more can't be in it.)
   const out: Entry[] = Array.from({ length: count }, () => ({ id: 0, offset: 0, length: 0, run: 0 }));
   let last = 0;
-  for (const e of out) { last += varint(); e.id = last; }
+  for (const e of out) {
+    last += varint();
+    e.id = last;
+  }
   for (const e of out) e.run = varint();
   for (const e of out) e.length = varint();
-  out.forEach((e, i) => { const v = varint(); e.offset = v === 0 && i > 0 ? out[i - 1].offset + out[i - 1].length : v - 1; });
+  out.forEach((e, i) => {
+    const v = varint();
+    e.offset = v === 0 && i > 0 ? out[i - 1].offset + out[i - 1].length : v - 1;
+  });
   return out;
 }
 
@@ -54,10 +95,14 @@ export function tileId(z: number, x: number, y: number): number {
   const xy = [x, y];
   let d = 0;
   for (let s = 2 ** z / 2; s >= 1; s /= 2) {
-    const rx = (xy[0] & s) > 0 ? 1 : 0, ry = (xy[1] & s) > 0 ? 1 : 0;
+    const rx = (xy[0] & s) > 0 ? 1 : 0,
+      ry = (xy[1] & s) > 0 ? 1 : 0;
     d += s * s * ((3 * rx) ^ ry);
     if (ry === 0) {
-      if (rx === 1) { xy[0] = s - 1 - xy[0]; xy[1] = s - 1 - xy[1]; }
+      if (rx === 1) {
+        xy[0] = s - 1 - xy[0];
+        xy[1] = s - 1 - xy[1];
+      }
       [xy[0], xy[1]] = [xy[1], xy[0]];
     }
   }
@@ -66,12 +111,19 @@ export function tileId(z: number, x: number, y: number): number {
 
 /** The entry that holds tile `id`, or the leaf directory to look in (`run` 0), or null: the file has no such tile. */
 export function findEntry(entries: Entry[], id: number): Entry | null {
-  let lo = 0, hi = entries.length - 1;
+  let lo = 0,
+    hi = entries.length - 1;
   while (lo <= hi) {
-    const k = (lo + hi) >> 1, c = id - entries[k].id;
-    if (c > 0) lo = k + 1; else if (c < 0) hi = k - 1; else return entries[k];
+    const k = (lo + hi) >> 1,
+      c = id - entries[k].id;
+    if (c > 0) lo = k + 1;
+    else if (c < 0) hi = k - 1;
+    else return entries[k];
   }
-  if (hi >= 0) { const e = entries[hi]; if (e.run === 0 || id - e.id < e.run) return e; }
+  if (hi >= 0) {
+    const e = entries[hi];
+    if (e.run === 0 || id - e.id < e.run) return e;
+  }
   return null;
 }
 
@@ -79,22 +131,42 @@ export function findEntry(entries: Entry[], id: number): Entry | null {
 const RANGE_MAX = 64 << 20;
 /** Reads bytes `[from, to)` of a file on the web: exactly those, or an error (`short`: the file may end before `to`). The
  *  files are hundreds of GB, so a server that sends the whole one instead is refused, not read. */
-export async function readRange(url: string, from: number, to: number, signal: AbortSignal = AbortSignal.timeout(60_000), short = false): Promise<Uint8Array> {
-  const want = to - from, host = new URL(url).host;
+export async function readRange(
+  url: string,
+  from: number,
+  to: number,
+  signal: AbortSignal = AbortSignal.timeout(60_000),
+  short = false,
+): Promise<Uint8Array> {
+  const want = to - from,
+    host = new URL(url).host;
   if (!(want > 0 && want <= RANGE_MAX)) throw new Error("This PMTiles file is damaged.");
-  const r = await fetch(url, { headers: { Range: `bytes=${from}-${to - 1}`, "user-agent": "Archmarshal map data" }, signal, redirect: "follow" });
+  const r = await fetch(url, {
+    headers: { Range: `bytes=${from}-${to - 1}`, "user-agent": "Archmarshal map data" },
+    signal,
+    redirect: "follow",
+  });
   const starts = /^bytes (\d+)-/.exec(r.headers.get("content-range") || "")?.[1];
   if (r.status !== 206 || !r.body || (starts !== undefined && Number(starts) !== from)) {
     await r.body?.cancel().catch(() => {});
-    throw new Error(r.status === 206 || r.status === 200 ? `${host} didn't send the part that was asked for.` : `${host} answered ${r.status}.`);
+    throw new Error(
+      r.status === 206 || r.status === 200
+        ? `${host} didn't send the part that was asked for.`
+        : `${host} answered ${r.status}.`,
+    );
   }
-  const out = new Uint8Array(want), reader = r.body.getReader();
+  const out = new Uint8Array(want),
+    reader = r.body.getReader();
   let got = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (got + value.length > want) { await reader.cancel().catch(() => {}); throw new Error(`${host} sent more than was asked for.`); }
-    out.set(value, got); got += value.length;
+    if (got + value.length > want) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`${host} sent more than was asked for.`);
+    }
+    out.set(value, got);
+    got += value.length;
   }
   if (got < want && !short) throw new Error(`${host} broke off.`);
   return out.subarray(0, got);
@@ -107,18 +179,31 @@ export class RemoteArchive {
   constructor(readonly url: string) {}
 
   private start() {
-    return (this.head ||= readRange(this.url, 0, 16384, undefined, true).then(async (first) => {
-      const h = readHeader(first);
-      const rootBytes = h.rootOffset + h.rootLength <= first.length ? first.subarray(h.rootOffset, h.rootOffset + h.rootLength) : await readRange(this.url, h.rootOffset, h.rootOffset + h.rootLength);
-      return { h, root: readDirectory(rootBytes, h.internal) };
-    }).catch((e) => { this.head = null; throw e; }));
+    return (this.head ||= readRange(this.url, 0, 16384, undefined, true)
+      .then(async (first) => {
+        const h = readHeader(first);
+        const rootBytes =
+          h.rootOffset + h.rootLength <= first.length
+            ? first.subarray(h.rootOffset, h.rootOffset + h.rootLength)
+            : await readRange(this.url, h.rootOffset, h.rootOffset + h.rootLength);
+        return { h, root: readDirectory(rootBytes, h.internal) };
+      })
+      .catch((e) => {
+        this.head = null;
+        throw e;
+      }));
   }
 
   private leaf(h: Header, e: Entry): Promise<Entry[]> {
     const at = h.leafOffset + e.offset;
     let got = this.leaves.get(at);
     if (!got) {
-      got = readRange(this.url, at, at + e.length).then((b) => readDirectory(b, h.internal)).catch((x) => { this.leaves.delete(at); throw x; });
+      got = readRange(this.url, at, at + e.length)
+        .then((b) => readDirectory(b, h.internal))
+        .catch((x) => {
+          this.leaves.delete(at);
+          throw x;
+        });
       this.leaves.set(at, got);
       if (this.leaves.size > 400) this.leaves.delete(this.leaves.keys().next().value!);
     }

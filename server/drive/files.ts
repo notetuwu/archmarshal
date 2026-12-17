@@ -10,11 +10,55 @@ import { PathError, resolve, resolveDir, segments, uniqueName } from "./safe";
 
 export const TRASH = ".trash";
 
-export interface Entry { name: string; dir: boolean; size: number; mtime: number; ctime: number; kind: string; hasKids: boolean }
+export interface Entry {
+  name: string;
+  dir: boolean;
+  size: number;
+  mtime: number;
+  ctime: number;
+  kind: string;
+  hasKids: boolean;
+}
 
-export const IMAGE_EXT = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp", ".heic", ".heif", ".tif", ".tiff"]);
+export const IMAGE_EXT = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".gif",
+  ".webp",
+  ".avif",
+  ".bmp",
+  ".heic",
+  ".heif",
+  ".tif",
+  ".tiff",
+]);
 export const VIDEO_EXT = new Set([".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi"]);
-export const TEXT_EXT = new Set([".txt", ".md", ".json", ".csv", ".log", ".yml", ".yaml", ".toml", ".ini", ".xml", ".html", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bat", ".ps1", ".gitignore", ".env"]);
+export const TEXT_EXT = new Set([
+  ".txt",
+  ".md",
+  ".json",
+  ".csv",
+  ".log",
+  ".yml",
+  ".yaml",
+  ".toml",
+  ".ini",
+  ".xml",
+  ".html",
+  ".css",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".jsx",
+  ".sh",
+  ".bat",
+  ".ps1",
+  ".gitignore",
+  ".env",
+]);
 export function kindOf(name: string): string {
   const ext = path.extname(name).toLowerCase();
   if (IMAGE_EXT.has(ext)) return "image";
@@ -30,11 +74,25 @@ const NAMES = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" 
 /** One file as a folder's list has it, or null when it isn't there. */
 export async function entryOf(dir: string, name: string): Promise<Entry | null> {
   const st = await fsp.lstat(path.join(dir, name)).catch(() => null);
-  return st?.isFile() ? { name, dir: false, size: st.size, mtime: st.mtimeMs, ctime: st.birthtimeMs || st.mtimeMs, kind: kindOf(name), hasKids: false } : null;
+  return st?.isFile()
+    ? {
+        name,
+        dir: false,
+        size: st.size,
+        mtime: st.mtimeMs,
+        ctime: st.birthtimeMs || st.mtimeMs,
+        kind: kindOf(name),
+        hasKids: false,
+      }
+    : null;
 }
 
 /** One folder's entries: search (in this folder only), then folders first, then by the sort asked for. */
-export async function list(root: string, rel: string, opts: { q?: string; sort?: "name" | "date" | "size"; dir?: "asc" | "desc" } = {}): Promise<Entry[]> {
+export async function list(
+  root: string,
+  rel: string,
+  opts: { q?: string; sort?: "name" | "date" | "size"; dir?: "asc" | "desc" } = {},
+): Promise<Entry[]> {
   const dir = resolveDir(root, rel);
   const names = await fsp.readdir(dir, { withFileTypes: true });
   const out: Entry[] = [];
@@ -42,22 +100,42 @@ export async function list(root: string, rel: string, opts: { q?: string; sort?:
     if (de.name === TRASH) continue; // the trash is the app's own, not shown among the files
     if (opts.q && !de.name.toLowerCase().includes(opts.q.toLowerCase())) continue;
     let st: fs.Stats | null = null;
-    try { st = await fsp.lstat(path.join(dir, de.name)); } catch { continue; } // gone meanwhile
+    try {
+      st = await fsp.lstat(path.join(dir, de.name));
+    } catch {
+      continue;
+    } // gone meanwhile
     if (st.isSymbolicLink()) continue; // links are never followed or shown
     // Whether a folder holds anything, so the page can draw it full or empty at a glance.
     let hasKids = false;
     if (de.isDirectory()) {
-      try { hasKids = (await fsp.readdir(path.join(dir, de.name))).some((n) => n !== TRASH); } catch { hasKids = false; }
+      try {
+        hasKids = (await fsp.readdir(path.join(dir, de.name))).some((n) => n !== TRASH);
+      } catch {
+        hasKids = false;
+      }
     }
-    out.push({ name: de.name, dir: de.isDirectory(), size: st.isDirectory() ? -1 : st.size, mtime: st.mtimeMs, ctime: st.birthtimeMs || st.mtimeMs, kind: de.isDirectory() ? "folder" : kindOf(de.name), hasKids });
+    out.push({
+      name: de.name,
+      dir: de.isDirectory(),
+      size: st.isDirectory() ? -1 : st.size,
+      mtime: st.mtimeMs,
+      ctime: st.birthtimeMs || st.mtimeMs,
+      kind: de.isDirectory() ? "folder" : kindOf(de.name),
+      hasKids,
+    });
   }
-  const asc = opts.dir !== "desc" ? 1 : -1, { compare } = NAMES;
+  const asc = opts.dir !== "desc" ? 1 : -1,
+    { compare } = NAMES;
   out.sort((a, b) => {
     if (a.dir !== b.dir) return a.dir ? -1 : 1;
     switch (opts.sort) {
-      case "date": return (a.mtime - b.mtime) * asc;
-      case "size": return (a.size - b.size) * asc;
-      default: return compare(a.name, b.name) * asc;
+      case "date":
+        return (a.mtime - b.mtime) * asc;
+      case "size":
+        return (a.size - b.size) * asc;
+      default:
+        return compare(a.name, b.name) * asc;
     }
   });
   return out;
@@ -92,7 +170,12 @@ export async function rename(root: string, rel: string, from: string, to: string
 
 /** Move entries of one folder into another (drag onto a folder). `items` are names; `to` is the folder's path.
  *  Answers with what moved and the name it ended up under (a taken one gets " (2)", as an upload does). */
-export async function move(root: string, rel: string, items: string[], to: string): Promise<{ name: string; to: string }[]> {
+export async function move(
+  root: string,
+  rel: string,
+  items: string[],
+  to: string,
+): Promise<{ name: string; to: string }[]> {
   const fromDir = resolveDir(root, rel);
   const toDir = resolveDir(root, to);
   const done: { name: string; to: string }[] = [];
@@ -101,7 +184,8 @@ export async function move(root: string, rel: string, items: string[], to: strin
     if (parts.length !== 1) throw new PathError("That isn't a plain name.");
     const src = resolve(root, path.posix.join(rel || ".", name));
     if (!fs.existsSync(src)) throw new PathError(`"${name}" isn't there.`);
-    if (path.resolve(src) === path.resolve(toDir) || src.startsWith(toDir + path.sep)) throw new PathError(`"${name}" is already in that folder.`);
+    if (path.resolve(src) === path.resolve(toDir) || src.startsWith(toDir + path.sep))
+      throw new PathError(`"${name}" is already in that folder.`);
     const dest = path.join(toDir, uniqueName(toDir, name));
     await fsp.rename(src, dest);
     done.push({ name, to: path.basename(dest) });
@@ -121,7 +205,8 @@ export async function trashOne(root: string, name: string): Promise<string> {
   await fsp.mkdir(trashDir, { recursive: true });
   const src = resolve(root, name); // segments() inside resolve has refused anything that isn't plain names
   if (!fs.existsSync(src)) throw new PathError(`"${name}" isn't there.`);
-  const base = `${new Date().toISOString().slice(0, 10)} ${path.basename(src)}`, dest = path.join(trashDir, uniqueName(trashDir, base));
+  const base = `${new Date().toISOString().slice(0, 10)} ${path.basename(src)}`,
+    dest = path.join(trashDir, uniqueName(trashDir, base));
   await fsp.rename(src, dest);
   return dest;
 }
@@ -130,7 +215,11 @@ export async function trashOne(root: string, name: string): Promise<string> {
  *  (selected in its folder), a folder is opened. */
 export async function reveal(file: string): Promise<void> {
   let isDir = false;
-  try { isDir = fs.statSync(file).isDirectory(); } catch { /* gone: open what was there anyway */ }
+  try {
+    isDir = fs.statSync(file).isDirectory();
+  } catch {
+    /* gone: open what was there anyway */
+  }
   await new Promise<void>((ok) => {
     if (process.platform === "win32") execFile("explorer.exe", isDir ? [file] : [`/select,${file}`], () => ok());
     else execFile("xdg-open", [file], () => ok());
@@ -140,7 +229,13 @@ export async function reveal(file: string): Promise<void> {
 /** Write text into a file of the folder `rel`. With `create`: a new file under `name` (a taken name gets " (2)",
  *  as an upload does). Without: the file `name` must already be there, and its text is replaced. A bad name or a
  *  path out is refused before anything is written. */
-export async function writeText(root: string, rel: string, name: string, content: string, create: boolean): Promise<string> {
+export async function writeText(
+  root: string,
+  rel: string,
+  name: string,
+  content: string,
+  create: boolean,
+): Promise<string> {
   const dir = resolveDir(root, rel);
   const clean = String(name || "").trim();
   const parts = segments(clean);
@@ -153,7 +248,11 @@ export async function writeText(root: string, rel: string, name: string, content
   }
   const target = resolve(root, path.posix.join(rel || ".", clean));
   let st: fs.Stats | null = null;
-  try { st = await fsp.stat(target); } catch { /* not there */ }
+  try {
+    st = await fsp.stat(target);
+  } catch {
+    /* not there */
+  }
   if (!st || !st.isFile()) throw new PathError(`"${clean}" isn't there.`);
   await fsp.writeFile(target, content);
   return path.basename(target);
@@ -161,7 +260,12 @@ export async function writeText(root: string, rel: string, name: string, content
 
 /** Write an upload into `rel` under `name`, streamed (large files go straight to the disk). A name already taken
  *  gets " (2)". A bad name or a path out is refused before anything is written. */
-export async function saveUpload(root: string, rel: string, name: string, body: Readable): Promise<{ name: string; size: number }> {
+export async function saveUpload(
+  root: string,
+  rel: string,
+  name: string,
+  body: Readable,
+): Promise<{ name: string; size: number }> {
   const dir = resolveDir(root, rel);
   const clean = String(name || "").trim() || "upload";
   const parts = segments(clean);
@@ -169,8 +273,15 @@ export async function saveUpload(root: string, rel: string, name: string, body: 
   const target = path.join(dir, uniqueName(dir, clean));
   await new Promise<void>((ok, err) => {
     const out = fs.createWriteStream(target);
-    body.on("error", (e) => { out.destroy(); fs.rm(target, { force: true }, () => {}); err(e); });
-    out.on("error", (e) => { body.destroy(); err(e); });
+    body.on("error", (e) => {
+      out.destroy();
+      fs.rm(target, { force: true }, () => {});
+      err(e);
+    });
+    out.on("error", (e) => {
+      body.destroy();
+      err(e);
+    });
     out.on("close", () => ok());
     body.pipe(out);
   });

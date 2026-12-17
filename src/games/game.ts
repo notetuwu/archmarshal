@@ -2,10 +2,20 @@
 // game-over screens, the score and the best scores; a game only moves, draws and answers keys.
 
 /** The game screen, in CSS pixels (the canvas is sharper on high-density screens). */
-export const W = 300, H = 360;
+export const W = 300,
+  H = 360;
 
 /** The app's colours for the current theme, read from its CSS variables. */
-export interface Colors { bg: string; grid: string; ink: string; muted: string; ok: string; accent: string; warn: string; tracks: string[] }
+export interface Colors {
+  bg: string;
+  grid: string;
+  ink: string;
+  muted: string;
+  ok: string;
+  accent: string;
+  warn: string;
+  tracks: string[];
+}
 
 export interface Game {
   readonly id: string;
@@ -27,13 +37,24 @@ export interface Game {
 }
 
 export function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
-  g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill();
+  g.fillStyle = fill;
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
 }
 
 export function gridLines(g: CanvasRenderingContext2D, c: Colors, cell: number, cols: number, rows: number, x0 = 0) {
-  g.strokeStyle = c.grid; g.lineWidth = 1; g.beginPath();
-  for (let x = 1; x < cols; x++) { g.moveTo(x0 + x * cell + .5, 0); g.lineTo(x0 + x * cell + .5, rows * cell); }
-  for (let y = 1; y < rows; y++) { g.moveTo(x0, y * cell + .5); g.lineTo(x0 + cols * cell, y * cell + .5); }
+  g.strokeStyle = c.grid;
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let x = 1; x < cols; x++) {
+    g.moveTo(x0 + x * cell + 0.5, 0);
+    g.lineTo(x0 + x * cell + 0.5, rows * cell);
+  }
+  for (let y = 1; y < rows; y++) {
+    g.moveTo(x0, y * cell + 0.5);
+    g.lineTo(x0 + cols * cell, y * cell + 0.5);
+  }
   g.stroke();
 }
 

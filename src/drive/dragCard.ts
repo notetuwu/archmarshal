@@ -31,19 +31,32 @@ export interface DragCard {
  *  as they're there), `count` how many in all. */
 export function dragCard(ev: DragEvent, held: HTMLElement, all: HTMLElement[], name: string, count: number): DragCard {
   ev.dataTransfer?.setDragImage(blank, 0, 0);
-  const quiet = still(), from = held.getBoundingClientRect(), list = held.closest(".dv-body")?.getBoundingClientRect();
-  let at = { x: ev.clientX, y: ev.clientY }, pos = { ...at }, frame = 0, done = false;
+  const quiet = still(),
+    from = held.getBoundingClientRect(),
+    list = held.closest(".dv-body")?.getBoundingClientRect();
+  let at = { x: ev.clientX, y: ev.clientY },
+    pos = { ...at },
+    frame = 0,
+    done = false;
 
   const card = document.createElement("div");
   card.className = `dv-drag${count > 1 ? " many" : ""}`;
-  const face = document.createElement("div"), label = document.createElement("span"), icon = copyOf(held);
+  const face = document.createElement("div"),
+    label = document.createElement("span"),
+    icon = copyOf(held);
   face.className = "dv-drag-face";
   label.textContent = name;
   if (icon) face.append(icon);
   face.append(label);
   card.append(face);
-  if (count > 1) { const n = document.createElement("b"); n.textContent = count > 999 ? "999+" : String(count); card.append(n); }
-  const place = () => { card.style.transform = `translate(${pos.x + 12}px, ${pos.y + 10}px)`; };
+  if (count > 1) {
+    const n = document.createElement("b");
+    n.textContent = count > 999 ? "999+" : String(count);
+    card.append(n);
+  }
+  const place = () => {
+    card.style.transform = `translate(${pos.x + 12}px, ${pos.y + 10}px)`;
+  };
 
   const follow = () => {
     const k = quiet ? 1 : 0.35;
@@ -53,17 +66,35 @@ export function dragCard(ev: DragEvent, held: HTMLElement, all: HTMLElement[], n
   };
   /** The others' icons and names, each from its place into the card. */
   const gather = () => {
-    const seen = all.filter((el) => { if (el === held) return false; const r = el.getBoundingClientRect(); return !list || (r.bottom > list.top && r.top < list.bottom); }).slice(0, FLYING);
+    const seen = all
+      .filter((el) => {
+        if (el === held) return false;
+        const r = el.getBoundingClientRect();
+        return !list || (r.bottom > list.top && r.top < list.bottom);
+      })
+      .slice(0, FLYING);
     seen.forEach((el, i) => {
-      const pic = iconOf(el), r = (pic || el).getBoundingClientRect(), fly = document.createElement("div");
+      const pic = iconOf(el),
+        r = (pic || el).getBoundingClientRect(),
+        fly = document.createElement("div");
       fly.className = "dv-drag-fly";
-      const word = document.createElement("span"), copy = copyOf(el);
+      const word = document.createElement("span"),
+        copy = copyOf(el);
       if (copy) fly.append(copy);
       word.textContent = el.dataset.name || "";
       fly.append(word);
       document.body.append(fly);
-      const start = `translate(${r.left}px, ${r.top}px)`, stop = `translate(${at.x + 22}px, ${at.y + 18}px) scale(.6)`;
-      fly.animate([{ transform: start, opacity: .95 }, { transform: stop, opacity: 0 }], { duration: 260, delay: i * 18, easing: OUT, fill: "both" }).finished.finally(() => fly.remove());
+      const start = `translate(${r.left}px, ${r.top}px)`,
+        stop = `translate(${at.x + 22}px, ${at.y + 18}px) scale(.6)`;
+      fly
+        .animate(
+          [
+            { transform: start, opacity: 0.95 },
+            { transform: stop, opacity: 0 },
+          ],
+          { duration: 260, delay: i * 18, easing: OUT, fill: "both" },
+        )
+        .finished.finally(() => fly.remove());
     });
   };
   // (Not within the dragstart itself: Chrome gives a drag up when the page changes under it there.)
@@ -71,34 +102,65 @@ export function dragCard(ev: DragEvent, held: HTMLElement, all: HTMLElement[], n
     if (done) return;
     place();
     document.body.append(card);
-    if (!quiet) { face.animate([{ transform: "scale(.7)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: OUT }); gather(); }
+    if (!quiet) {
+      face.animate(
+        [
+          { transform: "scale(.7)", opacity: 0 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 180, easing: OUT },
+      );
+      gather();
+    }
     frame = requestAnimationFrame(follow);
   }, 0);
 
   // (A drag that ends says 0, 0 last. Both are heard: `dragover` isn't sent over a framed PDF, `drag` has no place in Firefox.)
-  const move = (e: DragEvent) => { if (e.clientX || e.clientY) at = { x: e.clientX, y: e.clientY }; };
+  const move = (e: DragEvent) => {
+    if (e.clientX || e.clientY) at = { x: e.clientX, y: e.clientY };
+  };
   /** Ends the following; the card goes to a place, growing smaller, and is gone. */
   const leave = (to: DOMRect | null) => {
     if (done) return;
     done = true;
-    clearTimeout(begin); cancelAnimationFrame(frame);
-    removeEventListener("drag", move, true); removeEventListener("dragover", move, true);
-    removeEventListener("dragend", back, true); removeEventListener("mousemove", back, true);
+    clearTimeout(begin);
+    cancelAnimationFrame(frame);
+    removeEventListener("drag", move, true);
+    removeEventListener("dragover", move, true);
+    removeEventListener("dragend", back, true);
+    removeEventListener("mousemove", back, true);
     if (!card.isConnected) return;
     if (quiet || !to) return card.remove();
-    card.animate([{ transform: card.style.transform, opacity: 1 }, { transform: `translate(${to.left}px, ${to.top}px) scale(.3)`, opacity: 0 }], { duration: 240, easing: OUT, fill: "forwards" }).finished.finally(() => card.remove());
+    card
+      .animate(
+        [
+          { transform: card.style.transform, opacity: 1 },
+          { transform: `translate(${to.left}px, ${to.top}px) scale(.3)`, opacity: 0 },
+        ],
+        { duration: 240, easing: OUT, fill: "forwards" },
+      )
+      .finished.finally(() => card.remove());
   };
   const back = () => leave((iconOf(held) || held).isConnected ? (iconOf(held) || held).getBoundingClientRect() : from);
-  addEventListener("drag", move, true); addEventListener("dragover", move, true);
+  addEventListener("drag", move, true);
+  addEventListener("dragover", move, true);
   // (The mouse moves freely again: the drag is over, also when its row went meanwhile and no dragend came.)
-  addEventListener("dragend", back, true); setTimeout(() => { if (!done) addEventListener("mousemove", back, true); }, 300);
+  addEventListener("dragend", back, true);
+  setTimeout(() => {
+    if (!done) addEventListener("mousemove", back, true);
+  }, 300);
 
   return {
     over: (on) => card.classList.toggle("over", on),
     into: (folder) => {
       const pic = iconOf(folder);
       leave((pic || folder).getBoundingClientRect());
-      if (!quiet) pic?.animate([{ transform: "none" }, { transform: "scale(1.35)" }, { transform: "none" }], { duration: 320, delay: 120, easing: "ease-out" });
+      if (!quiet)
+        pic?.animate([{ transform: "none" }, { transform: "scale(1.35)" }, { transform: "none" }], {
+          duration: 320,
+          delay: 120,
+          easing: "ease-out",
+        });
     },
   };
 }

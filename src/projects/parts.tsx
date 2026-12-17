@@ -11,11 +11,29 @@ import type { ChatRun, ProjectSummary } from "../../shared/projects";
  *  It always takes the same room, so names line up. */
 export function RunMark({ run, unread }: { run?: ChatRun; unread?: boolean }) {
   const { t } = useTranslation("common");
-  const s = run?.state || "idle", doing = run?.doing;
-  const why = s === "working" ? (doing ? t("runMark.workingOn", { doing }) : t("runMark.working")) : s === "waiting" ? doing || t("runMark.waiting")
-    : s === "error" ? (doing ? t("runMark.errorWith", { doing }) : t("runMark.error")) : unread ? t("runMark.unread") : "";
+  const s = run?.state || "idle",
+    doing = run?.doing;
+  const why =
+    s === "working"
+      ? doing
+        ? t("runMark.workingOn", { doing })
+        : t("runMark.working")
+      : s === "waiting"
+        ? doing || t("runMark.waiting")
+        : s === "error"
+          ? doing
+            ? t("runMark.errorWith", { doing })
+            : t("runMark.error")
+          : unread
+            ? t("runMark.unread")
+            : "";
   return (
-    <span className={`row-mark ${s}${s === "idle" && unread ? " unread" : ""}`} title={why || undefined} role={why ? "img" : undefined} aria-label={why || undefined}>
+    <span
+      className={`row-mark ${s}${s === "idle" && unread ? " unread" : ""}`}
+      title={why || undefined}
+      role={why ? "img" : undefined}
+      aria-label={why || undefined}
+    >
       {s === "working" ? <LoaderCircle className="spin" /> : (s !== "idle" || unread) && <i />}
     </span>
   );
@@ -26,11 +44,17 @@ type PChat = ProjectSummary["chats"][number];
  *  help it, and the ones those started (`of`). */
 export function helpersOf(p: ProjectSummary) {
   const by = new Map(p.chats.map((c) => [c.id, c]));
-  const top = (c: PChat): PChat => { let at = c; for (let i = 0; i < 8 && at.startedBy && by.has(at.startedBy); i++) at = by.get(at.startedBy)!; return at; };
-  const own: PChat[] = [], of = new Map<string, PChat[]>();
+  const top = (c: PChat): PChat => {
+    let at = c;
+    for (let i = 0; i < 8 && at.startedBy && by.has(at.startedBy); i++) at = by.get(at.startedBy)!;
+    return at;
+  };
+  const own: PChat[] = [],
+    of = new Map<string, PChat[]>();
   for (const c of p.chats) {
     const t = top(c);
-    if (t === c) own.push(c); else of.set(t.id, [...(of.get(t.id) || []), c]);
+    if (t === c) own.push(c);
+    else of.set(t.id, [...(of.get(t.id) || []), c]);
   }
   return { own, of, top: (id: string) => (by.has(id) ? top(by.get(id)!).id : id) };
 }

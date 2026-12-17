@@ -47,7 +47,8 @@ const RATE = 16000;
  *  seconds of sound) at half the work, and sixteen are slower. */
 const THREADS = 4;
 /** A recording ends by itself after this long, and is forgotten when no sound came for this long. */
-const MOST_SECONDS = 600, QUIET_MS = 30_000;
+const MOST_SECONDS = 600,
+  QUIET_MS = 30_000;
 /** The model's thread is let go after this long without a recording (it holds a few hundred MB). */
 const IDLE_MS = 10 * 60_000;
 
@@ -215,39 +216,89 @@ export const ENGINE_SIZE = typeof __VOICE_ENGINE_SIZE__ === "number" ? __VOICE_E
 const WIN = process.platform === "win32";
 /** The engine's asset in this version's release (ARCHMARSHAL_VOICE_URL: from elsewhere, to try it). */
 const engineUrl = () => {
-  const plat = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform as string] || process.platform, arch = process.arch === "arm64" ? "arm64" : "x64";
-  return process.env.ARCHMARSHAL_VOICE_URL || `https://github.com/${REPO}/releases/download/v${VERSION}/Archmarshal-${VERSION}-${plat}-${arch}-voice.${WIN ? "zip" : "tar.gz"}`;
+  const plat = { win32: "windows", darwin: "macos", linux: "linux" }[process.platform as string] || process.platform,
+    arch = process.arch === "arm64" ? "arm64" : "x64";
+  return (
+    process.env.ARCHMARSHAL_VOICE_URL ||
+    `https://github.com/${REPO}/releases/download/v${VERSION}/Archmarshal-${VERSION}-${plat}-${arch}-voice.${WIN ? "zip" : "tar.gz"}`
+  );
 };
-const readJson = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
-export const engineHere = () => !PACKAGED || (!!ENGINE_ID && readJson(path.join(ENGINE_DIR, "engine.json"))?.id === ENGINE_ID);
+const readJson = (file: string): any => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+};
+export const engineHere = () =>
+  !PACKAGED || (!!ENGINE_ID && readJson(path.join(ENGINE_DIR, "engine.json"))?.id === ENGINE_ID);
 /** Others that run on the engine (reading aloud, speak.ts): the engine stays while one of them has its files, their
  *  threads are let go before it's replaced, and only one fetches it at a time. */
 export const engineUsers: { here: () => boolean; letGo: () => void; fetchingEngine: () => boolean }[] = [];
-export const fetchingEngine = () => (download?.stage === "engine" && !download.error) || engineUsers.some((u) => u.fetchingEngine());
+export const fetchingEngine = () =>
+  (download?.stage === "engine" && !download.error) || engineUsers.some((u) => u.fetchingEngine());
 
 /** A model's files and their sizes (the size shows before the download, and says a file is whole). */
-interface Model { dir: string; url: string; files: [string, number][] }
+interface Model {
+  dir: string;
+  url: string;
+  files: [string, number][];
+}
 const MODELS_DIR = path.join(VOICE, "models");
 const MODELS: Record<VoiceEngine, Model> = {
   whisper: {
-    dir: path.join(MODELS_DIR, ...VOICE_MODEL.split("/")), url: `https://huggingface.co/${VOICE_MODEL}/resolve/main/`,
-    files: [["config.json", 2243], ["generation_config.json", 3832], ["preprocessor_config.json", 339], ["tokenizer.json", 2480466], ["tokenizer_config.json", 282682], ["onnx/encoder_model.onnx", 82468078], ["onnx/decoder_model_merged.onnx", 208521528]],
+    dir: path.join(MODELS_DIR, ...VOICE_MODEL.split("/")),
+    url: `https://huggingface.co/${VOICE_MODEL}/resolve/main/`,
+    files: [
+      ["config.json", 2243],
+      ["generation_config.json", 3832],
+      ["preprocessor_config.json", 339],
+      ["tokenizer.json", 2480466],
+      ["tokenizer_config.json", 282682],
+      ["onnx/encoder_model.onnx", 82468078],
+      ["onnx/decoder_model_merged.onnx", 208521528],
+    ],
   },
   parakeet: {
-    dir: path.join(VOICE, "parakeet"), url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/",
-    files: [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["decoder_joint-model.int8.onnx", 18202004], ["encoder-model.int8.onnx", 652183999]],
+    dir: path.join(VOICE, "parakeet"),
+    url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/",
+    files: [
+      ["nemo128.onnx", 139764],
+      ["vocab.txt", 93939],
+      ["decoder_joint-model.int8.onnx", 18202004],
+      ["encoder-model.int8.onnx", 652183999],
+    ],
   },
   // (At the revision that was measured here: its files' sizes say a download is whole.)
   ultra: {
-    dir: path.join(VOICE, "parakeet-ultra"), url: "https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx/resolve/a5d45d5a3e5808d88530630d9a8f0582fa1654b9/",
-    files: [["nemo128.onnx", 139764], ["vocab.txt", 93939], ["int8/decoder_joint-model.int8.onnx", 18203490], ["int8/encoder-model.int8.onnx", 649431593]],
+    dir: path.join(VOICE, "parakeet-ultra"),
+    url: "https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx/resolve/a5d45d5a3e5808d88530630d9a8f0582fa1654b9/",
+    files: [
+      ["nemo128.onnx", 139764],
+      ["vocab.txt", 93939],
+      ["int8/decoder_joint-model.int8.onnx", 18203490],
+      ["int8/encoder-model.int8.onnx", 649431593],
+    ],
   },
 };
 const sizeOf = (m: VoiceEngine) => MODELS[m].files.reduce((a, [, n]) => a + n, 0);
-const here = (m: VoiceEngine) => MODELS[m].files.every(([f, n]) => { try { return fs.statSync(path.join(MODELS[m].dir, f)).size === n; } catch { return false; } });
+const here = (m: VoiceEngine) =>
+  MODELS[m].files.every(([f, n]) => {
+    try {
+      return fs.statSync(path.join(MODELS[m].dir, f)).size === n;
+    } catch {
+      return false;
+    }
+  });
 const ENGINE_FILE = path.join(VOICE, "engine.json");
-const chosen = (): VoiceEngine => { const e = readJson(ENGINE_FILE)?.engine; return isEngine(e) ? e : "whisper"; };
-const choose = (m: VoiceEngine) => { fs.mkdirSync(VOICE, { recursive: true }); fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: m })); };
+const chosen = (): VoiceEngine => {
+  const e = readJson(ENGINE_FILE)?.engine;
+  return isEngine(e) ? e : "whisper";
+};
+const choose = (m: VoiceEngine) => {
+  fs.mkdirSync(VOICE, { recursive: true });
+  fs.writeFileSync(ENGINE_FILE, JSON.stringify({ engine: m }));
+};
 /** The model used: the one chosen when it's here, else the best other one that is; null: voice input isn't set up. */
 const engine = (): VoiceEngine | null => {
   if (!engineHere()) return null;
@@ -257,7 +308,14 @@ const engine = (): VoiceEngine | null => {
 const NOT_SET_UP = "Voice input needs a download first: pick a model under Settings → Voice.";
 
 /** The download under way (one at a time): for which model, and whether it's at the engine or the model's files. */
-let download: { model: VoiceEngine; stage: "engine" | "model"; received: number; total: number; error?: string; stop?: AbortController } | null = null;
+let download: {
+  model: VoiceEngine;
+  stage: "engine" | "model";
+  received: number;
+  total: number;
+  error?: string;
+  stop?: AbortController;
+} | null = null;
 
 /** Writes a response's body to a file, counting what came. */
 export async function save(res: Response, file: string, count: (n: number) => void) {
@@ -267,29 +325,43 @@ export async function save(res: Response, file: string, count: (n: number) => vo
       if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
       count(chunk.length);
     }
-  } finally { await new Promise((r) => out.end(r)); }
+  } finally {
+    await new Promise((r) => out.end(r));
+  }
 }
 
 /** The engine: its archive, unpacked beside where it goes, then put in place of the one there was. */
 export async function fetchEngine(d: { stage: string; received: number; total: number }, signal: AbortSignal) {
   Object.assign(d, { stage: "engine", received: 0, total: ENGINE_SIZE });
   const res = await fetch(engineUrl(), { redirect: "follow", signal });
-  if (!res.ok || !res.body) throw new Error(res.status === 404 ? `This version's voice engine isn't on GitHub (${VERSION}).` : `GitHub answered HTTP ${res.status} for the voice engine.`);
+  if (!res.ok || !res.body)
+    throw new Error(
+      res.status === 404
+        ? `This version's voice engine isn't on GitHub (${VERSION}).`
+        : `GitHub answered HTTP ${res.status} for the voice engine.`,
+    );
   d.total = Number(res.headers.get("content-length")) || ENGINE_SIZE;
-  const archive = path.join(VOICE, `engine-download.${WIN ? "zip" : "tar.gz"}`), fresh = path.join(VOICE, "engine-new");
+  const archive = path.join(VOICE, `engine-download.${WIN ? "zip" : "tar.gz"}`),
+    fresh = path.join(VOICE, "engine-new");
   fs.mkdirSync(VOICE, { recursive: true });
   fs.rmSync(fresh, { recursive: true, force: true });
   try {
-    await save(res, archive, (n) => { d.received += n; });
-    if (d.total && fs.statSync(archive).size !== d.total) throw new Error("The voice engine came incomplete. Try again.");
+    await save(res, archive, (n) => {
+      d.received += n;
+    });
+    if (d.total && fs.statSync(archive).size !== d.total)
+      throw new Error("The voice engine came incomplete. Try again.");
     fs.mkdirSync(fresh);
     await new Promise<void>((resolve, reject) => {
       // (Windows' own tar reads zips.)
       const tar = WIN ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
-      execFile(tar, [WIN ? "-xf" : "-xzf", archive, "-C", fresh], { windowsHide: true, timeout: 5 * 60e3 }, (e) => (e ? reject(new Error(`The voice engine couldn't be unpacked: ${e.message}`)) : resolve()));
+      execFile(tar, [WIN ? "-xf" : "-xzf", archive, "-C", fresh], { windowsHide: true, timeout: 5 * 60e3 }, (e) =>
+        e ? reject(new Error(`The voice engine couldn't be unpacked: ${e.message}`)) : resolve(),
+      );
     });
     const unpacked = path.join(fresh, "voice");
-    if (readJson(path.join(unpacked, "engine.json"))?.id !== ENGINE_ID) throw new Error("The voice engine that came isn't the one this version needs.");
+    if (readJson(path.join(unpacked, "engine.json"))?.id !== ENGINE_ID)
+      throw new Error("The voice engine that came isn't the one this version needs.");
     letGo();
     for (const u of engineUsers) u.letGo();
     fs.rmSync(ENGINE_DIR, { recursive: true, force: true });
@@ -307,11 +379,16 @@ async function fetchModel(m: VoiceEngine, d: NonNullable<typeof download>, signa
   for (const [f, size] of files) {
     const file = path.join(dir, f);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    if (fs.existsSync(file) && fs.statSync(file).size === size) { d.received += size; continue; }
+    if (fs.existsSync(file) && fs.statSync(file).size === size) {
+      d.received += size;
+      continue;
+    }
     const res = await fetch(url + f, { redirect: "follow", signal });
     if (!res.ok || !res.body) throw new Error(`huggingface.co answered HTTP ${res.status} for ${f}.`);
     const part = `${file}.part`;
-    await save(res, part, (n) => { d.received += n; });
+    await save(res, part, (n) => {
+      d.received += n;
+    });
     if (fs.statSync(part).size !== size) throw new Error(`${f} came incomplete. Try again.`);
     fs.renameSync(part, file);
   }
@@ -330,44 +407,82 @@ async function fetchVoice(m: VoiceEngine) {
     choose(m);
     letGo();
   } catch (e) {
-    const why = stop.signal.aborted ? "" : (e as Error).name === "TypeError" ? `${d.stage === "engine" ? "github.com" : "huggingface.co"} couldn't be reached. Are you online?` : (e as Error).message;
+    const why = stop.signal.aborted
+      ? ""
+      : (e as Error).name === "TypeError"
+        ? `${d.stage === "engine" ? "github.com" : "huggingface.co"} couldn't be reached. Are you online?`
+        : (e as Error).message;
     if (download === d) download = why ? { ...d, stop: undefined, error: why } : null;
   }
 }
 
 /** Removes a model's files; with none left, the engine goes too (nothing of voice input stays). */
 function remove(m: VoiceEngine) {
-  if (download?.model === m) { download.stop?.abort(); download = null; }
+  if (download?.model === m) {
+    download.stop?.abort();
+    download = null;
+  }
   if (engine() === m || !engine()) letGo();
   if (!sessions.size || threadEngine !== m) fs.rmSync(MODELS[m].dir, { recursive: true, force: true });
   engineUnused();
 }
 /** With nothing that runs on it downloaded any more (no model of voice input's, nor reading aloud's), the engine goes too. */
 export function engineUnused() {
-  if (PACKAGED && !ENGINES.some(here) && !sessions.size && !engineUsers.some((u) => u.here())) { letGo(); fs.rmSync(ENGINE_DIR, { recursive: true, force: true }); }
+  if (PACKAGED && !ENGINES.some(here) && !sessions.size && !engineUsers.some((u) => u.here())) {
+    letGo();
+    fs.rmSync(ENGINE_DIR, { recursive: true, force: true });
+  }
 }
 
 /** What Settings → Voice input shows. */
 const engines = () => ({
-  engine: engine(), chosen: chosen(), available: !!engine(),
+  engine: engine(),
+  chosen: chosen(),
+  available: !!engine(),
   voiceEngine: { installed: engineHere(), size: ENGINE_SIZE, bundled: !PACKAGED },
   whisper: { installed: here("whisper"), size: sizeOf("whisper") },
   parakeet: { installed: here("parakeet"), size: sizeOf("parakeet") },
   ultra: { installed: here("ultra"), size: sizeOf("ultra") },
-  ...(download ? { download: { model: download.model, stage: download.stage, received: download.received, total: download.total, ...(download.error ? { error: download.error } : {}) } } : {}),
+  ...(download
+    ? {
+        download: {
+          model: download.model,
+          stage: download.stage,
+          received: download.received,
+          total: download.total,
+          ...(download.error ? { error: download.error } : {}),
+        },
+      }
+    : {}),
 });
 
 /** The model's thread is let go (another engine was chosen, or its files go): the next recording starts the right one. */
-function letGo() { if (thread && !sessions.size) { const w = thread; thread = null; ready = false; void w.terminate(); } }
+function letGo() {
+  if (thread && !sessions.size) {
+    const w = thread;
+    thread = null;
+    ready = false;
+    void w.terminate();
+  }
+}
 
-let thread: Worker | null = null, threadEngine: VoiceEngine = "whisper", ready = false, loading: number | null = null, runs = 0, idleTimer: NodeJS.Timeout | undefined;
-const asked = new Map<number, { done: (r: { text: string; language: string; ms: number }) => void; fail: (e: Error) => void }>();
+let thread: Worker | null = null,
+  threadEngine: VoiceEngine = "whisper",
+  ready = false,
+  loading: number | null = null,
+  runs = 0,
+  idleTimer: NodeJS.Timeout | undefined;
+const asked = new Map<
+  number,
+  { done: (r: { text: string; language: string; ms: number }) => void; fail: (e: Error) => void }
+>();
 
 /** Where the engine's two libraries are: the downloaded engine's (its small modules that hand them on), or this
  *  folder's node_modules for a copy run from its folder. */
-export const lib = (name: "transformers" | "ort") => (PACKAGED
-  ? pathToFileURL(path.join(ENGINE_DIR, `${name}.mjs`)).href
-  : import.meta.resolve(name === "ort" ? "onnxruntime-node" : "@huggingface/transformers"));
+export const lib = (name: "transformers" | "ort") =>
+  PACKAGED
+    ? pathToFileURL(path.join(ENGINE_DIR, `${name}.mjs`)).href
+    : import.meta.resolve(name === "ort" ? "onnxruntime-node" : "@huggingface/transformers");
 
 /** The model's thread (started when it isn't there). Throws when voice input isn't set up. */
 function model(): Worker {
@@ -375,14 +490,38 @@ function model(): Worker {
   if (!use) throw new Error(NOT_SET_UP);
   if (thread && threadEngine === use) return thread;
   // (Another engine was chosen since: the old thread makes way.)
-  if (thread) { const old = thread; thread = null; ready = false; void old.terminate(); }
+  if (thread) {
+    const old = thread;
+    thread = null;
+    ready = false;
+    void old.terminate();
+  }
   threadEngine = use;
   const w = isParakeet(use)
-    ? new Worker(PARAKEET_THREAD, { eval: true, workerData: { ort: lib("ort"), dir: MODELS[use].dir, threads: THREADS, encoder: MODELS[use].files[3][0], decoder: MODELS[use].files[2][0] } })
-    : new Worker(THREAD, { eval: true, workerData: { lib: lib("transformers"), models: `${MODELS_DIR}${path.sep}`, model: VOICE_MODEL, threads: THREADS } });
+    ? new Worker(PARAKEET_THREAD, {
+        eval: true,
+        workerData: {
+          ort: lib("ort"),
+          dir: MODELS[use].dir,
+          threads: THREADS,
+          encoder: MODELS[use].files[3][0],
+          decoder: MODELS[use].files[2][0],
+        },
+      })
+    : new Worker(THREAD, {
+        eval: true,
+        workerData: {
+          lib: lib("transformers"),
+          models: `${MODELS_DIR}${path.sep}`,
+          model: VOICE_MODEL,
+          threads: THREADS,
+        },
+      });
   const lost = (why: string) => {
     if (thread !== w) return;
-    thread = null; ready = false; loading = null;
+    thread = null;
+    ready = false;
+    loading = null;
     for (const a of asked.values()) a.fail(new Error(why));
     asked.clear();
     for (const s of sessions.values()) tell(s, { error: why });
@@ -394,11 +533,22 @@ function model(): Worker {
       if (now >= 1 || now === loading) return;
       loading = now;
       for (const s of sessions.values()) tell(s, { loading });
-    }
-    else if (m.type === "ready") { const fetched = loading !== null; ready = true; loading = null; for (const s of sessions.values()) { if (fetched) tell(s, { loading: 1 }); void pass(s); } }
-    else if (m.type === "text") { asked.get(m.id)?.done(m); asked.delete(m.id); }
-    else if (m.type === "error" && m.id !== undefined) { asked.get(m.id)?.fail(new Error(m.error)); asked.delete(m.id); }
-    else if (m.type === "error") lost(`The speech model couldn't be loaded: ${m.error}. Downloading it again under Settings → Voice may help.`);
+    } else if (m.type === "ready") {
+      const fetched = loading !== null;
+      ready = true;
+      loading = null;
+      for (const s of sessions.values()) {
+        if (fetched) tell(s, { loading: 1 });
+        void pass(s);
+      }
+    } else if (m.type === "text") {
+      asked.get(m.id)?.done(m);
+      asked.delete(m.id);
+    } else if (m.type === "error" && m.id !== undefined) {
+      asked.get(m.id)?.fail(new Error(m.error));
+      asked.delete(m.id);
+    } else if (m.type === "error")
+      lost(`The speech model couldn't be loaded: ${m.error}. Downloading it again under Settings → Voice may help.`);
   });
   w.on("error", (e: Error) => lost(`The speech model stopped: ${e.message}`));
   w.on("exit", () => lost("The speech model stopped."));
@@ -410,7 +560,8 @@ function model(): Worker {
 /** Turns a piece of sound into text (one after the other: the thread has a line). */
 function transcribe(audio: Float32Array, language?: string): Promise<{ text: string; language: string; ms: number }> {
   return new Promise((done, fail) => {
-    const id = ++runs, copy = audio.slice();
+    const id = ++runs,
+      copy = audio.slice();
     asked.set(id, { done, fail });
     model().postMessage({ type: "run", id, audio: copy, language }, [copy.buffer]);
   });
@@ -418,7 +569,14 @@ function transcribe(audio: Float32Array, language?: string): Promise<{ text: str
 
 function idleSoon() {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (!sessions.size && thread) { const w = thread; thread = null; ready = false; void w.terminate(); } }, IDLE_MS);
+  idleTimer = setTimeout(() => {
+    if (!sessions.size && thread) {
+      const w = thread;
+      thread = null;
+      ready = false;
+      void w.terminate();
+    }
+  }, IDLE_MS);
   idleTimer.unref();
 }
 
@@ -428,25 +586,52 @@ function idleSoon() {
 const FRAME = RATE / 50;
 /** A pause: this long without speech. A stretch is cut at one once that much more sound has come after it (so it's
  *  a pause and not the gap in "eight…y"), and never shorter than MIN_STRETCH. */
-const PAUSE_FRAMES = 18, MIN_STRETCH = RATE * 1.2;
+const PAUSE_FRAMES = 18,
+  MIN_STRETCH = RATE * 1.2;
 /** How often the tail is heard again: Parakeet is quick enough for four times a second, Whisper for two. */
 const everyMs = () => (isParakeet(threadEngine) ? 250 : 450);
 /** Someone who doesn't pause: past this long the tail is cut anyway, at its quietest place in the later part. */
 const LONG_TAIL = RATE * 14;
 
 interface Session {
-  id: string; audio: Float32Array; length: number; loud: number[];
+  id: string;
+  audio: Float32Array;
+  length: number;
+  loud: number[];
   /** The text that stays, where the tail begins (in samples), and the tail's text as last heard. */
-  settled: string; from: number; tail: string; language?: string; languageAt: number;
+  settled: string;
+  from: number;
+  tail: string;
+  language?: string;
+  languageAt: number;
   /** Where it was cut so far (pauses, in samples), and whether the last cut fell where there was no pause. */
-  cuts: number[]; forced: boolean;
-  busy: boolean; began: number; again?: NodeJS.Timeout; stopping: boolean; ended: boolean; upTo: number; pages: Set<http.ServerResponse>; last: string; at: number; timer?: NodeJS.Timeout;
+  cuts: number[];
+  forced: boolean;
+  busy: boolean;
+  began: number;
+  again?: NodeJS.Timeout;
+  stopping: boolean;
+  ended: boolean;
+  upTo: number;
+  pages: Set<http.ServerResponse>;
+  last: string;
+  at: number;
+  timer?: NodeJS.Timeout;
   /** Who waits for the pass that's under way to be through. */
   after: (() => void)[];
 }
 const sessions = new Map<string, Session>();
 
-function tell(s: Session, m: object) { const line = `data: ${JSON.stringify(m)}\n\n`; for (const res of s.pages) { try { res.write(line); } catch { s.pages.delete(res); } } }
+function tell(s: Session, m: object) {
+  const line = `data: ${JSON.stringify(m)}\n\n`;
+  for (const res of s.pages) {
+    try {
+      res.write(line);
+    } catch {
+      s.pages.delete(res);
+    }
+  }
+}
 /** What's been heard so far: the settled text and the tail, joined where they meet. */
 const sofar = (s: Session) => joinText(s.settled, s.tail, s.forced);
 function say(s: Session) {
@@ -461,16 +646,29 @@ function say(s: Session) {
  *  was, such speech was taken for silence and nothing was heard at all (measured: a sentence at -54 dBFS came back as
  *  "", at -48 dBFS half of it). */
 function speechLevel(s: Session): number {
-  const sorted = [...s.loud].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.1)] || 0, loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  const sorted = [...s.loud].sort((a, b) => a - b),
+    floor = sorted[Math.floor(sorted.length * 0.1)] || 0,
+    loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
   // (A recording that is nearly all speech, as conversation mode's are, from the first word to the last: its quietest
   // tenth is speech too, and three and a half times that would be louder than the speech itself.)
   return Math.max(0.0015, Math.min(floor * 3.5, loud * 0.25));
 }
 /** The first and last of frames a..b that are at `level` or above (null: none); with `low`, softer frames next to them
  *  (each within 0.3 s of what's kept) are taken in too. */
-export function speechFrames(loud: number[], a: number, b: number, level: number, low?: number): [number, number] | null {
-  let first = -1, last = -1;
-  for (let f = a; f < b; f++) if (loud[f] >= level) { if (first < 0) first = f; last = f; }
+export function speechFrames(
+  loud: number[],
+  a: number,
+  b: number,
+  level: number,
+  low?: number,
+): [number, number] | null {
+  let first = -1,
+    last = -1;
+  for (let f = a; f < b; f++)
+    if (loud[f] >= level) {
+      if (first < 0) first = f;
+      last = f;
+    }
   if (first < 0) return null;
   if (low !== undefined) {
     for (let f = first - 1; f >= a && f >= first - 15; f--) if (loud[f] >= low) first = f;
@@ -480,41 +678,66 @@ export function speechFrames(loud: number[], a: number, b: number, level: number
 }
 /** Softer than speech, but more than the room: a quiet first word ("yo", said under the breath), a soft ending. */
 function softLevel(s: Session): number {
-  const sorted = [...s.loud].sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.1)] || 0, loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  const sorted = [...s.loud].sort((a, b) => a - b),
+    floor = sorted[Math.floor(sorted.length * 0.1)] || 0,
+    loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
   return Math.max(0.0008, Math.min(floor * 2, loud * 0.06));
 }
 /** Where the tail can be cut: the middle of the last pause in it that has had time to be one, as a sample index (0:
  *  nowhere yet); and whether it had to be cut where there was no pause. */
 function cutAt(s: Session): [number, boolean] {
-  const level = speechLevel(s), first = Math.ceil(s.from / FRAME), last = Math.floor(s.length / FRAME);
-  let quiet = 0, best = 0;
+  const level = speechLevel(s),
+    first = Math.ceil(s.from / FRAME),
+    last = Math.floor(s.length / FRAME);
+  let quiet = 0,
+    best = 0;
   for (let f = first; f < last; f++) {
-    if (s.loud[f] < level) { quiet++; continue; }
+    if (s.loud[f] < level) {
+      quiet++;
+      continue;
+    }
     // (Speech again after a pause: the pause before it is one to cut at, if there's enough before it.)
-    if (quiet >= PAUSE_FRAMES) { const mid = (f - Math.floor(quiet / 2)) * FRAME; if (mid - s.from >= MIN_STRETCH) best = mid; }
+    if (quiet >= PAUSE_FRAMES) {
+      const mid = (f - Math.floor(quiet / 2)) * FRAME;
+      if (mid - s.from >= MIN_STRETCH) best = mid;
+    }
     quiet = 0;
   }
   // (A pause that is still going on, long enough by now.)
-  if (quiet >= PAUSE_FRAMES * 2) { const mid = (last - Math.floor(quiet / 2)) * FRAME; if (mid - s.from >= MIN_STRETCH) best = Math.max(best, mid); }
+  if (quiet >= PAUSE_FRAMES * 2) {
+    const mid = (last - Math.floor(quiet / 2)) * FRAME;
+    if (mid - s.from >= MIN_STRETCH) best = Math.max(best, mid);
+  }
   if (best) return [best, false];
   if (s.length - s.from < LONG_TAIL) return [0, false];
   // No pause in a long while: the quietest quarter second between 8 and 12 seconds in.
-  let at = 0, least = Infinity;
-  for (let f = first + 400; f < first + 600 && f + 12 < last; f++) { let sum = 0; for (let k = 0; k < 12; k++) sum += s.loud[f + k]; if (sum < least) { least = sum; at = (f + 6) * FRAME; } }
+  let at = 0,
+    least = Infinity;
+  for (let f = first + 400; f < first + 600 && f + 12 < last; f++) {
+    let sum = 0;
+    for (let k = 0; k < 12; k++) sum += s.loud[f + k];
+    if (sum < least) {
+      least = sum;
+      at = (f + 6) * FRAME;
+    }
+  }
   return [at, true];
 }
 /** Whether anything is said in a stretch (silence given to Whisper comes back as words it made up). */
 function spoken(s: Session, from: number, to: number): boolean {
   const level = speechLevel(s);
   let n = 0;
-  for (let f = Math.floor(from / FRAME); f < Math.floor(to / FRAME); f++) if (s.loud[f] >= level && ++n >= 6) return true;
+  for (let f = Math.floor(from / FRAME); f < Math.floor(to / FRAME); f++)
+    if (s.loud[f] >= level && ++n >= 6) return true;
   return false;
 }
 /** The part of a stretch that has speech in it, with a little room on each side. Parakeet gives nothing at all for a
  *  short phrase in a stretch that is mostly quiet ("I was thinking about, and" with a second of silence around it,
  *  measured: ""), which is what a pause in the middle of something said leaves on either side of a cut. */
 function voiced(s: Session, from: number, to: number, before = 15, after = 18, soft = false): [number, number] {
-  const a = Math.floor(from / FRAME), b = Math.floor(to / FRAME), got = speechFrames(s.loud, a, b, speechLevel(s), soft ? softLevel(s) : undefined);
+  const a = Math.floor(from / FRAME),
+    b = Math.floor(to / FRAME),
+    got = speechFrames(s.loud, a, b, speechLevel(s), soft ? softLevel(s) : undefined);
   if (!got) return [from, to];
   const [first, last] = got;
   return [Math.max(from, (first - before) * FRAME), Math.min(to, (last + after) * FRAME)];
@@ -527,14 +750,20 @@ const lost = (text: string) => /(.{1,6}?)\1{5,}/.test(text);
 async function pass(s: Session): Promise<void> {
   if (s.busy || s.ended || !ready) return;
   // (Stopped: what's left is heard as one piece, pauses or not.)
-  const [cut, forced] = s.stopping ? [0, false] : cutAt(s), end = s.length;
+  const [cut, forced] = s.stopping ? [0, false] : cutAt(s),
+    end = s.length;
   // (Nothing new since the last pass, and nothing to settle.)
   if (!cut && end - s.upTo < RATE * 0.3 && !s.stopping) return;
   if (!cut && end - s.from < RATE * 0.6 && !s.stopping) return;
   // (The tail is heard again twice a second at most: more would only keep the processor busy.)
   const wait = cut || s.stopping ? 0 : s.began + everyMs() - Date.now();
-  if (wait > 0) { clearTimeout(s.again); s.again = setTimeout(() => void pass(s), wait); return; }
-  s.busy = true; s.began = Date.now();
+  if (wait > 0) {
+    clearTimeout(s.again);
+    s.again = setTimeout(() => void pass(s), wait);
+    return;
+  }
+  s.busy = true;
+  s.began = Date.now();
   const to = cut || end;
   try {
     let text = "";
@@ -543,20 +772,36 @@ async function pass(s: Session): Promise<void> {
       const sure = s.language && (s.languageAt >= RATE * 4 || to - s.from < RATE * 4);
       const [a, b] = voiced(s, Math.max(0, s.from - RATE * 0.1), to);
       const r = await transcribe(s.audio.subarray(a, b), sure ? s.language : undefined);
-      if (!sure) { s.language = r.language; s.languageAt = to - s.from; }
+      if (!sure) {
+        s.language = r.language;
+        s.languageAt = to - s.from;
+      }
       // (PORTAL_VOICE_LOG=1: how long each pass took, to compare the engines.)
-      if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard ${((to - s.from) / RATE).toFixed(1)} s in ${r.ms} ms${cut ? " (settled)" : ""}: ${JSON.stringify(r.text)}`);
+      if (process.env.PORTAL_VOICE_LOG)
+        console.log(
+          `voice: ${threadEngine} heard ${((to - s.from) / RATE).toFixed(1)} s in ${r.ms} ms${cut ? " (settled)" : ""}: ${JSON.stringify(r.text)}`,
+        );
       text = lost(r.text) ? (cut ? "" : s.tail) : r.text;
       // (Words don't go away: Parakeet now and then hears nothing at all in a stretch it heard words in a moment ago,
       // a little shorter (measured: "In which app I am right now." for 1.7 s of it, "" for 2.2 s). The words stay.)
       if (!text.trim() && s.tail.trim()) text = s.tail;
     }
     if (s.ended) return;
-    if (cut) { s.settled = joinText(s.settled, text, s.forced); s.from = cut; s.cuts.push(cut); s.forced = forced; s.tail = ""; s.upTo = Math.max(s.upTo, cut); }
-    else { s.tail = text; s.upTo = end; }
+    if (cut) {
+      s.settled = joinText(s.settled, text, s.forced);
+      s.from = cut;
+      s.cuts.push(cut);
+      s.forced = forced;
+      s.tail = "";
+      s.upTo = Math.max(s.upTo, cut);
+    } else {
+      s.tail = text;
+      s.upTo = end;
+    }
     say(s);
-  } catch (e) { tell(s, { error: (e as Error).message }); }
-  finally {
+  } catch (e) {
+    tell(s, { error: (e as Error).message });
+  } finally {
     s.busy = false;
     for (const f of s.after.splice(0)) f();
   }
@@ -570,33 +815,73 @@ async function pass(s: Session): Promise<void> {
 // and the person's own list (Settings → Voice input, kept in data/voice/words.json).
 
 const WORDS_FILE = path.join(VOICE, "words.json");
-const ownWords = (): string[] => { const w = readJson(WORDS_FILE)?.words; return Array.isArray(w) ? w.filter((x: unknown) => typeof x === "string" && x.trim()).map((x: string) => x.trim()) : []; };
-const BUILT_IN: KnownName[] = [{ word: "Archmarshal" }, { word: "Strata" }, { word: "Ollama" }, { word: "Parakeet" }, { word: "Supertonic" }, { word: "Quartermaster" }, { word: "GitHub" }, { word: "Qwen", model: true }];
+const ownWords = (): string[] => {
+  const w = readJson(WORDS_FILE)?.words;
+  return Array.isArray(w)
+    ? w.filter((x: unknown) => typeof x === "string" && x.trim()).map((x: string) => x.trim())
+    : [];
+};
+const BUILT_IN: KnownName[] = [
+  { word: "Archmarshal" },
+  { word: "Strata" },
+  { word: "Ollama" },
+  { word: "Parakeet" },
+  { word: "Supertonic" },
+  { word: "Quartermaster" },
+  { word: "GitHub" },
+  { word: "Qwen", model: true },
+];
 /** Words in models' names that are plain words, not names. */
-const PLAIN = /^(Default|Latest|Preview|Instruct|Chat|Mini|Nano|Flash|Lite|Pro|Plus|Max|Turbo|Model|Thinking|Reasoning|Coder|Code|Vision|Base|Large|Small|Medium|Recommended|Fast|Experimental|Free|Online|Local)$/;
+const PLAIN =
+  /^(Default|Latest|Preview|Instruct|Chat|Mini|Nano|Flash|Lite|Pro|Plus|Max|Turbo|Model|Thinking|Reasoning|Coder|Code|Vision|Base|Large|Small|Medium|Recommended|Fast|Experimental|Free|Online|Local)$/;
 /** The names gathered from the apps, the projects and the models (a minute old at most; gathered while it listens). */
-let gathered: { at: number; names: KnownName[] } = { at: 0, names: [] }, gathering = false;
+let gathered: { at: number; names: KnownName[] } = { at: 0, names: [] },
+  gathering = false;
 async function gather() {
   if (gathering || Date.now() - gathered.at < 60_000) return;
   gathering = true;
   try {
     const names: KnownName[] = [];
-    const [{ liveApps }, { projectList }, { listModels }] = await Promise.all([import("./apps/registry"), import("./projects"), import("./ai")]);
+    const [{ liveApps }, { projectList }, { listModels }] = await Promise.all([
+      import("./apps/registry"),
+      import("./projects"),
+      import("./ai"),
+    ]);
     for (const a of await liveApps().catch(() => [])) names.push({ word: a.name });
-    for (const p of (() => { try { return projectList(); } catch { return []; } })()) names.push({ word: p.name });
+    for (const p of (() => {
+      try {
+        return projectList();
+      } catch {
+        return [];
+      }
+    })())
+      names.push({ word: p.name });
     // A model's name, by the words in it that are names ("Qwen3.6 27B" → Qwen; "Claude Opus 4.5" → Claude, Opus).
-    const models = await Promise.race([listModels().then((l) => l.models).catch(() => []), new Promise<[]>((r) => setTimeout(() => r([]), 5000))]);
-    for (const m of models) for (const w of m.name.match(/\p{Lu}[\p{L}]{2,}/gu) || []) if (!PLAIN.test(w)) names.push({ word: w, model: true });
+    const models = await Promise.race([
+      listModels()
+        .then((l) => l.models)
+        .catch(() => []),
+      new Promise<[]>((r) => setTimeout(() => r([]), 5000)),
+    ]);
+    for (const m of models)
+      for (const w of m.name.match(/\p{Lu}[\p{L}]{2,}/gu) || [])
+        if (!PLAIN.test(w)) names.push({ word: w, model: true });
     gathered = { at: Date.now(), names };
-  } catch { /* the built-in ones and the person's own then */ } finally { gathering = false; }
+  } catch {
+    /* the built-in ones and the person's own then */
+  } finally {
+    gathering = false;
+  }
 }
 /** Every name it knows, each once (a name that is also a word of a model's is a model's). */
 export function knownNames(): KnownName[] {
   const by = new Map<string, KnownName>();
   for (const n of [...BUILT_IN, ...ownWords().map((word): KnownName => ({ word })), ...gathered.names]) {
-    const k = n.word.toLowerCase(), had = by.get(k);
+    const k = n.word.toLowerCase(),
+      had = by.get(k);
     // (One word each: a name of several words, "Finance module", is heard right as its words are.)
-    if (n.word.length >= 3 && n.word.length <= 40 && !/\s/.test(n.word)) by.set(k, { word: had?.word || n.word, model: had?.model || n.model });
+    if (n.word.length >= 3 && n.word.length <= 40 && !/\s/.test(n.word))
+      by.set(k, { word: had?.word || n.word, model: had?.model || n.model });
   }
   return [...by.values()];
 }
@@ -617,29 +902,42 @@ async function whole(s: Session): Promise<string | null> {
     // short phrases, "Wait.", "Yo, are you here?", "Bist du da?", German-accented: with half a second on either side,
     // as it was, 30% of the words wrong and 26 phrases heard as nothing at all; like this 20% and one; Parakeet Ultra
     // 18% → 14%; and on the long sentences of the bench 6.3% → 4.6%, Ultra 4.2% → 3.9%).
-    const [a, b] = voiced(s, 0, s.length, 6, 10, true), most = wholeMost(), windows: [number, number, boolean][] = [];
+    const [a, b] = voiced(s, 0, s.length, 6, 10, true),
+      most = wholeMost(),
+      windows: [number, number, boolean][] = [];
     for (let from = a; from < b;) {
-      if (b - from <= most) { windows.push([from, b, false]); break; }
+      if (b - from <= most) {
+        windows.push([from, b, false]);
+        break;
+      }
       // The last pause that still fits, or else (nobody paused for a minute) as far as fits.
       const fits = s.cuts.filter((c) => c > from + RATE * 5 && c <= from + most);
       const to = fits.length ? fits[fits.length - 1] : from + most;
       windows.push([from, to, !fits.length]);
       from = to;
     }
-    let text = "", forced = false;
+    let text = "",
+      forced = false;
     for (const [from, to, cutHard] of windows) {
       if (s.ended) return null;
-      if (!spoken(s, from, to)) { forced = cutHard; continue; }
+      if (!spoken(s, from, to)) {
+        forced = cutHard;
+        continue;
+      }
       const r = await transcribe(s.audio.subarray(from, to), s.language);
       if (!s.language) s.language = r.language;
-      if (process.env.PORTAL_VOICE_LOG) console.log(`voice: ${threadEngine} heard all ${((to - from) / RATE).toFixed(1)} s in ${r.ms} ms: ${JSON.stringify(r.text)}`);
+      if (process.env.PORTAL_VOICE_LOG)
+        console.log(
+          `voice: ${threadEngine} heard all ${((to - from) / RATE).toFixed(1)} s in ${r.ms} ms: ${JSON.stringify(r.text)}`,
+        );
       if (lost(r.text)) return null;
       text = joinText(text, r.text, forced);
       forced = cutHard;
     }
     // (Nothing at all, or less than half the words, where words were heard while it was spoken: the pieces are the
     // text then.)
-    const count = (t: string) => t.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length, before = count(sofar(s));
+    const count = (t: string) => t.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length,
+      before = count(sofar(s));
     if (before && count(text) < (before >= 4 ? before / 2 : 1)) return null;
     return text;
   } finally {
@@ -650,9 +948,16 @@ async function whole(s: Session): Promise<string | null> {
 
 function drop(s: Session) {
   s.ended = true;
-  clearTimeout(s.timer); clearTimeout(s.again);
+  clearTimeout(s.timer);
+  clearTimeout(s.again);
   sessions.delete(s.id);
-  for (const res of s.pages) { try { res.end(); } catch { /* gone */ } }
+  for (const res of s.pages) {
+    try {
+      res.end();
+    } catch {
+      /* gone */
+    }
+  }
   s.pages.clear();
   for (const f of s.after.splice(0)) f();
   idleSoon();
@@ -662,22 +967,41 @@ function readRaw(req: http.IncomingMessage, most: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on("data", (c: Buffer) => { size += c.length; if (size > most) { reject(new Error("Too much at once")); req.destroy(); } else chunks.push(c); });
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > most) {
+        reject(new Error("Too much at once"));
+        req.destroy();
+      } else chunks.push(c);
+    });
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
 
 /** /api/voice and below. False: not one of them. */
-export async function handleVoice(method: string, p: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<boolean> {
-  const json = (status: number, b: unknown) => { res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(b)); };
+export async function handleVoice(
+  method: string,
+  p: string,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<boolean> {
+  const json = (status: number, b: unknown) => {
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(b));
+  };
   const rest = p.slice("/api/voice".length).split("/").filter(Boolean);
-  if (method === "GET" && !rest.length) { json(200, { model: VOICE_MODEL, ready, ...(loading !== null ? { loading } : {}), ...engines() }); return true; }
+  if (method === "GET" && !rest.length) {
+    json(200, { model: VOICE_MODEL, ready, ...(loading !== null ? { loading } : {}), ...engines() });
+    return true;
+  }
   // Settings → Voice input: which model, and each one's download (started, stopped, removed).
   if (rest[0] === "engine" && rest.length === 1 && method === "PUT") {
     const b = JSON.parse((await readRaw(req, 1000)).toString("utf8") || "{}");
     const m: VoiceEngine = isEngine(b.engine) ? b.engine : "whisper";
-    if (!here(m)) { json(400, { error: `Download ${NAMES[m]} first.` }); return true; }
+    if (!here(m)) {
+      json(400, { error: `Download ${NAMES[m]} first.` });
+      return true;
+    }
     choose(m);
     letGo();
     json(200, engines());
@@ -687,15 +1011,23 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     req.resume();
     const m: VoiceEngine = rest[0];
     if (method === "POST") {
-      if ((download && !download.error && download.model !== m) || engineUsers.some((u) => u.fetchingEngine())) { json(409, { error: "Another download is under way: wait for it, or stop it." }); return true; }
+      if ((download && !download.error && download.model !== m) || engineUsers.some((u) => u.fetchingEngine())) {
+        json(409, { error: "Another download is under way: wait for it, or stop it." });
+        return true;
+      }
       if (!download || download.error) void fetchVoice(m);
       json(200, engines());
       return true;
     }
     // (A download under way is stopped, and what's done of it stays for next time; a finished one is removed.)
     if (method === "DELETE") {
-      if (download?.model === m && !download.error) { download.stop?.abort(); download = null; }
-      else { if (download?.model === m) download = null; remove(m); }
+      if (download?.model === m && !download.error) {
+        download.stop?.abort();
+        download = null;
+      } else {
+        if (download?.model === m) download = null;
+        remove(m);
+      }
       json(200, engines());
       return true;
     }
@@ -704,53 +1036,121 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
   if (rest[0] === "words" && rest.length === 1 && (method === "GET" || method === "PUT")) {
     if (method === "PUT") {
       const b = JSON.parse((await readRaw(req, 20_000)).toString("utf8") || "{}");
-      const words = (Array.isArray(b.words) ? b.words : []).filter((w: unknown) => typeof w === "string").map((w: string) => w.trim()).filter(Boolean).slice(0, 300);
+      const words = (Array.isArray(b.words) ? b.words : [])
+        .filter((w: unknown) => typeof w === "string")
+        .map((w: string) => w.trim())
+        .filter(Boolean)
+        .slice(0, 300);
       fs.mkdirSync(VOICE, { recursive: true });
       fs.writeFileSync(WORDS_FILE, JSON.stringify({ words }));
     } else req.resume();
     await gather();
     const own = new Set(ownWords().map((w) => w.toLowerCase()));
-    json(200, { words: ownWords(), known: knownNames().filter((n) => !own.has(n.word.toLowerCase())).map((n) => n.word) });
+    json(200, {
+      words: ownWords(),
+      known: knownNames()
+        .filter((n) => !own.has(n.word.toLowerCase()))
+        .map((n) => n.word),
+    });
     return true;
   }
   // (The pointer is on the microphone: the model is got ready, so the first words don't wait for it.)
   if (method === "GET" && rest.length === 1 && rest[0] === "warm") {
-    if (!engine()) { json(200, { ready: false, available: false }); return true; }
-    clearTimeout(idleTimer); model(); idleSoon(); json(200, { ready, available: true }); return true;
+    if (!engine()) {
+      json(200, { ready: false, available: false });
+      return true;
+    }
+    clearTimeout(idleTimer);
+    model();
+    idleSoon();
+    json(200, { ready, available: true });
+    return true;
   }
   if (method === "POST" && rest.length === 1 && rest[0] === "start") {
     req.resume();
-    if (!engine()) { json(409, { error: NOT_SET_UP, setUp: true }); return true; }
+    if (!engine()) {
+      json(409, { error: NOT_SET_UP, setUp: true });
+      return true;
+    }
     // (One person, one microphone: a recording that was left behind makes way.)
     for (const old of [...sessions.values()]) if (Date.now() - old.at > 5000) drop(old);
-    const s: Session = { id: crypto.randomBytes(12).toString("hex"), audio: new Float32Array(RATE * 60), length: 0, loud: [], settled: "", from: 0, tail: "", languageAt: 0, cuts: [], forced: false, busy: false, began: 0, stopping: false, ended: false, upTo: 0, pages: new Set(), last: "", at: Date.now(), after: [] };
+    const s: Session = {
+      id: crypto.randomBytes(12).toString("hex"),
+      audio: new Float32Array(RATE * 60),
+      length: 0,
+      loud: [],
+      settled: "",
+      from: 0,
+      tail: "",
+      languageAt: 0,
+      cuts: [],
+      forced: false,
+      busy: false,
+      began: 0,
+      stopping: false,
+      ended: false,
+      upTo: 0,
+      pages: new Set(),
+      last: "",
+      at: Date.now(),
+      after: [],
+    };
     sessions.set(s.id, s);
     clearTimeout(idleTimer);
     void gather();
-    s.timer = setInterval(() => { if (Date.now() - s.at > QUIET_MS) drop(s); }, 5000);
+    s.timer = setInterval(() => {
+      if (Date.now() - s.at > QUIET_MS) drop(s);
+    }, 5000);
     model();
     json(200, { id: s.id, ready });
     return true;
   }
   const s = sessions.get(rest[0] || "");
-  if (!s || rest.length > 2) { if (rest.length) { req.resume(); json(404, { error: "That recording isn't there (any more)." }); return true; } return false; }
+  if (!s || rest.length > 2) {
+    if (rest.length) {
+      req.resume();
+      json(404, { error: "That recording isn't there (any more)." });
+      return true;
+    }
+    return false;
+  }
   if (method === "POST" && rest[1] === "audio") {
     const raw = await readRaw(req, RATE * 2 * 30);
     const n = Math.floor(raw.length / 2);
     // (After stop: the recording is being heard as a whole, and what comes now isn't part of it.)
-    if (s.stopping) { json(200, { ok: true }); return true; }
-    if (s.length + n > RATE * MOST_SECONDS) { json(413, { error: "That's as long as a recording can be." }); return true; }
-    if (s.length + n > s.audio.length) { const more = new Float32Array(Math.max(s.audio.length * 2, s.length + n)); more.set(s.audio.subarray(0, s.length)); s.audio = more; }
+    if (s.stopping) {
+      json(200, { ok: true });
+      return true;
+    }
+    if (s.length + n > RATE * MOST_SECONDS) {
+      json(413, { error: "That's as long as a recording can be." });
+      return true;
+    }
+    if (s.length + n > s.audio.length) {
+      const more = new Float32Array(Math.max(s.audio.length * 2, s.length + n));
+      more.set(s.audio.subarray(0, s.length));
+      s.audio = more;
+    }
     for (let i = 0; i < n; i++) s.audio[s.length + i] = raw.readInt16LE(i * 2) / 32768;
-    s.length += n; s.at = Date.now();
+    s.length += n;
+    s.at = Date.now();
     // How loud each whole 20 ms of it is.
-    for (let f = s.loud.length; (f + 1) * FRAME <= s.length; f++) { let sum = 0; for (let i = f * FRAME; i < (f + 1) * FRAME; i++) sum += s.audio[i] * s.audio[i]; s.loud.push(Math.sqrt(sum / FRAME)); }
+    for (let f = s.loud.length; (f + 1) * FRAME <= s.length; f++) {
+      let sum = 0;
+      for (let i = f * FRAME; i < (f + 1) * FRAME; i++) sum += s.audio[i] * s.audio[i];
+      s.loud.push(Math.sqrt(sum / FRAME));
+    }
     json(200, { ok: true });
     void pass(s);
     return true;
   }
   if (method === "GET" && rest[1] === "text") {
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
     res.write(loading !== null ? `data: ${JSON.stringify({ loading })}\n\n` : ": listening\n\n");
     if (s.last) res.write(`data: ${JSON.stringify({ text: sofar(s), settled: s.settled })}\n\n`);
     s.pages.add(res);
@@ -764,7 +1164,14 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     if (s.busy) await new Promise<void>((done) => s.after.push(done));
     if (!s.ended && !ready && s.length > RATE * 0.3) {
       // (Stopped before the model was there, the first time: waited for, since there's no text at all yet.)
-      await new Promise<void>((done) => { const t = setInterval(() => { if (ready || s.ended || !thread) { clearInterval(t); done(); } }, 100); });
+      await new Promise<void>((done) => {
+        const t = setInterval(() => {
+          if (ready || s.ended || !thread) {
+            clearInterval(t);
+            done();
+          }
+        }, 100);
+      });
       // (Being ready set a pass going for every recording: that one is waited for.)
       if (s.busy) await new Promise<void>((done) => s.after.push(done));
     }
@@ -783,7 +1190,11 @@ export async function handleVoice(method: string, p: string, req: http.IncomingM
     json(200, { text, language: s.language === "german" ? "de" : "en" });
     return true;
   }
-  if (method === "DELETE" && rest.length === 1) { drop(s); json(200, { ok: true }); return true; }
+  if (method === "DELETE" && rest.length === 1) {
+    drop(s);
+    json(200, { ok: true });
+    return true;
+  }
   req.resume();
   return false;
 }

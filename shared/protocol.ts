@@ -40,7 +40,10 @@ export interface Manifest {
   wants?: ("models" | "gmail" | "drive" | "cloud")[];
 }
 
-export interface Launch { cwd: string; command: string }
+export interface Launch {
+  cwd: string;
+  command: string;
+}
 
 export interface ToolSpec {
   /** Lowercase letters, digits and "_". The model sees it as "<app id>_<name>". */
@@ -64,15 +67,23 @@ export interface ToolSpec {
  *  up to 20 things on screen the person may mean by "the second one" or "that one". The portal keeps the latest per app
  *  (in each window), sends it with every tool call to that app (ToolContext.view), and tells the model what is on screen
  *  in the app in front, as data. Cut to these sizes by the portal whatever the page sends. */
-export interface PortalView { title: string; text: string; items?: { id: string; label: string }[] }
+export interface PortalView {
+  title: string;
+  text: string;
+  items?: { id: string; label: string }[];
+}
 
 /** A view as an app's page sent it, cut to what a view can be; null when it isn't one. */
 export function cleanView(v: any): PortalView | null {
   const str = (x: unknown, max: number) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "");
   if (!v || typeof v !== "object") return null;
-  const title = str(v.title, 120), text = str(v.text, 600);
+  const title = str(v.title, 120),
+    text = str(v.text, 600);
   if (!title && !text) return null;
-  const items = (Array.isArray(v.items) ? v.items : []).slice(0, 20).map((i: any) => ({ id: str(typeof i?.id === "number" ? String(i.id) : i?.id, 80), label: str(i?.label, 120) })).filter((i: { id: string; label: string }) => i.id && i.label);
+  const items = (Array.isArray(v.items) ? v.items : [])
+    .slice(0, 20)
+    .map((i: any) => ({ id: str(typeof i?.id === "number" ? String(i.id) : i?.id, 80), label: str(i?.label, 120) }))
+    .filter((i: { id: string; label: string }) => i.id && i.label);
   return { title, text, ...(items.length ? { items } : {}) };
 }
 
@@ -86,7 +97,12 @@ export interface ToolContext {
    *  it's reached: Ollama's own API, one of the four services (by its key), or any other server that speaks the
    *  OpenAI chat API ("openai-compatible": LM Studio, llama.cpp, a gateway), at `baseUrl`; or the Claude Code CLI on this computer
    *  ("claude-code": `name` is its own name for the model, "default", "opus"…; there's no address). */
-  model?: { kind: "ollama" | "openai-compatible" | "gemini" | "anthropic" | "openai" | "openrouter" | "claude-code"; baseUrl: string; name: string; local: boolean };
+  model?: {
+    kind: "ollama" | "openai-compatible" | "gemini" | "anthropic" | "openai" | "openrouter" | "claude-code";
+    baseUrl: string;
+    name: string;
+    local: boolean;
+  };
   /** True when a button on a card called it (an Action "call") rather than the model. */
   byPerson?: boolean;
   /** What this app's page last said it shows in the window the chat is in (its `portal-view`), when it said anything. */
@@ -104,7 +120,8 @@ export interface ToolResult {
   open?: unknown;
 }
 /** A tool may answer with one JSON object (a ToolResult), or with "application/x-ndjson": one of these per line. */
-export type ToolLine = { type: "status"; text: string } | ({ type: "result" } & ToolResult) | { type: "error"; error: string };
+export type ToolLine =
+  { type: "status"; text: string } | ({ type: "result" } & ToolResult) | { type: "error"; error: string };
 
 // ---- Cards: described as data, drawn by the portal in the person's theme ------------------------------------------------
 
@@ -133,7 +150,10 @@ export interface Card {
   actions?: Action[];
 }
 export type Tone = "ok" | "warn";
-export interface Chip { text: string; tone?: Tone }
+export interface Chip {
+  text: string;
+  tone?: Tone;
+}
 export interface Row {
   /** A number or letter in a circle before the row ("1", "S"). */
   badge?: string;
@@ -153,24 +173,31 @@ export interface Row {
   actions?: Action[];
 }
 export interface CardMap {
-  points: { lat: number; lng: number; label?: string; /** "pin": a numbered pin (`n`); "start": a ring; "dot": a small dot. */ kind?: "pin" | "start" | "dot"; n?: number }[];
+  points: {
+    lat: number;
+    lng: number;
+    label?: string;
+    /** "pin": a numbered pin (`n`); "start": a ring; "dot": a small dot. */ kind?: "pin" | "start" | "dot";
+    n?: number;
+  }[];
   lines?: { points: [number, number][]; dashed?: boolean; /** Thinner and greyer (a side trip). */ quiet?: boolean }[];
 }
 
 /** A button, on a card or on one of its rows. */
-export type Action = { label: string; primary?: boolean } & (
+export type Action = { label: string; primary?: boolean } &
   /** Show the app's page, with `target` handed to it ("portal-open" in Injected). */
-  | { do: "open"; target?: unknown }
-  /** Pin something as what the chat is about: `label` shows above the message box, `value` comes back in every tool
-   *  call's context.focus. */
-  | { do: "ask"; focus: { label: string; value: unknown } }
-  /** Call one of the app's tools directly, without the model (Apply, Accept). Its result's card replaces this one. */
-  | { do: "call"; tool: string; args?: Record<string, unknown>; confirm?: string }
-  /** Download from the app: a path on its server. */
-  | { do: "download"; path: string }
-  /** Send this as the person's next message. */
-  | { do: "say"; text: string }
-);
+  (
+    | { do: "open"; target?: unknown }
+    /** Pin something as what the chat is about: `label` shows above the message box, `value` comes back in every tool
+     *  call's context.focus. */
+    | { do: "ask"; focus: { label: string; value: unknown } }
+    /** Call one of the app's tools directly, without the model (Apply, Accept). Its result's card replaces this one. */
+    | { do: "call"; tool: string; args?: Record<string, unknown>; confirm?: string }
+    /** Download from the app: a path on its server. */
+    | { do: "download"; path: string }
+    /** Send this as the person's next message. */
+    | { do: "say"; text: string }
+  );
 
 // ---- The app's page inside the portal ----------------------------------------------------------------------------------
 
@@ -185,25 +212,110 @@ export type Action = { label: string; primary?: boolean } & (
  *    { type: "portal-app-ready" }             the page is up (the portal then sends the theme and any pending target)
  *    { type: "portal-open-settings" }         show the portal's settings (where the app's own model settings would be)
  *    { type: "portal-view", view }           what the page shows now (PortalView), whenever that changes */
-export interface Injected { name: string; scheme: "light" | "dark"; /** What the person granted this app. */ grants: { models: boolean; gmail: boolean; drive: boolean; cloud: boolean } }
-export const THEME_VARS = ["--bg", "--sidebar", "--panel", "--field", "--bg-solid", "--sidebar-solid", "--panel-solid", "--field-solid", "--glass", "--ink", "--muted", "--line", "--line-strong", "--hover", "--accent", "--accent-ink", "--accent-soft", "--ok", "--ok-soft", "--warn", "--focus", "--shadow", "--shadow-pop", "--radius", "--radius-lg", "--radius-box", "--control-h", "--pad", "--font", "--font-size"];
+export interface Injected {
+  name: string;
+  scheme: "light" | "dark";
+  /** What the person granted this app. */ grants: { models: boolean; gmail: boolean; drive: boolean; cloud: boolean };
+}
+export const THEME_VARS = [
+  "--bg",
+  "--sidebar",
+  "--panel",
+  "--field",
+  "--bg-solid",
+  "--sidebar-solid",
+  "--panel-solid",
+  "--field-solid",
+  "--glass",
+  "--ink",
+  "--muted",
+  "--line",
+  "--line-strong",
+  "--hover",
+  "--accent",
+  "--accent-ink",
+  "--accent-soft",
+  "--ok",
+  "--ok-soft",
+  "--warn",
+  "--focus",
+  "--shadow",
+  "--shadow-pop",
+  "--radius",
+  "--radius-lg",
+  "--radius-box",
+  "--control-h",
+  "--pad",
+  "--font",
+  "--font-size",
+];
 
 /** Icon names a manifest can use. */
-export const ICONS = ["map", "mail", "wallet", "file", "folder", "calendar", "image", "music", "book", "chart", "home", "cart", "heart", "code", "bot", "globe", "camera", "clock", "users", "box"];
+export const ICONS = [
+  "map",
+  "mail",
+  "wallet",
+  "file",
+  "folder",
+  "calendar",
+  "image",
+  "music",
+  "book",
+  "chart",
+  "home",
+  "cart",
+  "heart",
+  "code",
+  "bot",
+  "globe",
+  "camera",
+  "clock",
+  "users",
+  "box",
+];
 
 /** A manifest as read from an app, with anything missing or odd dropped (null: not a manifest). */
 export function cleanManifest(m: any): Manifest | null {
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  if (!m || typeof m !== "object" || Number(m.protocol) !== PROTOCOL || !/^[a-z][a-z0-9_]{0,23}$/.test(str(m.id, 30)) || !str(m.name, 40)) return null;
-  const tools: ToolSpec[] = (Array.isArray(m.tools) ? m.tools : []).filter((t: any) => /^[a-z][a-z0-9_]{0,39}$/.test(str(t?.name, 50)) && str(t?.description, 2000)).slice(0, 40)
-    .map((t: any) => ({ name: str(t.name, 50), description: str(t.description, 2000), ...(str(t.label, 60) ? { label: str(t.label, 60) } : {}), parameters: t.parameters && typeof t.parameters === "object" ? t.parameters : { type: "object", properties: {} }, ...(t.hidden === true ? { hidden: true } : {}), ...(str(t.saying, 120) ? { saying: str(t.saying, 120) } : {}) }));
+  if (
+    !m ||
+    typeof m !== "object" ||
+    Number(m.protocol) !== PROTOCOL ||
+    !/^[a-z][a-z0-9_]{0,23}$/.test(str(m.id, 30)) ||
+    !str(m.name, 40)
+  )
+    return null;
+  const tools: ToolSpec[] = (Array.isArray(m.tools) ? m.tools : [])
+    .filter((t: any) => /^[a-z][a-z0-9_]{0,39}$/.test(str(t?.name, 50)) && str(t?.description, 2000))
+    .slice(0, 40)
+    .map((t: any) => ({
+      name: str(t.name, 50),
+      description: str(t.description, 2000),
+      ...(str(t.label, 60) ? { label: str(t.label, 60) } : {}),
+      parameters: t.parameters && typeof t.parameters === "object" ? t.parameters : { type: "object", properties: {} },
+      ...(t.hidden === true ? { hidden: true } : {}),
+      ...(str(t.saying, 120) ? { saying: str(t.saying, 120) } : {}),
+    }));
   return {
-    protocol: 1, id: str(m.id, 30), name: str(m.name, 40), description: str(m.description, 300), tools,
-    ...(str(m.version, 30) ? { version: str(m.version, 30) } : {}), ...(str(m.icon, 20) ? { icon: str(m.icon, 20) } : {}),
-    ...(/^\/[^\s]*$/.test(str(m.page, 200)) ? { page: str(m.page, 200) } : {}), ...(str(m.guide, 1500) ? { guide: str(m.guide, 1500) } : {}),
-    examples: (Array.isArray(m.examples) ? m.examples : []).map((e: unknown) => str(e, 200)).filter(Boolean).slice(0, 4),
-    wants: (Array.isArray(m.wants) ? m.wants : []).filter((w: unknown) => w === "models" || w === "gmail" || w === "drive" || w === "cloud"),
+    protocol: 1,
+    id: str(m.id, 30),
+    name: str(m.name, 40),
+    description: str(m.description, 300),
+    tools,
+    ...(str(m.version, 30) ? { version: str(m.version, 30) } : {}),
+    ...(str(m.icon, 20) ? { icon: str(m.icon, 20) } : {}),
+    ...(/^\/[^\s]*$/.test(str(m.page, 200)) ? { page: str(m.page, 200) } : {}),
+    ...(str(m.guide, 1500) ? { guide: str(m.guide, 1500) } : {}),
+    examples: (Array.isArray(m.examples) ? m.examples : [])
+      .map((e: unknown) => str(e, 200))
+      .filter(Boolean)
+      .slice(0, 4),
+    wants: (Array.isArray(m.wants) ? m.wants : []).filter(
+      (w: unknown) => w === "models" || w === "gmail" || w === "drive" || w === "cloud",
+    ),
     ...(m.restart === true ? { restart: true } : {}),
-    ...(str(m.launch?.command, 1000) && str(m.launch?.cwd, 500) ? { launch: { cwd: str(m.launch.cwd, 500), command: str(m.launch.command, 1000) } } : {}),
+    ...(str(m.launch?.command, 1000) && str(m.launch?.cwd, 500)
+      ? { launch: { cwd: str(m.launch.cwd, 500), command: str(m.launch.command, 1000) } }
+      : {}),
   };
 }

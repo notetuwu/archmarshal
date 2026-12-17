@@ -17,7 +17,14 @@ import { DATA, readSettings } from "../store";
 import { manifestOf } from "./registry";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const portOf = (url: string) => { try { const u = new URL(url); return Number(u.port) || (u.protocol === "https:" ? 443 : 80); } catch { return 0; } };
+const portOf = (url: string) => {
+  try {
+    const u = new URL(url);
+    return Number(u.port) || (u.protocol === "https:" ? 443 : 80);
+  } catch {
+    return 0;
+  }
+};
 
 // ---- Finding ---------------------------------------------------------------------------------------------------------
 
@@ -26,33 +33,49 @@ const USUAL = [3000, 4100, 5000, 5173, 8000, 8080, 47615];
 
 /** The ports something on this computer listens on (netstat's list, which Windows, macOS and Linux all have). */
 function listening(): Promise<number[]> {
-  return new Promise((resolve) => execFile("netstat", ["-an"], { timeout: 8000, windowsHide: true, maxBuffer: 8 << 20 }, (err, out) => {
-    if (err) return resolve(USUAL);
-    const found = new Set<number>();
-    for (const line of String(out).split("\n")) {
-      if (!/\bLISTEN/i.test(line) || !/^\s*tcp/i.test(line)) continue;
-      // The first address on the line is the local one: "127.0.0.1:5173", "[::]:5173", or on macOS "127.0.0.1.5173".
-      const local = line.trim().split(/\s+/).slice(1).find((t) => /[:.]\d{1,5}$/.test(t)), p = Number(local?.match(/(\d{1,5})$/)?.[1]);
-      if (p >= 1024 && p < 65536) found.add(p);
-    }
-    resolve(found.size ? [...found] : USUAL);
-  }));
+  return new Promise((resolve) =>
+    execFile("netstat", ["-an"], { timeout: 8000, windowsHide: true, maxBuffer: 8 << 20 }, (err, out) => {
+      if (err) return resolve(USUAL);
+      const found = new Set<number>();
+      for (const line of String(out).split("\n")) {
+        if (!/\bLISTEN/i.test(line) || !/^\s*tcp/i.test(line)) continue;
+        // The first address on the line is the local one: "127.0.0.1:5173", "[::]:5173", or on macOS "127.0.0.1.5173".
+        const local = line
+            .trim()
+            .split(/\s+/)
+            .slice(1)
+            .find((t) => /[:.]\d{1,5}$/.test(t)),
+          p = Number(local?.match(/(\d{1,5})$/)?.[1]);
+        if (p >= 1024 && p < 65536) found.add(p);
+      }
+      resolve(found.size ? [...found] : USUAL);
+    }),
+  );
 }
 
 /** Apps running on this computer that aren't in the list: each with its address and what it says about itself. */
 export async function findApps(): Promise<{ url: string; manifest: Manifest }[]> {
-  const entries = readSettings().apps, known = new Set(entries.map((e) => portOf(e.url)));
-  const have = new Set((await Promise.all(entries.map((e) => manifestOf(e.url)))).flatMap((m) => (m.manifest ? [m.manifest.id] : [])));
+  const entries = readSettings().apps,
+    known = new Set(entries.map((e) => portOf(e.url)));
+  const have = new Set(
+    (await Promise.all(entries.map((e) => manifestOf(e.url)))).flatMap((m) => (m.manifest ? [m.manifest.id] : [])),
+  );
   // (Not the portal itself, nor the ports it shows the apps' pages through: those would answer as the apps.)
-  const ask = (await listening()).filter((p) => p !== ports.api && !proxyPorts().has(p) && !known.has(p)).sort((a, b) => a - b);
-  const found = await Promise.all(ask.map(async (p) => {
-    const url = `http://127.0.0.1:${p}`;
-    try {
-      const res = await fetch(`${url}/api/portal/manifest`, { signal: AbortSignal.timeout(1500) });
-      const manifest = res.ok ? cleanManifest(await res.json().catch(() => null)) : null;
-      return manifest ? [{ url, manifest }] : [];
-    } catch { return []; }
-  }));
+  const ask = (await listening())
+    .filter((p) => p !== ports.api && !proxyPorts().has(p) && !known.has(p))
+    .sort((a, b) => a - b);
+  const found = await Promise.all(
+    ask.map(async (p) => {
+      const url = `http://127.0.0.1:${p}`;
+      try {
+        const res = await fetch(`${url}/api/portal/manifest`, { signal: AbortSignal.timeout(1500) });
+        const manifest = res.ok ? cleanManifest(await res.json().catch(() => null)) : null;
+        return manifest ? [{ url, manifest }] : [];
+      } catch {
+        return [];
+      }
+    }),
+  );
   // One app can answer on two ports (a second one for phones): the first is kept. One that's in the list already
   // under another address isn't offered again.
   const ids = new Set<string>();
@@ -62,11 +85,18 @@ export async function findApps(): Promise<{ url: string; manifest: Manifest }[]>
 // ---- Starting --------------------------------------------------------------------------------------------------------
 
 const logFile = (url: string) => path.join(DATA, "logs", `app-${portOf(url)}.log`);
-const logTail = (url: string) => { try { return fs.readFileSync(logFile(url), "utf8").trim().split(/\r?\n/).slice(-6).join("\n").slice(-800); } catch { return ""; } };
+const logTail = (url: string) => {
+  try {
+    return fs.readFileSync(logFile(url), "utf8").trim().split(/\r?\n/).slice(-6).join("\n").slice(-800);
+  } catch {
+    return "";
+  }
+};
 
 /** Runs an app's start command in its folder: hidden, on its own, with what it prints kept in data/logs. */
 function launch(entry: AppEntry) {
-  const { cwd, command } = entry.start!, log = logFile(entry.url);
+  const { cwd, command } = entry.start!,
+    log = logFile(entry.url);
   if (cwd && !fs.existsSync(cwd)) throw new Error(`The folder ${cwd} doesn't exist.`);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   fs.writeFileSync(log, `${new Date().toISOString()} ${command}\n`);
@@ -75,14 +105,35 @@ function launch(entry: AppEntry) {
   if (process.platform === "win32") {
     // Started through PowerShell with a hidden window, so neither the command nor anything it starts shows a console,
     // and it isn't ended together with the portal (a process Node starts directly would be).
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-      "Start-Process -FilePath $env:ComSpec -ArgumentList $env:PORTAL_APP_RUN -WorkingDirectory $env:PORTAL_APP_DIR -WindowStyle Hidden"],
-      { stdio: "ignore", windowsHide: true, env: { ...env, PORTAL_APP_RUN: `/d /s /c "${command} >> "${log}" 2>&1"`, PORTAL_APP_DIR: cwd || process.cwd() } });
-    child.on("error", () => { /* said by the wait below: it never answers */ });
+    const child = spawn(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "Start-Process -FilePath $env:ComSpec -ArgumentList $env:PORTAL_APP_RUN -WorkingDirectory $env:PORTAL_APP_DIR -WindowStyle Hidden",
+      ],
+      {
+        stdio: "ignore",
+        windowsHide: true,
+        env: { ...env, PORTAL_APP_RUN: `/d /s /c "${command} >> "${log}" 2>&1"`, PORTAL_APP_DIR: cwd || process.cwd() },
+      },
+    );
+    child.on("error", () => {
+      /* said by the wait below: it never answers */
+    });
     return;
   }
   const out = fs.openSync(log, "a");
-  const child = spawn(command, { cwd: cwd || undefined, shell: true, detached: true, stdio: ["ignore", out, out], env });
+  const child = spawn(command, {
+    cwd: cwd || undefined,
+    shell: true,
+    detached: true,
+    stdio: ["ignore", out, out],
+    env,
+  });
   child.on("error", () => {});
   child.unref();
   fs.closeSync(out);
@@ -117,6 +168,12 @@ export function startApp(entry: AppEntry): Promise<Started> {
 /** With the portal: the apps marked to start with it, if they aren't running. */
 export function startAppsMarked() {
   for (const e of readSettings().apps) {
-    if (e.enabled && e.start?.auto && e.start.command) startApp(e).then((r) => { if (r.started) console.log(`Started the app at ${e.url}.`); }, (err) => console.log(`Couldn't start the app at ${e.url}: ${(err as Error).message.split("\n")[0]}`));
+    if (e.enabled && e.start?.auto && e.start.command)
+      startApp(e).then(
+        (r) => {
+          if (r.started) console.log(`Started the app at ${e.url}.`);
+        },
+        (err) => console.log(`Couldn't start the app at ${e.url}: ${(err as Error).message.split("\n")[0]}`),
+      );
   }
 }

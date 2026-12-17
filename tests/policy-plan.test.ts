@@ -6,11 +6,19 @@ import { judgeLook, type PolicyCtx } from "../server/code/policy";
 
 const WIN = process.platform === "win32";
 const top = WIN ? "C:\\work" : "/work";
-const project = path.join(top, "project"), other = path.join(top, "archmarshal");
-const ctx: PolicyCtx = { cwd: project, roots: [project], temp: path.join(top, "Temp"), home: WIN ? "C:\\Users\\me" : "/home/me", hidden: (f) => /(^|[\\/])\.env$/.test(f) };
+const project = path.join(top, "project"),
+  other = path.join(top, "archmarshal");
+const ctx: PolicyCtx = {
+  cwd: project,
+  roots: [project],
+  temp: path.join(top, "Temp"),
+  home: WIN ? "C:\\Users\\me" : "/home/me",
+  hidden: (f) => /(^|[\\/])\.env$/.test(f),
+};
 const fwd = (p: string) => p.split(path.sep).join("/");
 
-const RUNS = false, REFUSED = true;
+const RUNS = false,
+  REFUSED = true;
 const cases: ["b" | "p", string, boolean][] = [
   // ---- Looking: runs ----
   ["b", "ls", RUNS],
@@ -122,19 +130,46 @@ const cases: ["b" | "p", string, boolean][] = [
 let failed = 0;
 for (const [sh, command, refuse] of cases) {
   const why = judgeLook(sh === "p" ? "PowerShell" : "Bash", { command }, ctx);
-  if (!!why !== refuse) { failed++; console.log(`WRONG (${refuse ? "should refuse" : "should run"}) ${sh}: ${command}${why ? `\n      → ${why}` : ""}`); }
+  if (!!why !== refuse) {
+    failed++;
+    console.log(`WRONG (${refuse ? "should refuse" : "should run"}) ${sh}: ${command}${why ? `\n      → ${why}` : ""}`);
+  }
 }
 
 // The words the model gets.
-const check = (name: string, good: boolean, said = "") => { if (!good) { failed++; console.log(`WRONG ${name}${said ? `: ${said}` : ""}`); } };
+const check = (name: string, good: boolean, said = "") => {
+  if (!good) {
+    failed++;
+    console.log(`WRONG ${name}${said ? `: ${said}` : ""}`);
+  }
+};
 const write = judgeLook("Bash", { command: "rm -rf dist" }, ctx) || "";
-check("a change says so, and that it can run once the plan is approved", /^Not in Plan mode: this command changes things \(.*deletes files\)\. It can run once the plan is approved/.test(write), write);
+check(
+  "a change says so, and that it can run once the plan is approved",
+  /^Not in Plan mode: this command changes things \(.*deletes files\)\. It can run once the plan is approved/.test(
+    write,
+  ),
+  write,
+);
 const odd = judgeLook("Bash", { command: "frobnicate --all" }, ctx) || "";
-check("what can't be told says so", /^Not in Plan mode: this command can't be checked to only read \(.*frobnicate.*\)\. It can run once the plan is approved/.test(odd), odd);
+check(
+  "what can't be told says so",
+  /^Not in Plan mode: this command can't be checked to only read \(.*frobnicate.*\)\. It can run once the plan is approved/.test(
+    odd,
+  ),
+  odd,
+);
 const net = judgeLook("Bash", { command: "curl https://example.com" }, ctx) || "";
 check("the network is named", /reaches the network/.test(net), net);
 check("no input is refused", !!judgeLook("Bash", {}, ctx));
-check("Plan mode doesn't take the chat's always-allowed programs", !!judgeLook("Bash", { command: "frobnicate" }, { ...ctx, trusted: ["frobnicate"] }));
+check(
+  "Plan mode doesn't take the chat's always-allowed programs",
+  !!judgeLook("Bash", { command: "frobnicate" }, { ...ctx, trusted: ["frobnicate"] }),
+);
 
-console.log(failed ? `${failed} wrong of ${cases.length + 5}` : `All ${cases.length + 5} right (${cases.filter((c) => !c[2]).length} looks run, ${cases.filter((c) => c[2]).length} refused).`);
+console.log(
+  failed
+    ? `${failed} wrong of ${cases.length + 5}`
+    : `All ${cases.length + 5} right (${cases.filter((c) => !c[2]).length} looks run, ${cases.filter((c) => c[2]).length} refused).`,
+);
 process.exit(failed ? 1 : 0);

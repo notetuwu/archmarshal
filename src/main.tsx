@@ -13,4 +13,6 @@ startLinks();
 
 // The language first (src/i18n: English is in the page, another language's files are fetched now), so the first
 // render is already in it. Should that fail, the page shows in English rather than not at all.
-startI18n().catch((e) => console.error("[i18n]", e)).finally(() => createRoot(document.getElementById("root")!).render(<App />));
+startI18n()
+  .catch((e) => console.error("[i18n]", e))
+  .finally(() => createRoot(document.getElementById("root")!).render(<App />));

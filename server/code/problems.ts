@@ -11,10 +11,22 @@ type Reply = (status: number, body: unknown) => void;
 /** More files than this aren't listed (`more`). */
 const MAX = 5000;
 
-export async function handle(method: string, rest: string, query: URLSearchParams, _body: any, reply: Reply): Promise<boolean> {
+export async function handle(
+  method: string,
+  rest: string,
+  query: URLSearchParams,
+  _body: any,
+  reply: Reply,
+): Promise<boolean> {
   if (method !== "GET" || rest !== "/files") return false;
   const root = rootOf(query.get("root"));
-  const exts = new Set((query.get("exts") || "").toLowerCase().split(",").map((e) => e.trim()).filter((e) => /^[a-z0-9]{1,8}$/.test(e)));
+  const exts = new Set(
+    (query.get("exts") || "")
+      .toLowerCase()
+      .split(",")
+      .map((e) => e.trim())
+      .filter((e) => /^[a-z0-9]{1,8}$/.test(e)),
+  );
   const all = await listFiles(root);
   const files = all.files.filter((f) => exts.has(path.extname(f).slice(1).toLowerCase()));
   reply(200, { files: files.slice(0, MAX), more: all.more || files.length > MAX });

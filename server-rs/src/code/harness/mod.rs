@@ -26,6 +26,8 @@ mod context;
 mod describe;
 mod describe_ours;
 mod first_message;
+#[cfg(test)]
+mod from_ts_tests;
 mod models;
 mod processes;
 mod prompts;

@@ -5,7 +5,7 @@ use crate::base::*;
 use crate::shared::types::Chat;
 
 // (The chats' own tools, chats_list, chat_read, chat_send, chat_start, are Archmarshal's own now: own/chats.)
-fn models_tool() -> Value {
+pub fn models_tool() -> Value {
     json!({
         "name": "models_list",
         "description": "The models a new chat can be started with: id, name, whether it runs on this computer (free, private, slower) and whether it can code (only those can be used for chat_start in a project).",
@@ -27,7 +27,7 @@ pub fn research_tool() -> Value {
     })
 }
 /// Keep going (shared/loops): what the builder says to the loop instead of to the person.
-fn loop_tools() -> Vec<Value> {
+pub fn loop_tools() -> Vec<Value> {
     vec![
         json!({
             "name": "loop_note",

@@ -22,6 +22,8 @@ mod call;
 mod common;
 mod handle;
 mod own_calls;
+#[cfg(test)]
+mod tests;
 mod tokens;
 mod tools;
 

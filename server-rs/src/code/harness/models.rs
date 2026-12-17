@@ -42,10 +42,13 @@ pub type Env = IndexMap<String, String>;
 
 /// The environment and the arguments that point the harness at this model.
 pub fn point_at(found: &Found) -> (Env, Vec<String>) {
+    let env = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+    point_from(env, found)
+}
+/// The same from `env`, this server's own environment.
+pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
     let how = how_of(&found.provider);
     let ai = crate::store::read_settings().ai.clone();
-    let mut env: Env =
-        std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
     let set = |env: &mut Env, pairs: &[(&str, &str)]| {
         for (k, v) in pairs {
             env.insert(k.to_string(), v.to_string());

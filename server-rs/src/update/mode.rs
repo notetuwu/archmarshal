@@ -53,7 +53,11 @@ pub fn update_mode() -> UpdateMode {
             _ => UpdateMode::Manual,
         };
     }
-    if writable(&home) && writable(home.parent().unwrap_or(Path::new(""))) { UpdateMode::Linux } else { UpdateMode::Manual }
+    if writable(&home) && writable(home.parent().unwrap_or(Path::new(""))) {
+        UpdateMode::Linux
+    } else {
+        UpdateMode::Manual
+    }
 }
 
 /// The end of the release file's name that fits this copy ("" for none).

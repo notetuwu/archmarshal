@@ -34,6 +34,12 @@ pub fn main() {
             true
         }
         None => {
+            // (A shell of the installed app passes on that it is one: this copy isn't.)
+            // SAFETY: no other thread runs yet.
+            unsafe {
+                std::env::remove_var("ARCHMARSHAL_PACKAGED");
+                std::env::remove_var("ARCHMARSHAL_HOME");
+            }
             let prod = at("--prod").is_some();
             if prod {
                 console::attach();

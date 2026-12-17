@@ -90,9 +90,16 @@ pub fn sh_script(s: &Swap) -> String {
             f = p(from)
         ));
     }
-    let back: Vec<String> =
-        s.items.iter().map(|(_, to)| format!("[ -e {o} ] && rm -rf {t} && mv {o} {t}", o = old(to), t = p(to))).collect();
-    lines.push(format!("if [ $ok = 0 ]; then echo \"A file couldn't be moved.\" > {}; {}; fi", p(&s.failed), back.join("; ")));
+    let back: Vec<String> = s
+        .items
+        .iter()
+        .map(|(_, to)| format!("[ -e {o} ] && rm -rf {t} && mv {o} {t}", o = old(to), t = p(to)))
+        .collect();
+    lines.push(format!(
+        "if [ $ok = 0 ]; then echo \"A file couldn't be moved.\" > {}; {}; fi",
+        p(&s.failed),
+        back.join("; ")
+    ));
     if s.mac {
         lines.push(format!("xattr -dr com.apple.quarantine {} 2>/dev/null", p(&s.target)));
     }

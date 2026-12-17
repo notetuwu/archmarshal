@@ -1,7 +1,7 @@
 // Starting programs for an update: one that outlives this one (the installer, the swap script), one waited for, and
 // a path quoted for a script.
-use crate::base::proc::{self, Opts};
 use crate::base::Res;
+use crate::base::proc::{self, Opts};
 use std::process::{Command, Stdio};
 
 /// Starts a program on its own, so it keeps running when this one exits.
@@ -13,7 +13,8 @@ pub fn launch(file: &str, args: &[String]) -> Res {
         // (seen: the swap script never ran, and the update hung at "Installing"); started by cmd's `start` it keeps
         // going. The command line is written out whole (/s: cmd takes off only the outer quotes), so paths with spaces
         // stay whole.
-        let line: Vec<String> = std::iter::once(file).chain(args.iter().map(String::as_str)).map(|a| format!("\"{a}\"")).collect();
+        let line: Vec<String> =
+            std::iter::once(file).chain(args.iter().map(String::as_str)).map(|a| format!("\"{a}\"")).collect();
         let mut c = Command::new("cmd.exe");
         c.raw_arg(format!("/d /s /c \"start \"\" /b {}\"", line.join(" ")));
         // (As Node started it: DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW.)

@@ -19,6 +19,8 @@ pub async fn serve(prod: bool) {
         }
     };
     share::set_api_port(port);
+    crate::live::note_start();
+    crate::update::init();
     let server = Server::start(listener, crate::http_api::handler(prod));
     // An update stops the server so the new version can take the port; the installed app notes where it runs and opens
     // its window. (And the public address of shared folders goes with it: share's funnel.)

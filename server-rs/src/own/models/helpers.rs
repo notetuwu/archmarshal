@@ -1,5 +1,6 @@
 // The model tools' shared helpers: reading what a model said, and numbers and sizes in plain words.
 use crate::base::*;
+use crate::shared::types::ModelInfo;
 
 pub use crate::own::project_pick::str;
 
@@ -31,4 +32,19 @@ pub fn gb(b: f64) -> String {
 pub const THINKING: &[(&str, &str)] = &[("off", "Off"), ("low", "Low"), ("high", "High"), ("xhigh", "Max")];
 pub fn thinking_label(k: &str) -> String {
     THINKING.iter().find(|t| t.0 == k).map_or_else(|| k.to_string(), |t| t.1.to_string())
+}
+
+/// Groups by provider, in the order first met.
+pub fn by_provider<'a>(list: impl Iterator<Item = &'a ModelInfo>) -> Vec<(String, Vec<&'a ModelInfo>)> {
+    let mut out: Vec<(String, Vec<&ModelInfo>)> = vec![];
+    for m in list {
+        match out.iter_mut().find(|x| x.0 == m.provider) {
+            Some(x) => x.1.push(m),
+            None => out.push((m.provider.clone(), vec![m])),
+        }
+    }
+    out
+}
+pub fn names(ms: &[&ModelInfo]) -> String {
+    ms.iter().take(30).map(|m| format!("{} (id {})", m.name, m.id)).collect::<Vec<_>>().join(", ")
 }

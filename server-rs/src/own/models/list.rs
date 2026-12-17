@@ -1,5 +1,5 @@
 // Which models there are and what each is doing (models_list).
-use super::helpers::{gb, k_tokens, n};
+use super::helpers::{by_provider, gb, k_tokens, n, names};
 use super::pick::chat_model;
 use super::strata_state::{on_strata, said_chats, strata_now, with_what};
 use crate::base::*;
@@ -22,21 +22,6 @@ pub fn list() -> OwnTool {
         parameters: json!({ "type": "object", "properties": {} }),
         run: run(list_run),
     }
-}
-
-/// Groups by provider, in the order first met.
-fn by_provider<'a>(list: impl Iterator<Item = &'a ModelInfo>) -> Vec<(String, Vec<&'a ModelInfo>)> {
-    let mut out: Vec<(String, Vec<&ModelInfo>)> = vec![];
-    for m in list {
-        match out.iter_mut().find(|x| x.0 == m.provider) {
-            Some(x) => x.1.push(m),
-            None => out.push((m.provider.clone(), vec![m])),
-        }
-    }
-    out
-}
-fn names(ms: &[&ModelInfo]) -> String {
-    ms.iter().take(30).map(|m| format!("{} (id {})", m.name, m.id)).collect::<Vec<_>>().join(", ")
 }
 
 async fn list_run(_a: Args, ctx: OwnContext) -> Res<Answer> {

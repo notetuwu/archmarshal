@@ -10,12 +10,17 @@ use std::collections::HashSet;
 
 /// The model a chat answers with now: its running turn's, else its last answer's.
 pub fn chat_model(chat_id: &str) -> String {
-    if let Some(m) = (reach().runs)().into_iter().find(|x| x.chat_id == chat_id).and_then(|r| r.model).filter(|m| !m.is_empty()) {
+    if let Some(m) =
+        (reach().runs)().into_iter().find(|x| x.chat_id == chat_id).and_then(|r| r.model).filter(|m| !m.is_empty())
+    {
         return m;
     }
     read_chat(chat_id)
         .and_then(|c| {
-            c.messages.into_iter().rev().find(|m| m.role == Role::Assistant && m.model.as_deref().is_some_and(|x| !x.is_empty()))
+            c.messages
+                .into_iter()
+                .rev()
+                .find(|m| m.role == Role::Assistant && m.model.as_deref().is_some_and(|x| !x.is_empty()))
         })
         .and_then(|m| m.model)
         .unwrap_or_default()
@@ -71,8 +76,7 @@ pub async fn pick_model(said: Option<&Value>, near: &str, list: Option<Vec<Model
     if hits.iter().map(|m| m.name.to_lowercase()).collect::<HashSet<_>>().len() == 1 {
         return Ok(hits[0].clone());
     }
-    let some: Vec<String> =
-        hits.iter().take(8).map(|m| format!("{} ({}, id {})", m.name, m.provider, m.id)).collect();
+    let some: Vec<String> = hits.iter().take(8).map(|m| format!("{} ({}, id {})", m.name, m.provider, m.id)).collect();
     Err(refused(format!(
         "Several models fit \"{}\": {}. Ask the user which, or give its id.",
         js::cut(&q, 80),

@@ -1,6 +1,7 @@
 // The share server's tests, as tests/drive-share*.test.ts had them: kit.rs is what they share. Those that need Drive's
 // functions (another group's, stubs until merged) are marked so; those that need the real locked program are run with
 // ARCHMARSHAL_EXE naming a built archmarshal.exe.
+mod applinks;
 mod basics;
 mod edit_holes;
 mod funnel;

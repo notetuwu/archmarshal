@@ -1,4 +1,6 @@
 // Archmarshal's server. What starts lies in start/; each feature has a folder, as listed in docs/code.md.
+// (No console window for the installed program; a copy started from a terminal prints there, start/console.rs.)
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![allow(dead_code, unused_imports)]
 #[macro_use]
 mod base;

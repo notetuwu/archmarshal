@@ -40,7 +40,10 @@ pub fn latest_at(url: &str) {
 }
 async fn latest_ollama() -> Res<String> {
     let url = LATEST_URL.with_borrow(Clone::clone);
-    let r = client::http().get(url).header("User-Agent", "local-model-manager").header("Accept", "application/vnd.github+json");
+    let r = client::http()
+        .get(url)
+        .header("User-Agent", "local-model-manager")
+        .header("Accept", "application/vnd.github+json");
     let res = r.timeout(Duration::from_secs(12)).send().await.map_err(crate::ai::fetch_err)?;
     if !res.status().is_success() {
         bail!("GitHub: HTTP {}", res.status().as_u16());
@@ -55,7 +58,10 @@ async fn latest_ollama() -> Res<String> {
 }
 async fn installed_ollama() -> String {
     let said = if running().await {
-        ollama_json("/api/version", 4000).await.ok().and_then(|j| j.get("version").filter(|v| js::truthy(v)).map(js::text))
+        ollama_json("/api/version", 4000)
+            .await
+            .ok()
+            .and_then(|j| j.get("version").filter(|v| js::truthy(v)).map(js::text))
     } else {
         None
     };
@@ -88,7 +94,8 @@ async fn blocked() -> String {
         return "Ollama is downloading a model. Update when it's done.".into();
     }
     let busy = crate::runs::run_states().iter().any(|r| {
-        matches!(r.state, RunState::Working | RunState::Waiting) && r.model.as_deref().is_none_or(|m| m.is_empty() || m.starts_with("ollama::"))
+        matches!(r.state, RunState::Working | RunState::Waiting)
+            && r.model.as_deref().is_none_or(|m| m.is_empty() || m.starts_with("ollama::"))
     });
     if busy { "A chat is working. Update when it's done, or stop it.".into() } else { String::new() }
 }
@@ -106,7 +113,9 @@ async fn update(tell: Rc<dyn Fn(&str)>) -> Res {
         log.drain(..over);
         drop(log);
         match re!(r"(\d{1,3}(?:\.\d+)?)\s?%").captures(line) {
-            Some(c) => t(&format!("Downloading the installer… {}%", js::num(c[1].parse::<f64>().unwrap_or(0.0).min(100.0)))),
+            Some(c) => {
+                t(&format!("Downloading the installer… {}%", js::num(c[1].parse::<f64>().unwrap_or(0.0).min(100.0))))
+            }
             None => t(line),
         }
     }))

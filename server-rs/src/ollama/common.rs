@@ -14,7 +14,13 @@ pub fn remote() -> bool {
 pub const UA: &str = "portal (local model manager)";
 
 /// Asks Ollama, within `ms` unless `signal` is given; an answer that isn't 2xx is an error saying what it said.
-pub async fn ollama(p: &str, method: &str, body: Option<&Value>, ms: u64, signal: Option<&Signal>) -> Res<reqwest::Response> {
+pub async fn ollama(
+    p: &str,
+    method: &str,
+    body: Option<&Value>,
+    ms: u64,
+    signal: Option<&Signal>,
+) -> Res<reqwest::Response> {
     let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET);
     let mut r = client::http().request(m, format!("{}{p}", url()));
     if let Some(b) = body {

@@ -24,7 +24,9 @@ pub async fn models_for_app() -> Value {
     let known = providers();
     let is_loaded = |m: &ModelInfo| {
         loaded.iter().any(|l| {
-            m.id.strip_prefix(&l.provider_id).and_then(|r| r.strip_prefix("::")).is_some_and(|rest| same(&l.model, rest))
+            m.id.strip_prefix(&l.provider_id)
+                .and_then(|r| r.strip_prefix("::"))
+                .is_some_and(|rest| same(&l.model, rest))
         })
     };
     let models: Vec<Value> = list
@@ -45,7 +47,9 @@ pub async fn models_for_app() -> Value {
                 o.insert("thinking".into(), json!(t));
             }
             let p = known.iter().find(|p| p.id == m.provider_id);
-            if let Some(p) = p.filter(|p| p.place != ModelPlace::Online && p.api_key.as_deref().is_none_or(str::is_empty)) {
+            if let Some(p) =
+                p.filter(|p| p.place != ModelPlace::Online && p.api_key.as_deref().is_none_or(str::is_empty))
+            {
                 o.insert("kind".into(), json!(p.kind));
                 o.insert("url".into(), json!(p.base_url.strip_suffix("/v1").unwrap_or(&p.base_url)));
             }

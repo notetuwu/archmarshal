@@ -31,7 +31,10 @@ pub async fn get_json(url: &str) -> Option<Value> {
 /// The names of the models an Ollama server has loaded.
 pub fn names(ps: &Option<Value>) -> Vec<String> {
     let list = ps.as_ref().and_then(|p| p.get("models")).and_then(Value::as_array);
-    list.into_iter().flatten().map(|m| m.get("name").filter(|n| js::truthy(n)).map(js::text).unwrap_or_default()).collect()
+    list.into_iter()
+        .flatten()
+        .map(|m| m.get("name").filter(|n| js::truthy(n)).map(js::text).unwrap_or_default())
+        .collect()
 }
 
 const LET_IN_MS: i64 = 60_000;
@@ -85,7 +88,8 @@ pub async fn loaded_local() -> Vec<Loaded> {
 
 /// Why the model that's loaded can't be taken out now; "" when it can.
 pub async fn in_use(l: &Loaded) -> String {
-    let let_in = LET_IN.with_borrow(|x| x.values().any(|(_, it)| it.provider_id == l.provider_id && same(&it.model, &l.model)));
+    let let_in =
+        LET_IN.with_borrow(|x| x.values().any(|(_, it)| it.provider_id == l.provider_id && same(&it.model, &l.model)));
     if let_in {
         return "is just being loaded for something else".into();
     }
@@ -94,7 +98,8 @@ pub async fn in_use(l: &Loaded) -> String {
     }
     let prefix = format!("{}::", l.provider_id);
     let busy = crate::runs::run_states().iter().any(|r| {
-        matches!(r.state, RunState::Working | RunState::Waiting) && r.model.as_deref().is_some_and(|m| m.starts_with(&prefix))
+        matches!(r.state, RunState::Working | RunState::Waiting)
+            && r.model.as_deref().is_some_and(|m| m.starts_with(&prefix))
     });
     if busy { "is answering one of your chats".into() } else { String::new() }
 }

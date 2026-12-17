@@ -23,7 +23,11 @@ pub async fn handle_ollama(req: &Rc<Req>) -> Handled {
         ("POST", "/api/ollama/update/check") => return reply(200, &update.status(true).await?),
         ("POST", "/api/ollama/update") => {
             let why = update.start().await;
-            return if why.is_empty() { reply(202, &json!({ "ok": true })) } else { reply(409, &json!({ "error": why })) };
+            return if why.is_empty() {
+                reply(202, &json!({ "ok": true }))
+            } else {
+                reply(409, &json!({ "error": why }))
+            };
         }
         _ => {}
     }
@@ -139,7 +143,8 @@ async fn overview() -> Value {
     let mut models: Vec<Value> = list(&tags)
         .iter()
         .map(|m| {
-            let detail = |k: &str| m.pointer(&format!("/details/{k}")).filter(|v| js::truthy(v)).cloned().unwrap_or(json!(""));
+            let detail =
+                |k: &str| m.pointer(&format!("/details/{k}")).filter(|v| js::truthy(v)).cloned().unwrap_or(json!(""));
             let name = m.get("name").cloned().unwrap_or(Value::Null);
             let mut o = Map::new();
             o.insert("name".into(), name.clone());

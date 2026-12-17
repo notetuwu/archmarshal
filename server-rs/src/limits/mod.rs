@@ -5,6 +5,8 @@
 mod gemini;
 mod openrouter;
 mod quotas;
+#[cfg(test)]
+mod tests;
 
 use crate::base::*;
 use crate::claude::{Notice, PlanUsage, claude_plan_usage, find_claude, money, plan_notice};

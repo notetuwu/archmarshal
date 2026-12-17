@@ -1,6 +1,7 @@
 // The Update button of a local model program (Strata: strata/, Ollama: ollama/): what's installed and what's newer,
 // why not now, and the one update under way. While it runs, `settled` holds back whoever would ask the program for
 // something, so nothing is started into it or cut off.
+mod start;
 #[cfg(test)]
 mod tests;
 
@@ -34,7 +35,7 @@ pub struct ProgramUpdate(pub Rc<Updatable>);
 
 const KEEP: i64 = 3_600_000;
 const KEEP_FAILED: i64 = 60_000;
-fn idle() -> UpdateJob {
+pub(super) fn idle() -> UpdateJob {
     UpdateJob { phase: JobPhase::Idle, step: String::new(), pct: None, error: String::new() }
 }
 #[derive(Clone)]
@@ -44,7 +45,7 @@ struct Versions {
     newer: bool,
 }
 /// What's kept of one program: its job, what ends when the job does, and the versions asked last.
-struct Live {
+pub(super) struct Live {
     job: UpdateJob,
     over: Signal,
     cache: Option<(i64, Option<Versions>, String)>,
@@ -53,9 +54,10 @@ struct Live {
 thread_local! {
     static ALL: RefCell<HashMap<&'static str, Live>> = RefCell::default();
 }
-fn with<T>(key: &'static str, f: impl FnOnce(&mut Live) -> T) -> T {
+pub(super) fn with<T>(key: &'static str, f: impl FnOnce(&mut Live) -> T) -> T {
     ALL.with_borrow_mut(|all| {
-        let live = all.entry(key).or_insert_with(|| Live { job: idle(), over: Signal::new(), cache: None, blocked: None });
+        let live =
+            all.entry(key).or_insert_with(|| Live { job: idle(), over: Signal::new(), cache: None, blocked: None });
         f(live)
     })
 }
@@ -65,14 +67,14 @@ pub fn program_update(it: Updatable) -> ProgramUpdate {
     ProgramUpdate(Rc::new(it))
 }
 impl ProgramUpdate {
-    fn key(&self) -> &'static str {
+    pub(super) fn key(&self) -> &'static str {
         self.0.key
     }
     /// Why it can't be updated now ("" when it can), asked before an update and shown beside the button.
     pub fn blocked_by(&self, f: Rc<dyn Fn() -> Soon<String>>) {
         with(self.key(), |l| l.blocked = Some(f));
     }
-    async fn blocked(&self) -> String {
+    pub(super) async fn blocked(&self) -> String {
         match with(self.key(), |l| l.blocked.clone()) {
             Some(f) => f().await,
             None => String::new(),
@@ -121,7 +123,8 @@ impl ProgramUpdate {
     pub async fn status(&self, fresh: bool) -> Res<ProgramUpdateStatus> {
         let it = &self.0;
         let managed = (it.managed)();
-        let base = ProgramUpdateStatus { managed, can_run: it.can_run, command: it.command.clone(), ..Default::default() };
+        let base =
+            ProgramUpdateStatus { managed, can_run: it.can_run, command: it.command.clone(), ..Default::default() };
         // (While it's being replaced it isn't asked anything: the last answer stands.)
         if !managed || self.running() {
             let (job, v) = with(self.key(), |l| (l.job.clone(), l.cache.as_ref().and_then(|c| c.1.clone())));
@@ -147,66 +150,5 @@ impl ProgramUpdate {
             blocked,
             ..base
         })
-    }
-    /// Starts the update in the background. Why it can't be started ("": it has, or already runs).
-    pub async fn start(&self) -> String {
-        if self.running() {
-            return String::new();
-        }
-        let it = self.0.clone();
-        if !(it.managed)() {
-            return "It isn't installed on this computer.".into();
-        }
-        if !it.can_run {
-            return format!("Run this in a terminal: {}", it.command);
-        }
-        // (Marked as running before looking whether it may: whatever asks meanwhile already waits.)
-        let over = Signal::new();
-        with(self.key(), |l| {
-            l.over = over.clone();
-            l.job = UpdateJob { phase: JobPhase::Running, step: "Checking…".into(), ..idle() };
-        });
-        let why = self.blocked().await;
-        if !why.is_empty() {
-            with(self.key(), |l| l.job = idle());
-            over.abort("over");
-            return why;
-        }
-        let key = self.key();
-        let told = Signal::new();
-        let t = told.clone();
-        let tell: Rc<dyn Fn(&str)> = Rc::new(move |line: &str| {
-            t.abort("told");
-            let (step, pct) = match re!(r"^(.*?)\s*(\d{1,3}(?:\.\d+)?)\s?%$").captures(line) {
-                Some(c) => (c[1].to_string(), c[2].parse::<f64>().ok().map(|p| p.min(100.0))),
-                None => (line.to_string(), None),
-            };
-            with(key, |l| {
-                if !step.is_empty() {
-                    l.job.step = js::cut(&step, 300).to_string();
-                }
-                l.job.pct = pct;
-            });
-        });
-        let work = go(async move {
-            let r = (it.run)(tell).await;
-            let blocked = r.as_ref().err().filter(|e| e.is("Blocked")).map(|e| e.message.clone());
-            with(key, |l| {
-                l.job = match (&r, &blocked) {
-                    (_, Some(_)) => idle(),
-                    (Ok(()), _) => UpdateJob { phase: JobPhase::Done, ..idle() },
-                    (Err(e), _) => UpdateJob { phase: JobPhase::Error, error: js::cut(&e.message, 600).into(), ..idle() },
-                };
-                l.cache = None;
-            });
-            over.abort("over");
-            blocked
-        });
-        // (An update that says it may not run says so here, before it tells anything.)
-        tokio::select! {
-            biased;
-            r = work => r.ok().and_then(Result::ok).flatten().unwrap_or_default(),
-            () = told.wait() => String::new(),
-        }
     }
 }

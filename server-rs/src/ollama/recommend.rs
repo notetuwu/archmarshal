@@ -6,7 +6,8 @@ use serde::Serialize;
 /// Models matching a search, optionally only those with a capability (tools, thinking, vision). Kept for 6 hours.
 pub async fn search_library(q: &str, cap: &str) -> Res<Rc<Vec<LibraryModel>>> {
     let key = format!("{q}|{cap}");
-    let hit = SEARCH_CACHE.with_borrow(|c| c.get(&key).filter(|(at, _)| js::now() - at < 6 * 3_600_000).map(|h| h.1.clone()));
+    let hit =
+        SEARCH_CACHE.with_borrow(|c| c.get(&key).filter(|(at, _)| js::now() - at < 6 * 3_600_000).map(|h| h.1.clone()));
     if let Some(models) = hit {
         return Ok(models);
     }
@@ -83,7 +84,8 @@ pub async fn recommend(mem_gb: f64, unified: bool, count: usize) -> Res<Vec<Pick
     let mut picks: Vec<Pick> = vec![];
     for m in models.into_iter().take(10) {
         let tags = library_tags(&m.name).await.unwrap_or_default();
-        let mut fits: Vec<&LibraryTag> = main_tags(&tags).filter(|t| t.size_gb + headroom_gb(t.size_gb) <= usable).collect();
+        let mut fits: Vec<&LibraryTag> =
+            main_tags(&tags).filter(|t| t.size_gb + headroom_gb(t.size_gb) <= usable).collect();
         fits.sort_by(|a, b| b.size_gb.total_cmp(&a.size_gb));
         if let Some(t) = fits.first() {
             picks.push(Pick {

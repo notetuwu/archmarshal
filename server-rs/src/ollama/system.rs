@@ -40,7 +40,9 @@ pub async fn program_version() -> String {
         return String::new();
     };
     let said = format!("{}\n{}", ran.out(), ran.err());
-    let m = re!(r"client version is (\d+\.\d+\.\d+)").captures(&said).or_else(|| re!(r"version is (\d+\.\d+\.\d+)").captures(&said));
+    let m = re!(r"client version is (\d+\.\d+\.\d+)")
+        .captures(&said)
+        .or_else(|| re!(r"version is (\d+\.\d+\.\d+)").captures(&said));
     m.map(|c| c[1].to_string()).unwrap_or_default()
 }
 

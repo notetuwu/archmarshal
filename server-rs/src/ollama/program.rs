@@ -13,7 +13,10 @@ pub fn ollama_launcher() -> Option<(String, Vec<String>)> {
     let at = |p: PathBuf, args: &[&str]| Some((files::text(p), args.iter().map(|a| a.to_string()).collect()));
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     if cfg!(windows) {
-        for dir in [Path::new(&env("LOCALAPPDATA")).join("Programs").join("Ollama"), Path::new(&env("ProgramFiles")).join("Ollama")] {
+        for dir in [
+            Path::new(&env("LOCALAPPDATA")).join("Programs").join("Ollama"),
+            Path::new(&env("ProgramFiles")).join("Ollama"),
+        ] {
             let dir = files::resolve(dir);
             // The bare server first: it has no window at all. The tray app can pop one open, so it's only the fallback.
             if exists(&dir.join("ollama.exe")) {
@@ -32,7 +35,12 @@ pub fn ollama_launcher() -> Option<(String, Vec<String>)> {
             }
         }
     }
-    let dirs = [PathBuf::from("/usr/local/bin"), "/usr/bin".into(), "/opt/homebrew/bin".into(), files::home().join(".local/bin")];
+    let dirs = [
+        PathBuf::from("/usr/local/bin"),
+        "/usr/bin".into(),
+        "/opt/homebrew/bin".into(),
+        files::home().join(".local/bin"),
+    ];
     dirs.into_iter().map(|d| d.join("ollama")).find(|p| exists(p)).and_then(|p| at(p, &["serve"]))
 }
 pub fn ollama_installed() -> bool {
@@ -71,7 +79,8 @@ async fn start(asked: bool) -> bool {
         return false;
     }
     // Only the default local address: another one may be another machine.
-    let launcher = if re!(r"^http://(127\.0\.0\.1|localhost):11434$").is_match(&url()) { super::system::launcher() } else { None };
+    let launcher =
+        if re!(r"^http://(127\.0\.0\.1|localhost):11434$").is_match(&url()) { super::system::launcher() } else { None };
     let Some((program, args)) = launcher else { return false };
     if !asked && js::now() - LAST_TRY.get() < 120_000 {
         return false;
@@ -141,7 +150,11 @@ pub async fn gpu_info() -> Option<GpuInfo> {
     let mut parts = first.split(',').map(js::trim);
     let (name, mib) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     let mib = js::number(&Value::String(mib.into()));
-    (!name.is_empty() && mib.is_finite() && mib != 0.0).then(|| GpuInfo { name: name.into(), mem_gb: (mib / 1024.0).round(), unified: None })
+    (!name.is_empty() && mib.is_finite() && mib != 0.0).then(|| GpuInfo {
+        name: name.into(),
+        mem_gb: (mib / 1024.0).round(),
+        unified: None,
+    })
 }
 /// os.totalmem() (only asked on a Mac).
 fn total_memory() -> u64 {

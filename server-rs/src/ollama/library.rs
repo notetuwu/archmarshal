@@ -78,7 +78,9 @@ pub fn parse_search(html: &str) -> Vec<LibraryModel> {
                 name: js::decode(&name).unwrap_or(name),
                 description: text(&one(re!(r#"(?s)<p class="[^"]*line-clamp[^"]*">(.*?)</p>"#))),
                 downloads: downloads.parse().unwrap_or(0),
-                context: text(&one(re!(r#"(?s)title="Context window"[^>]*>(?:<svg.*?</svg>)?\s*<span[^>]*>([^<]*)</span>"#))),
+                context: text(&one(re!(
+                    r#"(?s)title="Context window"[^>]*>(?:<svg.*?</svg>)?\s*<span[^>]*>([^<]*)</span>"#
+                ))),
                 updated: one(re!(r#"title="Updated ([^"]+)""#)),
                 cloud_only: cloud && sizes.is_empty(),
                 caps,

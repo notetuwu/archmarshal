@@ -23,10 +23,7 @@ fn token_of(url: &str) -> String {
 
 /// The headers a request to an app carries: the portal's address and the app's token.
 pub fn headers_for(url: &str) -> Vec<(&'static str, String)> {
-    vec![
-        ("x-portal-url", format!("http://127.0.0.1:{}", crate::share::api_port())),
-        ("x-portal-token", token_of(url)),
-    ]
+    vec![("x-portal-url", format!("http://127.0.0.1:{}", crate::share::api_port())), ("x-portal-token", token_of(url))]
 }
 
 /// The app a request's token belongs to (still added and switched on), or None.
@@ -62,7 +59,9 @@ pub fn shared_ai(app: &AppEntry) -> Value {
     } else {
         vec![]
     };
-    let account = |granted: bool, email: String| if granted && !email.is_empty() { json!({ "email": email }) } else { Value::Null };
+    let account = |granted: bool, email: String| {
+        if granted && !email.is_empty() { json!({ "email": email }) } else { Value::Null }
+    };
     let mut local: Vec<[String; 2]> = vec![];
     if models {
         local.push(["Strata".into(), s.ai.strata_url.clone()]);
@@ -71,7 +70,9 @@ pub fn shared_ai(app: &AppEntry) -> Value {
                 local.push([name.to_string(), base.to_string()]);
             }
         }
-        for x in s.ai.servers.iter().filter(|x| is_local_url(&x.base_url) && x.api_key.as_deref().is_none_or(str::is_empty)) {
+        for x in
+            s.ai.servers.iter().filter(|x| is_local_url(&x.base_url) && x.api_key.as_deref().is_none_or(str::is_empty))
+        {
             local.push([x.name.clone(), x.base_url.strip_suffix("/v1").unwrap_or(&x.base_url).to_string()]);
         }
     }

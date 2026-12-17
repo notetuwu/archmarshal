@@ -69,8 +69,17 @@ pub async fn install_docker(j: &RefCell<Job>) -> Res {
         bail!("Docker isn't installed: install Docker (docker.com), then try again");
     }
     step(j, "docker-install", "Installing Docker Desktop (Windows will ask for permission; this takes a few minutes)…");
-    let args = ["install", "-e", "--id", "Docker.DockerDesktop", "--silent", "--accept-package-agreements", "--accept-source-agreements"];
-    let ran = proc::run("winget", &args, proc::Opts { timeout: 30 * 60_000, most: 8 << 20, ..Default::default() }).await;
+    let args = [
+        "install",
+        "-e",
+        "--id",
+        "Docker.DockerDesktop",
+        "--silent",
+        "--accept-package-agreements",
+        "--accept-source-agreements",
+    ];
+    let ran =
+        proc::run("winget", &args, proc::Opts { timeout: 30 * 60_000, most: 8 << 20, ..Default::default() }).await;
     let there = desktop_dir().join("Docker Desktop.exe").exists();
     match ran {
         Err(_) if !there => {
@@ -78,7 +87,8 @@ pub async fn install_docker(j: &RefCell<Job>) -> Res {
         }
         Ok(r) if !r.ok() && !there => {
             let out = r.out();
-            let out = if js::trim(&out).is_empty() { format!("Command failed: winget {}", args.join(" ")) } else { out };
+            let out =
+                if js::trim(&out).is_empty() { format!("Command failed: winget {}", args.join(" ")) } else { out };
             bail!("Couldn't install Docker Desktop: {}", js::trim(&out).split('\n').next_back().unwrap_or(""))
         }
         _ => {}

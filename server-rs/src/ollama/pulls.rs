@@ -85,7 +85,11 @@ pub fn pull(name: &str) {
                     q.completed = q.total;
                 }
                 Err(e) => {
-                    let why = if signal.aborted() { "Cancelled".into() } else { e.message.trim_start_matches("Ollama: ").to_string() };
+                    let why = if signal.aborted() {
+                        "Cancelled".into()
+                    } else {
+                        e.message.trim_start_matches("Ollama: ").to_string()
+                    };
                     q.error = Some(why);
                 }
             }

@@ -18,7 +18,10 @@ fn whats_loaded_and_who_may_load() {
         let _data = crate::store::testing::folder();
         let f = set_up().await;
         let loaded = loaded_local().await;
-        assert_eq!(loaded, [Loaded { provider_id: "ollama".into(), provider: "Ollama".into(), model: "qwen3:1.7b".into() }]);
+        assert_eq!(
+            loaded,
+            [Loaded { provider_id: "ollama".into(), provider: "Ollama".into(), model: "qwen3:1.7b".into() }]
+        );
         assert_eq!(provider_at(&format!("{}/", f.url().replace("127.0.0.1", "localhost"))).unwrap().id, "ollama");
         assert!(provider_at("http://127.0.0.1:9").is_none());
         // The one loaded already, and one that isn't on this computer: nothing to do.
@@ -45,10 +48,16 @@ fn another_model_stays_when_nobody_asked() {
         let o = find_model("ollama::gemma3:1b").unwrap();
         let e = room_for(&o.provider, "gemma3:1b", true).await.unwrap_err();
         assert!(e.is("LocalBusy"));
-        assert_eq!(e.message, "qwen3:1.7b (Ollama) is loaded, and only one model at a time is, so gemma3:1b wasn't loaded.");
-        let answer = chat_for_app(&json!({ "model": "ollama::qwen3:1.7b", "messages": [{ "role": "user", "content": "hi" }] }), &Signal::new())
-            .await
-            .unwrap();
+        assert_eq!(
+            e.message,
+            "qwen3:1.7b (Ollama) is loaded, and only one model at a time is, so gemma3:1b wasn't loaded."
+        );
+        let answer = chat_for_app(
+            &json!({ "model": "ollama::qwen3:1.7b", "messages": [{ "role": "user", "content": "hi" }] }),
+            &Signal::new(),
+        )
+        .await
+        .unwrap();
         assert_eq!(answer["text"], json!(format!("{} ", crate::ai::fake::SAID)));
         assert_eq!(f.chats.get(), 1);
     });

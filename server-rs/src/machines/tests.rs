@@ -9,8 +9,15 @@ fn what_answers_where() {
         let f = fake_models().await;
         let o = test_machine(f.url().trim_start_matches("http://"), None, None, TEST_MS).await;
         assert_eq!((o.ok, o.kind, o.base_url.clone()), (true, Some(ServerKind::Ollama), Some(f.url())));
-        let models: Vec<_> = o.models.iter().map(|m| (m.name.as_str(), m.size, m.params.as_deref(), m.loaded)).collect();
-        assert_eq!(models, [("qwen3:1.7b", Some(1.4e9), Some("1.7B"), Some(true)), ("gemma3:1b", Some(8.15e8), Some("1B"), Some(false))]);
+        let models: Vec<_> =
+            o.models.iter().map(|m| (m.name.as_str(), m.size, m.params.as_deref(), m.loaded)).collect();
+        assert_eq!(
+            models,
+            [
+                ("qwen3:1.7b", Some(1.4e9), Some("1.7B"), Some(true)),
+                ("gemma3:1b", Some(8.15e8), Some("1B"), Some(false))
+            ]
+        );
         assert_eq!(js::json(&o.models[0]), r#"{"name":"qwen3:1.7b","size":1400000000,"params":"1.7B","loaded":true}"#);
         let a = test_machine(&f.url(), Some(ServerKind::Openai), None, TEST_MS).await;
         assert_eq!((a.kind, a.base_url.clone()), (Some(ServerKind::Openai), Some(format!("{}/v1", f.url()))));

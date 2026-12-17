@@ -95,7 +95,9 @@ async fn answer(f: &Rc<Fake>, req: &Req) -> Reply {
                     }
                     let word = format!("{w} ");
                     if openai {
-                        out.event(&json!({ "model": model, "choices": [{ "index": 0, "delta": { "content": word } }] }));
+                        out.event(
+                            &json!({ "model": model, "choices": [{ "index": 0, "delta": { "content": word } }] }),
+                        );
                     } else {
                         out.line(&json!({ "model": model, "message": { "role": "assistant", "content": word }, "done": false }));
                     }

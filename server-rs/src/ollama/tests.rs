@@ -32,10 +32,15 @@ fn updating_ollama() {
     task::run(async {
         let _data = crate::store::testing::folder();
         let f = fake_models().await;
-        crate::store::write_settings(&json!({ "ai": { "ollamaUrl": f.url(), "autoStart": { "ollama": false } } })).unwrap();
+        crate::store::write_settings(&json!({ "ai": { "ollamaUrl": f.url(), "autoStart": { "ollama": false } } }))
+            .unwrap();
         let (github, _g) = serve(Rc::new(|_req: Rc<Req>| {
             Box::pin(async {
-                if GITHUB.get() { reply::json(200, &json!({ "tag_name": "v0.40.22" })) } else { reply::whole(403, &[], "") }
+                if GITHUB.get() {
+                    reply::json(200, &json!({ "tag_name": "v0.40.22" }))
+                } else {
+                    reply::whole(403, &[], "")
+                }
             }) as Soon<Reply>
         }))
         .await;
@@ -84,7 +89,10 @@ fn updating_ollama() {
         assert_eq!((&s["installed"], &s["latest"], &s["newer"]), (&json!("0.40.1"), &json!("0.40.22"), &json!(true)));
         GITHUB.set(false);
         let (_, s) = ask(&base, "POST", "/api/ollama/update/check", json!({})).await;
-        assert_eq!((&s["installed"], &s["newer"], &s["checkError"]), (&json!("0.40.1"), &Value::Null, &json!("GitHub: HTTP 403")));
+        assert_eq!(
+            (&s["installed"], &s["newer"], &s["checkError"]),
+            (&json!("0.40.1"), &Value::Null, &json!("GitHub: HTTP 403"))
+        );
         GITHUB.set(true);
         INSTALLED.set(false);
         assert_eq!(ask(&base, "POST", "/api/ollama/update/check", json!({})).await.1["managed"], json!(false));
@@ -98,8 +106,14 @@ fn updating_ollama() {
         assert_eq!(status, 409);
         assert!(js::text(&refused["error"]).contains("tiny:1b is downloading"));
         ask(&base, "POST", "/api/ollama/cancel", json!({ "name": "tiny:1b" })).await;
-        until(async || ask(&base, "GET", "/api/ollama", Value::Null).await.1["pulls"][0]["error"] == json!("Cancelled")).await;
-        assert_eq!(ask(&base, "POST", "/api/ollama/pull", json!({ "name": "no good" })).await.1["error"], json!("That isn't a model name."));
+        until(async || {
+            ask(&base, "GET", "/api/ollama", Value::Null).await.1["pulls"][0]["error"] == json!("Cancelled")
+        })
+        .await;
+        assert_eq!(
+            ask(&base, "POST", "/api/ollama/pull", json!({ "name": "no good" })).await.1["error"],
+            json!("That isn't a model name.")
+        );
 
         // Progress, the installer's error, an unchanged version, then updated.
         let run = async || {
@@ -123,7 +137,10 @@ fn updating_ollama() {
         finish.take().unwrap().send(0).unwrap();
         ollama_update().settled(None).await.unwrap();
         let (_, s) = ask(&base, "GET", "/api/ollama/update", Value::Null).await;
-        assert_eq!((&s["job"]["phase"], &s["installed"], &s["newer"]), (&json!(JobPhase::Done), &json!("0.40.22"), &json!(false)));
+        assert_eq!(
+            (&s["job"]["phase"], &s["installed"], &s["newer"]),
+            (&json!(JobPhase::Done), &json!("0.40.22"), &json!(false))
+        );
         SYSTEM.set(System::default());
     });
 }

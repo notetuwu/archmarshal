@@ -91,3 +91,27 @@ fn a_server_that_says_no() {
     let e = http::failure(reqwest::StatusCode::NOT_FOUND, r#"[{"error":"no such model"}]"#);
     assert_eq!(e.message, "no such model");
 }
+
+#[test]
+fn own_models_then_claude_then_others_then_google() {
+    let _data = crate::store::testing::folder();
+    let ai = json!({
+        "findLocal": false,
+        "keys": { "gemini": "k1", "openai": "k2", "anthropic": "k3" },
+        "servers": [{ "id": "pi", "name": "Pi", "baseUrl": "http://192.168.1.50:8080/v1" }]
+    });
+    crate::store::write_settings(&json!({ "ai": ai, "apps": [] })).unwrap();
+    let all = providers();
+    let mut out = ModelList::default();
+    for id in ["gemini", "openai", "anthropic", "pi", "strata", "ollama"] {
+        out.models.push(ModelInfo {
+            id: format!("{id}::m"),
+            name: "m".into(),
+            provider_id: id.into(),
+            ..Default::default()
+        });
+    }
+    list::order(&mut out, &all);
+    let ids: Vec<&str> = out.models.iter().map(|m| m.provider_id.as_str()).collect();
+    assert_eq!(ids, ["ollama", "strata", "pi", "anthropic", "openai", "gemini"]);
+}

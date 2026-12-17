@@ -86,4 +86,3 @@ pub fn read_quotas(metrics: &[Value], billing: Option<bool>) -> [HashMap<String,
     }
     [per_day, per_minute]
 }
-

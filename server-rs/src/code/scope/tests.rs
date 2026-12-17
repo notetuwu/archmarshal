@@ -75,7 +75,8 @@ mod windows {
         assert!(command_names_hidden(&s, "type \"C:/work/proj/.env\" | more"));
         assert!(command_names_hidden(&s, r"Get-Content -Path=..\..\shared\other\x.sqlite"));
         assert!(command_names_hidden(&s, "cat app.db"), "a name in the other folder, said from there");
-        assert!(!command_names_hidden(&s, "npm test -- --env=.env"));
+        assert!(command_names_hidden(&s, "npm test -- --env=.env"), "a word after \"=\" is a word");
+        assert!(!command_names_hidden(&s, "npm test -- --env-file"));
         assert!(names_hidden(&s, &json!({ "file_path": "x/.env" })));
         assert!(names_hidden(&s, &json!({ "path": "/c/work/proj/.env" })));
         assert!(!names_hidden(&s, &json!({ "file_path": 3, "command": ".env" })));
@@ -110,7 +111,9 @@ fn words() {
 #[test]
 fn patterns() {
     assert!(matcher::test("**/.env", ".env") && matcher::test("**/.env", "a/b/.env"));
-    assert!(matcher::test("./data/backups/**", "data/backups/a/b") && !matcher::test("data/backups/**", "x/data/backups/a"));
+    assert!(
+        matcher::test("./data/backups/**", "data/backups/a/b") && !matcher::test("data/backups/**", "x/data/backups/a")
+    );
     assert!(matcher::test("*.key", "a.key") && !matcher::test("*.key", "d/a.key"));
     assert!(matcher::test("a?c.(x)", "abc.(x)") && !matcher::test("a?c", "a/c"));
 }

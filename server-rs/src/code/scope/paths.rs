@@ -10,7 +10,8 @@ pub fn resolve_in(base: &str, file: &str) -> String {
     let mut file = file.to_string();
     if WIN {
         let b = file.as_bytes();
-        let bare_drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && !matches!(b.get(2), Some(b'/' | b'\\'));
+        let bare_drive =
+            b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && !matches!(b.get(2), Some(b'/' | b'\\'));
         if bare_drive {
             let rest = file[2..].to_string();
             let same = base.len() >= 2 && base[..2].eq_ignore_ascii_case(&file[..2]);

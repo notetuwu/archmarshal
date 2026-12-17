@@ -12,9 +12,9 @@
 // told).
 mod matcher;
 mod paths;
-mod words;
 #[cfg(test)]
 mod tests;
+mod words;
 
 use crate::base::*;
 use crate::shared::projects::DEFAULT_HIDE;

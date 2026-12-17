@@ -114,3 +114,34 @@ fn branches_and_refusals() {
         assert_eq!(e.message, "Say which folder: its full path.");
     });
 }
+
+#[test]
+fn an_untracked_file_is_thrown_away_only_when_known() {
+    task::run(async {
+        let (_dir, root) = repo();
+        let w = Path::new(&root);
+        std::fs::write(w.join("new.txt"), "fresh\n").unwrap();
+        let e = discard::discard(&root, &json!({ "paths": ["new.txt"] })).await.unwrap_err();
+        assert_eq!(e.status, Some(409));
+        assert!(e.message.starts_with("A file changed meanwhile: git doesn't track it now"));
+        assert!(w.join("new.txt").exists());
+        let e = discard::discard(&root, &json!({ "paths": ["gone.txt"] })).await.unwrap_err();
+        assert_eq!(e.message, "Nothing of that differs anymore.");
+    });
+}
+
+/// It goes to this computer's Recycle Bin (Windows), so it's run by hand: cargo test -- --ignored recycles
+#[test]
+#[ignore = "puts a small file into the Recycle Bin"]
+fn recycles_an_untracked_file() {
+    task::run(async {
+        let (_dir, root) = repo();
+        let w = Path::new(&root);
+        std::fs::write(w.join("archmarshal-test-recycled.txt"), "fresh\n").unwrap();
+        let b = json!({ "paths": ["archmarshal-test-recycled.txt"], "untracked": ["archmarshal-test-recycled.txt"] });
+        let done = discard::discard(&root, &b).await.unwrap();
+        assert_eq!(done["deleted"], 1);
+        assert_eq!(done["recycled"], cfg!(windows));
+        assert!(!w.join("archmarshal-test-recycled.txt").exists());
+    });
+}

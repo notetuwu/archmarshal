@@ -1,8 +1,9 @@
 // The harness asks whether a tool may run, or the model asks the person something (AskUserQuestion), or proposes
 // its plan (ExitPlanMode): decided here by the mode and the rules, or asked of the person in the step.
-use super::super::asking::{ALLOWED, Rule, covered, key_of, rule_of, wait_for};
+use super::super::asking::{ALLOWED, covered, key_of, wait_for};
 use super::super::common::{OURS, is_shell, short};
 use super::super::describe::{Tense, describe};
+use super::answered::answered;
 use super::state::Turn;
 use super::steps::step_of;
 use super::talk::{edit, show, write};
@@ -167,82 +168,5 @@ pub async fn ask(t: Rc<Turn>, ev: Value) {
         }
         return;
     };
-    set(&|s| s.note = None);
-    let answers = said.answers.clone().unwrap_or_default();
-    if question {
-        if said.allow && !answers.is_empty() {
-            edit(&t, &id, |s| {
-                s.answers = Some(answers.clone());
-                s.status = StepStatus::Done;
-                describe(s, &r.folder, &q["input"], Tense::Done);
-            });
-            let mut given = input.clone();
-            if let Some(o) = given.as_object_mut() {
-                o.insert("answers".into(), json!(answers));
-            }
-            reply(allow(&given));
-        } else {
-            set(&|s| s.status = StepStatus::Denied);
-            reply(deny("The person chose not to answer this question. Go on with your best judgement, or say what you need to know.".into()));
-        }
-    } else if plan {
-        if said.allow {
-            // Approved: the harness leaves plan mode for the mode the person picked (said in the same answer, as its
-            // own "allow and switch to…" does), and the chat keeps that mode.
-            let next = if said.then == Some(CodeAllow::Edits) { CodeAllow::Edits } else { CodeAllow::Ask };
-            set(&|s| s.status = StepStatus::Done);
-            let mode = match next {
-                CodeAllow::Edits if t.first => "auto",
-                CodeAllow::Edits => "acceptEdits",
-                _ => "default",
-            };
-            reply(json!({
-                "behavior": "allow",
-                "updatedInput": input,
-                "updatedPermissions": [{ "type": "setMode", "mode": mode, "destination": "session" }],
-            }));
-            t.allow.set(next);
-            if let Some(code) = r.chat.borrow_mut().code.as_mut() {
-                code.allow = next;
-            }
-        } else {
-            set(&|s| s.status = StepStatus::Denied);
-            reply(deny(match &said.say {
-                Some(say) => format!("The user wants changes to the plan: {say}\nStay in plan mode: change the plan accordingly and propose it again."),
-                None => "The user didn't approve this plan. Stay in plan mode and keep planning: ask them what they'd like changed if that isn't clear.".into(),
-            }));
-        }
-        edit(&t, &id, |s| describe(s, &r.folder, &q["input"], Tense::Will));
-    } else if said.allow {
-        if said.always == Some(true) && !names {
-            let rule = match program {
-                Some(p) if !p.is_empty() => Rule { tool: tool.clone(), program: Some(p), ..Rule::default() },
-                _ => rule_of(q),
-            };
-            ALLOWED.with_borrow_mut(|a| {
-                let list = a.entry(chat_id.clone()).or_default();
-                list.push(rule);
-                if list.len() > 200 {
-                    list.drain(..list.len() - 200);
-                }
-            });
-        }
-        t.s.borrow_mut().began.insert(id.clone(), js::now());
-        edit(&t, &id, |s| {
-            s.status = StepStatus::Running;
-            describe(s, &r.folder, &q["input"], Tense::Doing);
-        });
-        reply(allow(&input));
-    } else {
-        set(&|s| s.status = StepStatus::Denied);
-        let more = match &said.say {
-            Some(say) => format!(", and wrote: {say}\n"),
-            None => ". ".into(),
-        };
-        reply(deny(format!(
-            "The person said no to this{more}Don't try to get it done another way: go on without it, or ask them what they'd like instead."
-        )));
-    }
-    show(&t, &id);
-    (r.save)();
+    answered(&t, &ev, &id, said, names, program);
 }

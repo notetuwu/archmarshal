@@ -1,55 +1,11 @@
 // The watcher of one turn (the overview is in mod.rs): the rows of calls it keeps count of, and what the model is told,
 // or refused, when one gets too long.
-use super::calls::{Detour, Kind, command_of, detour_of, head_of, is_edit, is_shell, key_of, kind_of};
+use super::calls::{Kind, command_of, detour_of, head_of, is_edit, is_shell, key_of, kind_of};
+use super::state::*;
 use crate::base::*;
 use crate::code::policy::{Shell, ends_others};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 
-/// What the model is told, and what the step shows the person beside it. `deny`: the call isn't run; `stop`: its turn
-/// is to be stopped now.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Nudge {
-    pub say: String,
-    pub note: String,
-    pub deny: bool,
-    pub stop: bool,
-}
-fn said(say: impl Into<String>, note: impl Into<String>) -> Nudge {
-    Nudge { say: say.into(), note: note.into(), ..Nudge::default() }
-}
-fn denied(say: impl Into<String>, note: impl Into<String>) -> Nudge {
-    Nudge { deny: true, ..said(say, note) }
-}
-/// How long a row may get before it's pointed out.
-const SEARCH_ROW: u32 = 6;
-const FAILED_ROW: u32 = 2;
-/// The same tool or command failing this often in a turn, with other calls between (no file changed since).
-const FAILED_TURN: u32 = 3;
-/// Calls after its last change, with nothing more changed, before it's asked whether it's done.
-const AFTER_CHANGE: u32 = 6;
-/// Nudges before it's told to answer without more tools; calls refused after that before the turn is stopped.
-const NUDGES: u32 = 3;
-const REFUSED: u32 = 2;
-
-#[derive(Default)]
-struct State {
-    seen: HashSet<String>,
-    searches: u32,
-    failed: u32,
-    failed_tool: String,
-    fails: HashMap<String, u32>,
-    changed: bool,
-    since: u32,
-}
-#[derive(Default)]
-struct Inner {
-    by: HashMap<String, State>,
-    nudges: u32,
-    refused: u32,
-    /// The detours already held back once (a second try runs: the person may have asked in other words).
-    held: HashSet<Detour>,
-}
 /// One watcher for a turn of a chat, keeping track of the main conversation and of each helper apart.
 pub struct Circles {
     asked: String,
@@ -61,30 +17,6 @@ pub struct Circles {
 /// after a change are watched.
 pub fn circles(asked: Option<&str>, attended: bool) -> Circles {
     Circles { asked: asked.unwrap_or("").to_string(), attended, inner: RefCell::default() }
-}
-
-impl Inner {
-    /// A nudge given: counted, and past the last one it's told to stop using tools.
-    fn nudge(&mut self, n: Nudge) -> Nudge {
-        self.nudges += 1;
-        n
-    }
-    fn final_(&mut self) -> Nudge {
-        self.refused += 1;
-        if self.refused > REFUSED {
-            return Nudge { stop: true, ..denied("Stopped.", "Stopped for going round in circles") };
-        }
-        denied(
-            format!(
-                "Not run. You have been told {} times that you are going round in circles, so no more tools this turn. Answer the user now with what you found, and say plainly what you couldn't find or finish.",
-                self.nudges
-            ),
-            "It kept going round in circles: told to answer with what it has",
-        )
-    }
-    fn of(&mut self, who: &str) -> &mut State {
-        self.by.entry(who.to_string()).or_default()
-    }
 }
 
 impl Circles {

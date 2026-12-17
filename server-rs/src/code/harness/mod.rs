@@ -24,6 +24,7 @@ mod common;
 mod compact;
 mod context;
 mod describe;
+mod describe_files;
 mod describe_ours;
 mod first_message;
 #[cfg(test)]
@@ -32,6 +33,7 @@ mod models;
 mod processes;
 mod prompts;
 mod prompts_text;
+mod reach;
 mod run;
 mod split_lines;
 mod step_text;

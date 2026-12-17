@@ -1,6 +1,7 @@
 // A step, from a tool call: its kind, its label in the tense it's in (before it's allowed, while it runs, done), and
 // what it shows (a file, a command, a diff, a to-do list). Archmarshal's own tools are worded in describe_ours.rs.
 use super::common::{CUT, OURS, cut, short};
+use super::describe_files;
 use super::describe_ours::describe_ours;
 use super::step_text::{in_folder, is_plan_file, line_counts, not_project, questions_of};
 use crate::base::*;
@@ -70,79 +71,9 @@ pub fn describe(step: &mut CodeStep, folder: &str, input: &Value, tense: Tense) 
             let c = step.command.as_deref().filter(|c| !c.is_empty());
             step.label = label("run", &c.map_or("a command".into(), |c| short(&in_folder(folder, c), 80)));
         }
-        "Read" => {
-            step.kind = StepKind::Read;
-            if file.is_some() {
-                step.file = file.clone();
-            }
-            let pos = |k: &str| Some(js::number(&i[k])).filter(|n| *n > 0.0).unwrap_or(0.0);
-            let (from, n) = (pos("offset"), pos("limit"));
-            if from != 0.0 {
-                step.line = Some(from as i64);
-            }
-            let start = if from != 0.0 { from } else { 1.0 };
-            let lines = if from != 0.0 || n != 0.0 {
-                let end = if n != 0.0 { js::num(start + n - 1.0) } else { "end".into() };
-                format!(" (lines {}–{end})", js::num(start))
-            } else {
-                String::new()
-            };
-            step.label = label("read", &format!("{}{lines}", file.as_deref().unwrap_or("a file")));
-        }
-        "Edit" | "MultiEdit" | "NotebookEdit" => {
-            step.kind = StepKind::Edit;
-            if file.is_some() {
-                step.file = file.clone();
-            }
-            let edits: Vec<Value> = match tool.as_str() {
-                "MultiEdit" => i["edits"].as_array().cloned().unwrap_or_default(),
-                "Edit" => vec![i.clone()],
-                _ => vec![json!({ "old_string": "", "new_string": i["new_source"] })],
-            };
-            let changes: Vec<(String, String)> = edits
-                .iter()
-                .filter(|e| e["new_string"].is_string())
-                .map(|e| (js::text(&e["old_string"]), js::text(&e["new_string"])))
-                .collect();
-            if !changes.is_empty() {
-                step.changes =
-                    Some(changes.iter().map(|(o, n)| StepChange { old: cut(o, CUT), new: cut(n, CUT) }).collect());
-                let (mut added, mut removed) = (0, 0);
-                for (o, n) in &changes {
-                    let (a, r) = line_counts(o, n);
-                    added += a;
-                    removed += r;
-                }
-                step.added = Some(added);
-                step.removed = Some(removed);
-            }
-            let plan = is_plan_file(file.as_deref());
-            step.label = label("edit", if plan { "the plan" } else { file.as_deref().unwrap_or("a file") });
-            if plan {
-                not_project(step);
-            }
-        }
-        "Write" => {
-            step.kind = StepKind::Write;
-            if file.is_some() {
-                step.file = file.clone();
-            }
-            if let Some(content) = str_of("content") {
-                step.added = Some(if content.is_empty() {
-                    0
-                } else {
-                    content.strip_suffix('\n').unwrap_or(&content).split('\n').count() as i64
-                });
-                step.changes = Some(vec![StepChange { old: String::new(), new: cut(&content, CUT) }]);
-                step.removed = Some(0);
-                step.line = Some(1);
-            }
-            let plan = is_plan_file(file.as_deref());
-            step.label = label("write", if plan { "the plan down" } else { file.as_deref().unwrap_or("a file") });
-            if plan {
-                not_project(step);
-            }
-        }
+        "Read" => describe_files::read(step, file, i, &label),
+        "Edit" | "MultiEdit" | "NotebookEdit" => describe_files::edit(step, file, i, &label, &tool),
+        "Write" => describe_files::write(step, file, i, &label),
         "Grep" | "Glob" => {
             step.kind = StepKind::Search;
             if let Some(p) = str_of("pattern") {

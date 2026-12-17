@@ -1,8 +1,9 @@
 // Summarizing a code chat's session now (the harness's own /compact), rather than when its context is full.
 use super::context::context_of;
-use super::models::{How, how_of, plain_error, point_at, reach};
+use super::models::{How, how_of, plain_error, point_at};
 use super::processes;
 use super::prompts::{system_for, tools_for};
+use super::reach::reach;
 use super::step_text::result_text;
 use crate::ai::Found;
 use crate::base::*;

@@ -1,8 +1,9 @@
 // One turn of a chat in code mode (run_code): checks first, the session to go on with, and the chat's own record of
 // what was answered and done.
 use super::common::CodeRun;
-use super::models::{how_of, reach};
+use super::models::how_of;
 use super::processes::NO_SESSION;
+use super::reach::reach;
 use super::turn::once;
 use crate::base::*;
 use crate::shared::code::{CodeState, StepKind, StepStatus};

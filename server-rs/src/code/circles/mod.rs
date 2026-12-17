@@ -19,8 +19,10 @@
 // before any of this and 67 in 133 s with only the shorter rules; all answers right. The words alone were enough
 // there: nothing was held back or nudged.
 mod calls;
+mod state;
 #[cfg(test)]
 mod tests;
 mod watch;
 
-pub use watch::{Circles, Nudge, circles};
+pub use state::Nudge;
+pub use watch::{Circles, circles};

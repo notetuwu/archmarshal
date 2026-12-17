@@ -142,7 +142,14 @@ pub(crate) fn built_in(id: &str, name: &str, description: &str, icon: &str, tool
     }
 }
 /// A tool of the portal's own: its run from an async function of the arguments and the context.
-pub(crate) fn tool<F, Fut>(name: &str, label: &str, hidden: bool, description: &str, parameters: Value, run: F) -> LiveTool
+pub(crate) fn tool<F, Fut>(
+    name: &str,
+    label: &str,
+    hidden: bool,
+    description: &str,
+    parameters: Value,
+    run: F,
+) -> LiveTool
 where
     F: Fn(Map<String, Value>, RunContext) -> Fut + 'static,
     Fut: std::future::Future<Output = Res<ToolDone>> + 'static,

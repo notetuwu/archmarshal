@@ -38,7 +38,8 @@ fn remember(url: &str, m: &Manifest) {
         o.shift_remove("tools");
     }
     let now = js::json(&rest);
-    if last_known(url).is_some() && KNOWN.with_borrow(|k| k.as_ref().and_then(|k| k.get(url)).map(js::json)) == Some(now)
+    if last_known(url).is_some()
+        && KNOWN.with_borrow(|k| k.as_ref().and_then(|k| k.get(url)).map(js::json)) == Some(now)
     {
         return;
     }
@@ -100,5 +101,9 @@ async fn ask(url: &str) -> Res<Option<Manifest>> {
     // (A body that can't be read, or comes too late, isn't a manifest: res.json() failed.)
     let Some(res) = tokio::time::timeout_at(until, work).await?? else { return Ok(None) };
     let body = tokio::time::timeout_at(until, res.bytes()).await;
-    Ok(body.ok().and_then(Result::ok).and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| clean_manifest(&v)))
+    Ok(body
+        .ok()
+        .and_then(Result::ok)
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| clean_manifest(&v)))
 }

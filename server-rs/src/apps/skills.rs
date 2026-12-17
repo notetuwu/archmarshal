@@ -143,7 +143,9 @@ fn suggest() -> LiveTool {
                 ]),
                 ..Default::default()
             };
-            let text = format!("The user now sees a notice above the message box saying a skill for {topic} could help, with a button to ask you for recommendations. Don't mention the notice or repeat the suggestion: answer their request now as well as you can without the skill.");
+            let text = format!(
+                "The user now sees a notice above the message box saying a skill for {topic} could help, with a button to ask you for recommendations. Don't mention the notice or repeat the suggestion: answer their request now as well as you can without the skill."
+            );
             Ok(ToolDone::from(ToolResult { text, card: Some(card), open: None }))
         },
     )
@@ -169,6 +171,8 @@ pub fn skills_app() -> LiveApp {
         "book",
         vec![load(), read(), suggest(), search(), install_one()],
     );
-    app.guide = format!("Skills: expert instructions for particular kinds of task. {have}\n  If a request is about a specialised product, format or craft and no available skill covers it, call skills_suggest once with the topic (the user then sees a small notice), and answer anyway. When the user asks for skills to be recommended or found, call skills_search with the topic; the user installs from that list themselves.");
+    app.guide = format!(
+        "Skills: expert instructions for particular kinds of task. {have}\n  If a request is about a specialised product, format or craft and no available skill covers it, call skills_suggest once with the topic (the user then sees a small notice), and answer anyway. When the user asks for skills to be recommended or found, call skills_search with the topic; the user installs from that list themselves."
+    );
     app
 }

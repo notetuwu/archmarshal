@@ -90,10 +90,12 @@ async fn call(url: &str, app_name: &str, tool: &str, args: Map<String, Value>, c
 fn host_of(url: &str) -> String {
     url::Url::parse(url)
         .ok()
-        .and_then(|u| u.host_str().map(|h| match u.port() {
-            Some(p) => format!("{h}:{p}"),
-            None => h.to_string(),
-        }))
+        .and_then(|u| {
+            u.host_str().map(|h| match u.port() {
+                Some(p) => format!("{h}:{p}"),
+                None => h.to_string(),
+            })
+        })
         .unwrap_or_else(|| url.to_string())
 }
 
@@ -155,10 +157,8 @@ async fn added(entry: AppEntry) -> LiveApp {
 /// Asks an app to restart itself (one whose manifest says it can), then waits until it answers again. The app may
 /// build itself first, so its answer can take a while; `rebuilt` passes on whether it said it did.
 pub async fn restart_app(url: &str, name: &str) -> Res<Restarted> {
-    let mut r = client::http()
-        .post(format!("{url}/api/portal/restart"))
-        .header("content-type", "application/json")
-        .body("{}");
+    let mut r =
+        client::http().post(format!("{url}/api/portal/restart")).header("content-type", "application/json").body("{}");
     for (k, v) in headers_for(url) {
         r = r.header(k, v);
     }

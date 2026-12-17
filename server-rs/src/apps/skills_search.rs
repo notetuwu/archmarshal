@@ -39,7 +39,11 @@ fn count(n: i64) -> String {
     }
 }
 fn open_settings() -> Action {
-    Action { label: "Open Skills settings".into(), primary: None, act: ActionDo::Open { target: Some(json!({ "settings": "skills" })) } }
+    Action {
+        label: "Open Skills settings".into(),
+        primary: None,
+        act: ActionDo::Open { target: Some(json!({ "settings": "skills" })) },
+    }
 }
 /// The list of skills found for a topic, as it's shown: an Install button on each that isn't here yet.
 fn found_card(topic: &str, found: &[Found], said: &str) -> Card {
@@ -114,7 +118,9 @@ pub fn search() -> LiveTool {
             (ctx.status)(&format!("Looking for skills on {topic}…"));
             let found = find_skills(&topic).await?;
             if found.is_empty() {
-                let text = format!("No skills were found for \"{topic}\". Try a broader or different word for it, or tell the user that Settings → Skills → Get skills lets them add a GitHub repository that has one.");
+                let text = format!(
+                    "No skills were found for \"{topic}\". Try a broader or different word for it, or tell the user that Settings → Skills → Get skills lets them add a GitHub repository that has one."
+                );
                 return Ok(ToolResult { text, ..Default::default() }.into());
             }
             let list: Vec<String> = found

@@ -57,7 +57,8 @@ fn search() -> LiveTool {
                 .iter()
                 .enumerate()
                 .map(|(i, h)| {
-                    let date = h.date.as_deref().filter(|d| !d.is_empty()).map(|d| format!("\n   {d}")).unwrap_or_default();
+                    let date =
+                        h.date.as_deref().filter(|d| !d.is_empty()).map(|d| format!("\n   {d}")).unwrap_or_default();
                     format!("{}. {}\n   {}{date}\n   {}", i + 1, h.title, h.url, h.snippet)
                 })
                 .collect();

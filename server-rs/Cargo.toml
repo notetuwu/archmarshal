@@ -1,0 +1,79 @@
+[package]
+name = "archmarshal"
+version = "0.12.0"
+edition = "2024"
+description = "Archmarshal's server"
+
+[[bin]]
+name = "archmarshal"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23.1"
+bytes = "1.12.2"
+bzip2 = "0.6.1"
+chrono = { version = "0.4.46", features = ["serde"] }
+chrono-tz = "0.10.4"
+encoding_rs = "0.8.44"
+fast_image_resize = "6.2.0"
+flate2 = "1.1.11"
+futures-util = "0.3.34"
+getrandom = "0.4.4"
+hex = "0.4.3"
+hmac = "0.13.0"
+http = "1.6.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.22", features = ["tokio", "server", "server-graceful", "client-legacy"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "ico"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
+kamadak-exif = "0.6.2"
+md-5 = "0.11.0"
+mime_guess = "2.0.5"
+ndarray = "0.17.2"
+notify = "9.0.0"
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "ndarray"] }
+percent-encoding = "2.3.2"
+portable-pty = "0.9.0"
+regex = "1.13.2"
+regress = "0.12.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["stream", "json", "gzip", "brotli", "deflate", "multipart", "rustls"] }
+rustfft = "6.4.1"
+safetensors = "0.8.0"
+serde = { version = "1.0.230", features = ["derive", "rc"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+tar = "0.4.47"
+tempfile = "3.27.0"
+tokio = { version = "1.54.2", features = ["rt", "macros", "net", "time", "sync", "process", "io-util", "io-std", "fs", "signal"] }
+tokio-stream = "0.1.19"
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+tokio-util = { version = "0.7.20", features = ["rt", "io", "codec"] }
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.14.0"
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v4"] }
+webp = "0.3.1"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_ProcessStatus", "Win32_System_Memory", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Storage_FileSystem", "Win32_System_IO"] }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2.191"
+
+[lints.cargo]
+unused_dependencies = "allow"

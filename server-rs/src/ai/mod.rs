@@ -1,9 +1,28 @@
-// Stub: the functions of server/ai other modules call (server-rs/PORTING.md).
-#![allow(unused)]
+// Talking to models. Where they come from, as in the trip planner: Ollama, other local servers found on their usual
+// ports, the four services reached with an API key, and any server added by hand. Ollama is asked through its own
+// API; everything else through the OpenAI chat API, which they all speak. One call streams one answer: text and
+// thinking as they come, and the tools the model wants to call.
+// Parts: providers.rs (where models come from), models.rs and list.rs (their lists), http.rs, ollama.rs, openai.rs.
+mod collate;
+#[cfg(test)]
+pub mod fake;
+mod http;
+mod list;
+mod models;
+mod ollama;
+mod openai;
+mod providers;
+#[cfg(test)]
+mod tests;
+
 use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+use crate::shared::types::*;
+
+pub use collate::locale_compare;
+pub use http::{fetch_err, get_json, key_header, lines};
+pub use list::{NETWORK_MENU_MS, list_models};
+pub use models::{NETWORK_LIST_MS, key_models};
+pub use providers::{KNOWN_LOCAL, cloud, find_model, is_local_url, known_local, providers};
 
 /// A delta of text as it's written.
 pub type OnText = Rc<dyn Fn(&str)>;
@@ -34,8 +53,12 @@ pub struct Ask {
     pub signal: Signal,
     pub on_text: OnText,
     pub on_thinking: OnText,
+    /// The model is told not to think (conversation mode's "Let it think" off). A server that can't switch it off is
+    /// left as it is; the caller then leaves the thinking out of the answer.
     pub no_think: bool,
+    /// How much it thinks, when that isn't the settings' level.
     pub level: Option<StrataEffort>,
+    /// At most this many tokens written.
     pub most: Option<i64>,
 }
 impl Ask {
@@ -63,28 +86,9 @@ pub struct Found {
 }
 /// Asks a model. Fails with kind "NoToolsError" when it can't use the tools it was given.
 pub async fn ask_model(a: Ask) -> Res<Answer> {
-    todo!()
-}
-pub async fn list_models() -> ModelList {
-    todo!()
-}
-pub async fn key_models(id: CloudId) -> Res<Vec<String>> {
-    todo!()
-}
-/// Local model servers on their usual ports: id, name, address.
-pub fn known_local() -> &'static [(&'static str, &'static str, &'static str)] {
-    todo!()
-}
-pub fn is_local_url(u: &str) -> bool {
-    todo!()
-}
-pub fn providers() -> Vec<Provider> {
-    todo!()
-}
-pub fn find_model(id: &str) -> Option<Found> {
-    todo!()
-}
-/// The lines of an answer as they come (the TypeScript's `lines(res)`).
-pub fn lines(res: reqwest::Response) -> futures_util::stream::LocalBoxStream<'static, Res<String>> {
-    todo!()
+    match a.provider.kind {
+        ProviderKind::Ollama => ollama::ask_ollama(a).await,
+        ProviderKind::Claude => crate::claude::ask_claude(a).await,
+        ProviderKind::Openai => openai::ask_openai(a).await,
+    }
 }

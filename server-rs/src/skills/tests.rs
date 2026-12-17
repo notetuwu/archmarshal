@@ -39,8 +39,10 @@ fn checks_a_chat_written_skill() {
 }
 #[test]
 fn reads_sources() {
-    assert_eq!(parse_source(" https://github.com/Some-One/skills.git/ "), Some(("Some-One".into(), "skills".into())));
+    assert_eq!(parse_source(" https://github.com/Some-One/skills.git "), Some(("Some-One".into(), "skills".into())));
     assert_eq!(parse_source("a/b/tree/main"), Some(("a".into(), "b".into())));
+    // (As the TypeScript has it: ".git" before a slash stays part of the name.)
+    assert_eq!(parse_source("a/b.git/"), Some(("a".into(), "b.git".into())));
     assert_eq!(parse_source("a/b/c"), None);
     assert_eq!(parse_source("nope"), None);
 }

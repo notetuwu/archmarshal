@@ -171,7 +171,7 @@ pub async fn tree(source: &str, fresh: bool) -> Res<Rc<Vec<Listed>>> {
     .into_iter()
     .flatten()
     .collect();
-    skills.sort_by(|a, b| natural::compare(&a.name, &b.name));
+    skills.sort_by(|a, b| crate::ai::locale_compare(&a.name, &b.name));
     let out = Rc::new(skills);
     LISTS.with_borrow_mut(|l| l.insert(r.key.clone(), (js::now(), out.clone())));
     Ok(out)

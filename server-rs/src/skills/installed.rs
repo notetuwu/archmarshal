@@ -61,7 +61,7 @@ pub fn installed_skills() -> Vec<Skill> {
             id,
         });
     }
-    out.sort_by(|a, b| natural::compare(&a.name, &b.name));
+    out.sort_by(|a, b| crate::ai::locale_compare(&a.name, &b.name));
     out
 }
 

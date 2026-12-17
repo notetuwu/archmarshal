@@ -56,3 +56,6 @@ pub fn chats_guide(kind: Kind) -> String {
         format!("{base}, start one (chat_start: a plain chat, or in a project).{go}")
     }
 }
+
+#[cfg(test)]
+mod tests;

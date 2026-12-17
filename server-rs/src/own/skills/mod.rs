@@ -15,6 +15,8 @@ mod write;
 
 use super::Kind;
 pub use draft::line_diff;
+#[cfg(test)]
+pub use helpers::set_shelf;
 pub use helpers::{Looked, Shelf, shelf};
 
 pub fn tools() -> Vec<super::tools::OwnTool> {

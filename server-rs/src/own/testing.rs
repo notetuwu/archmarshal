@@ -44,3 +44,11 @@ pub async fn refusal(name: &str, a: Value, c: OwnContext, ask: Option<AskPerson>
         Err(e) => format!("(failed otherwise: {})", e.message),
     }
 }
+
+/// A project written straight into the data folder (making one through crate::projects reaches code's workspace).
+pub fn seed_project(id: &str, name: &str, folder: &str) {
+    let dir = crate::store::data().join("projects");
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = json!({ "id": id, "name": name, "folder": folder, "chats": [], "createdAt": 1, "updatedAt": 1, "defaults": { "model": "", "allow": "ask" } });
+    std::fs::write(dir.join(format!("{id}.json")), p.to_string()).unwrap();
+}

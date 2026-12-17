@@ -27,3 +27,6 @@ pub fn tools() -> Vec<super::tools::OwnTool> {
         local_again::ollama_start(),
     ]
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

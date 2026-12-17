@@ -17,7 +17,7 @@ fn want(folder: Option<&str>, parent: Option<&str>, name: Option<&str>) -> Wante
 }
 
 #[test]
-fn where_a_project_may_be_made_and_the_tools() {
+fn where_a_project_may_be_made() {
     let data_dir = crate::store::testing::folder();
     let base_dir = tempfile::tempdir().unwrap();
     let base = base_dir.path().to_string_lossy().into_owned();
@@ -69,7 +69,12 @@ fn where_a_project_may_be_made_and_the_tools() {
     refused("dot dot out to the data folder", want(Some(&dotdot), None, None), &around_dd, "data folder");
     refused("parent missing", want(Some(&p(&p(&code, "nope"), "deeper")), None, None), &around, "doesn't exist");
     for bad in ["con", "NUL.txt", "a:b", "trail.", "a|b", "what?", "x*", "a\\b", "a/b", "..", "COM1", "lpt9.log"] {
-        refused(&format!("bad name {bad:?}"), want(None, Some(&code), Some(bad)), &around, "name|isn't a folder|can't be|keeps");
+        refused(
+            &format!("bad name {bad:?}"),
+            want(None, Some(&code), Some(bad)),
+            &around,
+            "name|isn't a folder|can't be|keeps",
+        );
     }
     refused("bad name in a full path", want(Some(&p(&code, "aux")), None, None), &around, "keeps for itself");
     assert!(bad_name("invoices 2027").is_empty() && !bad_name("trail ").is_empty(), "a good name passes");
@@ -88,6 +93,18 @@ fn where_a_project_may_be_made_and_the_tools() {
     let there = place_of(&want(Some(&beta), None, None), &around).unwrap();
     assert!(there.exists && there.project.is_none(), "an existing folder that isn't a project");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+#[ignore = "needs code (workspace::used_folder, workspace::places)"]
+fn the_project_tools_and_their_asking() {
+    let _data = crate::store::testing::folder();
+    let base_dir = tempfile::tempdir().unwrap();
+    let code = p(&base_dir.path().to_string_lossy(), "code");
+    let (alpha, beta) = (p(&code, "alpha"), p(&code, "beta"));
+    for d in [&alpha, &beta] {
+        std::fs::create_dir_all(d).unwrap();
+    }
     task::run(tools(&code, &alpha, &beta));
 }
 
@@ -121,7 +138,8 @@ async fn tools(code: &str, alpha: &str, beta: &str) {
     let again = again.await.unwrap();
     assert!(again.made.is_some() && asked.len() == 0, "a folder that is a project: that one, nothing asked");
 
-    let on_beta = call("project_make", json!({ "folder": beta, "name": "Beta things" }), c(Kind::Chat), asked.says(true));
+    let on_beta =
+        call("project_make", json!({ "folder": beta, "name": "Beta things" }), c(Kind::Chat), asked.says(true));
     let on_beta = on_beta.await.unwrap();
     assert_eq!(asked.get(0), format!("Make a project \"Beta things\" on the folder {beta}?"));
     assert!(matches!(&on_beta.made, Some(crate::shared::types::Made::Project { name, .. }) if name == "Beta things"));
@@ -147,7 +165,12 @@ async fn tools(code: &str, alpha: &str, beta: &str) {
     let early = refusal("change_confirm", json!({ "allow": true }), c(Kind::Talk), None).await;
     assert!(early.contains("hasn't answered") && !Path::new(&spoken).exists(), "{early}");
     let mut chat = crate::store::read_chat(&id).unwrap();
-    chat.messages.push(ChatMessage { role: Role::User, text: Some("yes".into()), at: js::now() + 5, ..Default::default() });
+    chat.messages.push(ChatMessage {
+        role: Role::User,
+        text: Some("yes".into()),
+        at: js::now() + 5,
+        ..Default::default()
+    });
     crate::store::write_chat(&chat).unwrap();
     let news = refusal("change_confirm", json!({ "allow": true }), ctx(&id, Kind::Talk, false), None).await;
     assert!(news.contains("news from a task"), "{news}");

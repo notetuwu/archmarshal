@@ -63,3 +63,6 @@ pub fn git_guide(kind: Kind) -> String {
         "{tests} A project's source control: what changed (git_status), a file's diff (git_diff), the history (git_log), a commit (git_commit_show); staging (git_stage, git_unstage), committing (git_commit, with a message like the recent ones), making or switching a branch (git_branch_make, git_switch), pulling and pushing (git_pull, git_push) and stashing (git_stash, git_stash_pop). Throwing changes away, resetting, deleting branches or rewriting history aren't yours to do: the user does those in the Source control tab."
     )
 }
+
+#[cfg(test)]
+mod own_tests;

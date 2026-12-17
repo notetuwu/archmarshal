@@ -30,3 +30,8 @@ pub fn tools() -> Vec<super::tools::OwnTool> {
     }
     vec![read_change::read(), read_change::change(), download::download(), download::default_model()]
 }
+
+#[cfg(test)]
+pub(crate) mod stubs;
+#[cfg(test)]
+mod tests;

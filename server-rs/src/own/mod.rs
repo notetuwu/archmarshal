@@ -8,6 +8,8 @@ pub mod apps;
 pub mod ask;
 pub mod chats;
 pub mod git;
+#[cfg(test)]
+mod machine_tests;
 pub mod models;
 pub mod paths;
 pub mod project_pick;

@@ -1,0 +1,73 @@
+use super::find::absolute;
+use super::keys::{clean_keys, read_keys, write_keys};
+use super::pipe::{frame, frames, initialize};
+use super::servers::server;
+use crate::base::*;
+use std::path::Path;
+
+#[test]
+fn takes_frames_off_and_puts_them_on() {
+    let mut buf = b"Content-Length: 2\r\n\r\n{}junk\r\n\r\nContent-Length: 5\r\n\r\n[1,2]Content-Length: 9\r\n\r\n{\"a".to_vec();
+    assert_eq!(frames(&mut buf), vec!["{}".to_string(), "[1,2]".to_string()]);
+    assert_eq!(buf, b"Content-Length: 9\r\n\r\n{\"a".to_vec());
+    assert_eq!(&frame("é")[..], "Content-Length: 2\r\n\r\né".as_bytes());
+}
+
+#[test]
+fn completes_the_first_message() {
+    let root = Path::new(if cfg!(windows) { r"C:\work\shop" } else { "/work/shop" });
+    let html = server("html").unwrap();
+    let m = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":"file:///w","initializationOptions":{"provideFormatter":false}}}"#;
+    let out: Value = serde_json::from_str(&initialize(m, html, root).unwrap()).unwrap();
+    let p = &out["params"];
+    assert_eq!(p["workspaceFolders"], json!([{ "uri": "file:///w", "name": "shop" }]));
+    assert_eq!(
+        p["initializationOptions"],
+        json!({ "provideFormatter": false, "embeddedLanguages": { "css": true, "javascript": true } })
+    );
+    assert_eq!(p["processId"], json!(std::process::id()));
+    let keys: Vec<&String> = p.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["rootUri", "initializationOptions", "processId", "workspaceFolders"]);
+    // Others pass as they are; without a rootUri the folder has no uri.
+    assert_eq!(initialize(r#"{"method":"initialized"}"#, html, root), None);
+    let rust = server("rust").unwrap();
+    let out = initialize(r#"{"method":"initialize"}"#, rust, root).unwrap();
+    assert!(out.contains(r#""workspaceFolders":[{"name":"shop"}]"#) && !out.contains("initializationOptions"));
+}
+
+#[test]
+fn keeps_only_good_shortcuts() {
+    let _data = crate::store::testing::folder();
+    assert_eq!(read_keys().len(), 0);
+    let raw = json!({ "a.b": ["Ctrl+A", "", 3, "x".repeat(61), "B", "C", "D", "E"], "bad id": ["X"], "c": "no" });
+    let k = clean_keys(&raw);
+    assert_eq!(js::json(&k), r#"{"a.b":["Ctrl+A","B","C","D"]}"#);
+    write_keys(&k).unwrap();
+    assert_eq!(read_keys(), k);
+    assert_eq!(clean_keys(&json!([["K"]])).get("0"), Some(&vec!["K".to_string()]));
+}
+
+#[test]
+fn knows_absolute_paths_as_node_does() {
+    assert!(absolute("/x"));
+    assert!(!absolute("x/y"));
+    if cfg!(windows) {
+        assert!(absolute(r"C:\x") && absolute(r"\x") && !absolute("C:x"));
+    }
+}
+
+#[test]
+fn lists_the_servers() {
+    let _data = crate::store::testing::folder();
+    let l = super::install::list_json(None);
+    let s = &l["servers"];
+    assert_eq!(l.as_object().unwrap().keys().next().unwrap(), "npm");
+    assert_eq!(
+        s[0],
+        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 30 })
+    );
+    assert_eq!(s[2]["what"], "vscode-langservers-extracted");
+    assert_eq!(s[5]["source"], "path");
+    assert!(super::install::remove("rust").unwrap_err().message.contains("a program of your own"));
+    assert!(super::install::remove("css").is_ok());
+}

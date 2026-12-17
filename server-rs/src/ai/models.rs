@@ -101,9 +101,8 @@ pub async fn models_of(p: &Provider) -> Res<Vec<ModelInfo>> {
             .collect());
     }
     let d = get_json(&format!("{}/models", p.base_url), &auth(p), wait(p, 1200)).await?;
-    let not_chat = re!(
-        r"(?i)embed|whisper|tts|dall-e|moderation|audio|realtime|transcribe|image|imagen|veo|aqa|rerank|guard"
-    );
+    let not_chat =
+        re!(r"(?i)embed|whisper|tts|dall-e|moderation|audio|realtime|transcribe|image|imagen|veo|aqa|rerank|guard");
     let mut all: Vec<Value> = list(&d, "data")
         .into_iter()
         .filter(|m| m.get("id").is_some_and(js::truthy) && !not_chat.is_match(&id_of(m)))

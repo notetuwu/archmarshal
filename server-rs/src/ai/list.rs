@@ -62,8 +62,7 @@ fn ask_network(p: &Provider, key: &str) -> Shared<Asked> {
 }
 
 fn note_of(p: &Provider, msg: &str) -> String {
-    let unreachable =
-        re!(r"(?i)abort|timeout|fetch failed|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ECONNRESET");
+    let unreachable = re!(r"(?i)abort|timeout|fetch failed|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ECONNRESET");
     if unreachable.is_match(msg) {
         return match p.place {
             ModelPlace::Here => "not running",
@@ -86,7 +85,8 @@ async fn source_of(p: &Provider) -> (Rc<Vec<ModelInfo>>, Source) {
     } else {
         SourceGroup::Server
     };
-    let mut source = Source { id: p.id.clone(), name: p.name.clone(), group, url: p.base_url.clone(), ..Source::default() };
+    let mut source =
+        Source { id: p.id.clone(), name: p.name.clone(), group, url: p.base_url.clone(), ..Source::default() };
     let tail = p.api_key.as_deref().map_or("", |k| js::from(k, -8));
     let key = format!("{}|{}|{tail}", p.id, p.base_url);
     let hit = LISTED.with_borrow(|l| l.get(&key).map(|h| (h.at, h.models.clone())));
@@ -158,7 +158,14 @@ pub async fn list_models() -> ModelList {
             let (name, url) = cloud(*id);
             let group = SourceGroup::Cloud;
             let note = "no key".into();
-            out.sources.push(Source { id: id.as_str().into(), name: name.into(), group, url: url.into(), note, ..Default::default() });
+            out.sources.push(Source {
+                id: id.as_str().into(),
+                name: name.into(),
+                group,
+                url: url.into(),
+                note,
+                ..Default::default()
+            });
         }
     }
     order(&mut out, &all);

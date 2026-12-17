@@ -38,14 +38,11 @@ fn message(m: &ModelMessage) -> Message<'_> {
         Message { role: m.role.as_str(), content: &m.content, tool_calls: None, tool_name: None, images: None };
     match m.tool_calls.as_deref() {
         Some(calls) if m.role == ModelRole::Assistant && !calls.is_empty() => {
-            out.tool_calls = Some(
-                calls.iter().map(|c| Call { function: Fun { name: &c.name, arguments: &c.args } }).collect(),
-            );
+            out.tool_calls =
+                Some(calls.iter().map(|c| Call { function: Fun { name: &c.name, arguments: &c.args } }).collect());
         }
         _ if m.role == ModelRole::Tool => out.tool_name = m.tool_name.as_deref(),
-        _ => {
-            out.images = m.images.as_deref().filter(|i| !i.is_empty()).map(|i| i.iter().map(|p| &*p.data).collect())
-        }
+        _ => out.images = m.images.as_deref().filter(|i| !i.is_empty()).map(|i| i.iter().map(|p| &*p.data).collect()),
     }
     out
 }
@@ -107,7 +104,8 @@ pub async fn ask_ollama(a: Ask) -> Res<Answer> {
         for (k, v) in auth(&a.provider) {
             r = r.header(k, v);
         }
-        async move { a.signal.race(r.send()).await?.map_err(fetch_err) }
+        let signal = &a.signal;
+        async move { signal.race(r.send()).await?.map_err(fetch_err) }
     };
     let level = a.level.unwrap_or_else(|| crate::store::read_settings().ai.strata_effort);
     let quiet = a.no_think || level == StrataEffort::Off;
@@ -152,7 +150,8 @@ pub async fn ask_ollama(a: Ask) -> Res<Answer> {
         // It stopped because its context was full, before a word of the answer: it thought the room away (seen with a
         // skill's text in a 16,384-token context). Said, not shown as an empty answer.
         let done = d.get("done").is_some_and(js::truthy);
-        if done && d.get("done_reason").and_then(Value::as_str) == Some("length")
+        if done
+            && d.get("done_reason").and_then(Value::as_str) == Some("length")
             && js::trim(&out.text).is_empty()
             && out.tool_calls.is_empty()
         {

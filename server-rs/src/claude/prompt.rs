@@ -49,7 +49,11 @@ pub fn transcript(messages: &[&ModelMessage]) -> String {
                 };
                 format!("[User]\n{}{pics}", m.content)
             }
-            ModelRole::Tool => format!("[Result of {}]\n{}", m.tool_name.as_deref().filter(|n| !n.is_empty()).unwrap_or("the tool"), m.content),
+            ModelRole::Tool => format!(
+                "[Result of {}]\n{}",
+                m.tool_name.as_deref().filter(|n| !n.is_empty()).unwrap_or("the tool"),
+                m.content
+            ),
             _ => {
                 let calls: String = m
                     .tool_calls

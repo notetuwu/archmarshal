@@ -83,7 +83,10 @@ pub fn providers() -> Vec<Provider> {
             Some(ServerKind::Ollama) => ProviderKind::Ollama,
             _ => ProviderKind::Openai,
         };
-        out.push(Provider { api_key: sv.api_key.clone(), ..provider(&sv.id, kind, &sv.name, sv.base_url.clone(), place) });
+        out.push(Provider {
+            api_key: sv.api_key.clone(),
+            ..provider(&sv.id, kind, &sv.name, sv.base_url.clone(), place)
+        });
     }
     out
 }

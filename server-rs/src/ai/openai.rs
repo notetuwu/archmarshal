@@ -42,11 +42,15 @@ fn message(m: &ModelMessage) -> Message<'_> {
     let plain = Message { role, tool_call_id: None, content: Content::Text(Some(&m.content)), tool_calls: None };
     match (m.tool_calls.as_deref(), m.images.as_deref()) {
         (Some(calls), _) if m.role == ModelRole::Assistant && !calls.is_empty() => Message {
-            content: Content::Text(Some(&m.content).filter(|c| !c.is_empty())),
+            content: Content::Text(Some(m.content.as_str()).filter(|c| !c.is_empty())),
             tool_calls: Some(
                 calls
                     .iter()
-                    .map(|c| Call { id: &c.id, kind: "function", function: Fun { name: &c.name, arguments: js::json(&c.args) } })
+                    .map(|c| Call {
+                        id: &c.id,
+                        kind: "function",
+                        function: Fun { name: &c.name, arguments: js::json(&c.args) },
+                    })
                     .collect(),
             ),
             ..plain
@@ -144,8 +148,7 @@ pub async fn ask_openai(a: Ask) -> Res<Answer> {
             bail!("{}", js::text(m));
         }
         let delta = d.pointer("/choices/0/delta").filter(|x| js::truthy(x)).cloned().unwrap_or(Value::Null);
-        let thought =
-            delta.get("reasoning_content").filter(|x| js::truthy(x)).or_else(|| delta.get("reasoning"));
+        let thought = delta.get("reasoning_content").filter(|x| js::truthy(x)).or_else(|| delta.get("reasoning"));
         if let Some(Value::String(t)) = thought.filter(|t| js::truthy(t)) {
             (a.on_thinking)(t);
         }

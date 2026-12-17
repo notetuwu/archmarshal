@@ -70,7 +70,10 @@ fn look_up() -> Option<String> {
         .collect();
     dirs.sort_by(|a, b| natural::compare(b, a));
     let bin = if proc::WIN { "claude.exe" } else { "claude" };
-    dirs.iter().map(|d| ext.join(d).join("resources").join("native-binary").join(bin)).find(|p| p.exists()).map(files::text)
+    dirs.iter()
+        .map(|d| ext.join(d).join("resources").join("native-binary").join(bin))
+        .find(|p| p.exists())
+        .map(files::text)
 }
 
 /// The plan's login, never an API key from the environment (that would be billed per use): the whole environment

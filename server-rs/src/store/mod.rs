@@ -18,3 +18,5 @@ pub use chats::{delete_chat, list_chats, new_chat, read_chat, write_chat};
 pub use defaults::STRATA_CTX;
 pub use paths::{DATA, chat_file, chats_dir, data, settings_file};
 pub use settings::{read_settings, settings_view, write_settings};
+#[cfg(test)]
+mod reality_tests;

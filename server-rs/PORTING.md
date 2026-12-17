@@ -57,6 +57,14 @@ All three are supported; `#[cfg(…)]` where the TypeScript asks `process.platfo
 
 Port the matching `tests/*.test.ts` as Rust tests (`#[cfg(test)] mod tests` in a `tests.rs` beside the code, run with `task::run(async { … })` where they're async). Test data folders: `store::testing::folder()` gives this test a data folder of its own. Never touch the person's own `data/`, never stop programs you didn't start, never start Strata, Ollama, Docker or a Claude turn. A program a test needs to see running is one the test starts itself.
 
+## Your place to work
+
+Each group has a git worktree and branch of its own: `C:\\Users\\lukas\\Documents\\code\\archmarshal-rs\\<group>`, branch `rs/<group>`. Work and commit only there. The TypeScript to read is in the same worktree (`server/`, `shared/`, `tests/`; ignore `server/ai/apps` if you see one). Don't delete or move anything outside your own Rust files. Others do the other groups at the same time: call their functions through the stubs, and test what depends on them once merged (a test of yours that would run into another group's `todo!()` gets `#[ignore = "needs <group>"]`). Build with `CARGO_BUILD_JOBS=4`. Your scratch files go in a folder of your own under `C:\\Users\\lukas\\rs-tools\\<group>`, deleted when you're done.
+
 ## When you're done
 
 `cargo fmt`, `cargo check` without errors or warnings from your files, your tests green, no `todo!()` left in your group, then commit on your branch with a one-line message and the trailer `Co-Authored-By: Claude Opus <noreply@anthropic.com>`. Report in at most 25 lines: what's ported, what differs from the TypeScript and why, bugs found in it, signatures that were a problem, what couldn't be tested here.
+
+## Parity requests
+
+Write `server-rs/parity/<your group>.json` as `parity/README.md` says: every route of yours, with good input, bad input, what's missing and what's refused. They're run against the Node server and the Rust one once everything is merged, so they are the real test of your part: be thorough (texts of errors included).

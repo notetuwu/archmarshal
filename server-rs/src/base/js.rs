@@ -133,8 +133,16 @@ pub fn json2(v: &impl Serialize) -> String {
     serde_json::to_string_pretty(v).unwrap_or_else(|_| "null".into())
 }
 
-const COMPONENT: &AsciiSet =
-    &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'!').remove(b'~').remove(b'*').remove(b'\'').remove(b'(').remove(b')');
+const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
 /// encodeURIComponent(s)
 pub fn encode(s: &str) -> String {
     utf8_percent_encode(s, COMPONENT).to_string()
@@ -153,9 +161,7 @@ pub fn now() -> i64 {
 }
 /// new Date(ms).toISOString()
 pub fn iso(ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms)
-        .unwrap_or_default()
-        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 /// stat.mtimeMs, and the like
 pub fn ms(t: std::io::Result<std::time::SystemTime>) -> f64 {
@@ -178,9 +184,15 @@ mod tests {
     #[test]
     fn counts_as_javascript_does() {
         assert_eq!((len("a😀é"), cut("a😀é", 3), slice("héllo", -3, -1)), (4, "a😀", "ll"));
-        assert_eq!((num(3.0), num(0.1), num(1e21), num(1e-7)), ("3".into(), "0.1".into(), "1e+21".into(), "1e-7".into()));
+        assert_eq!(
+            (num(3.0), num(0.1), num(1e21), num(1e-7)),
+            ("3".into(), "0.1".into(), "1e+21".into(), "1e-7".into())
+        );
         assert_eq!((grouped(1234567.0), grouped(-999.5)), ("1,234,567".into(), "-999.5".into()));
-        assert_eq!((encode("a b/é'"), decode("%C3%A9"), decode("%zz")), ("a%20b%2F%C3%A9'".into(), Some("é".into()), None));
+        assert_eq!(
+            (encode("a b/é'"), decode("%C3%A9"), decode("%zz")),
+            ("a%20b%2F%C3%A9'".into(), Some("é".into()), None)
+        );
         assert!(number(&Value::String("12px".into())).is_nan());
     }
 }

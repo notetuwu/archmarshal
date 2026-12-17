@@ -4,8 +4,8 @@ use super::{Req, go};
 use hyper_util::rt::TokioIo;
 use std::future::Future;
 use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 pub use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
+use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role};
 
 pub type Socket = WebSocketStream<TokioIo<hyper::upgrade::Upgraded>>;
 

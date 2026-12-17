@@ -11,6 +11,8 @@ pub struct Card {
     /// A name (a person, a sender) drawn as a round badge with its initials beside the title.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub avatar: Option<String>,
+    /// (An app may leave it out: a card without one is still shown, and kept as it was.)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub text: Option<String>,
@@ -40,6 +42,9 @@ pub struct Card {
     pub status: Option<Chip>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub actions: Option<Vec<Action>>,
+    /// What else a card kept by an older version holds, kept as it was.
+    #[serde(flatten)]
+    pub rest: Map<String, Value>,
 }
 str_enum! {
     pub enum Tone { Ok = "ok", Warn = "warn" }

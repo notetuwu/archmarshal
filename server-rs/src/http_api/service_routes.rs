@@ -1,7 +1,7 @@
 // The routes handed on to the portal's parts: local model programs, map data, web search, projects, voice, loop,
 // talk, games, runs, updates and the window. Each part reads the request itself.
 use super::respond::{error, json};
-use crate::base::{Handled, Rc, Req};
+use crate::base::{Handled, Rc, Req, json};
 
 /// A part that answers all of its paths: what it doesn't know is "Not found".
 fn all(h: Handled) -> Handled {
@@ -62,11 +62,11 @@ pub async fn service_routes(req: &Rc<Req>) -> Handled {
     // What the person might write next, offered in the message box after an answer (suggest).
     if p == "/api/suggest" && method == "POST" {
         let b = req.json().await?;
-        return json(200, &crate::suggest::suggest_next(&b, Some(&req.gone)).await?);
+        return json(200, &json!({ "text": crate::suggest::suggest_next(&b, Some(&req.gone)).await? }));
     }
     if p == "/api/sharpen" && method == "POST" {
         return match crate::sharpen::sharpen(&req.json().await?).await {
-            Ok(s) => json(200, &s),
+            Ok(s) => json(200, &json!({ "text": s })),
             Err(e) => error(502, &e.message),
         };
     }
@@ -86,7 +86,7 @@ pub async fn service_routes(req: &Rc<Req>) -> Handled {
         return json(200, &serde_json::json!({ "ok": true }));
     }
     if p == "/api/talk/warm" && method == "POST" {
-        return json(200, &crate::chat::read_ahead(&req.json().await?).await?);
+        return json(200, &json!({ "did": crate::chat::read_ahead(&req.json().await?).await? }));
     }
     try_part!(crate::games::handle_games(req));
     if p.starts_with("/api/talk/") {

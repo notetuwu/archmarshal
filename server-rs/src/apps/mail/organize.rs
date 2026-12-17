@@ -76,7 +76,11 @@ fn propose(a: &Map<String, Value>, action: String, ask_as: &str, done_as: &'stat
             match i.and_then(|i| list.get(i)) {
                 Some(t) => out.push(t.clone()),
                 None => {
-                    return Err(refused(format!("There's no number {} in the list (1 to {}).", js::num(k), list.len())));
+                    return Err(refused(format!(
+                        "There's no number {} in the list (1 to {}).",
+                        js::num(k),
+                        list.len()
+                    )));
                 }
             }
         }

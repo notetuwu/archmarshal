@@ -57,9 +57,11 @@ pub async fn pass(app_url: &str, req: &Rc<Req>) -> Reply {
 
     // The page went away (Cancel): the app's request stops too (the connection is dropped with it).
     let stop = req.gone.clone();
-    let port = target.port_or_known_default().unwrap_or(80);
+    // (As http.request was given it: the port written, else 80; an IPv6 address without its brackets.)
+    let port = target.port().unwrap_or(80);
+    let hostname = target.host_str().unwrap_or("localhost").trim_start_matches('[').trim_end_matches(']').to_string();
     let asked = async {
-        let tcp = tokio::net::TcpStream::connect((target.host_str().unwrap_or("localhost"), port)).await?;
+        let tcp = tokio::net::TcpStream::connect((hostname.as_str(), port)).await?;
         let (mut send, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tcp)).await?;
         let s = stop.clone();
         go(async move {

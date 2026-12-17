@@ -135,3 +135,14 @@ fn reads_what_was_pasted() {
     assert_eq!((who.name.as_str(), who.address.as_str()), ("Ann Lee", "ann@x.org"));
     assert_eq!(parse::plain(" a&amp;b\u{200B} "), "a&b");
 }
+
+/// What may go into an email of what was formatted, and of another email's layout under a reply, as the TypeScript
+/// left it (tame_fixture.json: input, tame, inner): nothing that runs.
+#[test]
+fn tames_html_as_it_did() {
+    let cases: Vec<(String, String, String)> = serde_json::from_str(include_str!("tame_fixture.json")).unwrap();
+    for (from, tamed, inside) in cases {
+        assert_eq!(mime::tame(&from), tamed, "{from}");
+        assert_eq!(mime::inner(&from), inside, "{from}");
+    }
+}

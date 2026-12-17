@@ -88,7 +88,10 @@ pub async fn handle_maps(req: &Rc<Req>) -> Handled {
             ("Accept-Ranges", "bytes"),
             ("ETag", etag.as_str()),
         ];
-        let r = crate::drive::send_file(req, &file, &h, true).await;
+        let r = match crate::drive::try_send_file(req, &file, &h, true).await {
+            Ok(r) => r,
+            Err(e) => json(e.status.unwrap_or(500), &json!({ "error": "That map file can't be read right now." })),
+        };
         return allowed(req, r);
     }
     // Search: Photon's answers, from the copy running on this computer.

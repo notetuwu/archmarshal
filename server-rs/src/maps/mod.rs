@@ -35,6 +35,7 @@ mod terrain_source;
 mod tests;
 mod view;
 
+pub use disks::space_of;
 pub use routes::handle_maps;
 pub use search::start_maps;
 

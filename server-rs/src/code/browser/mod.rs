@@ -24,3 +24,51 @@ pub fn close_browser(chat_id: &str) {
 pub fn pages_of(chat_id: &str) -> Vec<String> {
     todo!()
 }
+
+/// A picture of the page (screenshot): the PNG, what's sent to the model (a JPEG when the PNG is heavy), its size,
+/// the page's title and address, a note of what it shows, and what was measured on the page (`look`).
+#[derive(Clone, Debug, Default)]
+pub struct Shot {
+    pub png: Vec<u8>,
+    pub image: Vec<u8>,
+    /// "image/png" or "image/jpeg".
+    pub mime: &'static str,
+    pub width: i64,
+    pub height: i64,
+    pub title: String,
+    pub url: String,
+    pub note: String,
+    pub look: String,
+}
+/// Errors the model is told as they are have the kind "BrowserSays".
+pub async fn open(chat_id: &str, url: &str) -> Res<String> {
+    todo!()
+}
+pub async fn screenshot(chat_id: &str, full: bool) -> Res<Shot> {
+    todo!()
+}
+pub async fn click(chat_id: &str, text: Option<&str>, selector: Option<&str>) -> Res<String> {
+    todo!()
+}
+pub async fn type_text(chat_id: &str, selector: &str, text: &str, enter: bool) -> Res<String> {
+    todo!()
+}
+pub async fn scroll(chat_id: &str, to: &Value) -> Res<String> {
+    todo!()
+}
+pub async fn text(chat_id: &str) -> Res<String> {
+    todo!()
+}
+pub async fn console_of(chat_id: &str) -> Res<String> {
+    todo!()
+}
+pub async fn viewport(chat_id: &str, width: f64, height: f64) -> Res<String> {
+    todo!()
+}
+/// `ask`: { selector, x, y, props } as the model gave them.
+pub async fn inspect(chat_id: &str, ask: &Value) -> Res<String> {
+    todo!()
+}
+pub async fn look(chat_id: &str) -> Res<String> {
+    todo!()
+}

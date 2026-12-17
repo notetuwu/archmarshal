@@ -50,14 +50,24 @@ mod windows {
             r"C:\work\proj\data\BACKUPS\a",
             r"C:\work\.\proj\x\..\..\proj\.env",
             "..env/../.env",
+            // (A drive's name further on is a name, as Windows reads it before opening anything.)
+            r"C:\work\proj\x\C:\..\.env",
+            r"C:\work\proj\C:\x\.env",
+            "x/D:/../.env",
         ] {
             assert!(hidden(&s, yes), "{yes}");
         }
-        // (A short 8.3 name isn't looked up on the disk, as it wasn't in the TypeScript: the patterns that keep their
-        // ending still hold for it, "SECRET~1.KEY".)
+        // (A short 8.3 name of a file that isn't on the disk can't be looked up: the patterns that keep their ending
+        // still hold for it, "SECRET~1.KEY". Those that are: short_names_on_the_disk.)
         assert!(hidden(&s, r"C:\work\proj\SECRET~1.KEY"));
         // Elsewhere is elsewhere, however written.
-        for no in [r"\\server\share\proj\.env", r"\\?\UNC\server\share\.env", r"C:\work\proj2\.env", r"..\x\.env"] {
+        for no in [
+            r"C:\work\proj\C:.env",
+            r"\\server\share\proj\.env",
+            r"\\?\UNC\server\share\.env",
+            r"C:\work\proj2\.env",
+            r"..\x\.env",
+        ] {
             assert!(!hidden(&s, no), "{no}");
         }
     }
@@ -124,6 +134,32 @@ mod windows {
         assert!(names_hidden(&s, &json!({ "file_path": "x/.env" })));
         assert!(names_hidden(&s, &json!({ "path": "/c/work/proj/.env" })));
         assert!(!names_hidden(&s, &json!({ "file_path": 3, "command": ".env" })));
+    }
+    #[test]
+    fn deny_rules_however_the_folder_is_written() {
+        let rule = |folder: &str| {
+            let s = Scope {
+                folder: folder.into(),
+                roots: vec![folder.into()],
+                hide: vec!["**/.env".into()],
+                ..Default::default()
+            };
+            deny_settings(&s).unwrap()["permissions"]["deny"][0].as_str().unwrap().to_string()
+        };
+        // (As Node's path.resolve gives them, then "C:" as "//c".)
+        assert_eq!(rule("C:/work/proj/"), "Read(//c/work/proj/**/.env)");
+        assert_eq!(rule(r"C:\work\proj\."), "Read(//c/work/proj/**/.env)");
+        assert_eq!(rule(r"c:\WORK\x\..\proj"), "Read(//c/WORK/proj/**/.env)");
+        assert_eq!(rule(r"\\server\share\proj\"), "Read(///server/share/proj/**/.env)");
+        // Every pattern, for every folder, both ways; written with backslashes or "./" as plain ones.
+        let mut s = scope(F, Some(O));
+        s.hide = vec![r"secrets\*.txt".into(), "./top.db".into(), "/data/x".into()];
+        let deny: Vec<String> =
+            serde_json::from_value(deny_settings(&s).unwrap()["permissions"]["deny"].clone()).unwrap();
+        assert_eq!(deny.len(), 12);
+        assert!(deny.contains(&"Edit(//c/work/proj/secrets/*.txt)".to_string()));
+        assert!(deny.contains(&"Read(//d/shared/other/top.db)".to_string()));
+        assert!(deny.contains(&"Edit(//d/shared/other/data/x)".to_string()));
     }
     #[test]
     fn rules_and_places() {

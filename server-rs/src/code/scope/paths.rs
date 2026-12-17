@@ -18,7 +18,27 @@ pub fn resolve_in(base: &str, file: &str) -> String {
             file = if same { format!("{base}\\{rest}") } else { format!("{}\\{rest}", &file[..2]) };
         }
     }
-    files::text(files::resolve(Path::new(base).join(&file)))
+    resolve(&Path::new(base).join(&file))
+}
+
+/// path.resolve(p): the full path with "." and ".." read. A name such as "C:" further on stays a name, as Node has it
+/// (files::resolve would start over at it, and "C:\p\C:\x\.env" would be "C:x\.env", outside the folder).
+pub fn resolve(p: &Path) -> String {
+    let p = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    let (mut out, mut names) = (String::new(), vec![]);
+    for c in p.components() {
+        match c {
+            Component::Prefix(x) => out = x.as_os_str().to_string_lossy().into_owned(),
+            Component::RootDir => out.push(std::path::MAIN_SEPARATOR),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                names.pop();
+            }
+            Component::Normal(n) => names.push(n.to_string_lossy().into_owned()),
+        }
+    }
+    out.push_str(&names.join(std::path::MAIN_SEPARATOR_STR));
+    out
 }
 
 /// The same file, written as Windows' own APIs would take it: the "\\?\" and "\\.\" device forms written plainly.

@@ -92,3 +92,75 @@ pub fn project_of(root: &Value) -> Option<Project> {
     let p = list.iter().find(|p| same(p["folder"].as_str().unwrap_or("")) || others(p).any(same))?;
     serde_json::from_value(p.clone()).ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A project on a folder of its own, with another folder, written in the data folder as the store writes it.
+    fn project(data: &Path, folder: &Path, other: &Path, hide: Option<Value>) {
+        let dir = data.join("projects");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut p = json!({ "id": "p1", "name": "P", "folder": files::text(folder),
+            "folders": [{ "path": files::text(other), "name": "other" }] });
+        if let Some(h) = hide {
+            p["hide"] = h;
+        }
+        std::fs::write(dir.join("p1.json"), js::json(&p)).unwrap();
+        PROJECTS.set(None);
+    }
+
+    #[test]
+    fn by_the_projects_patterns() {
+        let data = crate::store::testing::folder();
+        let (folder, other) = (data.path().join("proj"), data.path().join("other"));
+        project(data.path(), &folder, &other, None);
+        let at = |root: &str, rel: &str| kept_away(&json!(root), &json!(rel));
+        let f = files::text(&folder);
+        assert!(at(&f, ".env") && at(&f, "sub/.env.local") && at(&f, "keys/a.pem") && at(&f, "data/backups/x"));
+        assert!(!at(&f, "src/main.rs") && !at(&f, "") && !at("", ".env") && !at(&f, ".env\0"));
+        assert!(kept_away(&json!(files::text(&other)), &json!("x.sqlite")), "the project's other folder");
+        assert!(!at(&files::text(data.path().join("elsewhere")), ".env"), "a folder of no project");
+        assert!(!kept_away(&json!(3), &json!(".env")) && !kept_away(&json!(f), &Value::Null));
+        // Its own patterns, none at all.
+        project(data.path(), &folder, &other, Some(json!(["*.txt"])));
+        assert!(at(&f, "a.txt") && !at(&f, ".env"));
+        project(data.path(), &folder, &other, Some(json!([])));
+        assert!(!at(&f, ".env"));
+        // A chat's own copy of a project: every project's patterns.
+        project(data.path(), &folder, &other, None);
+        assert!(at(&files::text(data.path().join("worktrees").join("c1")), ".env"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn however_it_is_written() {
+        let data = crate::store::testing::folder();
+        let (folder, other) = (data.path().join("proj"), data.path().join("other"));
+        project(data.path(), &folder, &other, None);
+        let f = files::text(&folder);
+        let roots = [f.clone(), f.to_uppercase(), f.replace('\\', "/"), format!("{f}\\"), format!("{f}\\sub\\..")];
+        let rels = [
+            ".ENV",
+            ".env.",
+            ".env . .",
+            ".env::$DATA",
+            ".env:s",
+            "keys.\\a.pem",
+            "Data\\Backups\\x",
+            "sub/../.env",
+            "./sub/.\\.env",
+            "x/../../proj/.env",
+            "SECRET~1.KEY",
+        ];
+        for root in &roots {
+            for rel in rels {
+                assert!(kept_away(&json!(root), &json!(rel)), "{root} {rel}");
+            }
+            // Out of the folder is out of its patterns.
+            assert!(!kept_away(&json!(root), &json!("../elsewhere/.env")), "{root}");
+        }
+        // A full path after the folder still lands inside it (path.join).
+        assert!(kept_away(&json!(f), &json!(r"C:\x\.env")));
+    }
+}

@@ -5,7 +5,7 @@ use crate::base::*;
 
 /// A path as the harness's permission rules want it: from the top of the disk, forward slashes, "//c/Users/…" on Windows.
 fn rule_path(p: &str) -> String {
-    let posix = files::text(files::resolve(p)).replace(std::path::MAIN_SEPARATOR, "/");
+    let posix = super::paths::resolve(std::path::Path::new(p)).replace(std::path::MAIN_SEPARATOR, "/");
     if cfg!(windows) {
         let b = posix.as_bytes();
         if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {

@@ -11,13 +11,14 @@ mod helpers;
 mod list;
 mod procs;
 mod programs;
+mod remove;
 mod running;
 
 use super::Kind;
 pub use programs::{System, system};
 
 pub fn tools() -> Vec<super::tools::OwnTool> {
-    vec![list::list(), running::start(), running::stop(), running::restart(), add::add(), add::remove()]
+    vec![list::list(), running::start(), running::stop(), running::restart(), add::add(), remove::remove()]
 }
 
 pub fn apps_guide(_kind: Kind) -> String {

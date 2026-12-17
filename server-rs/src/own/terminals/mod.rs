@@ -16,6 +16,7 @@
 mod command;
 mod helpers;
 mod judge;
+mod list;
 mod open;
 mod pick;
 mod run;
@@ -28,7 +29,7 @@ pub use pick::Shell;
 pub use run_in::run_in;
 
 pub fn tools() -> Vec<super::tools::OwnTool> {
-    vec![open::list(), open::open(), open::keep(), command::run_tool(), command::read()]
+    vec![list::list(), open::open(), open::keep(), command::run_tool(), command::read()]
 }
 
 /// When to use them, for the system prompt of a chat of `kind`.

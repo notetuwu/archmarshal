@@ -48,10 +48,8 @@ pub fn number_rules() -> Vec<Rule> {
             "u",
             |m, c| {
                 let end = de_ending(c, m.at(), "");
-                let article = rx!(
-                    r"\b(?:der|die|das|ein|eine|einer|einem|einen|zum|am|im|beim|vom|zur|jede[nmrs]?)\s+$",
-                    "i"
-                );
+                let article =
+                    rx!(r"\b(?:der|die|das|ein|eine|einer|einem|einen|zum|am|im|beim|vom|zur|jede[nmrs]?)\s+$", "i");
                 if end.is_empty() && article.find(before(c, m.at())).is_none() {
                     return None;
                 }

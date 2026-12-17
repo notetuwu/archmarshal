@@ -67,7 +67,11 @@ pub fn unit(u: &str) -> Option<&'static Unit> {
 pub static UNIT_RE: LazyLock<String> = LazyLock::new(|| {
     let mut keys: Vec<&str> = UNITS.iter().map(|(k, _)| *k).collect();
     keys.sort_by_key(|k| std::cmp::Reverse(crate::base::js::len(k)));
-    let esc = |k: &str| k.chars().map(|c| if r".*+?^${}()|[]\/".contains(c) { format!("\\{c}") } else { c.to_string() }).collect::<String>();
+    let esc = |k: &str| {
+        k.chars()
+            .map(|c| if r".*+?^${}()|[]\/".contains(c) { format!("\\{c}") } else { c.to_string() })
+            .collect::<String>()
+    };
     keys.into_iter().map(esc).collect::<Vec<_>>().join("|")
 });
 /// "per second" after a slash: tokens/s, €/Monat. [English, German].

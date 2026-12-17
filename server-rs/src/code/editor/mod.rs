@@ -34,3 +34,4 @@ mod tests;
 pub use connect::lsp_upgrade;
 pub use find::{NO_NODE, Node, absolute, node, npm, on_path};
 pub use handle::handle_editor;
+pub use running::end_all;

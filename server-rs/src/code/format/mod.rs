@@ -25,3 +25,4 @@ mod which;
 mod workers;
 
 pub use handle::handle;
+pub use workers::end_all;

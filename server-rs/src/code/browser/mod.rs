@@ -1,71 +1,45 @@
-// Stub: the functions of server/code/browser other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// A browser of its own for a code chat, so the model can look at what it builds: open a page, take a picture of it,
+// click, type, read what's written and what the console says (the tools of code/mcp; shared/loops lists them).
+//
+// It is Microsoft Edge without a window (Chrome if there's no Edge), one per chat, started when first used and ended
+// after three idle minutes, when asked (close_browser) and with the server (end_all). It is driven over the DevTools
+// protocol on a port of its own, through a WebSocket: nothing is installed for it. Only pages on this computer are
+// opened (localhost, 127.0.0.1, a file in the chat's folders); a page that leads elsewhere is left again.
+// Every call waits for the page to settle (nothing loading for a moment, five seconds at most) and none can hang:
+// each step to the browser has its own time limit. Each start gets a new folder (its profile) and a port the browser
+// picks itself, so other browsers and other copies of Archmarshal can't get in its way; when it can't be started, the
+// model is told plainly that it's not its fault and not to try again (start.rs).
+//
+// Errors the model is told as they are have the kind "BrowserSays". The scripts run in the page are the
+// TypeScript's own, word for word (*.txt).
 
-#[derive(Clone, Debug, Default)]
-pub struct PageCheck {
-    pub ok: bool,
-    pub title: String,
-    pub status: i64,
-    pub errors: Vec<String>,
-    pub png: Option<Vec<u8>>,
-    pub look: Option<String>,
-}
-pub async fn page_check(chat_id: &str, url: &str) -> PageCheck {
-    todo!()
-}
-pub fn close_browser(chat_id: &str) {
-    todo!()
-}
-/// The pages a chat's browser opened.
-pub fn pages_of(chat_id: &str) -> Vec<String> {
-    todo!()
-}
+mod act;
+mod check;
+mod connect;
+mod debug_port;
+mod heard;
+mod inspect;
+mod launch;
+mod look;
+mod open;
+mod pages;
+mod processes;
+mod protocol;
+mod read;
+mod session;
+mod shot;
+mod start;
+mod state;
+#[cfg(test)]
+mod tests;
+mod typing;
 
-/// A picture of the open page (server/code/browser/shot.ts's Shot, with `look`): the PNG that's kept, the picture
-/// given to the model (a JPEG when the PNG is heavy), its type, size, the page's title and address, what it shows, and
-/// a description of it made without looking (for a model that can't see pictures; "" when nothing was measured).
-#[derive(Clone, Debug, Default)]
-pub struct Shot {
-    pub png: Vec<u8>,
-    pub image: Vec<u8>,
-    /// "image/png" or "image/jpeg".
-    pub kind: String,
-    pub width: i64,
-    pub height: i64,
-    pub title: String,
-    pub url: String,
-    pub note: String,
-    pub look: String,
-}
-// The chat's browser as code/mcp calls it. What the browser itself refuses has the kind "BrowserSays".
-pub async fn open(chat_id: &str, url: &str) -> Res<String> {
-    todo!()
-}
-pub async fn screenshot(chat_id: &str, full: bool) -> Res<Shot> {
-    todo!()
-}
-pub async fn click(chat_id: &str, text: Option<&str>, selector: Option<&str>) -> Res<String> {
-    todo!()
-}
-pub async fn type_text(chat_id: &str, selector: &str, text: &str, enter: bool) -> Res<String> {
-    todo!()
-}
-pub async fn scroll(chat_id: &str, to: &Value) -> Res<String> {
-    todo!()
-}
-pub async fn text(chat_id: &str) -> Res<String> {
-    todo!()
-}
-pub async fn console_of(chat_id: &str) -> Res<String> {
-    todo!()
-}
-pub async fn viewport(chat_id: &str, width: f64, height: f64) -> Res<String> {
-    todo!()
-}
-pub async fn inspect(chat_id: &str, what: &Value) -> Res<String> {
-    todo!()
-}
+pub use act::{click, scroll};
+pub use check::{PageCheck, page_check};
+pub use inspect::inspect;
+pub use look::look;
+pub use open::open;
+pub use read::{console_of, text, viewport};
+pub use session::{close_browser, end_all, pages_of};
+pub use shot::{Shot, screenshot};
+pub use typing::type_text;

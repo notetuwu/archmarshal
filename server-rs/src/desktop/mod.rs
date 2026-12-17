@@ -68,10 +68,15 @@ pub async fn stop_server() {
         () = sleep(3000) => {}
     }
 }
-/// Ends the program (process.exit): the note for a second start goes with it, when it's this one's, and the
-/// terminals' shells end with it (process.on("exit")).
+/// Ends the program (process.exit): the note for a second start goes with it, when it's this one's, and so does what it
+/// started and has no life of its own (process.on("exit")): terminals' shells, harnesses, the models' browsers, language
+/// servers, formatters.
 pub fn exit(code: i32) -> ! {
     crate::term::end_all_shells();
+    crate::code::harness::end_all();
+    crate::code::browser::end_all();
+    crate::code::editor::end_all();
+    crate::code::format::end_all();
     forget();
     std::process::exit(code)
 }

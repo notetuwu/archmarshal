@@ -62,7 +62,7 @@ async fn screenshot(t: &Token, full: bool) -> Res<Said> {
     // tool has answered, so the picture is there by then and reaches the model together with this answer.)
     if let Some(apart) = &t.apart {
         let name = if kept.is_empty() { "the picture".to_string() } else { kept.clone() };
-        apart(NamedPicture { name, data: data.clone(), kind: shot.kind.clone() });
+        apart(NamedPicture { name, data: data.clone(), kind: shot.mime.to_string() });
         sleep(400).await;
     }
     let title = if shot.title.is_empty() { String::new() } else { format!("“{}” ", shot.title) };
@@ -77,7 +77,7 @@ async fn screenshot(t: &Token, full: bool) -> Res<Said> {
         ),
     })];
     if t.apart.is_none() {
-        blocks.push(json!({ "type": "image", "data": data, "mimeType": shot.kind }));
+        blocks.push(json!({ "type": "image", "data": data, "mimeType": shot.mime }));
     }
     if !shot.look.is_empty() {
         blocks.push(json!({

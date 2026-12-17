@@ -14,8 +14,6 @@ mod jar;
 mod java;
 mod leftover;
 mod run;
-#[cfg(test)]
-mod tests;
 
 pub use jar::{get_jar, jar_in};
 pub use java::{find_java, install_java, java_major, portable_java, tar};

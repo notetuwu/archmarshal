@@ -75,8 +75,7 @@ pub async fn handle_maps(req: &Rc<Req>) -> Handled {
     }
     if let Some(c) = re!(r"^/api/maps/files/(tiles/[\w.-]+\.pmtiles)$").captures(&p).filter(|_| get) {
         let file = dir_of(MapPlace::Tiles).map(|d| files::text(Path::new(&d).join(&c[1]))).unwrap_or_default();
-        let Ok(meta) = std::fs::metadata(&file).map_err(|_| ()).and_then(|m| if m.is_file() { Ok(m) } else { Err(()) })
-        else {
+        let Ok(meta) = std::fs::metadata(&file) else {
             return allowed(req, whole(404, &[], ""));
         };
         let version = k(|k| k.have.get(&MapPiece::Tiles).map(|h| h.version.clone())).unwrap_or_default();

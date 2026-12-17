@@ -1458,6 +1458,11 @@
     "skipSomeGit": "Files git ignores aren't counted, nor are folders like node_modules and dist. Folders without git are counted whole.",
     "skipNoGit": "Every file is counted, except folders like node_modules and dist.",
     "saved": "Counts use the saved files.",
+    "exclude": "Folders and files to leave out",
+    "excludeTip": "Separated by commas. node_modules, dist and files git ignores are always left out.",
+    "leaveTip": "Leave {{name}} out of the count",
+    "alsoOut": "Also left out: {{list}}",
+    "emptyExcluded": "Nothing left to count. Check what's left out above.",
     "cut": "More than 300,000 files. The count stopped there."
   },
   "todo": {

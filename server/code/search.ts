@@ -19,27 +19,90 @@ type Reply = (status: number, body: unknown) => void;
 
 /** One match: its line and columns (from 1; `endCol` is just past it), and the line cut around it: `text`, in which
  *  the match starts at `at` and is `len` long (`cut`: something other than blanks was left off the front). */
-interface Match { line: number; col: number; endCol: number; text: string; at: number; len: number; cut?: boolean }
-interface FoundFile { root: number; path: string; matches: Match[] }
-interface Found { files: FoundFile[]; count: number; /** Why it stopped early: too many matches, or it took too long. */ more?: "many" | "slow"; /** Files looked into. */ looked: number; cancelled?: boolean }
+interface Match {
+  line: number;
+  col: number;
+  endCol: number;
+  text: string;
+  at: number;
+  len: number;
+  cut?: boolean;
+}
+interface FoundFile {
+  root: number;
+  path: string;
+  matches: Match[];
+}
+interface Found {
+  files: FoundFile[];
+  count: number;
+  /** Why it stopped early: too many matches, or it took too long. */ more?: "many" | "slow";
+  /** Files looked into. */ looked: number;
+  cancelled?: boolean;
+}
 
 const WIN = process.platform === "win32";
 /** The same folders server/code/workspace.ts dims in the tree: what was fetched or built, not the project. */
-const HEAVY = new Set(["node_modules", ".git", "dist", "build", ".next", ".nuxt", ".svelte-kit", "target", "__pycache__", ".venv", "venv", ".cache", ".turbo", ".parcel-cache", ".gradle", ".pytest_cache", ".mypy_cache", ".tox", "bower_components", ".hg", ".svn"]);
+const HEAVY = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  ".next",
+  ".nuxt",
+  ".svelte-kit",
+  "target",
+  "__pycache__",
+  ".venv",
+  "venv",
+  ".cache",
+  ".turbo",
+  ".parcel-cache",
+  ".gradle",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".tox",
+  "bower_components",
+  ".hg",
+  ".svn",
+]);
 /** Kinds of file that are never text: not even opened. */
-const NOT_TEXT = /\.(png|jpe?g|gif|webp|ico|bmp|avif|tiff?|psd|pdf|zip|gz|tgz|bz2|xz|7z|rar|jar|exe|dll|so|dylib|bin|dat|class|o|obj|pyc|wasm|woff2?|ttf|otf|eot|mp[34]|m4a|wav|ogg|flac|mov|avi|mkv|webm|sqlite3?|db|gguf|safetensors|onnx|node|map)$/i;
-const MAX_MATCHES = 2000, MAX_FILE = 1024 * 1024, MAX_LINE = 20_000, MAX_FILES = 60_000, MAX_MS = 15_000, AT_ONCE = 64;
-const BEFORE = 24, AFTER = 160, MAX_SHOWN = 200;
+const NOT_TEXT =
+  /\.(png|jpe?g|gif|webp|ico|bmp|avif|tiff?|psd|pdf|zip|gz|tgz|bz2|xz|7z|rar|jar|exe|dll|so|dylib|bin|dat|class|o|obj|pyc|wasm|woff2?|ttf|otf|eot|mp[34]|m4a|wav|ogg|flac|mov|avi|mkv|webm|sqlite3?|db|gguf|safetensors|onnx|node|map)$/i;
+const MAX_MATCHES = 2000,
+  MAX_FILE = 1024 * 1024,
+  MAX_LINE = 20_000,
+  MAX_FILES = 60_000,
+  MAX_MS = 15_000,
+  AT_ONCE = 64;
+const BEFORE = 24,
+  AFTER = 160,
+  MAX_SHOWN = 200;
 
-class Bad extends Error { constructor(public status: number, message: string) { super(message); } }
+class Bad extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 const fold = (p: string) => (WIN ? p.toLowerCase() : p);
-const within = (parent: string, child: string) => { const r = path.relative(parent, child); return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };
+const within = (parent: string, child: string) => {
+  const r = path.relative(parent, child);
+  return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r));
+};
 
 /** The folder a search is in: an absolute path to one that exists (as workspace.ts asks of every request). */
 function rootOf(raw: unknown): string {
-  if (typeof raw !== "string" || !raw.trim() || raw.includes("\0") || !path.isAbsolute(raw)) throw new Bad(400, "Say which folder: its full path.");
+  if (typeof raw !== "string" || !raw.trim() || raw.includes("\0") || !path.isAbsolute(raw))
+    throw new Bad(400, "Say which folder: its full path.");
   const root = path.resolve(raw);
-  try { if (!fs.statSync(root).isDirectory()) throw 0; } catch { throw new Bad(400, "That folder doesn't exist (anymore)."); }
+  try {
+    if (!fs.statSync(root).isDirectory()) throw 0;
+  } catch {
+    throw new Bad(400, "That folder doesn't exist (anymore).");
+  }
   return root;
 }
 
@@ -51,19 +114,34 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function patternOf(b: any): RegExp {
   const q = String(b?.query ?? "");
   let src = b?.regex ? q : escape(q);
-  if (b?.wholeWord) src = `${b?.regex || /^\w/.test(q) ? "\\b" : ""}(?:${src})${b?.regex || /\w$/.test(q) ? "\\b" : ""}`;
-  try { return new RegExp(src, b?.matchCase ? "g" : "gi"); }
-  catch (e) { throw new Bad(400, `That isn't a regular expression: ${String((e as Error).message).replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, "")}`); }
+  if (b?.wholeWord)
+    src = `${b?.regex || /^\w/.test(q) ? "\\b" : ""}(?:${src})${b?.regex || /\w$/.test(q) ? "\\b" : ""}`;
+  try {
+    return new RegExp(src, b?.matchCase ? "g" : "gi");
+  } catch (e) {
+    throw new Bad(
+      400,
+      `That isn't a regular expression: ${String((e as Error).message).replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/, "")}`,
+    );
+  }
 }
 
 /** Globs, separated by commas ("src, *.ts, !x" is not a thing: leaving out is its own field), as one test of a path.
  *  A name without a slash is a file or folder of that name anywhere ("*.ts", "tests"); with a slash, that stretch of
  *  the path anywhere ("src/code"); with "./" in front, from the top of the folder. A folder means all that's in it. */
-function globsOf(raw: unknown): ((rel: string) => boolean) | null {
+export function globsOf(raw: unknown): ((rel: string) => boolean) | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   const parts: string[] = [];
-  let depth = 0, cur = "";
-  for (const ch of raw) { if (ch === "{") depth++; if (ch === "}") depth = Math.max(0, depth - 1); if (ch === "," && !depth) { parts.push(cur); cur = ""; } else cur += ch; }
+  let depth = 0,
+    cur = "";
+  for (const ch of raw) {
+    if (ch === "{") depth++;
+    if (ch === "}") depth = Math.max(0, depth - 1);
+    if (ch === "," && !depth) {
+      parts.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
   parts.push(cur);
   const tests: RegExp[] = [];
   for (let g of parts) {
@@ -76,13 +154,31 @@ function globsOf(raw: unknown): ((rel: string) => boolean) | null {
     for (let i = 0; i < g.length; i++) {
       const ch = g[i];
       if (ch === "*") {
-        if (g[i + 1] === "*") { i++; if (g[i + 1] === "/") { i++; out += "(?:.*/)?"; } else out += ".*"; }
-        else out += "[^/]*";
+        if (g[i + 1] === "*") {
+          i++;
+          if (g[i + 1] === "/") {
+            i++;
+            out += "(?:.*/)?";
+          } else out += ".*";
+        } else out += "[^/]*";
       } else if (ch === "?") out += "[^/]";
-      else if (ch === "{") { const end = g.indexOf("}", i); if (end > i) { out += `(?:${g.slice(i + 1, end).split(",").map((s) => escape(s.trim()).replace(/\\\*/g, "[^/]*")).join("|")})`; i = end; } else out += "\\{"; }
-      else out += escape(ch);
+      else if (ch === "{") {
+        const end = g.indexOf("}", i);
+        if (end > i) {
+          out += `(?:${g
+            .slice(i + 1, end)
+            .split(",")
+            .map((s) => escape(s.trim()).replace(/\\\*/g, "[^/]*"))
+            .join("|")})`;
+          i = end;
+        } else out += "\\{";
+      } else out += escape(ch);
     }
-    try { tests.push(new RegExp(`${top ? "^" : "(?:^|/)"}${out}(?:/|$)`, "i")); } catch { /* not a pattern: left out */ }
+    try {
+      tests.push(new RegExp(`${top ? "^" : "(?:^|/)"}${out}(?:/|$)`, "i"));
+    } catch {
+      /* not a pattern: left out */
+    }
   }
   return tests.length ? (rel) => tests.some((t) => t.test(rel)) : null;
 }
@@ -90,36 +186,81 @@ function globsOf(raw: unknown): ((rel: string) => boolean) | null {
 // ---- Which files -----------------------------------------------------------------------------------------------------
 
 /** A search under way: `kill` ends git's listing, `end` the thread that looks into the files. */
-interface Job { cancelled: boolean; kill?: () => void; end?: () => void }
+interface Job {
+  cancelled: boolean;
+  kill?: () => void;
+  end?: () => void;
+}
 const jobs = new Map<string, Job>();
-const stop = (job: Job) => { job.cancelled = true; job.kill?.(); job.end?.(); };
+const stop = (job: Job) => {
+  job.cancelled = true;
+  job.kill?.();
+  job.end?.();
+};
 
 /** The folder's files as git sees them: tracked, and new ones it wouldn't ignore (null: no repository, or no git). */
 function gitFiles(root: string, job: Job): Promise<string[] | null> {
   return new Promise((done) => {
     const chunks: Buffer[] = [];
-    let size = 0, over = false;
-    const child = spawn("git", ["--no-optional-locks", "-C", root, "-c", "core.quotepath=off", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { windowsHide: true, timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] });
-    job.kill = () => { try { child.kill(); } catch { /* gone */ } };
+    let size = 0,
+      over = false;
+    const child = spawn(
+      "git",
+      [
+        "--no-optional-locks",
+        "-C",
+        root,
+        "-c",
+        "core.quotepath=off",
+        "ls-files",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "-z",
+      ],
+      { windowsHide: true, timeout: 20_000, stdio: ["ignore", "pipe", "ignore"] },
+    );
+    job.kill = () => {
+      try {
+        child.kill();
+      } catch {
+        /* gone */
+      }
+    };
     child.on("error", () => done(null));
-    child.stdout.on("data", (c: Buffer) => { size += c.length; if (size > 48e6) { over = true; child.kill(); } else chunks.push(c); });
-    child.on("close", (code) => { job.kill = undefined; done(code === 0 && !over ? Buffer.concat(chunks).toString("utf8").split("\0").filter(Boolean) : null); });
+    child.stdout.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > 48e6) {
+        over = true;
+        child.kill();
+      } else chunks.push(c);
+    });
+    child.on("close", (code) => {
+      job.kill = undefined;
+      done(code === 0 && !over ? Buffer.concat(chunks).toString("utf8").split("\0").filter(Boolean) : null);
+    });
   });
 }
 
 /** The folder's files when git can't say: everything under it but the heavy folders. Links aren't followed. */
 async function walk(root: string, job: Job): Promise<string[]> {
-  const out: string[] = [], todo = [""];
+  const out: string[] = [],
+    todo = [""];
   while (todo.length && out.length < MAX_FILES && !job.cancelled) {
     const dir = todo.pop()!;
     let entries: fs.Dirent[];
-    try { entries = await fs.promises.readdir(path.join(root, dir), { withFileTypes: true }); } catch { continue; }
+    try {
+      entries = await fs.promises.readdir(path.join(root, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
     entries.sort((a, b) => (a.name < b.name ? 1 : -1));
     const files: string[] = [];
     for (const e of entries) {
       const rel = dir ? `${dir}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (!HEAVY.has(e.name)) todo.push(rel); }
-      else if (e.isFile()) files.push(rel);
+      if (e.isDirectory()) {
+        if (!HEAVY.has(e.name)) todo.push(rel);
+      } else if (e.isFile()) files.push(rel);
     }
     out.push(...files.reverse());
   }
@@ -130,7 +271,8 @@ async function walk(root: string, job: Job): Promise<string[]> {
  *  or went, so it's asked again). */
 const lists = new Map<string, { at: number; files: string[] }>();
 async function filesOf(root: string, job: Job, fresh: boolean): Promise<string[]> {
-  const k = fold(root), had = lists.get(k);
+  const k = fold(root),
+    had = lists.get(k);
   if (!fresh && had && Date.now() - had.at < 8000) return had.files;
   const files = (await gitFiles(root, job)) ?? (await walk(root, job));
   if (job.cancelled) return [];
@@ -227,20 +369,34 @@ parentPort.on("message", (m) => {
  *  it was ended or fell over). */
 function looker(re: RegExp, byLine: boolean, bytes: string | null) {
   // (`bytes`: plain text with capitals as typed is looked for in a file's bytes before anything is made of them.)
-  const worker = new Worker(THREAD, { eval: true, workerData: { source: re.source, flags: re.flags, byLine, bytes, MAX_FILE, MAX_LINE, BEFORE, AFTER, MAX_SHOWN } });
+  const worker = new Worker(THREAD, {
+    eval: true,
+    workerData: { source: re.source, flags: re.flags, byLine, bytes, MAX_FILE, MAX_LINE, BEFORE, AFTER, MAX_SHOWN },
+  });
   const waiting = new Map<number, (got: (Match[] | null)[] | null) => void>();
-  let n = 0, gone = false;
-  const over = () => { gone = true; for (const w of waiting.values()) w(null); waiting.clear(); };
-  worker.on("message", (m: { n: number; got: (Match[] | null)[] }) => { waiting.get(m.n)?.(m.got); waiting.delete(m.n); });
+  let n = 0,
+    gone = false;
+  const over = () => {
+    gone = true;
+    for (const w of waiting.values()) w(null);
+    waiting.clear();
+  };
+  worker.on("message", (m: { n: number; got: (Match[] | null)[] }) => {
+    waiting.get(m.n)?.(m.got);
+    waiting.delete(m.n);
+  });
   worker.on("error", over);
   worker.on("exit", over);
   return {
-    look: (files: { full: string; text?: string }[], room: number) => new Promise<(Match[] | null)[] | null>((done) => {
-      if (gone) return done(null);
-      waiting.set(++n, done);
-      worker.postMessage({ n, files, room });
-    }),
-    end: () => { if (!gone) worker.terminate().catch(() => {}); },
+    look: (files: { full: string; text?: string }[], room: number) =>
+      new Promise<(Match[] | null)[] | null>((done) => {
+        if (gone) return done(null);
+        waiting.set(++n, done);
+        worker.postMessage({ n, files, room });
+      }),
+    end: () => {
+      if (!gone) worker.terminate().catch(() => {});
+    },
   };
 }
 
@@ -251,9 +407,12 @@ async function search(b: any, job: Job): Promise<Found> {
   const roots = (Array.isArray(b.roots) ? b.roots : []).slice(0, 20).map(rootOf);
   if (!roots.length) throw new Bad(400, "Say which folder: its full path.");
   const re = patternOf(b);
-  const include = globsOf(b.include), exclude = globsOf(b.exclude);
+  const include = globsOf(b.include),
+    exclude = globsOf(b.exclude);
   const open = new Map<string, string>();
-  for (const o of Array.isArray(b.open) ? b.open.slice(0, 400) : []) if (typeof o?.path === "string" && typeof o.text === "string" && Number.isInteger(o.root)) open.set(`${o.root}\n${fold(o.path)}`, o.text);
+  for (const o of Array.isArray(b.open) ? b.open.slice(0, 400) : [])
+    if (typeof o?.path === "string" && typeof o.text === "string" && Number.isInteger(o.root))
+      open.set(`${o.root}\n${fold(o.path)}`, o.text);
   // The thread starts while the files are listed (it takes a moment to start).
   const thread = looker(re, !!b.regex, !b.regex && b.matchCase ? b.query : null);
   job.end = thread.end;
@@ -263,12 +422,23 @@ async function search(b: any, job: Job): Promise<Found> {
     for (let r = 0; r < roots.length && !out.more && !job.cancelled; r++) {
       const root = roots[r];
       let real: string;
-      try { real = fs.realpathSync(root); } catch { continue; }
+      try {
+        real = fs.realpathSync(root);
+      } catch {
+        continue;
+      }
       // A folder that is a link or junction to somewhere outside isn't gone into (asked once per folder).
       const dirs = new Map<string, boolean>();
       const inside = (dir: string): boolean => {
         let ok = dirs.get(dir);
-        if (ok === undefined) { try { ok = within(real, fs.realpathSync(path.join(root, dir))); } catch { ok = false; } dirs.set(dir, ok); }
+        if (ok === undefined) {
+          try {
+            ok = within(real, fs.realpathSync(path.join(root, dir)));
+          } catch {
+            ok = false;
+          }
+          dirs.set(dir, ok);
+        }
         return ok;
       };
       const files: { rel: string; full: string; text?: string }[] = [];
@@ -284,23 +454,45 @@ async function search(b: any, job: Job): Promise<Found> {
       for (let i = 0; i < files.length && !job.cancelled; i += AT_ONCE) {
         const batch = files.slice(i, i + AT_ONCE);
         // (One more than fits is asked for, to know that there was more.)
-        const got = await thread.look(batch.map((f) => ({ full: f.full, text: f.text })), MAX_MATCHES - out.count + 1);
-        if (!got) { if (!job.cancelled) out.more = "slow"; break; }
+        const got = await thread.look(
+          batch.map((f) => ({ full: f.full, text: f.text })),
+          MAX_MATCHES - out.count + 1,
+        );
+        if (!got) {
+          if (!job.cancelled) out.more = "slow";
+          break;
+        }
         for (let j = 0; j < got.length; j++) {
           let m = got[j];
           if (m) out.looked++;
           if (!m?.length || out.more) continue;
-          if (out.count + m.length > MAX_MATCHES) { m = m.slice(0, MAX_MATCHES - out.count); out.more = "many"; }
-          if (m.length) { out.files.push({ root: r, path: batch[j].rel, matches: m }); out.count += m.length; }
+          if (out.count + m.length > MAX_MATCHES) {
+            m = m.slice(0, MAX_MATCHES - out.count);
+            out.more = "many";
+          }
+          if (m.length) {
+            out.files.push({ root: r, path: batch[j].rel, matches: m });
+            out.count += m.length;
+          }
         }
         if (out.more) break;
       }
     }
-  } finally { clearTimeout(late); job.end = undefined; thread.end(); }
+  } finally {
+    clearTimeout(late);
+    job.end = undefined;
+    thread.end();
+  }
   return out;
 }
 
-export async function handle(method: string, rest: string, _query: URLSearchParams, body: any, reply: Reply): Promise<boolean> {
+export async function handle(
+  method: string,
+  rest: string,
+  _query: URLSearchParams,
+  body: any,
+  reply: Reply,
+): Promise<boolean> {
   if (method !== "POST") return false;
   const id = typeof body?.id === "string" ? body.id.slice(0, 80) : "";
   if (rest === "/cancel") {
@@ -311,13 +503,19 @@ export async function handle(method: string, rest: string, _query: URLSearchPara
   }
   if (rest) return false;
   const job: Job = { cancelled: false };
-  if (id) { const old = jobs.get(id); if (old) stop(old); jobs.set(id, job); }
+  if (id) {
+    const old = jobs.get(id);
+    if (old) stop(old);
+    jobs.set(id, job);
+  }
   try {
     const found = await search(body, job);
     reply(200, job.cancelled ? { files: [], count: 0, looked: 0, cancelled: true } : found);
   } catch (e) {
     if (e instanceof Bad) reply(e.status, { error: e.message });
     else throw e;
-  } finally { if (id && jobs.get(id) === job) jobs.delete(id); }
+  } finally {
+    if (id && jobs.get(id) === job) jobs.delete(id);
+  }
   return true;
 }

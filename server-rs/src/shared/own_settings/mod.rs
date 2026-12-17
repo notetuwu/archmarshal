@@ -7,34 +7,42 @@
 // that carry keys or could send chats elsewhere, and everything that weakens the asking or the safety rules). A
 // request for one is answered with where in Settings the person does it themselves. `table_problems` says when an
 // entry of SETTINGS reaches into one of those (the server refuses to offer a table that has any).
+//
+// The table is split by the parts of Settings (local_models.rs, chat.rs, voice.rs, conversation.rs, editor.rs,
+// general.rs, look.rs) and gathered in settings.rs; never.rs and left_out.rs hold the rest, checks.rs the checks.
+mod chat;
+mod checks;
+mod conversation;
+mod editor;
+mod general;
+mod left_out;
+mod local_models;
+mod look;
+mod never;
+mod settings;
 mod types;
+mod voice;
+pub use checks::{say_value, table_problems};
 pub use types::*;
 
 /// The whole table, in the order Settings shows it.
 pub fn settings() -> &'static [SettingDef] {
-    todo!()
+    &settings::SETTINGS
 }
 /// The browser-kept ones' ids (what the page reports with each turn).
 pub fn browser_ids() -> &'static [&'static str] {
-    todo!()
+    &settings::BROWSER_IDS
 }
 pub fn never() -> &'static [NeverDef] {
-    todo!()
+    never::NEVER
 }
 pub fn left_out() -> &'static [LeftOut] {
-    todo!()
+    left_out::LEFT_OUT
 }
 /// Where a forbidden thing is done by the person, said to the model.
 pub fn never_answer(n: &NeverDef) -> String {
     format!("That is never done by a chat ({}). The user can do it themselves in Settings → {}.", n.why, n.place)
 }
-/// What's wrong with the table (empty: nothing).
-pub fn table_problems(table: &[SettingDef]) -> Vec<String> {
-    let _ = table;
-    todo!()
-}
-/// The value as Settings says it ("128k", "On", "Female voice 1").
-pub fn say_value(s: &SettingDef, v: Option<&serde_json::Value>) -> String {
-    let _ = (s, v);
-    todo!()
-}
+
+#[cfg(test)]
+mod tests;

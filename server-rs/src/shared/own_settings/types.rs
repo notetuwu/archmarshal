@@ -41,7 +41,7 @@ impl Choice {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct SettingDef {
     pub id: &'static str,
     /// In the person's words, as Settings shows it.
@@ -71,7 +71,7 @@ pub struct SettingDef {
     pub most: Option<i64>,
     pub risk: Risk,
     /// Only to read (nothing to set: what's there, or a check).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "readOnly", skip_serializing_if = "Option::is_none")]
     pub read_only: Option<bool>,
     /// What it does, in a sentence, for the model.
     pub about: String,
@@ -98,4 +98,13 @@ pub struct LeftOut {
     pub index: &'static str,
     pub place: &'static str,
     pub why: &'static str,
+}
+
+/// Choices of words: [value, its word in Settings].
+pub(super) fn words(c: &[(&'static str, &str)]) -> Option<Vec<(Choice, String)>> {
+    Some(c.iter().map(|&(v, w)| (Choice::Str(v), w.to_string())).collect())
+}
+/// Choices of numbers.
+pub(super) fn numbers(c: &[(f64, &str)]) -> Option<Vec<(Choice, String)>> {
+    Some(c.iter().map(|&(v, w)| (Choice::Num(v), w.to_string())).collect())
 }

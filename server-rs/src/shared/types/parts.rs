@@ -7,10 +7,15 @@ use serde_json::Value;
 /// app's tools with every call.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Focus {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub app: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub value: Value,
+    /// What else a focus kept by an older version holds ({app, trip}), kept as it was.
+    #[serde(flatten)]
+    pub rest: serde_json::Map<String, Value>,
 }
 
 /// How full the model's context is with this chat: tokens it takes now, and how many it may take before the older

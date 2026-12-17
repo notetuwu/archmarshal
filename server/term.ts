@@ -174,12 +174,15 @@ interface Session {
   clients: Set<WebSocket>;
   /** Who else reads its output as it comes (a chat's command, server/own/terminals.ts); null when it ended. */
   taps: Set<(text: string | null) => void>;
+  /** The chat that last ran a command in it (termUse). */
+  chat?: { id: string; title: string; busy: boolean };
 }
 const sessions = new Map<string, Session>();
 
 const info = (s: Session): TermInfo => ({
   id: s.id, title: s.title, kind: s.kind, ...(s.savedId ? { savedId: s.savedId } : {}), ...(s.shellId ? { shell: s.shellId } : {}),
   folder: s.folder, alive: s.alive, ...(s.exitCode !== undefined ? { exitCode: s.exitCode } : {}), cols: s.pty.cols, rows: s.pty.rows, startedAt: s.startedAt,
+  ...(s.chat ? { chat: { ...s.chat } } : {}),
 });
 
 function start(b: any): Session {
@@ -296,6 +299,11 @@ export function termType(id: string, text: string) {
   if (!s || !s.alive) throw new Error("That terminal isn't running (any more).");
   s.pty.write(text);
 }
+/** Marks the chat that runs a command in a session (busy), or ran the last one (not busy): the tab shows it. */
+export function termUse(id: string, chat: { id: string; title: string }, busy: boolean) {
+  const s = sessions.get(id);
+  if (s) s.chat = { id: chat.id, title: chat.title, busy };
+}
 /** Reads a session's output as it comes; null once it ended. Returns how to stop reading. */
 export function termTap(id: string, read: (text: string | null) => void): () => void {
   const s = sessions.get(id);
@@ -372,6 +380,15 @@ export async function handleTerm(method: string, p: string, url: URL, b: any, re
     if (p === "/api/term" && method === "GET") { reply(200, { sessions: [...sessions.values()].map(info) }); return true; }
     if (p === "/api/term" && method === "POST") { reply(200, { session: info(start(b)) }); return true; }
     const sess = p.match(/^\/api\/term\/([\w-]+)$/);
+    // (A tab renamed: the session's title, which a chat names it by too.)
+    if (sess && method === "PATCH") {
+      const s = sessions.get(sess[1]);
+      if (!s) throw new Bad("That terminal is gone.");
+      const title = typeof b?.title === "string" ? b.title.replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 60) : "";
+      if (!title) throw new Bad("Give the terminal a name.");
+      s.title = title;
+      reply(200, { session: info(s) }); return true;
+    }
     if (sess && method === "DELETE") {
       const s = sessions.get(sess[1]);
       if (!s) throw new Bad("That terminal is gone.");

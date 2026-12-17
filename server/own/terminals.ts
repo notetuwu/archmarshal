@@ -3,14 +3,15 @@
 // bar, running a command in one and reading what it printed.
 //
 // A command is asked with the command itself and where it runs (the folder, or the other computer by name for SSH),
-// unless the chat's mode lets it through: Auto a new shell's command that code mode's reading finds nothing against
-// (changing files only in the chat's own folder), Bypass any on this computer. SSH is asked every time. Before it's asked it goes through code mode's reading (server/code/policy.ts): what is
+// unless the chat's mode lets it through (a code chat's own mode too): Auto a new shell's command that code mode's
+// reading finds nothing against (changing files only in the chat's own folder), and in an open terminal, SSH included,
+// one it finds only reads; Bypass any. Before it's asked it goes through code mode's reading (server/code/policy.ts): what is
 // refused there in every mode (ending programs by their name) is refused here; what code mode's Auto would ask about
 // is said in the question. A command that doesn't end within its time is left running, and the answer says so.
 //
 // Never offered: making or changing an SSH terminal, its address, user, keys or passwords (term-secrets.json is never
-// read here); a second way to run commands for a code chat, which has its own shell (so "code" gets only the kept
-// terminals and the left bar).
+// read here); a second way to run commands for a code chat, which has its own shell (so "code" runs commands only in a
+// terminal of the drawer it names, one the user told it to work in, an SSH one say).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +21,7 @@ import { endsOthers, judgeCommand } from "../code/policy";
 import { hidden, scopeOf } from "../code/scope";
 import { readProject } from "../projects";
 import { readChat } from "../store";
-import { termKeep, termKept, termOpen, termOutput, termSessions, termShells, termTap, termType } from "../term";
+import { termKeep, termKept, termOpen, termOutput, termSessions, termShells, termTap, termType, termUse } from "../term";
 import type { Kind, OwnResult, OwnTool, Proposal } from "./tools";
 import { Refused } from "./where";
 
@@ -128,10 +129,36 @@ export function autoRuns(command: string, shell: Shell, folder: string, chatId: 
   }, folder);
 }
 
+/** Whether code mode's reading finds that a command in an open terminal only reads (Auto runs it unasked there).
+ *  `folder`: where the terminal started ("" for SSH: nothing on the other computer counts as this one's to read). cmd's
+ *  own way of writing commands isn't read with certainty, so those are asked. */
+function readsOnly(command: string, shell: Shell, folder: string): boolean {
+  if (shell === "cmd") return false;
+  const roots = folder ? [folder] : [];
+  return "allow" in judgeCommand(command, shell === "ps" ? "ps" : "bash", { cwd: folder || os.tmpdir(), roots, writable: [], attended: true, readOnly: true, trusted: [], temp: os.tmpdir() }, folder || os.tmpdir());
+}
+
 // ---- Running a command in one ------------------------------------------------------------------------------------------
 
 /** The commands a chat runs right now, by session: one at a time in a terminal. */
 const running = new Map<string, { command: string; since: number }>();
+
+/** The terminals a chat opened for its commands, by chat: the next command without a terminal named goes into one of
+ *  them that's free (same shell, still open, nothing running), so a chat keeps one tab rather than one per command. A
+ *  second opens only while the first is busy (a long copy left running). */
+const ownTerms = new Map<string, string[]>();
+function freeOwn(chatId: string, shellId: string): TermInfo | undefined {
+  const open = termSessions(), ids = (ownTerms.get(chatId) || []).filter((id) => open.some((s) => s.id === id && s.alive));
+  ownTerms.set(chatId, ids);
+  return ids.map((id) => open.find((s) => s.id === id)!).find((s) => s.kind === "local" && s.shell === shellId && !busy(s));
+}
+function noteOwn(chatId: string, s: TermInfo) { ownTerms.set(chatId, [...(ownTerms.get(chatId) || []), s.id]); }
+/** The command, first going to `folder` (a terminal used before may have moved on): it runs where it was judged. */
+function inFolder(command: string, shell: Shell, folder: string): string {
+  if (shell === "ps") return `Set-Location -LiteralPath '${folder.replace(/'/g, "''")}'; ${command}`;
+  if (shell === "cmd") return `cd /d "${folder}" && ${command}`;
+  return `cd '${folder.replace(/'/g, `'\\''`)}' && ${command}`;
+}
 
 /** The command as typed, with a line after it that says it ended (and how): a mark the model never sees, written so
  *  that its echo on the screen isn't the mark itself. */
@@ -155,19 +182,23 @@ function busy(s: TermInfo): string {
 /** Types a command into a session and waits for it to end, at most `seconds`: what it printed (cut to the end), and
  *  whether it ended. One that doesn't end within the time is left running; the mark is still looked for, so a next
  *  command can go in once it's through. */
-export async function runIn(s: TermInfo, command: string, seconds: number, signal?: AbortSignal): Promise<{ ended: boolean; ok?: boolean; out: string }> {
+export async function runIn(s: TermInfo, command: string, seconds: number, signal?: AbortSignal, chatId?: string): Promise<{ ended: boolean; ok?: boolean; out: string }> {
   const tag = crypto.randomBytes(4).toString("hex"), shell = shellOf(s), mark = new RegExp(`__AM_END_${tag}:(\\w*)`);
   let raw = "", settle: (v: { ended: boolean; ok?: boolean }) => void = () => {};
   const over = new Promise<{ ended: boolean; ok?: boolean }>((done) => { settle = done; });
+  // (The tab wears the chat's mark while its command runs, and after it: who typed in it last.)
+  const who = chatId ? { id: chatId, title: readChat(chatId)?.title || "A chat" } : null;
+  const through = () => { running.delete(s.id); if (who) termUse(s.id, who, false); };
   running.set(s.id, { command, since: Date.now() });
+  if (who) termUse(s.id, who, true);
   const untap = termTap(s.id, (chunk) => {
-    if (chunk === null) { running.delete(s.id); untap(); return settle({ ended: true, ok: false }); }
+    if (chunk === null) { through(); untap(); return settle({ ended: true, ok: false }); }
     raw = (raw + chunk).slice(-400_000);
     // (The mark comes last: only the end is looked through, so a command that prints a lot isn't read over and over.)
     const m = plain(raw.slice(-(chunk.length + 4000))).match(mark);
-    if (m) { running.delete(s.id); untap(); settle({ ended: true, ok: m[1] ? /^(true|0)$/i.test(m[1]) : undefined }); }
+    if (m) { through(); untap(); settle({ ended: true, ok: m[1] ? /^(true|0)$/i.test(m[1]) : undefined }); }
   });
-  try { termType(s.id, typed(command, shell, tag)); } catch (e) { running.delete(s.id); untap(); throw new Refused((e as Error).message); }
+  try { termType(s.id, typed(command, shell, tag)); } catch (e) { through(); untap(); throw new Refused((e as Error).message); }
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<{ ended: boolean }>((done) => { timer = setTimeout(() => done({ ended: false }), seconds * 1000); signal?.addEventListener("abort", () => done({ ended: false }), { once: true }); });
   const how = await Promise.race([over, late]);
@@ -293,12 +324,12 @@ const keep: OwnTool = {
 };
 
 const run: OwnTool = {
-  name: "terminal_run", label: ["Run a command in a terminal", "Running a command in a terminal", "Ran a command in a terminal"], kinds: ["chat", "talk"], risk: "changes the computer",
+  name: "terminal_run", label: ["Run a command in a terminal", "Running a command in a terminal", "Ran a command in a terminal"], kinds: ["chat", "code", "talk"], risk: "changes the computer",
   about: (a) => text(a.command, 120),
-  description: "Runs one command in a terminal of the drawer and answers what it printed: in an open one (terminal: its id, from terminals_list; an SSH one runs it on that computer), or in a new shell in a folder (folder, and shell). Archmarshal asks the user itself when it must, with the exact command and where it runs: just call it, don't ask first. It waits up to `wait` seconds; a command that hasn't ended by then is left running in the terminal, and the answer says so (terminal_read shows more later). Commands that end programs by their name are never run. One line per call. Keys like Ctrl+C and passwords are the user's to type.",
+  description: "Runs one command in a terminal of the drawer and answers what it printed: in an open one (terminal: its id or its name, from terminals_list; an SSH one runs it on that computer), or, with none named, in a folder (folder, and shell): in this chat's own terminal, the one its earlier commands ran in, when it's free (a new one opens only while that one is busy). Use an open terminal of the user's (an SSH one above all) only when the user told you to work in it; then keep working in that one. Archmarshal asks the user itself when it must, following the chat's mode, with the exact command and where it runs: just call it, don't ask first. It waits up to `wait` seconds; a command that hasn't ended by then is left running in the terminal, and the answer says so (terminal_read shows more later). Commands that end programs by their name are never run. One line per call. Keys like Ctrl+C and passwords are the user's to type.",
   parameters: { type: "object", properties: {
     command: str("The command, one line, as it would be typed (PowerShell, cmd or bash, as the terminal's shell is)."),
-    terminal: str("An open terminal's id (terminals_list). Left out: a new shell."),
+    terminal: str("An open terminal's id or name (terminals_list), only one the user told you to work in. Left out: this chat's own terminal, or a new shell (not in code mode, which has its own shell)."),
     folder: str("For a new shell: the folder it runs in, as a full path. Left out: this chat's folder, or the home folder; don't ask the user for one."),
     shell: str("For a new shell: which one (powershell, pwsh, gitbash, cmd). Left out: the first found, PowerShell on Windows."),
     wait: { type: "number", description: `How many seconds to wait for it to end (1 to ${MOST_WAIT}; left out: 30).` },
@@ -314,8 +345,10 @@ const run: OwnTool = {
         ? (k ? `Run this command on the computer ${k.host} (as ${k.user}, over SSH), in the terminal "${s.title}"?` : `Run this command on another computer, over SSH, in the terminal "${s.title}"?`)
         : `Run this command in the terminal "${s.title}" (it started in ${s.folder})?`;
       return {
-        // (Where an open terminal is by now isn't known, so Auto can't judge a path in it: only Bypass runs it unasked.)
-        ...(s.kind === "ssh" ? {} : { free: "all" as const }),
+        // The chat's mode, SSH too: Bypass runs it unasked; Auto only what code mode's reading finds only reads (where an
+        // open terminal is by now isn't known, and paths on another computer can't be judged here, so nothing that
+        // changes anything passes); Ask first asks.
+        free: readsOnly(command, shellOf(s), s.kind === "ssh" ? "" : s.folder) ? "edits" : "all",
         // (An SSH session's own judging of paths means nothing on the other computer: only what's refused counts there.)
         ask: question(head, command, s.kind === "ssh" ? "" : why),
         go: async () => {
@@ -323,26 +356,32 @@ const run: OwnTool = {
           if (!now?.alive) throw new Refused("That terminal ended since the user was asked: nothing was run.");
           const still = busy(now);
           if (still) throw new Refused(`Nothing was run: ${still}`);
-          return answer(now, command, await runIn(now, command, seconds, ctx.signal), seconds);
+          return answer(now, command, await runIn(now, command, seconds, ctx.signal, ctx.chatId), seconds);
         },
       };
     }
+    // (A code chat has its own shell: here only a terminal the user named.)
+    if (ctx.kind === "code") throw new Refused("Say which terminal (terminal: its id or name, from terminals_list), one the user told you to work in. For anything else use your own shell tool.");
     const folder = folderOr(a.folder, ctx.chatId), sh = shellPick(a.shell);
     const kind: Shell = sh.id === "powershell" || sh.id === "pwsh" ? "ps" : sh.id === "cmd" ? "cmd" : "posix";
     const { command, why } = judged(a.command, kind, folder);
     return {
       free: autoRuns(command, kind, folder, ctx.chatId) ? "edits" : "all",
-      ask: question(`Open a new ${sh.label} terminal in ${folder} and run this command in it?`, command, why),
+      ask: question(`${freeOwn(ctx.chatId, sh.id) ? `Run this command in ${folder}, in the ${sh.label} terminal this chat uses` : `Open a new ${sh.label} terminal in ${folder} and run this command in it`}?`, command, why),
       go: async () => {
+        // (This chat's own terminal when one is free, moved to the folder first; else a new one, which becomes its own.)
+        const mine = freeOwn(ctx.chatId, sh.id);
+        if (mine) return answer(mine, command, await runIn(mine, inFolder(command, kind, folder), seconds, ctx.signal, ctx.chatId), seconds);
         const s = termOpen({ shell: sh.id, folder: folderPick(folder) });
-        return answer(s, command, await runIn(s, command, seconds, ctx.signal), seconds);
+        noteOwn(ctx.chatId, s);
+        return answer(s, command, await runIn(s, command, seconds, ctx.signal, ctx.chatId), seconds);
       },
     };
   },
 };
 
 const read: OwnTool = {
-  name: "terminal_read", label: ["Read a terminal", "Reading a terminal", "Read a terminal"], kinds: ["chat", "talk"], risk: "reads",
+  name: "terminal_read", label: ["Read a terminal", "Reading a terminal", "Read a terminal"], kinds: ["chat", "code", "talk"], risk: "reads",
   about: (a) => text(a.terminal),
   description: "What an open terminal shows lately, as plain text (the end of it): to see how a command that was left running is getting on.",
   parameters: { type: "object", properties: { terminal: str("The terminal's id (terminals_list)."), chars: { type: "number", description: "How much of its end to read, in characters (200 to 12000; left out: 3000)." } }, required: ["terminal"] },
@@ -360,6 +399,6 @@ export const terminalTools: OwnTool[] = [list, open, keep, run, read];
 /** When to use them, for the system prompt of a chat of `kind`. */
 export function terminalsGuide(kind: Kind): string {
   return kind === "code"
-    ? "Its terminals: see the drawer's and the left bar's (terminals_list), open one for the user (terminal_open), keep a shell in a folder in the left bar (terminal_keep). Run commands with your own shell tool, not in these."
+    ? "Its terminals: see the drawer's and the left bar's (terminals_list), open one for the user (terminal_open), keep a shell in a folder in the left bar (terminal_keep). Run commands with your own shell tool, not in these; only when the user tells you to work in one of them (an SSH terminal to a server, say) run commands there with terminal_run (terminal: its name or id) and read it with terminal_read."
     : "Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, for anything a command can do, like a curl, or opening a page in the user's browser with Start-Process 'https://…'; never say you can't run commands; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them.";
 }

@@ -21,7 +21,10 @@ import { noteBrowser } from "./own/settings";
 import { runStates, toPage, type Inbox } from "./runs";
 import { allChats, newChat, readChat, readSettings, writeChat } from "./store";
 
-const MAX_ROUNDS = 6;
+/** Rounds of tool calls in one turn. The last one is asked without tools, so the turn always ends with an answer
+ *  (at 6, with no last answer, a chat that searched or waited on a command just went quiet). */
+const MAX_ROUNDS = 30;
+const LAST_ROUND_NOTE = "\n\nYou have used all the steps this turn allows: no more tools now. Answer the user: say what you did, what you found, and what is left to do, so they can tell you to go on.";
 /** How many looks at the screen the model keeps in mind before the earlier ones are taken out. */
 const MOST_SCREENS = 6;
 /** After this long without a word from a model on another computer, the trail says it is loading there. */
@@ -486,7 +489,10 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
     else for (let round = 0; round < MAX_ROUNDS; round++) {
       const picked = chat.focus && apps.find((a) => a.id === chat.focus!.app);
       const about = picked ? `\n\nThe user picked "${chat.focus!.label}" in ${picked.name} to talk about: questions are about that unless they name something else. Use ${picked.name}'s tools to read it rather than guessing; they know which one is meant.` : "";
-      const system = systemFor(chat, talk, { apps, usable, kept }, about);
+      // (The last round: no tools, so what it writes is the answer, not one more step that nothing follows.)
+      const last = round === MAX_ROUNDS - 1 && tools.length > 0;
+      if (last) tools = [];
+      const system = systemFor(chat, talk, { apps, usable, kept }, about) + (last ? LAST_ROUND_NOTE : "");
       const messages: ModelMessage[] = [{ role: "system", content: system }, ...historyFor(chat)];
       // (A model on another computer, a small one especially, may take long to load before its first word: the trail
       // says so after a few seconds, instead of nothing. Stop cancels it as any answer.)
@@ -554,6 +560,11 @@ export async function runTurn(req: TurnRequest, send: (ev: ChatEvent) => void, s
         send({ type: "notice", text: "This model can't use tools, so it answers without your apps. Pick another model for app questions." });
         tools = [];
         answer = await ask([]);
+      }
+      // (Calls in the last round, which had no tools, go unheard: the turn ends on what it wrote, or says it stopped.)
+      if (last && answer.toolCalls.length) {
+        answer = { text: answer.text, toolCalls: [] };
+        if (!answer.text.trim()) { const said = "I've used all the steps one answer allows and stopped here. Say \"go on\" and I'll carry on where I left off."; grow("text", said); answer.text = said; }
       }
       chat.history.push({ role: "assistant", content: answer.text, ...(answer.toolCalls.length ? { toolCalls: answer.toolCalls } : {}) });
       // Through, unless the person wrote meanwhile (runs.ts keeps what they send while it works): the answer goes on

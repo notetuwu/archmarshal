@@ -121,6 +121,12 @@ const zipNameOf = (title: string) => title.replace(/[\\/:*?"<>|]/g, " ").replace
 const longPaste =(t: string) => t.length > 2000 || t.split("\n").length > 40;
 const MOST_FILES = 8, MOST_TEXT = 300_000, MOST_TYPED = 20_000;
 
+/** A chat's unsent words, kept in the browser by chat (a new chat by where it's written); an empty box keeps nothing. */
+const draftOf = (key: string) => { try { return localStorage.getItem(key) || ""; } catch { return ""; } };
+function keepDraft(key: string, text: string) {
+  try { if (text.trim()) localStorage.setItem(key, text.slice(0, MOST_TYPED)); else localStorage.removeItem(key); } catch { /* full: not kept */ }
+}
+
 /** A picture as JPEG, at most 1568 px on its longer side: what vision models take, and small enough to keep. */
 async function shrink(file: File): Promise<Picture> {
   const img = await createImageBitmap(file), scale = Math.min(1, 1568 / Math.max(img.width, img.height));
@@ -133,7 +139,25 @@ async function shrink(file: File): Promise<Picture> {
 export function ChatView({ hidden, chatId, theme, models, model, apps, onModel, onChat, onChanged, onOpenApp, onOpenSettings, onAppChanged, ask, side, project: inProject, run: runSaid, onProject, onCanBeProject, onRing }: Props) {
   const { t } = useTranslation("chat");
   const [messages, setMessages] = useState<Shown[]>([]);
-  const [text, setText] = useState(inProject?.text || "");
+  // What's typed and not sent stays with the chat (kept in the browser): going to another chat or place and back finds
+  // it as it was, so a prompt can be carried between chats. A new chat keeps its own, the main one apart from a side
+  // chat's and a project's.
+  // (Once a new chat is made by its first message, what's typed after is that chat's.)
+  const newKey = `chat-draft:${inProject ? `new-${inProject.id}` : side ? "new-side" : "new"}`;
+  const keyNow = () => (id.current ? `chat-draft:${id.current}` : newKey);
+  const [text, setText] = useState(() => inProject?.text || draftOf(chatId ? `chat-draft:${chatId}` : newKey));
+  const textNow = useRef(text); textNow.current = text;
+  const keptAt = useRef("");
+  const keep = () => {
+    const key = keyNow();
+    if (keptAt.current && keptAt.current !== key) keepDraft(keptAt.current, "");
+    keptAt.current = key; keepDraft(key, textNow.current);
+  };
+  useEffect(() => {
+    const t = window.setTimeout(keep, 300);
+    return () => window.clearTimeout(t);
+  }, [text]);
+  useEffect(() => () => keep(), []);
   const [attached, setAttached] = useState<Attached[]>([]);
   const [fileNote, setFileNote] = useState("");
   const [over, setOver] = useState(false);

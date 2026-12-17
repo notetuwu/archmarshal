@@ -27,6 +27,9 @@ export interface TermInfo {
   /** An ad-hoc one: the shell's id, so it can be started again after the server restarted. */
   shell?: string;
   folder: string; alive: boolean; exitCode?: number; cols: number; rows: number; startedAt: number;
+  /** The chat that last ran a command in it (server/own/terminals.ts), and whether that command still runs: the tab
+   *  wears a mark for it. */
+  chat?: { id: string; title: string; busy: boolean };
 }
 
 /** What the server says over a session's WebSocket besides the output itself (binary frames). */

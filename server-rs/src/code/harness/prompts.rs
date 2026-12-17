@@ -97,8 +97,19 @@ pub fn tools_for(allow: CodeAllow, first: bool, local: bool) -> String {
 pub fn attended_local(chat: &Chat, allow: CodeAllow, local: bool) -> bool {
     local && allow != CodeAllow::Loop && chat.r#loop.is_none()
 }
-/// What the harness is told besides its own instructions.
-pub fn system_for(chat: &Chat, allow: CodeAllow, mcp: bool, local: bool, scope: &Scope) -> String {
+/// For a local model whose answers are short (models.rs, answer_room): a file longer than that has to come in parts.
+fn in_parts(room: i64) -> String {
+    let k = (room as f64 / 1000.0).round();
+    let lines = (room as f64 / 40.0 / 50.0).round() * 50.0;
+    format!(
+        "\n- One message of yours has room for about {},000 tokens, your thinking included, and a file that doesn't fit isn't written at all. Write a file of more than about {} lines in parts: the first part with Write, then each next part with Edit.",
+        js::num(k),
+        js::num(lines)
+    )
+}
+/// What the harness is told besides its own instructions. `room`: how many tokens one answer may have, for a local
+/// model.
+pub fn system_for(chat: &Chat, allow: CodeAllow, mcp: bool, local: bool, scope: &Scope, room: Option<i64>) -> String {
     let attended = attended_local(chat, allow, local);
     let mut s = String::from(SYSTEM);
     if allow != CodeAllow::Loop {
@@ -112,6 +123,9 @@ pub fn system_for(chat: &Chat, allow: CodeAllow, mcp: bool, local: bool, scope: 
     }
     if local {
         s.push_str(LOCAL);
+        if let Some(room) = room.filter(|&r| r != 0 && r < 16_000) {
+            s.push_str(&in_parts(room));
+        }
         if attended && allow != CodeAllow::Plan {
             s.push_str(&check_words(chat));
         }

@@ -37,6 +37,23 @@ pub fn can_code(provider: &Provider) -> bool {
     how_of(provider).is_some() && crate::claude::find_claude().is_some()
 }
 
+/// How many tokens one answer of a local model may have, its thinking included, by the context it has. A file is
+/// written in one answer: cut off in the middle it isn't written at all, and the model is only told its JSON is
+/// broken. (At 8192 for every context, 20 of 23 such failures seen until 2026-12-17 were answers cut off there.)
+pub fn answer_room(context: i64) -> i64 {
+    (context / 4).max(8192).min(32_000)
+}
+/// The same for a model that drives the harness; None: one that isn't local, which has its own limit.
+pub fn answer_room_of(provider: &Provider) -> Option<i64> {
+    let how = how_of(provider);
+    let ai = &crate::store::read_settings().ai;
+    match how {
+        Some(How::Strata) => Some(answer_room(ai.strata_ctx)),
+        Some(How::Ollama) => Some(answer_room(ai.num_ctx)),
+        _ => None,
+    }
+}
+
 /// The harness's whole environment, by name.
 pub type Env = IndexMap<String, String>;
 
@@ -128,11 +145,12 @@ pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
             e => e.as_str(),
         };
         let ctx = ai.strata_ctx.to_string();
+        let room = answer_room(ai.strata_ctx).to_string();
         let at = [
             ("ANTHROPIC_BASE_URL", ai.strata_url.as_str()),
             ("ANTHROPIC_AUTH_TOKEN", "strata-local"),
             ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", ctx.as_str()),
-            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "8192"),
+            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", room.as_str()),
             ("CLAUDE_CODE_EFFORT_LEVEL", effort),
         ];
         set(&mut env, &at);
@@ -142,11 +160,12 @@ pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
         set(&mut env, &names);
         let token = if key.is_empty() { "ollama".to_string() } else { key.clone() };
         let ctx = ai.num_ctx.to_string();
+        let room = answer_room(ai.num_ctx).to_string();
         let at = [
             ("ANTHROPIC_BASE_URL", found.provider.base_url.as_str()),
             ("ANTHROPIC_AUTH_TOKEN", token.as_str()),
             ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", ctx.as_str()),
-            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "8192"),
+            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", room.as_str()),
         ];
         set(&mut env, &at);
     }

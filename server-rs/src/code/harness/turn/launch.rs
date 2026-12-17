@@ -3,7 +3,7 @@
 use super::super::common::CodeRun;
 use super::super::compact::temp_file;
 use super::super::describe::{SCOPES, scope_key};
-use super::super::models::{How, how_of, point_at};
+use super::super::models::{How, answer_room_of, how_of, point_at};
 use super::super::processes::{self, Harness};
 use super::super::prompts::{system_for, tools_for};
 use crate::base::*;
@@ -84,7 +84,7 @@ pub fn launch(r: &CodeRun, bin: &str, resume: Option<&str>, on_picture: Rc<dyn F
     .to_vec();
     args.push(tools_for(r.allow, first, local));
     args.push("--append-system-prompt".into());
-    args.push(system_for(&chat, r.allow, mcp.is_some(), local, &scope));
+    args.push(system_for(&chat, r.allow, mcp.is_some(), local, &scope, answer_room_of(&r.found.provider)));
     args.extend(model_args);
     let made = (|| -> Res {
         if let Some(m) = &mcp {

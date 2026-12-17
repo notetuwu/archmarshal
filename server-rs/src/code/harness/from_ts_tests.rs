@@ -92,7 +92,14 @@ fn run(f: &str, a: &Value) -> Option<Value> {
         "systemFor" => {
             let scope = if a["scope"] == true { scope_s() } else { none() };
             let chat = chat_of(&a["chat"]);
-            json!(system_for(&chat, allow_of(&a["allow"]), a["mcp"] == true, a["local"] == true, &scope))
+            json!(system_for(
+                &chat,
+                allow_of(&a["allow"]),
+                a["mcp"] == true,
+                a["local"] == true,
+                &scope,
+                a["room"].as_i64()
+            ))
         }
         "swarm" => json!(swarm(a["local"] == true, a["n"].as_i64().unwrap())),
         "earlier" => json!(earlier(&chat_of(&a["chat"]))),

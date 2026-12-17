@@ -1,6 +1,6 @@
 // Summarizing a code chat's session now (the harness's own /compact), rather than when its context is full.
 use super::context::context_of;
-use super::models::{How, how_of, plain_error, point_at};
+use super::models::{How, answer_room_of, how_of, plain_error, point_at};
 use super::processes;
 use super::prompts::{system_for, tools_for};
 use super::reach::reach;
@@ -63,7 +63,7 @@ pub async fn compact_code(chat: &ChatRef, found: &Found, signal: &Signal, keep: 
     .to_vec();
     args.push(tools_for(code.allow, first, local));
     args.push("--append-system-prompt".into());
-    args.push(system_for(&snapshot, code.allow, mcp.is_some(), local, &scope));
+    args.push(system_for(&snapshot, code.allow, mcp.is_some(), local, &scope, answer_room_of(&found.provider)));
     args.extend(model_args);
     drop(snapshot);
     let made = (|| -> Res {

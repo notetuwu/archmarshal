@@ -34,6 +34,8 @@ mod processes;
 mod prompts;
 mod prompts_text;
 mod reach;
+#[cfg(test)]
+mod room_tests;
 mod run;
 mod split_lines;
 mod step_text;

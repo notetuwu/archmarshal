@@ -8,7 +8,7 @@ import { mcpFor, type Picture } from "../../mcp";
 import { denySettings, type Scope, scopeOf } from "../../scope";
 import type { CodeRun } from "../common";
 import { scopes } from "../describe";
-import { type How, howOf, pointAt } from "../models";
+import { answerRoomOf, type How, howOf, pointAt } from "../models";
 import { systemFor, toolsFor } from "../prompts";
 
 /** What a start of the harness is: its process, and what was made for it (forget lets go of that). */
@@ -87,7 +87,7 @@ export function launch(
     "--tools",
     toolsFor(r.allow, first, local),
     "--append-system-prompt",
-    systemFor(r.chat, r.allow, !!mcp, local, scope),
+    systemFor(r.chat, r.allow, !!mcp, local, scope, answerRoomOf(r.found.provider)),
     ...modelArgs,
     ...(mcpFile ? ["--mcp-config", mcpFile] : []),
     ...scope.extras.flatMap((e) => ["--add-dir", e.path]),

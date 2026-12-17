@@ -24,3 +24,39 @@ pub fn close_browser(chat_id: &str) {
 pub fn pages_of(chat_id: &str) -> Vec<String> {
     todo!()
 }
+
+/// A picture of the open page. `text`: what's said of it as the model is told it ("A picture of “<title>” (<url>):
+/// <note>.", without what code/mcp adds), then, when anything was measured on the page, a blank line and what was.
+#[derive(Clone, Debug, Default)]
+pub struct Shot {
+    pub png: Vec<u8>,
+    pub text: String,
+}
+// The chat's browser as code/mcp calls it. What the browser itself refuses has the kind "BrowserSays".
+pub async fn open(chat_id: &str, url: &str) -> Res<String> {
+    todo!()
+}
+pub async fn screenshot(chat_id: &str, full: bool) -> Res<Shot> {
+    todo!()
+}
+pub async fn click(chat_id: &str, text: Option<&str>, selector: Option<&str>) -> Res<String> {
+    todo!()
+}
+pub async fn type_text(chat_id: &str, selector: &str, text: &str, enter: bool) -> Res<String> {
+    todo!()
+}
+pub async fn scroll(chat_id: &str, to: &Value) -> Res<String> {
+    todo!()
+}
+pub async fn text(chat_id: &str) -> Res<String> {
+    todo!()
+}
+pub async fn console_of(chat_id: &str) -> Res<String> {
+    todo!()
+}
+pub async fn viewport(chat_id: &str, width: f64, height: f64) -> Res<String> {
+    todo!()
+}
+pub async fn inspect(chat_id: &str, what: &Value) -> Res<String> {
+    todo!()
+}

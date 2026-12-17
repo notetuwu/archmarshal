@@ -50,6 +50,9 @@ How to work here, in few steps:
 - Do only what was asked. Leave other problems you notice (a failing test, an old build) as they are and mention them at the end.
 - Before you change anything, say in one sentence what is wrong and what you will change. If two tries at the same thing fail, stop and say what you found.
 - As soon as you can answer, stop calling tools and answer.`;
+/** For a local model whose answers are short (models.ts, answerRoom): a file longer than that has to come in parts. */
+const inParts = (room: number) =>
+  `\n- One message of yours has room for about ${Math.round(room / 1000)},000 tokens, your thinking included, and a file that doesn't fit isn't written at all. Write a file of more than about ${Math.round(room / 40 / 50) * 50} lines in parts: the first part with Write, then each next part with Edit.`;
 /** For a model on this computer, outside Keep going and plan mode: who checks its work. Measured on 2026-12-12 on a
  *  copy of Archmarshal itself (code/circles): after a right edit it went on to prove it worked, as the project's
  *  CLAUDE.md says to (type-check, install, start the app, open the browser, end processes by name), up to 49 calls for
@@ -116,13 +119,15 @@ export const toolsFor = (allow: CodeAllow, first: boolean, local: boolean) =>
     .join(",");
 /** Whether the work is checked as a person at the chat wants it (not in Keep going, which checks its own). */
 export const attendedLocal = (chat: Chat, allow: CodeAllow, local: boolean) => local && allow !== "loop" && !chat.loop;
-export const systemFor = (chat: Chat, allow: CodeAllow, mcp: boolean, local: boolean, scope: Scope) =>
+/** `room`: how many tokens one answer may have, for a local model. */
+export const systemFor = (chat: Chat, allow: CodeAllow, mcp: boolean, local: boolean, scope: Scope, room?: number) =>
   SYSTEM +
   (allow === "loop" ? "" : ASKS) +
   (allow === "plan" ? PLAN_LOOKS : "") +
   (mcp ? (attendedLocal(chat, allow, local) ? LOOKS_LOCAL : LOOKS) : "") +
   (local
     ? LOCAL +
+      (room && room < 16_000 ? inParts(room) : "") +
       (attendedLocal(chat, allow, local) && allow !== "plan" ? checkWords(chat) : "") +
       (allow === "plan" ? "" : `\n\n${helpersLocal(readSettings().ai.localHelpers).trim()}`)
     : "") +

@@ -2,9 +2,10 @@
 // the program it starts (program.rs), and asked when that would open a window or can't be told.
 use super::args::{is_flag, positionals, program_of};
 use super::judge_text::judge_words;
-use super::paths::{Mode, check_path, is_url};
+use super::paths::{Mode, check_path};
 use super::program::program;
 use super::types::{OK, Shell, St, Verdict, Word, ask};
+use super::urls::is_url;
 use super::words::{ADMIN, READ, TEXT, WINDOW, one_of};
 
 fn env_like(t: &str) -> bool {

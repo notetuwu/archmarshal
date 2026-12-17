@@ -21,11 +21,11 @@
 //
 // All of it is pure (nothing is run or read from disk): tests.rs.
 //
-// The parts: types.rs (what it's given and answers), paths.rs and npath (where a path lies), parse*.rs (a command's
-// text as words and parts), words.rs (programs by what they do), judge.rs and judge_text.rs (the answers), part.rs and
-// command.rs (one part of a command), program.rs with wrappers.rs, readers.rs, git.rs, net.rs, shells.rs,
-// packages.rs and runner.rs (one program), plan.rs and git_looks.rs (plan mode), ends_others.rs (ending programs by
-// name).
+// The parts: types.rs (what it's given and answers), paths.rs, urls.rs and npath (where a path lies), parse*.rs (a
+// command's text as words and parts), words.rs (programs by what they do), judge.rs and judge_text.rs (the answers),
+// part.rs and command.rs (one part of a command), program.rs with wrappers.rs, readers.rs with sed.rs, git.rs,
+// net.rs, shells.rs, packages.rs and runner.rs (one program), plan.rs and git_looks.rs (plan mode), ends_others.rs
+// (ending programs by name).
 
 /// JavaScript's \s, as the inside of a class (Rust's \s takes U+0085 too, JavaScript's doesn't).
 macro_rules! sp {
@@ -55,10 +55,12 @@ mod plan;
 mod program;
 mod readers;
 mod runner;
+mod sed;
 mod shells;
 #[cfg(test)]
 mod tests;
 mod types;
+mod urls;
 mod words;
 mod wrappers;
 

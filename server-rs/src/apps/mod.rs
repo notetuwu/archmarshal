@@ -10,8 +10,11 @@ use crate::shared::protocol::*;
 use crate::shared::types::*;
 use serde::Serialize;
 
+mod call;
 mod catalog;
+mod catalog_list;
 mod drive;
+mod find;
 mod launch;
 pub mod mail;
 mod manifests;
@@ -21,7 +24,8 @@ mod skills_search;
 mod web;
 
 pub use catalog::{catalog_entry, catalog_install, catalog_view, handle_catalog};
-pub use launch::{find_apps, start_app, start_apps_marked};
+pub use find::find_apps;
+pub use launch::{start_app, start_apps_marked};
 pub use mail::mail_app;
 pub use manifests::{forget, manifest_of};
 pub use registry::{live_apps, restart_app};

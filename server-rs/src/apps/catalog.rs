@@ -2,6 +2,7 @@
 // one downloads it (git clone) into data/apps, builds it, adds it to the list with its start command (so the portal
 // starts it from then on), and starts it. Updating one that was installed this way pulls the newest version, builds
 // it and restarts it. It runs in the background, so the page polls GET /api/apps/catalog.
+use super::catalog_list::{CATALOG, CatalogApp, dir_of, installed};
 use super::{live_apps, restart_app, start_app};
 use crate::base::*;
 use crate::store::{read_settings, write_settings};
@@ -11,39 +12,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::{AsyncRead, AsyncReadExt};
-
-struct CatalogApp {
-    /// The id its manifest gives (how one that's in the list already is recognised).
-    id: &'static str,
-    name: &'static str,
-    description: &'static str,
-    icon: &'static str,
-    /// Its GitHub page; cloned from there.
-    repo: &'static str,
-    /// Where it answers once started.
-    url: &'static str,
-    /// Run in its folder after downloading, in order.
-    build: &'static [&'static str],
-    /// Starts it (in its folder).
-    start: &'static str,
-}
-const CATALOG: &[CatalogApp] = &[CatalogApp {
-    id: "trip",
-    name: "Trip planner",
-    icon: "map",
-    description: "Plans trips day by day on a map: routes, stays, costs and bookings.",
-    repo: "https://github.com/notetuwu/trip-planner",
-    url: "http://127.0.0.1:5173",
-    build: &["npm install", "npm run build"],
-    start: "node dist/server/main.js",
-}];
-
-fn dir_of(a: &CatalogApp) -> PathBuf {
-    crate::store::data().join("apps").join(a.repo.rsplit('/').next().unwrap_or(""))
-}
-fn installed(a: &CatalogApp) -> bool {
-    dir_of(a).join(".git").exists()
-}
 
 #[derive(Clone, Default, Serialize)]
 struct Job {

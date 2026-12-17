@@ -158,13 +158,13 @@ fn sed(name: &str, args: &[Word], st: &St) -> Verdict {
         i += 1;
     }
     if is_sed
-        && (crate::re!(r"(^|[\n;{}])\s*(\d+|\$|/[^/\n]*/)?(,(\d+|\$|/[^/\n]*/))?\s*[ewWrR]\s").is_match(&script)
+        && (crate::re!(concat!(r"(^|[\n;{}])[", sp!(), r"]*(\d+|\$|/[^/\n]*/)?(,(\d+|\$|/[^/\n]*/))?[", sp!(), r"]*[ewWrR][", sp!(), r"]")).is_match(&script)
             || sed_runs(&script))
     {
         return ask("Its sed script runs a command or writes a file by itself, which can't be checked.");
     }
     if !is_sed
-        && crate::re!(r#"system\s*\(|\|&?\s*getline|\|\s*"|"\s*\||print[^;}\n]*>>?\s*["/\w]|\bENVIRON\b"#)
+        && crate::re!(concat!(r#"system["#, sp!(), r#"]*\(|\|&?["#, sp!(), r#"]*getline|\|["#, sp!(), r#"]*"|"["#, sp!(), r#"]*\||print[^;}\n]*>>?["#, sp!(), r#"]*["/\w]|\bENVIRON\b"#))
             .is_match(&script)
     {
         return ask("Its awk program runs a command or writes a file by itself, which can't be checked.");

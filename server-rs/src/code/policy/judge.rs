@@ -11,7 +11,7 @@ use serde_json::Value;
 /// A shell command, as the Bash tool (Bash) or the PowerShell tool (Ps) would run it. `start`: the folder it starts
 /// in, when that isn't the chat's own (own/terminals.ts).
 pub fn judge_command(command: &str, shell: Shell, ctx: &PolicyCtx, start: Option<&str>) -> Verdict {
-    if js::trim(command).is_empty() {
+    if super::types::trim(command).is_empty() {
         return OK;
     }
     let cwd = npath::resolve(&[start.unwrap_or(&ctx.cwd)]);

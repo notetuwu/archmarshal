@@ -57,7 +57,13 @@ pub(super) fn temp_of(ctx: &PolicyCtx) -> String {
 fn file_url_to_path(t: &str) -> Option<String> {
     let u = url::Url::parse(t).ok()?;
     let host = u.host_str().unwrap_or("");
-    let path = u.path();
+    // (WHATWG reads a drive written "C|" as "C:".)
+    let mut path = u.path().to_string();
+    let b = path.as_bytes();
+    if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b'|' && matches!(b.get(3), None | Some(b'/')) {
+        path.replace_range(2..3, ":");
+    }
+    let path = path.as_str();
     if WIN {
         let b = path.as_bytes();
         for n in 0..b.len() {

@@ -33,7 +33,7 @@ pub(super) fn judge_text(src: &str, st: &St) -> Verdict {
         // it is, nothing in it is run.)
         let text = cat_heredocs(src);
         // (Counting: "for i in $(seq 1 30)". Only numbers come out of it.)
-        owned = crate::re!(r"\$\(\s*seq(\s+\d+){1,3}\s*\)").replace_all(&text, "1").into_owned();
+        owned = crate::re!(concat!(r"\$\([", sp!(), r"]*seq([", sp!(), r"]+\d+){1,3}[", sp!(), r"]*\)")).replace_all(&text, "1").into_owned();
         owned.as_str()
     } else {
         src

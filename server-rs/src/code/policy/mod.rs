@@ -26,6 +26,14 @@
 // command.rs (one part of a command), program.rs with wrappers.rs, readers.rs, git.rs, net.rs, shells.rs,
 // packages.rs and runner.rs (one program), plan.rs and git_looks.rs (plan mode), ends_others.rs (ending programs by
 // name).
+
+/// JavaScript's \s, as the inside of a class (Rust's \s takes U+0085 too, JavaScript's doesn't).
+macro_rules! sp {
+    () => {
+        r"\t\n\x0B\f\r \xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"
+    };
+}
+
 mod args;
 mod command;
 mod ends_others;

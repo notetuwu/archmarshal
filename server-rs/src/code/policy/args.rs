@@ -87,7 +87,7 @@ pub(super) fn check_all(args: &[Word], mode: Mode, st: &St) -> Option<Verdict> {
 /// fine; anything more is read as the commands it is.
 pub(super) fn block(w: &Word, st: &St) -> Option<Verdict> {
     let t = &w.text;
-    let plain = crate::re!(r#"'[^']*'|"[^"$`]*"|\S+"#).find_iter(t).all(|p| {
+    let plain = crate::re!(concat!(r#"'[^']*'|"[^"$`]*"|[^"#, sp!(), r#"]+"#)).find_iter(t).all(|p| {
         let p = p.as_str();
         crate::re!(r"^\$_(\.\w+)*$").is_match(p)
             || crate::re!(r"(?i)^-(i|c)?(eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|and|or|not|contains|notcontains|in|notin|is|isnot)$").is_match(p)

@@ -15,7 +15,7 @@ fn env_like(raw: &str) -> bool {
 /// Not readable as a whole: its plain words are enough to tell.
 /// /\b(pkill|killall)\b|\btaskkill\b[^\n|&;]*[\s/-](im|fi)\b|\bstop-process\b(?![^\n|;]*-id\b)/i
 fn by_words(command: &str) -> bool {
-    if crate::re!(r"(?i)\b(pkill|killall)\b|\btaskkill\b[^\n|&;]*[\s/-](im|fi)\b").is_match(command) {
+    if crate::re!(concat!(r"(?i)\b(pkill|killall)\b|\btaskkill\b[^\n|&;]*[", sp!(), r"/-](im|fi)\b")).is_match(command) {
         return true;
     }
     crate::re!(r"(?i)\bstop-process\b").find_iter(command).any(|m| {
@@ -36,7 +36,7 @@ pub fn ends_others(command: &str, shell: Shell) -> Option<String> {
 }
 
 fn ends(command: &str, shell: Shell, depth: u32) -> Option<String> {
-    if js::trim(command).is_empty() || depth > 6 {
+    if super::types::trim(command).is_empty() || depth > 6 {
         return None;
     }
     let segs = match parse(command, shell, true) {
@@ -140,7 +140,7 @@ fn ends(command: &str, shell: Shell, depth: u32) -> Option<String> {
         if name == "wmic"
             && lowered.iter().any(|t| t == "process")
             && lowered.iter().any(|t| t == "delete" || t == "terminate")
-            && !args.iter().any(|a| crate::re!(r"(?i)processid\s*=\s*\d+").is_match(&a.text))
+            && !args.iter().any(|a| crate::re!(concat!(r"(?i)processid[", sp!(), r"]*=[", sp!(), r"]*\d+")).is_match(&a.text))
         {
             return Some(format!("{BYNAME} (wmic)."));
         }
@@ -162,7 +162,7 @@ fn ends(command: &str, shell: Shell, depth: u32) -> Option<String> {
             }
         }
         // (Ending through a program's own handle: Get-Process msedge | ForEach-Object { $_.Kill() }.)
-        if shell == Shell::Ps && args.iter().any(|a| a.block && crate::re!(r"(?i)\.kill\s*\(").is_match(&a.text)) {
+        if shell == Shell::Ps && args.iter().any(|a| a.block && crate::re!(concat!(r"(?i)\.kill[", sp!(), r"]*\(")).is_match(&a.text)) {
             return Some(format!("{BYNAME}."));
         }
     }

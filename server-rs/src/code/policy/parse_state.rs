@@ -111,7 +111,7 @@ impl Lexer {
             return None;
         }
         let body = text(body);
-        if !tick && crate::re!(r"^\([\w\s+\-*\/%$<>=!&|^~?:,()]*\)$").is_match(&body) {
+        if !tick && crate::re!(concat!(r"^\([\w", sp!(), r"+\-*\/%$<>=!&|^~?:,()]*\)$")).is_match(&body) {
             self.put(&[u('1')], quoted, i);
             return Some(end + 1);
         }

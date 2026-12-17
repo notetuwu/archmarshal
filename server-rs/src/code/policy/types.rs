@@ -165,3 +165,8 @@ pub(super) struct Seg {
 pub(super) fn lower(s: &str) -> String {
     s.to_lowercase()
 }
+
+/// s.trim(), with JavaScript's spaces.
+pub(super) fn trim(s: &str) -> &str {
+    s.trim_matches(|c: char| (c as u32) < 0x10000 && super::parse::space(c as u16))
+}

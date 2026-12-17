@@ -19,7 +19,8 @@ async fn send_it() -> Res<Asked> {
     let gaps = re!(r"\[[^\]\n]{2,60}\]").is_match(&now.body);
     let who = [&now.to, &now.cc, &now.bcc].into_iter().find(|s| !s.is_empty()).cloned().unwrap_or_default();
     let cc = if !now.cc.is_empty() && !now.to.is_empty() { format!(", cc {}", now.cc) } else { String::new() };
-    let files = if now.files.is_empty() { String::new() } else { format!(", {} attached", plural(now.files.len(), "file")) };
+    let files =
+        if now.files.is_empty() { String::new() } else { format!(", {} attached", plural(now.files.len(), "file")) };
     let ask = format!(
         "Send the email to {who}{cc} with the subject \"{}\" ({}{files}){}?",
         if now.subject.is_empty() { "(none)" } else { &now.subject },

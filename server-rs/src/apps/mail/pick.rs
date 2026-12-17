@@ -13,7 +13,8 @@ pub struct Picked {
     pub at: usize,
     pub of: usize,
 }
-const ORDINALS: [&str; 10] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+const ORDINALS: [&str; 10] =
+    ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
 /// The conversation meant: by its number in the list shown, "next"/"previous" from the one open, its id, the one the
 /// person picked to ask about, or the one open in Mail.
@@ -45,8 +46,7 @@ pub async fn pick(which: Option<&Value>, account: Option<&Value>, ctx: &RunConte
     if said == "newest" || said == "latest" || said == "top" {
         return at(0);
     }
-    let place_of_open =
-        || open.as_ref().and_then(|o| list.iter().position(|t| t.id == o.id && t.account == o.account));
+    let place_of_open = || open.as_ref().and_then(|o| list.iter().position(|t| t.id == o.id && t.account == o.account));
     if matches!(said.as_str(), "next" | "previous" | "prev" | "back") {
         let Some(now) = place_of_open() else { return at(0) };
         let to = if said == "next" { now as isize + 1 } else { now as isize - 1 };

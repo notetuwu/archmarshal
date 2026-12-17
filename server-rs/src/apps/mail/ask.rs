@@ -10,7 +10,10 @@ pub enum Asked {
     Done(String),
     /// Nothing to ask: done right away.
     Now(Soon<Res<String>>),
-    Ask { ask: String, go: Soon<Res<String>> },
+    Ask {
+        ask: String,
+        go: Soon<Res<String>>,
+    },
 }
 /// What conversation mode says (own's aloud).
 fn aloud(ask: &str) -> String {

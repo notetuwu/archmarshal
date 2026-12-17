@@ -38,11 +38,15 @@ async fn write(help: Help, args: Map<String, Value>, ctx: RunContext) -> Res<Too
     let how = Some(text(args.get("kind"), 20)).filter(|s| !s.is_empty()).unwrap_or_else(|| "new".into());
     let senders = writable();
     if senders.is_empty() {
-        return Err(refused("The connected accounts can only be read: the user connects one again in Settings → Accounts to write mail."));
+        return Err(refused(
+            "The connected accounts can only be read: the user connects one again in Settings → Accounts to write mail.",
+        ));
     }
     // (An email already being written stays: what the person typed there is never thrown away.)
     let now = if desk_pages() > 0 { compose_now(false).await } else { None };
-    if let Some(now) = now.filter(|n| !js::trim(&n.to).is_empty() || !js::trim(&n.subject).is_empty() || !js::trim(&n.body).is_empty()) {
+    if let Some(now) =
+        now.filter(|n| !js::trim(&n.to).is_empty() || !js::trim(&n.subject).is_empty() || !js::trim(&n.body).is_empty())
+    {
         let to = if now.to.is_empty() { "nobody yet" } else { &now.to };
         return Err(refused(format!(
             "An email is being written already (to {to}, subject \"{}\"). Change it with mail_fill, or the user sends or closes it first.",
@@ -72,9 +76,16 @@ async fn write(help: Help, args: Map<String, Value>, ctx: RunContext) -> Res<Too
             let a = re!(r"<([^>]+)>").captures(s).map(|c| c[1].to_string()).unwrap_or_else(|| s.to_string());
             js::trim(&a).to_lowercase()
         };
-        let back = if m.mine { m.to.clone() } else if !m.reply_to.is_empty() { m.reply_to.clone() } else { m.from.clone() };
+        let back = if m.mine {
+            m.to.clone()
+        } else if !m.reply_to.is_empty() {
+            m.reply_to.clone()
+        } else {
+            m.from.clone()
+        };
         let mark = |subject: &str, w: &str| {
-            let already = subject.get(..w.len()).is_some_and(|h| h.eq_ignore_ascii_case(w)) && subject[w.len()..].starts_with(':');
+            let already = subject.get(..w.len()).is_some_and(|h| h.eq_ignore_ascii_case(w))
+                && subject[w.len()..].starts_with(':');
             if already { subject.to_string() } else { format!("{w}: {subject}") }
         };
         draft.insert("account".into(), json!(t.account));
@@ -96,7 +107,8 @@ async fn write(help: Help, args: Map<String, Value>, ctx: RunContext) -> Res<Too
             } else {
                 vec![]
             };
-            let cc: Vec<String> = [others.join(", "), text(args.get("cc"), 1000)].into_iter().filter(|s| !s.is_empty()).collect();
+            let cc: Vec<String> =
+                [others.join(", "), text(args.get("cc"), 1000)].into_iter().filter(|s| !s.is_empty()).collect();
             draft.insert("to".into(), json!(back));
             draft.insert("cc".into(), json!(cc.join(", ")));
             draft.insert("subject".into(), json!(mark(&m.subject, "Re")));
@@ -106,7 +118,13 @@ async fn write(help: Help, args: Map<String, Value>, ctx: RunContext) -> Res<Too
         opened = Some(Thread { account: t.account.clone(), thread: t.id.clone() });
     }
     let ack = desk_command(DeskOrder::Compose { draft: draft.clone(), open: opened }, front, Some(6000)).await;
-    let label = if how == "forward" { "forward" } else if how.starts_with("reply") { "reply" } else { "new email" };
+    let label = if how == "forward" {
+        "forward"
+    } else if how.starts_with("reply") {
+        "reply"
+    } else {
+        "new email"
+    };
     let Some(compose) = ack.and_then(|a| a.compose.flatten()) else {
         // (No window to show it in: a card whose button opens it in Mail, as before.)
         let field = |k: &str| draft.get(k).map(js::text).unwrap_or_default();
@@ -127,7 +145,9 @@ async fn write(help: Help, args: Map<String, Value>, ctx: RunContext) -> Res<Too
             }]),
             ..Default::default()
         };
-        let text = format!("{NO_PAGE} The draft is shown as a card with a button that opens it in Mail. It has NOT been sent; say so in a few words.");
+        let text = format!(
+            "{NO_PAGE} The draft is shown as a card with a button that opens it in Mail. It has NOT been sent; say so in a few words."
+        );
         return Ok(ToolDone::from(ToolResult { text, card: Some(card), open: None }));
     };
     SEEN.with_borrow_mut(|s| s.insert(ctx.context.chat.clone(), compose.clone()));

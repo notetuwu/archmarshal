@@ -51,7 +51,8 @@ pub fn organize_tool(help: Help) -> LiveTool {
 }
 
 fn propose(a: &Map<String, Value>, action: String, ask_as: &str, done_as: &'static str) -> Res<Asked> {
-    let said = Some(text(a.get("which"), 200).to_lowercase()).filter(|s| !s.is_empty()).unwrap_or_else(|| "open".into());
+    let said =
+        Some(text(a.get("which"), 200).to_lowercase()).filter(|s| !s.is_empty()).unwrap_or_else(|| "open".into());
     let list = shown_list();
     let picked: Vec<DeskItem> = if said == "open" || said == "this" {
         let Some(o) = desk_state().open else {
@@ -74,7 +75,9 @@ fn propose(a: &Map<String, Value>, action: String, ask_as: &str, done_as: &'stat
             let i = if k.fract() == 0.0 && k >= 1.0 { Some(k as usize - 1) } else { None };
             match i.and_then(|i| list.get(i)) {
                 Some(t) => out.push(t.clone()),
-                None => return Err(refused(format!("There's no number {} in the list (1 to {}).", js::num(k), list.len()))),
+                None => {
+                    return Err(refused(format!("There's no number {} in the list (1 to {}).", js::num(k), list.len())));
+                }
             }
         }
         out
@@ -93,7 +96,9 @@ fn propose(a: &Map<String, Value>, action: String, ask_as: &str, done_as: &'stat
     let names: Vec<String> = picked
         .iter()
         .take(4)
-        .map(|t| format!("\"{}\"{}", t.subject, if t.from.is_empty() { String::new() } else { format!(" from {}", t.from) }))
+        .map(|t| {
+            format!("\"{}\"{}", t.subject, if t.from.is_empty() { String::new() } else { format!(" from {}", t.from) })
+        })
         .collect();
     let more = if n > 4 { format!(" and {} more", n - 4) } else { String::new() };
     let names = names.join(", ") + &more;
@@ -104,7 +109,11 @@ fn propose(a: &Map<String, Value>, action: String, ask_as: &str, done_as: &'stat
         }
         desk_command(DeskOrder::Reload, false, None).await;
         let what = if n == 1 { names2 } else { plural(n, "conversation") };
-        let bin = if action == "trash" { " (Gmail empties the bin after 30 days; it can be taken out again until then.)" } else { "" };
+        let bin = if action == "trash" {
+            " (Gmail empties the bin after 30 days; it can be taken out again until then.)"
+        } else {
+            ""
+        };
         Ok(format!("{done_as}: {what}.{bin}"))
     });
     // (A mark or a star on a few is put back the same way, so nobody is asked; what leaves the inbox is.)

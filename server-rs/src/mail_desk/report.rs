@@ -34,7 +34,11 @@ fn compose_of(c: &Value) -> Option<DeskCompose> {
         bcc: s0(x.get("bcc"), 2000),
         subject: s0(x.get("subject"), 900),
         body: s0(x.get("body"), 100_000),
-        files: x.get("files").and_then(Value::as_array).map(|f| f.iter().take(40).map(|f| s0(Some(f), 200)).collect()).unwrap_or_default(),
+        files: x
+            .get("files")
+            .and_then(Value::as_array)
+            .map(|f| f.iter().take(40).map(|f| s0(Some(f), 200)).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -82,7 +86,11 @@ pub fn desk_report(b: &Value) {
                 title: if v.get("title").is_some_and(js::truthy) { title } else { "Mail".into() },
                 text: s(v.get("text"), 600),
                 items: v.get("items").and_then(Value::as_array).map(|items| {
-                    items.iter().take(20).map(|x| ViewItem { id: s(x.get("id"), usize::MAX), label: s(x.get("label"), 200) }).collect()
+                    items
+                        .iter()
+                        .take(20)
+                        .map(|x| ViewItem { id: s(x.get("id"), usize::MAX), label: s(x.get("label"), 200) })
+                        .collect()
                 }),
             };
         }

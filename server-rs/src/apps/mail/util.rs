@@ -24,7 +24,11 @@ pub fn live() -> Vec<String> {
     gmail_accounts().into_iter().filter(|a| a.expired != Some(true)).map(|a| a.email).collect()
 }
 pub fn writable() -> Vec<String> {
-    gmail_accounts().into_iter().filter(|a| a.expired != Some(true) && a.read_only != Some(true)).map(|a| a.email).collect()
+    gmail_accounts()
+        .into_iter()
+        .filter(|a| a.expired != Some(true) && a.read_only != Some(true))
+        .map(|a| a.email)
+        .collect()
 }
 /// The account they mean: the one named, else the only one; with several and none named, all of them are searched.
 pub fn accounts(said: Option<&Value>) -> Res<Vec<String>> {
@@ -33,7 +37,11 @@ pub fn accounts(said: Option<&Value>) -> Res<Vec<String>> {
     if all.is_empty() {
         bail!("No Gmail account is connected. The user can connect one in Settings → Accounts.");
     }
-    let hit: Vec<String> = if q.is_empty() { all.clone() } else { all.iter().filter(|e| e.to_lowercase().contains(&q)).cloned().collect() };
+    let hit: Vec<String> = if q.is_empty() {
+        all.clone()
+    } else {
+        all.iter().filter(|e| e.to_lowercase().contains(&q)).cloned().collect()
+    };
     if hit.is_empty() {
         bail!("\"{q}\" isn't a connected account. Connected: {}.", all.join(", "));
     }
@@ -67,7 +75,8 @@ pub async fn compose_now(front: bool) -> Option<DeskCompose> {
     desk_command(DeskOrder::Report, front, Some(3000)).await?.compose.flatten()
 }
 pub fn compose_text(c: &DeskCompose) -> String {
-    let mut out = vec![format!("From: {}", c.account), format!("To: {}", if c.to.is_empty() { "(nobody yet)" } else { &c.to })];
+    let mut out =
+        vec![format!("From: {}", c.account), format!("To: {}", if c.to.is_empty() { "(nobody yet)" } else { &c.to })];
     if !c.cc.is_empty() {
         out.push(format!("Cc: {}", c.cc));
     }
@@ -110,8 +119,10 @@ pub async fn conversation(account: &str, id: &str, max: usize) -> Res<Conversati
     } else {
         String::new()
     };
-    let head = format!("\"{}\" from {}, {}{before}", t.subject, if m.mine { "the user" } else { &m.from }, when(&m.date));
-    let files = if m.attachments.is_empty() { String::new() } else { format!("\nAttachments: {}", m.attachments.join(", ")) };
+    let head =
+        format!("\"{}\" from {}, {}{before}", t.subject, if m.mine { "the user" } else { &m.from }, when(&m.date));
+    let files =
+        if m.attachments.is_empty() { String::new() } else { format!("\nAttachments: {}", m.attachments.join(", ")) };
     let body = format!("To: {}{files}\n\n{}", m.to, js::cut(&m.text, max));
     Ok(Conversation { t, m, head, body })
 }

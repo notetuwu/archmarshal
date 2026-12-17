@@ -43,7 +43,8 @@ pub fn mail_query(a: &Map<String, Value>) -> String {
         parts.push(format!("after:{year}/01/01"));
         parts.push(format!("before:{}/01/01", year + 1.0));
     }
-    let (after, before, newer) = (ymd(&text(a.get("after"), 20)), ymd(&text(a.get("before"), 20)), text(a.get("newer_than"), 6));
+    let (after, before, newer) =
+        (ymd(&text(a.get("after"), 20)), ymd(&text(a.get("before"), 20)), text(a.get("newer_than"), 6));
     if !after.is_empty() {
         parts.push(format!("after:{after}"));
     }

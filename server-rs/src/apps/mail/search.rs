@@ -48,9 +48,14 @@ pub fn search_tool(help: Help) -> LiveTool {
             let ack = desk_command(DeskOrder::Search { q: q.clone() }, front, None).await;
             let top = &items[..items.len().min(10)];
             let rest = threads.len() - top.len();
-            let place = if ack.is_some() { format!("Shown in Mail, with \"{q}\" in its search field") } else { format!("{NO_PAGE} The search was \"{q}\"") };
+            let place = if ack.is_some() {
+                format!("Shown in Mail, with \"{q}\" in its search field")
+            } else {
+                format!("{NO_PAGE} The search was \"{q}\"")
+            };
             if threads.is_empty() {
-                let text = format!("{place}: nothing matches. Try fewer or other words (the sender alone, a wider period).");
+                let text =
+                    format!("{place}: nothing matches. Try fewer or other words (the sender alone, a wider period).");
                 return Ok(ToolResult { text, card: None, open: help.shown(front) }.into());
             }
             let rows = top

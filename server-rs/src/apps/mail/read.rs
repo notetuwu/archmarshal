@@ -31,7 +31,8 @@ pub fn open_tool(help: Help) -> LiveTool {
             let front = help.own(&ctx).by_person;
             let p = pick(args.get("which"), args.get("account"), &ctx).await?;
             let c = conversation(&p.account, &p.id, 3000).await?;
-            let ack = desk_command(DeskOrder::Open { account: p.account.clone(), thread: p.id.clone() }, front, None).await;
+            let ack =
+                desk_command(DeskOrder::Open { account: p.account.clone(), thread: p.id.clone() }, front, None).await;
             let lead = if ack.is_some() { "Open in Mail".to_string() } else { format!("{NO_PAGE} Read") };
             let place = if p.at > 0 { format!(" ({} of {})", p.at, p.of) } else { String::new() };
             let text = format!("{lead}{place}: {}.\n{}", c.head, c.body);
@@ -54,7 +55,8 @@ pub fn read_tool() -> LiveTool {
             let c = conversation(&p.account, &p.id, 12_000).await?;
             let m = &c.m;
             let address = if m.address != m.name { m.address.clone() } else { String::new() };
-            let line: Vec<String> = [m.name.clone(), address, when(&m.date)].into_iter().filter(|s| !s.is_empty()).collect();
+            let line: Vec<String> =
+                [m.name.clone(), address, when(&m.date)].into_iter().filter(|s| !s.is_empty()).collect();
             let card = Card {
                 kicker: Some(c.t.account.clone()),
                 avatar: Some(m.name.clone()),
@@ -69,7 +71,10 @@ pub fn read_tool() -> LiveTool {
                 }]),
                 ..Default::default()
             };
-            let text = format!("The email (shown to the user as a card; answer from it, don't paste it): {}.\n{}", c.head, c.body);
+            let text = format!(
+                "The email (shown to the user as a card; answer from it, don't paste it): {}.\n{}",
+                c.head, c.body
+            );
             Ok(ToolDone::from(ToolResult { text, card: Some(card), open: None }))
         },
     );
@@ -89,7 +94,11 @@ pub fn back_tool(help: Help) -> LiveTool {
             let ack = desk_command(DeskOrder::List, front, None).await;
             let s = desk_state();
             let text = if ack.is_some() {
-                let still = if s.query.is_empty() { format!(" ({})", s.place) } else { format!(", still searching \"{}\"", s.query) };
+                let still = if s.query.is_empty() {
+                    format!(" ({})", s.place)
+                } else {
+                    format!(", still searching \"{}\"", s.query)
+                };
                 format!("Back at the list in Mail{still}.")
             } else {
                 NO_PAGE.to_string()

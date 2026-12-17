@@ -114,7 +114,9 @@ async fn fill(help: Help, args: Map<String, Value>, ctx: RunContext) -> Res<Tool
         };
         let fields: Vec<&str> = kept.iter().filter(|k| *k != "replace").map(String::as_str).collect();
         let fields = if fields.is_empty() { "the text".to_string() } else { fields.join(", ") };
-        format!(" Left as the user {why}: {fields}. Their version is below: if your change is still wanted, make it again on that, keeping what they wrote.")
+        format!(
+            " Left as the user {why}: {fields}. Their version is below: if your change is still wanted, make it again on that, keeping what they wrote."
+        )
     };
     let text = format!("{changed}{left} The email now:\n{}", compose_text(&c));
     Ok(ToolDone::from(ToolResult { text, card: None, open: help.shown(front) }))
@@ -131,7 +133,11 @@ pub fn read_draft_tool() -> LiveTool {
         |_args, ctx| async move {
             let Some(now) = compose_now(false).await else { return Err(not_open()) };
             SEEN.with_borrow_mut(|s| s.insert(ctx.context.chat.clone(), now.clone()));
-            let text = format!("The email being written ({}, not sent):\n{}", plural(words(&now.body), "word"), compose_text(&now));
+            let text = format!(
+                "The email being written ({}, not sent):\n{}",
+                plural(words(&now.body), "word"),
+                compose_text(&now)
+            );
             Ok(ToolResult { text, ..Default::default() }.into())
         },
     );

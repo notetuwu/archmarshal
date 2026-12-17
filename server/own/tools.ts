@@ -119,9 +119,13 @@ export async function callOwn(name: string, args: Record<string, unknown>, ctx: 
 export async function askFirst(name: string, args: Record<string, unknown>, ctx: OwnContext, run: OwnTool["run"], ask?: (question: string) => Promise<boolean>): Promise<OwnResult> {
   const out = await run(args && typeof args === "object" ? args : {}, ctx);
   if (!("ask" in out)) return out;
-  // (The chat's mode, for the terminals and looking at the screen: they alone say `free`. Never for a code chat, whose mode is the harness's, nor in
-  // a turn that isn't the person's own. By voice Bypass counts as Auto: words can be misheard.)
-  const allow = ctx.byPerson && ctx.kind !== "code" ? (ctx.kind === "talk" && ctx.allow === "all" ? "edits" : ctx.allow) : undefined;
+  // (The chat's mode, for the terminals and looking at the screen: they alone say `free`. A code chat's is the
+  // harness's own (Edit automatically counts as Auto, Bypass as Bypass; Plan and Keep going never run one unasked). Never
+  // in a turn that isn't the person's own. By voice Bypass counts as Auto: words can be misheard.)
+  const codeAllow = ctx.kind === "code" ? readChat(ctx.chatId)?.code?.allow : undefined;
+  const allow = !ctx.byPerson ? undefined
+    : ctx.kind === "code" ? (codeAllow === "edits" || codeAllow === "all" ? codeAllow : undefined)
+    : ctx.kind === "talk" && ctx.allow === "all" ? "edits" : ctx.allow;
   if (out.free && (allow === "all" || (allow === "edits" && out.free === "edits"))) return out.go();
   if (ctx.kind === "talk") { proposed.set(ctx.chatId, { tool: name, args, ask: out.ask, at: Date.now(), run }); return { text: aloud(out.ask) }; }
   if (!ask) throw new OwnRefused("The user can't be asked for their OK here, so this wasn't done. Tell them to ask for it in a chat.");

@@ -449,7 +449,7 @@
     "aria": "Terminals",
     "resizeTip": "Drag to resize. Double-click to reset.",
     "tabsAria": "Open terminals",
-    "tabTip": "{{folder}}\nMiddle-click to close",
+    "tabTip": "{{folder}}\nDouble-click to rename, drag to move, middle-click to close",
     "closeTip": "Close terminal",
     "closeAria": "Close {{title}}",
     "saveTip": "Save to sidebar",
@@ -458,7 +458,27 @@
     "collapseTip": "Collapse terminal (Ctrl+`)",
     "empty": "No terminal open.",
     "new": "New terminal",
-    "orSaved": "Or open a saved one from the sidebar."
+    "orSaved": "Or open a saved one from the sidebar.",
+    "renameAria": "Terminal name",
+    "chatUsed": "A chat ran its last command here: “{{chat}}”",
+    "chatBusy": "A chat is running a command here: “{{chat}}”",
+    "findTip": "Find (Ctrl+F)",
+    "splitTip": "Split terminal (Ctrl+Shift+5)",
+    "unsplitTip": "Unsplit",
+    "maxTip": "Maximize panel",
+    "restoreTip": "Restore panel size",
+    "resizeSplitTip": "Drag to resize. Double-click for halves.",
+    "menu": {
+      "rename": "Rename",
+      "find": "Find",
+      "copyAll": "Copy all",
+      "clear": "Clear",
+      "split": "Split",
+      "unsplit": "Unsplit",
+      "save": "Save to sidebar",
+      "close": "Close",
+      "middleClick": "Middle-click"
+    }
   },
   "savedDialog": {
     "editTitle": "Edit “{{name}}”",
@@ -563,6 +583,16 @@
     "reconnecting": "Reconnecting…",
     "exited": "Shell exited",
     "gone": "Terminal closed because the server restarted.",
-    "restart": "Restart"
+    "restart": "Restart",
+    "copyFailed": "Couldn't copy: the browser didn't allow it.",
+    "pasteFailed": "Couldn't paste: the browser didn't allow it. Ctrl+V works.",
+    "followLink": "Follow link (Ctrl+click)",
+    "findPlaceholder": "Find",
+    "findCount": "{{n}} of {{of}}",
+    "findNone": "No results",
+    "findCase": "Match case",
+    "findPrev": "Previous match (Enter)",
+    "findNext": "Next match (Shift+Enter)",
+    "findClose": "Close (Escape)"
   }
 }

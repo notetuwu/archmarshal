@@ -2167,7 +2167,7 @@ button.cs-thumb.loop-stepshot img { max-height: 200px; }
 .term-slide { position: absolute; inset: 0; }
 .term-slide[hidden] { display: none; }
 .term-pane { position: relative; width: 100%; height: 100%; }
-.term-holder { position: absolute; inset: 0; }
+.term-holder { position: absolute; inset: 6px 4px 0 12px; }
 .term-holder .xterm { height: 100%; }
 /* What the connection is doing, said over the terminal instead of leaving a blank pane. */
 .term-net { position: absolute; top: 8px; right: 12px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg); color: var(--muted); font-size: .8em; box-shadow: var(--shadow); }
@@ -2176,6 +2176,35 @@ button.cs-thumb.loop-stepshot img { max-height: 200px; }
 .term-gone > .lucide { color: var(--warn); font-size: 20px; }
 .term-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 12px; color: var(--muted); font-size: .9em; text-align: center; }
 .term-empty > .lucide { color: var(--accent); }
+/* Maximized: the whole height of its place, over what it pushed up (which has no room left). */
+.term-drawer.max { position: relative; z-index: 3; }
+.shell:has(> .term-drawer.max) > .page { visibility: hidden; }
+.term-acts .icon-btn.on { color: var(--accent); }
+/* Split: the side not in front is a little quieter; the divider is dragged (double-click: halves). */
+.term-tab.beside { color: var(--ink); border-bottom-color: var(--line-strong); }
+.term-body.split .term-slide:not(.front) { opacity: .82; }
+.term-divider { position: absolute; top: 0; bottom: 0; z-index: 4; width: 6px; cursor: ew-resize; background: linear-gradient(to right, transparent 2px, var(--line) 2px, var(--line) 4px, transparent 4px); }
+.term-divider:hover { background: linear-gradient(to right, transparent 1px, var(--accent) 1px, var(--accent) 5px, transparent 5px); }
+/* Renaming a tab in place, and dragging one to another place among them. */
+.term-rename { width: 14ch; height: 22px; padding: 0 5px; font-size: inherit; }
+.term-tab.dragging { opacity: .5; }
+.term-tab.drop { box-shadow: inset 2px 0 0 var(--accent); }
+.term-tab-end { flex: 1; min-width: 24px; }
+.term-tab-end.drop { box-shadow: inset 2px 0 0 var(--accent); }
+/* The chat that runs commands in it: its mark, pulsing while a command of it runs. */
+.term-chat { display: grid; place-items: center; flex: none; color: var(--accent); font-size: 12px; }
+.term-chat.busy { animation: term-chat-pulse 1.2s ease-in-out infinite; }
+@keyframes term-chat-pulse { 50% { opacity: .35; } }
+/* Find (Ctrl+F), over the terminal's top right, as VS Code has it. */
+.term-find { position: absolute; top: 6px; right: 18px; z-index: 7; display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 9px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-solid, var(--panel)); box-shadow: var(--shadow-pop); }
+.term-find > .lucide { flex: none; color: var(--muted); font-size: 13px; }
+.term-find input { width: 22ch; height: 26px; padding: 0 6px; border: 0; background: transparent; font-size: .88em; }
+.term-find input:focus { outline: none; }
+.term-find-n { min-width: 9ch; padding: 0 4px; color: var(--muted); font-size: .82em; white-space: nowrap; text-align: right; }
+.term-find .icon-btn { width: 24px; height: 24px; font-size: 14px; }
+.term-find .icon-btn.on { background: var(--accent-soft); color: var(--ink); }
+/* "Ctrl+click to follow", beside the pointer over a link. */
+.term-hint { position: absolute; z-index: 8; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-solid, var(--panel)); color: var(--muted); font-size: .82em; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
 /* The sidebar's kept terminals: the same rows as the chats', an SSH one wearing a server (Saved.tsx). */
 .side-list.terms { flex: 0 1 auto; max-height: 30vh; }
 /* Keeping or changing a terminal: the dialog from the sidebar's + or a tab's save button. */

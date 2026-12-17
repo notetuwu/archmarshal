@@ -1,4 +1,4 @@
-// Archmarshal's own tools for its apps, terminals, web search and skills (server/own/apps.ts, terminals.ts,
+// Archmarshal's own tools for its apps, terminals, web search and skills (server/own/apps/, terminals.ts,
 // websearch.ts, skills.ts), without a model: the functions are called with what a model might send, and the person's
 // answer is a stub yes or no. Run: npx tsx tests/own-machine.test.ts
 //

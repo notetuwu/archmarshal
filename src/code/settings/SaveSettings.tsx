@@ -1,13 +1,13 @@
 // Settings → Code editor → Saving: when a file's changes are written to disk, and whether it's formatted then; and
-// Formatting: which Prettier formats files (a folder's own, else the one downloaded here: server/code/format.ts).
+// Formatting: which Prettier formats files (a folder's own, else the one downloaded here: server/code/format/).
 import { askConfirm } from "../../Ask";
 import { formatNumber } from "../../i18n/format";
 import { useCallback, useEffect, useState } from "react";
 import { Download, LoaderCircle, Trash2, TriangleAlert } from "lucide-react";
 import { autoSave, setAutoSave, useAutoSave } from "../autosave";
-import { formatInfo, installPrettier, removePrettier, type FormatInfo } from "../ext/format-store";
-import { forgetPrettier } from "../ext/format-choice";
-import { FormatterKinds } from "../ext/format-menu";
+import { formatInfo, installPrettier, removePrettier, type FormatInfo } from "../ext/format/store";
+import { forgetPrettier } from "../ext/format/choice";
+import { FormatterKinds } from "../ext/format/FormatterKinds";
 import { Trans, useTranslation } from "react-i18next";
 
 export function SaveSettings() {

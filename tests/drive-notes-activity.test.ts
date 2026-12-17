@@ -1,6 +1,6 @@
 // The Drive's descriptions, its activity list and its "opened" events (server/drive/notes.ts, activity.ts,
-// routes.ts), the events the sharing routes leave (server/share/api.ts: shared with, access removed, access
-// changed), and a guest's upload as the guest's (server/share/guest.ts, over the share server). Throwaway folders
+// routes.ts), the events the sharing routes leave (server/share/api/: shared with, access removed, access
+// changed), and a guest's upload as the guest's (server/share/guest/, over the share server). Throwaway folders
 // and ports only; no mail is ever sent (the hook is a stand-in here). Run: npx tsx --test tests/drive-notes-activity.test.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -107,10 +107,10 @@ const call = async (
   });
   return { status, text: sent.toString("utf8"), json: JSON.parse(sent.toString("utf8") || "{}") };
 };
-/** One call to the Drive's routes (server/drive/routes.ts). */
+/** One call to the Drive's routes (server/drive/routes/). */
 const driveCall = (method: string, url: string, body: object = {}, req?: any) =>
   call(R.handleDrive, method, url, new URL(url, "http://localhost"), body, req);
-/** One call to the sharing routes (server/share/api.ts). */
+/** One call to the sharing routes (server/share/api/). */
 const shareCall = (method: string, url: string, body: object = {}) =>
   call(SH.handleDriveShares, method, url, url.split("?")[0], body);
 

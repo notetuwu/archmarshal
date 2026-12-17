@@ -1,77 +1,18 @@
 // The apps the portal knows: the ones added by their address (Settings → Apps), which speak the app protocol
-// (shared/protocol.ts), and the ones that are part of the portal. An added app is asked for its manifest; its tools
+// (shared/protocol/), and the ones that are part of the portal. An added app is asked for its manifest; its tools
 // are then called over HTTP, with the portal's address and that app's own token on every request (share.ts).
-import { type Card, type Manifest, type ToolLine, type ToolResult, cleanManifest } from "../../shared/protocol";
+import { type Card, type ToolLine, type ToolResult } from "../../shared/protocol";
 import type { AppEntry } from "../../shared/types";
 import { lines } from "../ai";
 import { headersFor } from "../share";
-import fs from "node:fs";
-import path from "node:path";
-import { DATA, readSettings } from "../store";
+import { readSettings } from "../store";
 import type { LiveApp, LiveTool, RunContext } from "./app";
 import { mailApp } from "./mail";
 import { driveApp } from "./drive";
 import { skillsApp } from "./skills";
 import { webApp } from "./web";
-
-const seen = new Map<string, { at: number; manifest: Manifest | null; problem: string }>();
-
-// What each app last said about itself, kept across restarts: an app that isn't running still has its name, its icon
-// and its page, so it stays in the sidebar and can be started from there.
-const KNOWN_FILE = path.join(DATA, "cache", "apps.json");
-let known: Record<string, Manifest> | null = null;
-function lastKnown(url: string): Manifest | null {
-  if (!known) {
-    try {
-      known = JSON.parse(fs.readFileSync(KNOWN_FILE, "utf8")) || {};
-    } catch {
-      known = {};
-    }
-  }
-  return cleanManifest(known![url]);
-}
-function remember(url: string, m: Manifest) {
-  const { tools: _tools, ...rest } = m,
-    now = JSON.stringify(rest);
-  if (lastKnown(url) && JSON.stringify(known![url]) === now) return;
-  known![url] = JSON.parse(now);
-  try {
-    fs.mkdirSync(path.dirname(KNOWN_FILE), { recursive: true });
-    fs.writeFileSync(KNOWN_FILE, JSON.stringify(known));
-  } catch {
-    /* remembered until the portal ends */
-  }
-}
-/** An app stopped answering (its page couldn't be reached): it's asked again at once, not after the usual wait. */
-export const forget = (url: string) => {
-  seen.delete(url);
-};
-
-/** An app's manifest, asked for again every few seconds (so one that was just started, or updated, shows up). */
-export async function manifestOf(url: string, fresh = false): Promise<{ manifest: Manifest | null; problem: string }> {
-  const hit = seen.get(url);
-  // (One that didn't answer is asked again sooner: it may be starting, and "not there" comes back at once.)
-  if (hit && !fresh && Date.now() - hit.at < (hit.manifest ? 5000 : 700)) return hit;
-  let out: { manifest: Manifest | null; problem: string };
-  try {
-    const res = await fetch(`${url}/api/portal/manifest`, {
-      headers: headersFor(url),
-      signal: AbortSignal.timeout(2500),
-    });
-    const m = res.ok ? cleanManifest(await res.json().catch(() => null)) : null;
-    if (m) remember(url, m);
-    out = m
-      ? { manifest: m, problem: "" }
-      : {
-          manifest: null,
-          problem: "running, but it doesn't speak the app protocol (an older version? update or restart it)",
-        };
-  } catch {
-    out = { manifest: null, problem: "not running at this address" };
-  }
-  seen.set(url, { at: Date.now(), ...out });
-  return out;
-}
+import { lastKnown, manifestOf } from "./manifests";
+export { forget, manifestOf } from "./manifests";
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 /** A card as an app sent it, cut to what a card can be (an app can't make the chat's file grow without bound). */
@@ -82,11 +23,14 @@ function cleanCard(c: any): Card | undefined {
     ? { title: text(c.title, 300), text: "(This card was too large to show.)" }
     : JSON.parse(json);
 }
-const cleanResult = (r: any): ToolResult => ({
-  text: text(r?.text, 60_000) || "(The tool said nothing.)",
-  ...(cleanCard(r?.card) ? { card: cleanCard(r.card) } : {}),
-  ...(r?.open !== undefined ? { open: r.open } : {}),
-});
+const cleanResult = (r: any): ToolResult => {
+  const card = cleanCard(r?.card); // (Once: it copies the card whole.)
+  return {
+    text: text(r?.text, 60_000) || "(The tool said nothing.)",
+    ...(card ? { card } : {}),
+    ...(r?.open !== undefined ? { open: r.open } : {}),
+  };
+};
 
 /** Runs one of an added app's tools: its progress lines go to the chat as they come, its result comes back. */
 async function call(

@@ -1,13 +1,13 @@
 // Names a guest's upload is refused under: files that do something just by lying in a folder, without being opened, and
 // programs and code. Those needn't be opened by the owner either: an installer loads a "version.dll" beside it, Python a
 // "json.py", npm a "package.json", and Windows warns of none of them. In a zip they lie still, so that's how to send them.
-// (Anything else is theirs to add, and guest.ts marks every upload as come from the internet.)
+// (Anything else is theirs to add, and guest/ marks every upload as come from the internet.)
 
 /** Windows' Explorer reads these as it shows the folder, and fetches the icon they name, from another computer too
  *  (which hands that computer a hash of the owner's password). */
 const EXPLORER =
   /^(desktop\.ini|autorun\.inf)$|\.(lnk|url|website|scf|pif|library-ms|searchconnector-ms|search-ms|settingcontent-ms|theme|themepack|deskthemepack)$/i;
-/** Files Archmarshal's own data folder is known by (store.ts's ownData), which is never shared: put beside a
+/** Files Archmarshal's own data folder is known by (store/'s ownData), which is never shared: put beside a
  *  "settings.json", one of them would close the folder to everyone it's shared with. */
 const OURS = /^(running|remote|google|drive-shares)\.json$/i;
 /** Read by an AI working in the folder as its owner's instructions. */

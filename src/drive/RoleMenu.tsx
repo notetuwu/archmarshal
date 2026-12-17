@@ -1,4 +1,4 @@
-// What someone may do with a shared thing, as the share dialog picks it (ManageDialog.tsx, SharingTab.tsx): the model
+// What someone may do with a shared thing, as the share dialog picks it (ManageDialog/, SharingTab/): the model
 // menu's quiet button (`.cp-tool.model-btn`, the name and a chevron) and the kit's `.menu` with `.menu-item`s, the one
 // picked ticked, a rule before the entries that take access away. The menu floats in the top layer (a popover), so a
 // dialog's scrolling body never cuts it off; it sits under the button (above when there's no room), its right edge at

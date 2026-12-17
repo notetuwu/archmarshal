@@ -2,33 +2,14 @@
 // step is a line of its own with a round marker, and a thin line joins the markers.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  BookOpen,
-  Brain,
-  ChevronRight,
-  LoaderCircle,
-  Search,
-  ShieldQuestion,
-  Telescope,
-  TriangleAlert,
-  Wrench,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { CodeStep } from "../shared/code";
-import type { AppInfo, Part } from "../shared/types";
-import { StepsCode, stepStays, StepsSummary } from "./code/StepsCode";
-import { helperCard, HelperStep } from "./code/Helpers";
-import { AppIcon } from "./icons";
+import type { AppInfo } from "../shared/types";
+import { stepStays, StepsSummary } from "./code/StepsCode";
+import { helperCard } from "./code/Helpers";
+import { StepView, type Step } from "./TrailStep";
 
-/** The parts of an answer that are steps. (Its texts, its cards and a summary of older messages are not.) */
-export type StepPart = Extract<Part, { type: "thinking" | "tool" | "research" | "code" }>;
-export const isStep = (p: Part): p is StepPart =>
-  p.type === "thinking" || p.type === "tool" || p.type === "research" || p.type === "code";
-/** A step: the part, its place among the answer's parts, and whether it is what the answer is doing right now. */
-export interface Step {
-  p: StepPart;
-  at: number;
-  now: boolean;
-}
+export { isStep, type Step, type StepPart } from "./TrailStep";
 
 /** A trail longer than this shows its ends only: the last few steps while the answer is written, the first two and
  *  the last two after. */
@@ -71,7 +52,7 @@ export function Trail({ steps, live, apps }: { steps: Step[]; live: boolean; app
 /** In code mode an answer does dozens of things in a row. While it's written, the last of them show under "12 earlier
  *  steps"; once it's whole, the run is one line that says what was done ("Read 9 files, edited 2 files, ran 6
  *  commands") and opens to all of it. A step that waits for the person, or that didn't work, is never folded away.
- *  A helper is a card (code/Helpers.tsx), not folded away while it works; with more than HELPERS_OPEN of them the
+ *  A helper is a card (code/Helpers/), not folded away while it works; with more than HELPERS_OPEN of them the
  *  finished ones are a line each, and once the answer is whole all of them are (a click opens one again). */
 const CODE_LAST = 6,
   CODE_MOST = 4,
@@ -147,99 +128,6 @@ function CodeTrail({
         </div>
       </div>
       {(all ? steps : steps.filter(stays)).map(view)}
-    </div>
-  );
-}
-
-function StepView({
-  s: { p, now },
-  fresh,
-  apps,
-  compact = false,
-}: {
-  s: Step;
-  fresh: boolean;
-  apps: AppInfo[];
-  /** A helper's card is one line. */ compact?: boolean;
-}) {
-  const { t } = useTranslation("chat");
-  const cls = `trail-step${now ? " now" : ""}${fresh ? " fresh" : ""}`;
-  if (p.type === "code")
-    return helperCard(p) ? (
-      <HelperStep step={p} fresh={fresh} compact={compact} />
-    ) : (
-      <StepsCode step={p} fresh={fresh} />
-    );
-  if (p.type === "thinking")
-    return (
-      <div className={cls}>
-        <span className="trail-dot">{now ? <LoaderCircle className="spin" /> : <Brain />}</span>
-        <details className="trail-body" open={now}>
-          <summary>{now ? <span className="dots">{t("trail.thinking")}</span> : t("trail.thought")}</summary>
-          <pre className="trail-more">{p.text.trim()}</pre>
-        </details>
-      </div>
-    );
-  const failed = p.status === "error";
-  if (p.type === "research")
-    return (
-      <div className={`${cls}${failed ? " error" : ""}`}>
-        <span className="trail-dot">
-          {now ? <LoaderCircle className="spin" /> : failed ? <TriangleAlert /> : <Telescope />}
-        </span>
-        <details className="trail-body">
-          <summary>
-            {now ? (
-              <span className="dots">{p.note || t("trail.researching")}</span>
-            ) : failed ? (
-              p.note ? (
-                t("trail.researchFailedWhy", { why: p.note })
-              ) : (
-                t("trail.researchFailed")
-              )
-            ) : (
-              `${t("trail.searches", { count: p.queries.length })} · ${t("trail.pages", { count: p.sources.length + p.skipped.length })}`
-            )}
-          </summary>
-          <ul className="trail-more">
-            {p.queries.map((q, i) => (
-              <li key={i}>
-                <Search /> {q}
-              </li>
-            ))}
-          </ul>
-        </details>
-      </div>
-    );
-  const app = apps.find((a) => a.id === p.app),
-    words = `${app ? `${app.name} · ` : ""}${p.label}`;
-  return (
-    <div className={`${cls}${failed ? " error" : ""}`}>
-      <span className="trail-dot">
-        {p.status === "asking" ? (
-          <ShieldQuestion />
-        ) : now ? (
-          <LoaderCircle className="spin" />
-        ) : failed ? (
-          <TriangleAlert />
-        ) : p.app === "skills" ? (
-          <BookOpen />
-        ) : app ? (
-          <AppIcon name={app.icon} />
-        ) : (
-          <Wrench />
-        )}
-      </span>
-      <div className="trail-body line" title={p.note ? `${words} · ${p.note}` : undefined}>
-        {p.status === "asking" ? (
-          t("trail.asking", { step: words })
-        ) : now ? (
-          <span className="dots">{words}</span>
-        ) : (
-          words
-        )}
-        {p.note && <small> · {p.note}</small>}
-      </div>
     </div>
   );
 }

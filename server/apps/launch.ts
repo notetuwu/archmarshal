@@ -1,6 +1,6 @@
 // Finding apps that run on this computer, and starting one that doesn't.
 //
-// Finding: every port something on this computer listens on is asked for an app manifest (shared/protocol.ts); what
+// Finding: every port something on this computer listens on is asked for an app manifest (shared/protocol/); what
 // answers with one and isn't in the list yet is offered to be added.
 //
 // Starting: an app in the list can carry how it's started (a command, run in a folder; the app's manifest can suggest

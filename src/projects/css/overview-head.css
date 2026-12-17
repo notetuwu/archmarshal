@@ -1,0 +1,132 @@
+/* A project's page, its styles in the order they apply (imported in this order by ProjectView/ProjectView.tsx):
+   overview-head.css (this), overview-recent.css, overview-find.css, overview-lines.css, chat-switch.css. */
+
+/* A project's home, the Overview tab (Overview.tsx). Its own head stands in for the welcome's mark and tagline; the
+   message box stays where the welcome puts it; everything is one column of min(820px, 100%), left-aligned, and the
+   tab scrolls by itself. */
+.welcome.pj-home {
+  container-type: inline-size;
+  align-items: stretch;
+  gap: 12px;
+  padding: clamp(16px, 5vh, 44px) clamp(12px, 3cqi, 24px) 28px;
+}
+.welcome.pj-home > .mark.pj-mark,
+.welcome.pj-home > .tagline {
+  display: none;
+}
+.welcome.pj-home > * {
+  width: min(820px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+}
+.welcome.pj-home > .cp-box {
+  flex: none;
+}
+
+/* The head: the name, a line of facts, what happened since. */
+.pj-ov-head {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pj-ov-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pj-ov-title > .lucide {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  color: var(--accent);
+}
+.pj-ov-title h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.45em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  cursor: text;
+}
+.pj-ov-title .pj-rename {
+  max-width: 420px;
+  height: 32px;
+  font-size: 1.2em;
+  font-weight: 700;
+}
+.pj-ov-rename {
+  flex: none;
+  opacity: 0;
+}
+.pj-ov-title:hover .pj-ov-rename,
+.pj-ov-rename:focus-visible {
+  opacity: 1;
+}
+.pj-ov-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.pj-ov-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink);
+}
+.pj-ov-fact > span:not(.row-mark) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pj-ov-fact > .lucide {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.pj-ov-fact.quiet {
+  color: var(--muted);
+}
+.pj-ov-fact.working > .lucide {
+  color: var(--accent);
+}
+.pj-ov-fact.waiting {
+  color: color-mix(in srgb, var(--warn) 80%, var(--ink));
+}
+.pj-ov-fact .link-btn {
+  margin-left: 4px;
+}
+.pj-ov-facts > .link-btn {
+  font-size: 1em;
+}
+.pj-ov-since {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.88em;
+}
+.pj-ov-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.88em;
+}
+.pj-ov-note .lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}

@@ -1,0 +1,107 @@
+/* The history: its upper edge is dragged; its head has its buttons; the commits scroll under it. */
+.gt-hist {
+  flex: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100% - 110px);
+  border-top: 1px solid var(--line);
+}
+.gt-hist.open {
+  min-height: 90px;
+}
+.gt-grip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 6px;
+  z-index: 2;
+}
+.gt-hist.open > .gt-grip {
+  cursor: row-resize;
+}
+.gt-hist.open > .gt-grip:hover,
+.gt-grip.on {
+  background: linear-gradient(transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+}
+.gt-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gt-head > span:first-child {
+  padding-left: 4px;
+  font-size: 0.76em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.gt-head > .gt-fold {
+  flex: none;
+}
+.gt-head small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.86em;
+  opacity: 0.85;
+}
+.gt-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.gt-tools .icon-btn {
+  width: 22px;
+  height: 22px;
+}
+.gt-log {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.gt-log:has(> .gt-graph) {
+  overflow: hidden;
+}
+.gt-log > .cs-row {
+  flex: none;
+  padding-left: 12px;
+}
+.gt-log > .cs-row > small {
+  flex: none;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.gt-log > .cs-note {
+  padding: 8px 14px;
+}
+.gt-log > .cs-older {
+  align-self: flex-start;
+}
+.gt-graph {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 4px;
+}
+.gt-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 8px;
+  padding: 4px 14px;
+  color: var(--muted);
+  font-size: 0.86em;
+}

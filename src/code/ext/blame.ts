@@ -2,7 +2,7 @@
 // ago · Fix the totals"), whose tooltip has the commit's whole message, its hash and date; a click shows the commit in
 // Source control's history. A line that isn't committed yet says so.
 //
-// Blame is asked of the server (server/code/gitdo.ts, git blame --porcelain) once for a file and a version of it: when
+// Blame is asked of the server (server/code/gitdo/, git blame --porcelain) once for a file and a version of it: when
 // the file is shown and again when git or a saved file moved on (../git-prefs.ts: gitVersion), never as the cursor
 // moves. The answer is for the text as it was when asked; the edits made since are followed, so a line typed in or
 // changed since says "not committed yet" and the others keep their commit. The note never makes the line wider than
@@ -174,7 +174,7 @@ const note = ViewPlugin.fromClass(
         line = state.doc.lineAt(sel.head);
       const c = lineBlame(state, line.number);
       if (!c) return Decoration.none;
-      // (A line with a problem shows the problem there instead: errorLens.ts writes it after the line's end.)
+      // (A line with a problem shows the problem there instead: errorLens/ writes it after the line's end.)
       let problem = false;
       forEachDiagnostic(state, (_d, from, to) => {
         if (!problem && from <= line.to && to >= line.from) problem = true;

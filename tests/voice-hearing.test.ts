@@ -1,6 +1,6 @@
 // How conversation mode hears: the voice activity model worked out in plain code (src/voice/vad.ts) against what the
-// published model says, the microphone's listener (src/voice/listen.ts) with it on sounds that aren't talk and on a
-// voice-like sound, and how much of the room the server's last pass keeps around what was said (server/voice.ts).
+// published model says, the microphone's listener (src/voice/listen/) with it on sounds that aren't talk and on a
+// voice-like sound, and how much of the room the server's last pass keeps around what was said (server/voice/).
 // Run: npx tsx tests/voice-hearing.test.ts
 import fs from "node:fs";
 import os from "node:os";

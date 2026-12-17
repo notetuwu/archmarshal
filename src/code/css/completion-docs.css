@@ -1,0 +1,101 @@
+/* The completion list's docs panel (the chosen entry's signature and docs, a snippet's code), and the note that
+   says there's nothing to offer. The list itself is in completion-list.css. */
+/* The docs of the chosen entry. */
+.cs-host .cm-editor .cmp-pop .cm-tooltip.cm-completionInfo {
+  margin: 0 4px;
+  padding: 8px 11px;
+  width: max-content;
+  max-width: min(32em, 60vw);
+  max-height: 20em;
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--glass, none);
+  font-family: var(--font);
+  font-size: 0.93em;
+  line-height: 1.45;
+  white-space: normal;
+  scrollbar-width: thin;
+}
+.cmp-doc {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.cmp-doc-note {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.cmp-doc-title {
+  font-weight: 700;
+}
+.cmp-doc-sig,
+.cmp-doc-code {
+  margin: 0;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.93em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cmp-doc-sig:not(:last-child) {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.cmp-doc-code {
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--field);
+  white-space: pre;
+  overflow: auto;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+.cmp-doc-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cmp-doc-text > :first-child {
+  margin-top: 0;
+}
+.cmp-doc-text > :last-child {
+  margin-bottom: 0;
+}
+.cmp-doc-text p,
+.cmp-doc-text ul,
+.cmp-doc-text ol {
+  margin: 0 0 7px;
+}
+.cmp-doc-text ul,
+.cmp-doc-text ol {
+  padding-left: 1.3em;
+}
+.cmp-doc-text code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.93em;
+}
+.cmp-doc-text pre {
+  margin: 0 0 7px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--field);
+  overflow: auto;
+}
+.cmp-doc-text a {
+  color: var(--accent);
+}
+
+/* Asked for with Ctrl+Space and nothing to offer: a small note at the cursor (it goes with the next key). */
+.cs-host .cm-editor .cm-tooltip.cmp-none {
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--glass, none);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 0.88em;
+}

@@ -12,7 +12,7 @@ type Level = SettingsView["ai"]["strataEffort"];
 let now: { chat: Level; code: Level } | null = null,
   saved: (s: SettingsView) => void = () => {};
 const subs = new Set<() => void>();
-/** The settings as the page has them (App.tsx): at the start and whenever they changed. */
+/** The settings as the page has them (App/): at the start and whenever they changed. */
 export function thinkingIs(s: SettingsView, onSaved: (s: SettingsView) => void) {
   saved = onSaved;
   if (now?.chat === s.ai.strataEffort && now.code === s.ai.codeEffort) return;

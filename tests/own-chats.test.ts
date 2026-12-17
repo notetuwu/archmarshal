@@ -1,4 +1,4 @@
-// The chats' group of Archmarshal's own tools (server/own/chats.ts), with their asking, without a page: the functions
+// The chats' group of Archmarshal's own tools (server/own/chats/), with their asking, without a page: the functions
 // are called with what a model might send, and the person's answer is a stub. Run: npx tsx tests/own-chats.test.ts
 // Everything it makes is under a new folder in the system's temp folder (or OWN_TEST_DIR), removed again at the end.
 // With OWN_TEST_MODEL (a model id, e.g. claude-code::haiku) it also starts, messages and stops real chats: a few

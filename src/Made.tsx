@@ -1,4 +1,4 @@
-// What Archmarshal's own tools show in an answer (server/own/tools.ts): the OK one of them waits for in a plain chat
+// What Archmarshal's own tools show in an answer (server/own/tools/): the OK one of them waits for in a plain chat
 // (code mode's asking card, Approval.tsx, as it asks there), and what one made, as a card that opens it (the way an
 // artifact's card opens its code). Nothing goes there by itself: the person may be in the middle of something.
 import { useContext } from "react";
@@ -51,7 +51,7 @@ export function MadeCard({ made }: { made: Made }) {
   );
 }
 
-/** A chat another one started (server/own/chats.ts, chat_start): a click opens it, in its project when it's in one. */
+/** A chat another one started (server/own/chats/, chat_start): a click opens it, in its project when it's in one. */
 function ChatCard({ made }: { made: Extract<Made, { kind: "chat" }> }) {
   const { t } = useTranslation("chat");
   const pj = useContext(Projects),

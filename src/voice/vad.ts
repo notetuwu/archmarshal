@@ -1,4 +1,4 @@
-// A voice activity model for conversation mode's microphone (listen.ts), in plain code: Silero VAD v5 (snakers4/
+// A voice activity model for conversation mode's microphone (listen/), in plain code: Silero VAD v5 (snakers4/
 // silero-vad, MIT licence, public/voice/silero-vad-LICENSE.txt), its 16 kHz half, worked out here layer by layer
 // instead of through an ONNX runtime, which the page doesn't have. Its numbers (310,000 of them, as 16-bit floats:
 // 620 kB, taken from the published silero_vad.onnx) come with the app as public/voice/silero-vad-16k.f16 and are
@@ -8,7 +8,7 @@
 // spectrum (a 256-point transform every 128 samples), four small convolutions, a memory (an LSTM of 128) that carries
 // over from one piece to the next, and one weighted sum. About a millisecond and a half of work for each 32 ms.
 // A fan, typing, a click, a knock, a door or a breath comes out low; a voice, also a quiet one in a loud room, high.
-// (What that does for listening is measured in listen.ts.)
+// (What that does for listening is measured in listen/.)
 
 /** The model's numbers, in the order the file has them. */
 const SIZES = {

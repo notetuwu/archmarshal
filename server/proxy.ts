@@ -2,7 +2,7 @@
 // the app, with the portal's address and the app's token added to each request (so the app can use what it was
 // granted, see share.ts) and two small things added to its page: `window.__PORTAL__` (the portal's name, and dark or
 // light), which is how the page knows it is inside a portal, and a stylesheet with the portal's colours and font as
-// CSS variables (shared/protocol.ts). The app does the rest itself. Opened at its own address it gets none of this.
+// CSS variables (shared/protocol/). The app does the rest itself. Opened at its own address it gets none of this.
 // Each app has its own port, so one app's page can't read another's.
 import http from "node:http";
 import { appThemeCss } from "../shared/theme";
@@ -14,7 +14,7 @@ import { headersFor } from "./share";
 import { readSettings } from "./store";
 
 /** In the installed app's window, the app's outside links (window.open, a link to another site) are handed to the
- *  portal's page, which opens them in the default browser (desktop.ts): not in a pop-up of the window's own Edge
+ *  portal's page, which opens them in the default browser (desktop/): not in a pop-up of the window's own Edge
  *  profile, where none of the person's accounts are signed in. */
 const LINKS =
   `<script>(function(){function out(u){try{var x=new URL(u,document.baseURI);return /^https?:$/.test(x.protocol)&&x.origin!==location.origin?x.href:null}catch(e){return null}}` +

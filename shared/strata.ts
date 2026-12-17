@@ -1,4 +1,4 @@
-// What Strata is doing, as the server says it (server/strata.ts, strataStatus) and every view shows it: Settings'
+// What Strata is doing, as the server says it (server/strata/, strataStatus) and every view shows it: Settings'
 // list of local models and Strata's own page, the model menu, the line above a chat's box, the chat's tools.
 
 /** absent: not installed (and no address elsewhere). off: no model loaded. downloading / starting: a model is being
@@ -30,7 +30,7 @@ export interface StrataStatus {
   serving: string[];
   /** It's answering somebody, or one of the chats works with it. */ busy: boolean;
   /** When the running model is stopped for being unused (0: it isn't). */ stopsAt: number;
-  /** A game has the graphics card (server/games.ts). */ game?: { name: string };
+  /** A game has the graphics card (server/games/). */ game?: { name: string };
   /** Strata's own last line while it starts; when the download or start began. */ line: string;
   started: number;
   error: string;

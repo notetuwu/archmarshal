@@ -1,4 +1,4 @@
-// Models on the person's other computers (shared/network.ts, server/ai.ts, server/machines.ts): which addresses are
+// Models on the person's other computers (shared/network.ts, server/ai/, server/machines.ts): which addresses are
 // "on your network", loose addresses made whole, what a server speaks, a slow or silent computer not holding up the
 // model list, such a computer never counted as online or started from here, and keys never leaving the server.
 // Fake servers stand in for the other computer (tests/fake-models.ts), on this computer's network address.
@@ -292,7 +292,7 @@ try {
     void handleMachines("GET", "/api/machines/pi", null, (_s, b) => r(b));
   });
   same("a saved computer's models", shown.models?.length, 2);
-  const own = fs.readFileSync(path.join(process.cwd(), "shared", "own-settings.ts"), "utf8");
+  const own = fs.readFileSync(path.join(process.cwd(), "shared", "own-settings", "checks.ts"), "utf8");
   same(
     "a chat may not read or change the servers, their addresses or keys",
     /\/\^ai\\\.servers\//.test(own) && /\/\^ai\\\.keys\//.test(own) && /\/\^ai\\\.ollamaUrl\//.test(own),

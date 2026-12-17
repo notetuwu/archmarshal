@@ -1,4 +1,4 @@
-// The chat's mail tools (server/apps/mail.ts) against the stand-in mailbox (tests/mail-fake.ts), without a browser: a
+// The chat's mail tools (server/apps/mail/) against the stand-in mailbox (tests/mail-fake.ts), without a browser: a
 // stub in place of the Mail page hears the commands (server/mail-desk.ts) and answers them, keeping an email being
 // written the way the page's compose window would. Checks that what's described becomes the right search, that the
 // draft's fields reach the window, that a field the person changed is left alone, and that nothing is sent or moved

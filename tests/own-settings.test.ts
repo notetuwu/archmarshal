@@ -1,4 +1,4 @@
-// The models and settings tools (server/own/models.ts, settings.ts) and their table (shared/own-settings.ts), without
+// The models and settings tools (server/own/models/, settings.ts) and their table (shared/own-settings/), without
 // a model and without Strata, Ollama or the network: what reaches them (reach.ts) is replaced by stubs that answer as
 // the routes would and write down what was asked of them. Run: npx tsx tests/own-settings.test.ts
 // Everything it writes is under a new folder in the system's temp folder (or OWN_TEST_DIR), removed again at the end.
@@ -60,7 +60,7 @@ async function main() {
     tableProblems([{ ...SETTINGS[0], id: "a", path: "apps" }]).length > 0,
   );
   // Settings' search: every entry of it is in the table, in NEVER, or left out with why.
-  const src = fs.readFileSync(new URL("../src/Settings.tsx", import.meta.url), "utf8");
+  const src = fs.readFileSync(new URL("../src/Settings/search-index.ts", import.meta.url), "utf8");
   const index = [
     ...src
       .slice(src.indexOf("const INDEX"), src.indexOf("];", src.indexOf("const INDEX")))

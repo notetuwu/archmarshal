@@ -1,4 +1,4 @@
-// The Drive sidebar's previews (server/drive/preview.ts): a text file's first lines, a CSV as rows, binary as none,
+// The Drive sidebar's previews (server/drive/preview/): a text file's first lines, a CSV as rows, binary as none,
 // and the office files and zips read with its small zip reader — a docx's paragraphs with headings, an xlsx's first
 // sheet with its shared strings, a pptx's first slide, a zip's entries. The office files are made here with a small
 // zip writer (stored and deflated entries both), so nothing is needed but node.

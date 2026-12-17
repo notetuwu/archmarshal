@@ -1,4 +1,4 @@
-// The words that ask for a message's work to be split among helpers (server/code/harness.ts, asksSwarm), and the ones
+// The words that ask for a message's work to be split among helpers (server/code/harness/, asksSwarm), and the ones
 // that only mention a swarm in passing. Run: npx tsx --test tests/swarm-words.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";

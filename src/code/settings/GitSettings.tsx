@@ -7,7 +7,7 @@ import type { ModelList } from "../../../shared/types";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { setGitPrefs, useGitPrefs } from "../git-prefs";
-import { ModelPick } from "./AiSettings";
+import { ModelPick } from "./ModelPick";
 import "../css/inlineai.css";
 
 export function GitSettings({ defaultModel }: { defaultModel: string }) {

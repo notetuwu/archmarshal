@@ -1,6 +1,6 @@
 // Auto ("edits") with a model that isn't Claude's: Claude Code's own auto mode needs Anthropic's servers for its safety
 // check, so here the chat's own model does that check, by the same rules. What Archmarshal's quick reading of a call
-// (policy.ts) clears goes ahead at once; what it would ask the person is first put to the model, with Claude Code's auto
+// (policy/) clears goes ahead at once; what it would ask the person is first put to the model, with Claude Code's auto
 // mode rules as `claude auto-mode config` prints them (Anthropic's defaults, with the person's own changes, read once a
 // server start; shortened, as a local model has little room). Only what the model blocks, or can't judge, is asked.
 import { execFile } from "node:child_process";

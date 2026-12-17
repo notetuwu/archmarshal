@@ -1,4 +1,4 @@
-// Sharing Drive folders, the GUEST'S DRIVE (server/share/guest.ts's guestDrive): Archmarshal's own Drive page, served
+// Sharing Drive folders, the GUEST'S DRIVE (server/share/guest/'s guestDrive): Archmarshal's own Drive page, served
 // to someone a folder is shared with, its /api/drive routes answered for them alone. Their root shares are the drives;
 // a folder a "none" override hides isn't listed, read, previewed or thumbnailed; uploads only where the share or an
 // override allows; a file share holds its one file; nothing above a share's folder or of another share is reachable;

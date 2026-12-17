@@ -1,6 +1,6 @@
 // The description of one file or folder (the Drive sidebar's Details tab), kept in data/drive-notes.json as
 // { "<drive>|<rel>": { text, updated } }. One note per drive and path inside it; saving replaces the text. The path
-// is checked by the caller (server/drive/routes.ts, through safe.ts), so a note can never name a path outside its
+// is checked by the caller (server/drive/routes/, through safe.ts), so a note can never name a path outside its
 // drive. Saving a description also leaves an event in the activity list (server/drive/activity.ts).
 import fs from "node:fs";
 import path from "node:path";

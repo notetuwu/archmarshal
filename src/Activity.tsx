@@ -1,4 +1,4 @@
-// What the apps are busy with (shared/activity.ts): told by their pages (postMessage, App.tsx passes it on here) and
+// What the apps are busy with (shared/activity.ts): told by their pages (postMessage, App/ passes it on here) and
 // by their servers (server-sent events from /api/activity/events). Shown as a filling ring where an app's dot is in
 // the sidebar, and as the island: a pill at the top of the page while the person is looking at something else.
 import { sharedEvents } from "./sharedEvents";

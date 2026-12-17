@@ -6,7 +6,7 @@
 //
 // A frame's clicks stay in the frame, so each kind has its way out: an email's (Mail) is of this page's origin there and
 // runs no script, so its clicks are heard from here (hearFrame); a previewed web page's says them itself (portal-link,
-// code/Previews.tsx).
+// code/Previews/).
 import { api, post } from "./api";
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;

@@ -1,5 +1,5 @@
 // A stand-in for Strata's command and server, for looking at every state of Strata in a throwaway copy of Archmarshal
-// without touching the real one. Put it where server/strata.ts looks for the command (Windows):
+// without touching the real one. Put it where server/strata/ looks for the command (Windows):
 //   $STRATA_DATA_DIR/terminal/current/bin/strata.cmd  containing  @node "<this file>" %*
 // and give the copy's settings a Strata address on a free port (ai.strataUrl), never 8080. It keeps its state in
 // $STRATA_DATA_DIR/fake.json. Installed: qwen4-35b-a3b-balanced and -compact; Ultra is "downloaded" (chunk files

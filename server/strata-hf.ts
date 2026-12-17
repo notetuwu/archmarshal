@@ -1,6 +1,6 @@
 // Builds of a model Strata runs that others made and put on Hugging Face as GGUF (uncensored fine-tunes of Qwen4, for
 // one): their files listed, and one got, here, by Archmarshal itself, because Strata only downloads its own catalog.
-// Strata then runs the file where it lies (`strata launch --model-path FILE --custom-label NAME`, server/strata.ts).
+// Strata then runs the file where it lies (`strata launch --model-path FILE --custom-label NAME`, server/strata/).
 //
 // The download goes on where a partial one stopped (a `.part` file beside it, asked for the rest with Range), and keeps
 // to the speed limit of Settings → Local models → Strata, read for every piece so a change applies at once. Nothing of

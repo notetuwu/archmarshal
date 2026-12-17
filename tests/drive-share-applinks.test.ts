@@ -81,7 +81,7 @@ const call = async (
   }
   return { status: res.status, json, text, headers: res.headers };
 };
-/** The owner's API (server/share/api.ts), as main.ts hands it over. */
+/** The owner's API (server/share/api/), as main.ts hands it over. */
 const own = async (method: string, p: string, body: object = {}) => {
   let status = 0,
     sent = "";

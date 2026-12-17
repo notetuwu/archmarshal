@@ -1,0 +1,24 @@
+/* Who last changed the cursor's line (blame, ext/blame.ts): a quiet note after the line's end, in --muted and italics,
+   that turns --ink with an underline under the pointer when a click shows its commit. */
+.cs-host .cm-editor .cs-blame {
+  display: inline-block;
+  max-width: var(--cs-blame-room, 0px);
+  margin-left: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  color: var(--muted);
+  opacity: 0.75;
+  font-style: italic;
+  font-size: 0.92em;
+  white-space: pre;
+  user-select: none;
+}
+.cs-host .cm-editor .cs-blame.link {
+  cursor: pointer;
+}
+.cs-host .cm-editor .cs-blame.link:hover {
+  opacity: 1;
+  color: var(--ink);
+  text-decoration: underline;
+}

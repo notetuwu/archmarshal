@@ -1,4 +1,4 @@
-// Keeping every path the browser sends inside a drive (Drive, server/drive/routes.ts). Nothing else touches the disk with a browser path.
+// Keeping every path the browser sends inside a drive (Drive, server/drive/routes/). Nothing else touches the disk with a browser path.
 //
 // What is refused: `..` segments (in any encoding — the path is decoded again and again until it stops changing, and
 // looked at; but what's used is the path as it was given, or a folder really called "My%20files" would be taken for

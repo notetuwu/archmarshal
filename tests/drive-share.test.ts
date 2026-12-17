@@ -75,6 +75,27 @@ const call = async (
 };
 const guest = (cookie: string) => ({ cookie: `am_share=${cookie}` });
 
+/** The source of a file of server/share/, or of each file of the folder it was split into (its imports then written
+ *  as from server/share/ itself, so the same checks hold for them). */
+function shareSources(f: string): string[] {
+  const at = new URL(`../server/share/${f}`, import.meta.url);
+  if (fs.existsSync(at)) return [fs.readFileSync(at, "utf8")];
+  const dir = f.replace(/\.ts$/, ""),
+    folder = new URL(`../server/share/${dir}/`, import.meta.url);
+  return fs
+    .readdirSync(folder)
+    .filter((n) => n.endsWith(".ts"))
+    .map((n) =>
+      fs
+        .readFileSync(new URL(n, folder), "utf8")
+        .replace(
+          /from "((?:\.\.\/)*)(\.\/)?/g,
+          (_, ups: string, dot?: string) =>
+            `from "${ups ? (ups.length > 3 ? ups.slice(3) : "./") : dot ? `./${dir}/` : ""}`,
+        ),
+    );
+}
+
 describe("the share server", () => {
   it("answers with the guest's page", async () => {
     const r = await call("GET", "/");
@@ -404,31 +425,35 @@ describe("the share server", () => {
       "listen.ts",
       "front.ts",
       "front-child.ts",
+      "front-start.ts",
       "desk.ts",
       "access.ts",
+      "app-visitor.ts",
       "uploads.ts",
+      "upload-usage.ts",
       "store.ts",
       "tokens.ts",
+      "tries.ts",
       "mail.ts",
       "page.ts",
       "log.ts",
       "limits.ts",
       "state.ts",
       "upload-names.ts",
-    ]) {
-      const src = fs.readFileSync(new URL(`../server/share/${f}`, import.meta.url), "utf8");
-      assert.ok(
-        !/from "\.\.\/(chat|term|ai|strata|ollama|remote|games|projects|office|mail-ai|google|searxng|limits|usage|update|desktop|claude|live|loop|place|suggest|runs|talk|voice|subscriptions|proxy|web|apps|code|mcp)(\/|")/.test(
-          src,
-        ),
-        `${f} imports none of those`,
-      );
-      assert.ok(!/drive\/routes/.test(src), `${f} doesn't import the drive's routes`);
-      assert.ok(
-        !/readSettings|writeSettings|allChats|readChat|handleRemote|deviceOf|listModels/.test(src),
-        `${f} touches none of those`,
-      );
-    }
+    ])
+      for (const src of shareSources(f)) {
+        assert.ok(
+          !/from "\.\.\/(chat|term|ai|strata|ollama|remote|games|projects|office|mail-ai|google|searxng|limits|usage|update|desktop|claude|live|loop|place|suggest|runs|talk|voice|subscriptions|proxy|web|apps|code|mcp)(\/|")/.test(
+            src,
+          ),
+          `${f} imports none of those`,
+        );
+        assert.ok(!/drive\/routes/.test(src), `${f} doesn't import the drive's routes`);
+        assert.ok(
+          !/readSettings|writeSettings|allChats|readChat|handleRemote|deviceOf|listModels/.test(src),
+          `${f} touches none of those`,
+        );
+      }
   });
 
   it("logs every guest access", async () => {

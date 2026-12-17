@@ -1,8 +1,8 @@
 // How guests get in and stay in: invite links, sign-in codes and the session cookie. Only hashes are kept — the
 // token itself goes to the guest and is never written down (the same way phone pairing keeps only a device key's
-// hash, server/remote.ts). A session belongs to an address, not to one share: a guest with two shared folders signs
+// hash, server/remote/). A session belongs to an address, not to one share: a guest with two shared folders signs
 // in once and sees both, and a share taken away drops out of their list at once (the shares are read fresh every
-// request, server/share/store.ts).
+// request, server/share/store/).
 //
 //   Invites  data/drive-share-invites.json  a link that works once, for seven days:  { hash, share, expires }
 //   Sessions data/drive-share-sessions.json the cookie a signed-in device carries, for fourteen days, ten at most
@@ -15,7 +15,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeWhole } from "../files";
 import { DATA } from "../store";
-import { LIMITS, count, note, resetLimits } from "./limits";
+import { LIMITS } from "./limits";
+export { failTry, mayTry, resetTries } from "./tries";
 
 const INVITES = () => path.join(DATA, "drive-share-invites.json");
 const SESSIONS = () => path.join(DATA, "drive-share-sessions.json");
@@ -182,22 +183,4 @@ export function checkCode(email: string, code: string): boolean {
   if (ok) codes.delete(email);
   else if (++hit.wrong >= LIMITS.triesPerCode) codes.delete(email);
   return ok;
-}
-
-// Failed tries (limits.ts) --------------------------------------------------
-
-/** True while this visitor may try again: eight failed invite/code attempts a minute each, and a limit overall. */
-export function mayTry(client: string): boolean {
-  return (
-    count(`fail:${client}`, LIMITS.failsPerClient.ms) < LIMITS.failsPerClient.max &&
-    count("fail:*", LIMITS.failsOverall.ms) < LIMITS.failsOverall.max
-  );
-}
-export function failTry(client: string) {
-  note(`fail:${client}`);
-  note("fail:*");
-}
-/** For tests: forgets every count. */
-export function resetTries() {
-  resetLimits();
 }

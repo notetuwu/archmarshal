@@ -110,7 +110,7 @@ export interface LoopStart {
 }
 export const LOOP_DEFAULTS = { maxRounds: 12, maxMinutes: 240, judgeEvery: 2, quiet: true };
 
-// ---- Routes (server/loop.ts) ----
+// ---- Routes (server/loop/) ----
 // POST /api/loop/start LoopStart            → {chatId}. 400 when the project's folder isn't a git repository with a
 //                                             commit (the loop needs a copy to work in and to commit its rounds to).
 // GET  /api/loop/:chatId                    → LoopState (404: that chat has none)
@@ -125,10 +125,10 @@ export const LOOP_DEFAULTS = { maxRounds: 12, maxMinutes: 240, judgeEvery: 2, qu
 // GET  /api/loop/:chatId/shot/<name>        → the screenshot (image/png)
 // GET  /api/loop/watch                      → server-sent events: {chatId, loop: LoopState} whenever one changes (for
 //                                             the project's overview, the loop's panel and the notifications).
-// The chat's turns are ordinary runs (server/runs.ts): the page watches them as it watches any chat. Bringing the work
+// The chat's turns are ordinary runs (server/runs/): the page watches them as it watches any chat. Bringing the work
 // into the project is the separate copy's own "Bring into the project".
 
-// ---- What the builder is given (server/code/mcp.ts, for a chat with a loop) ----
+// ---- What the builder is given (server/code/mcp/, for a chat with a loop) ----
 // Besides its files and commands, these tools:
 //   browser_open(url)            opens a page in a browser of its own (headless), waits for it to load; answers with its
 //                                title, how it loaded, and the errors of its console.
@@ -141,7 +141,7 @@ export const LOOP_DEFAULTS = { maxRounds: 12, maxMinutes: 240, judgeEvery: 2, qu
 //   loop_done(summary)           "I think everything on the list is met": ends its turn; the judge looks next.
 // Any chat in code mode may get the browser tools (the person's own "look at this page"); the loop_ ones only a loop.
 
-// ---- What it may do without asking (server/code/policy.ts): CodeAllow "loop" ----
+// ---- What it may do without asking (server/code/policy/): CodeAllow "loop" ----
 // In its own copy: read, write and delete files; run the project's own tools (package managers, node, python, cargo,
 // go, build and test runners, git without push or anything that reaches a remote, starting the app on this computer,
 // the usual shell reading commands). Asked first, with a notification, the run waiting: anything that names a path

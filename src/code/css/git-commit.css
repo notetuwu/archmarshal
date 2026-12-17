@@ -1,0 +1,110 @@
+/* The message and the Commit button, with its menu at its right. */
+.gt-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+/* The message box, with the button that has the chat's model write the message (Sparkles) in its top right corner. */
+.gt-msg-wrap {
+  position: relative;
+}
+.gt-msg-wrap .gt-msg {
+  padding-right: 30px;
+}
+.gt-write {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 24px;
+  height: 24px;
+}
+.gt-write .lucide {
+  width: 14px;
+  height: 14px;
+}
+.gt-write:hover:enabled,
+.gt-write.on {
+  color: var(--accent);
+}
+.gt-write:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.gt-msg {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  max-height: 150px;
+  padding: 5px 9px;
+  resize: none;
+  font-size: 1em;
+  line-height: 1.4;
+}
+.gt-split {
+  display: flex;
+  min-width: 0;
+}
+.gt-commit {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border-radius: var(--radius) 0 0 var(--radius);
+  font-size: 0.95em;
+}
+.gt-commit > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.gt-commit-more {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  border-left: 1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent);
+}
+.gt-commit-more.on {
+  filter: brightness(1.12);
+}
+.gt-commit .lucide,
+.gt-commit-more .lucide {
+  flex: none;
+}
+.gt-say {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 0.94em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.gt-say.warn {
+  color: var(--warn);
+}
+.gt-say > .lucide {
+  flex: none;
+  margin-top: 2px;
+}
+.gt-say > span {
+  flex: 1;
+  min-width: 0;
+  max-height: 9em;
+  overflow: auto;
+}
+.gt-say .link-btn {
+  font-size: 1em;
+}
+.gt-say .gt-x {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: -1px -2px 0 0;
+  color: inherit;
+}

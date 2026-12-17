@@ -1,5 +1,5 @@
 // An app as the chat uses it, whether it was added by its address and speaks the app protocol (registry.ts) or is
-// part of the portal itself (mail.ts): tools the model can call, and what they show in the chat.
+// part of the portal itself (mail/): tools the model can call, and what they show in the chat.
 import type { ToolContext, ToolResult } from "../../shared/protocol";
 import type { AppEntry, Made, Picture, Provider } from "../../shared/types";
 
@@ -7,7 +7,7 @@ export interface RunContext extends ToolContext {
   signal: AbortSignal;
   /** A line under the tool while it runs ("Checking the roads…"). */
   status: (text: string) => void;
-  /** Asks the person for their OK in the chat and waits for it (a turn of a plain chat; server/own/tools.ts). */
+  /** Asks the person for their OK in the chat and waits for it (a turn of a plain chat; server/own/tools/). */
   ask?: (question: string) => Promise<boolean>;
 }
 export interface LiveTool {

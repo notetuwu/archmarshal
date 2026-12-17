@@ -4,7 +4,7 @@ An app is a program of its own: its own server, in any language, with its own da
 
 A complete example in one file: [`examples/hello-app/server.mjs`](../examples/hello-app/server.mjs) (a notes list, about 140 lines, no dependencies). Start it with `node server.mjs`, then add `http://127.0.0.1:4100` under **Settings → Apps**.
 
-The exact shapes are in [`shared/protocol.ts`](../shared/protocol.ts). This page explains them.
+The exact shapes are in [`shared/protocol/`](../shared/protocol/). This page explains them.
 
 ## What an app answers
 
@@ -40,7 +40,7 @@ That's all that's required. A page, cards and buttons are optional.
 }
 ```
 
-- **`id`**: lowercase letters, digits and `_`. The model sees each tool as `<id>_<name>` (`notes_add_note`), so two apps never clash. Archmarshal's own tools sit beside them under their plain names (`projects_list`, `project_make`, `change_confirm`… in `server/own/tools.ts`, and conversation mode's `tasks_start`…), so don't pick `project`, `projects`, `tasks` or `change` as an id, nor `app`, `apps`, `terminal`, `terminals`, `search_engine`, `skill` or `skills`. A chat can also see, start, stop, restart, add and remove apps (`apps_list`, `app_start`…, each asked first; [`server/own/apps.ts`](../server/own/apps.ts)): it starts yours with the start command the person saved, hidden, and stops it by ending the one program that listens at your address, by its process id. What your app may use is never changed by a chat.
+- **`id`**: lowercase letters, digits and `_`. The model sees each tool as `<id>_<name>` (`notes_add_note`), so two apps never clash. Archmarshal's own tools sit beside them under their plain names (`projects_list`, `project_make`, `change_confirm`… in `server/own/tools/`, and conversation mode's `tasks_start`…), so don't pick `project`, `projects`, `tasks` or `change` as an id, nor `app`, `apps`, `terminal`, `terminals`, `search_engine`, `skill` or `skills`. A chat can also see, start, stop, restart, add and remove apps (`apps_list`, `app_start`…, each asked first; [`server/own/apps/`](../server/own/apps/)): it starts yours with the start command the person saved, hidden, and stops it by ending the one program that listens at your address, by its process id. What your app may use is never changed by a chat.
 - **`icon`**: one of `map mail wallet file folder calendar image music book chart home cart heart code bot globe camera clock users box`.
 - **`page`**: the path of a page to show in the portal. Leave it out for an app that only has tools.
 - **`guide`**: one or two lines for the model on when to use which tool. The tools' own descriptions matter most; write them for a reader who knows nothing about your app.

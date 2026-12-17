@@ -1,4 +1,4 @@
-// What Plan mode lets a command do (server/code/policy.ts, judgeLook): commands that only read run; what changes things,
+// What Plan mode lets a command do (server/code/policy/, judgeLook): commands that only read run; what changes things,
 // runs the project's tools, installs or reaches the network is refused, and so is what can't be told. Never asked.
 // Run: npx tsx tests/policy-plan.test.ts
 import path from "node:path";
@@ -25,7 +25,7 @@ const cases: ["b" | "p", string, boolean][] = [
   ["b", "ls -la src", RUNS],
   ["p", "dir", RUNS],
   ["b", "cat package.json", RUNS],
-  ["b", "head -50 src/App.tsx", RUNS],
+  ["b", "head -50 src/App/", RUNS],
   ["b", "wc -l src/*.ts", RUNS],
   ["b", "tree -L 2", RUNS],
   ["p", "Get-Content src\\App.tsx -TotalCount 40", RUNS],
@@ -42,8 +42,8 @@ const cases: ["b" | "p", string, boolean][] = [
   ["b", "git status", RUNS],
   ["b", "git log --oneline -20", RUNS],
   ["b", "git diff HEAD~1 -- src", RUNS],
-  ["b", "git show HEAD:src/App.tsx", RUNS],
-  ["b", "git blame src/App.tsx", RUNS],
+  ["b", "git show HEAD:src/App/", RUNS],
+  ["b", "git blame src/App/", RUNS],
   ["b", "git branch -a", RUNS],
   ["b", "git branch --show-current", RUNS],
   ["b", "git remote -v", RUNS],
@@ -81,7 +81,7 @@ const cases: ["b" | "p", string, boolean][] = [
   ["b", "echo hi > 1", REFUSED],
   ["b", "ls 2> errors.txt", REFUSED],
   ["b", "cat a.txt | tee b.txt", REFUSED],
-  ["b", "sed -i 's/a/b/' src/App.tsx", REFUSED],
+  ["b", "sed -i 's/a/b/' src/App/", REFUSED],
   ["b", "sort -o out.txt in.txt", REFUSED],
   ["b", "find . -name '*.log' -delete", REFUSED],
   ["b", "find . -name '*.log' -exec rm {} +", REFUSED],

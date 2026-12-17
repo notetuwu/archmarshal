@@ -1,8 +1,8 @@
-// What counts as a to-do in a line of a file (the To-dos tab, TodoPanel.tsx): a TODO, FIXME, BUG, HACK, NOTE or XXX
+// What counts as a to-do in a line of a file (the To-dos tab, TodoPanel/): a TODO, FIXME, BUG, HACK, NOTE or XXX
 // that starts a comment (or "@todo" and the like in a doc comment), and a "[ ]" or "[x]" box at the start of a list
 // item or of a comment. Read a line at a time, as the Todo Tree extension does: what opens a comment depends on the
 // kind of file (by its name), and in Markdown and plain text a line's own start counts. The server
-// (server/code/todos.ts) only picks out the lines that could be one (MAYBE, which it has too); what they are is
+// (server/code/todos/) only picks out the lines that could be one (MAYBE, which it has too); what they are is
 // decided here, for the files on disk and for the text in the editor alike.
 
 export type Tag = "todo" | "fixme" | "bug" | "hack" | "xxx" | "note";

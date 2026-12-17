@@ -1,0 +1,163 @@
+/* Settings → Code editor → Code colours: the themes as cards, and the person's own (see codetheme.css). */
+
+/* Settings → Code editor → Code colours: the themes as cards, each with a few lines of code in its colours. */
+.ct-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.5em, 1fr));
+  gap: 10px;
+}
+.ct-theme {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.ct-theme:hover {
+  border-color: var(--line-strong);
+}
+.ct-theme.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.ct-theme:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ct-sample {
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    0.72em/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: clip;
+}
+.ct-sample.wait {
+  display: flex;
+  align-items: center;
+  min-height: 7.5em;
+  color: var(--muted);
+  font-family: inherit;
+}
+.ct-sample .k-kw {
+  color: var(--app-code-kw, var(--code-kw));
+}
+.ct-sample .k-str {
+  color: var(--app-code-str, var(--code-str));
+}
+.ct-sample .k-num {
+  color: var(--app-code-num, var(--code-num));
+}
+.ct-sample .k-fn {
+  color: var(--app-code-fn, var(--code-fn));
+}
+.ct-sample .k-type {
+  color: var(--app-code-type, var(--code-type));
+}
+.ct-sample .k-com {
+  color: var(--app-code-com, var(--code-com));
+  font-style: italic;
+}
+.ct-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(6px * var(--pad)) 10px;
+  border-top: 1px solid var(--line);
+  font-size: 0.88em;
+}
+.ct-name b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ct-name .muted {
+  font-size: 0.92em;
+}
+.ct-name svg {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  color: var(--accent);
+}
+.ct-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 12px;
+}
+.ct-note {
+  margin-top: 6px;
+}
+.ct-note.warn {
+  color: var(--warn);
+}
+
+/* The person's own themes: a pencil on the card opens the editor; "Make your own" is the last card. */
+.ct-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.ct-card > .ct-theme {
+  flex: 1;
+}
+.ct-edit {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--ink);
+  opacity: 0;
+}
+.ct-card:hover .ct-edit,
+.ct-edit:focus-visible,
+.ct-edit.on {
+  opacity: 1;
+}
+.ct-edit.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ct-edit .lucide {
+  width: 13px;
+  height: 13px;
+}
+.ct-new {
+  border-style: dashed;
+}
+.ct-plus {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 7.5em;
+  color: var(--muted);
+  background: transparent;
+}
+.ct-plus .lucide {
+  width: 22px;
+  height: 22px;
+}
+.ct-new:hover .ct-plus {
+  color: var(--accent);
+}

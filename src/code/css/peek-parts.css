@@ -1,0 +1,139 @@
+/* The peek's parts (ext/peek/): the code at the left with its places marked, the places by file at the right,
+   and the grip at the bottom edge. The box around them is in peek-box.css. */
+/* The code: the editor's own colours (the code theme's), on the box's tint, its lines in the middle marked. */
+.cs-pk-code {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  cursor: default;
+}
+.cs-host .cs-pk-code .cm-editor {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  background: transparent;
+  font-size: 0.93em;
+}
+/* (The line numbers stay put while the code is scrolled sideways under them, so they have the box's ground.) */
+.cs-host .cs-pk-code .cm-editor .cm-gutters {
+  background: color-mix(in srgb, var(--ink) 3%, var(--bg));
+}
+.cs-host .cm-editor.ct-surface .cs-pk-code .cm-editor .cm-gutters {
+  background: color-mix(in srgb, var(--ink) 3%, var(--ct-bg));
+}
+.cs-host .cs-pk-code .cm-editor .cm-content {
+  padding: 4px 0 12px;
+  cursor: default;
+}
+.cs-host .cs-pk-code .cm-editor .cm-line.cs-pk-at {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.cs-host .cs-pk-code .cm-editor .cs-pk-hit {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  border-radius: 2px;
+}
+.cs-host .cs-pk-code .cm-editor .cs-pk-hit.on {
+  background: color-mix(in srgb, var(--warn) 40%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--warn) 70%, transparent);
+}
+
+/* The places, by file. */
+.cs-pk-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.25em 0;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--sidebar) 70%, transparent);
+  font-size: 0.86em;
+}
+.cs-pk-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-width: 0;
+  padding: 0.14em 0.6em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cs-pk-row:hover {
+  background: var(--hover);
+}
+.cs-pk-row.on {
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.cs-pk-box:focus .cs-pk-row.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--ink);
+}
+.cs-pk-file {
+  padding-left: 0.3em;
+}
+.cs-pk-file .cs-chev {
+  width: 1em;
+  height: 1em;
+  margin-right: 0;
+}
+.cs-pk-file b {
+  flex: none;
+  font-weight: 600;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-pk-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.cs-pk-file .count {
+  flex: none;
+  margin-left: auto;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 0.86em;
+  font-weight: 700;
+}
+.cs-pk-place {
+  padding-left: 1.9em;
+}
+.cs-pk-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.95em;
+  color: var(--ink);
+}
+.cs-pk-text mark {
+  background: color-mix(in srgb, var(--warn) 30%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+.cs-pk-ln {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The bottom edge: drag it to change the height. */
+.cs-pk-grip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 8px;
+  cursor: ns-resize;
+  z-index: 1;
+}
+.cs-pk-grip:hover {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}

@@ -1,5 +1,5 @@
 // Requests counted here, for limits no service tells the use of: a Gemini key's requests a day per model. Google
-// says how many a model may have (limits.ts reads that) but not how many were made, so each request the portal sends
+// says how many a model may have (limits/ reads that) but not how many were made, so each request the portal sends
 // is counted, per model and per quota day (Gemini's day starts afresh at midnight Pacific time). Only what the portal
 // itself sent is known: requests made with the same key elsewhere aren't in it.
 import fs from "node:fs";

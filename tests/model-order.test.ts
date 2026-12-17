@@ -1,4 +1,4 @@
-// The order of the model list (server/ai.ts): the person's own, Claude, the other services, Google.
+// The order of the model list (server/ai/): the person's own, Claude, the other services, Google.
 // Run: npx tsx --test tests/model-order.test.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";

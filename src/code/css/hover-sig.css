@@ -1,0 +1,67 @@
+/* The parameters' box (ext/hover/signature-box.ts), beside the hover (hover.css). */
+
+/* The parameters of a call: the function with the parameter being typed marked; that parameter's note; the
+   function's own. Several forms: which one, with the arrows to the others. */
+.cs-sig-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8em;
+  padding: 0.45em 0.85em;
+}
+.cs-sig-label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font:
+    0.95em/1.5 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+.cs-sig-label code {
+  font: inherit;
+}
+.cs-sig-active {
+  padding: 0.1em 0.15em;
+  margin: 0 -0.15em;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--accent-soft);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.cs-sig-nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+  color: var(--muted);
+  font-size: 0.86em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cs-sig-nav .icon-btn {
+  width: 1.7em;
+  height: 1.7em;
+  font-size: 1em;
+}
+.cs-sig-nav .lucide {
+  width: 1.1em;
+  height: 1.1em;
+}
+.cs-sig-param,
+.cs-sig-doc {
+  padding: 0.45em 0.85em;
+  border-top: 1px solid var(--line);
+}
+.cs-sig-param {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0 0.7em;
+  align-items: baseline;
+}
+.cs-sig-name {
+  font-weight: 700;
+}

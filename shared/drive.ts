@@ -55,7 +55,7 @@ export interface DriveActivityEvent {
   detail: string;
 }
 
-/** What the sidebar's preview card shows of a file (GET /api/drive/preview, server/drive/preview.ts). Pictures,
+/** What the sidebar's preview card shows of a file (GET /api/drive/preview, server/drive/preview/). Pictures,
  *  videos, PDFs and fonts aren't asked for: the page shows those from the file itself.
  *  - text: the first lines of a text file (any ending, when its bytes look like text); `more` when there are more.
  *  - table: the first rows of a CSV/TSV or of a spreadsheet's first sheet (`sheet`: its name).

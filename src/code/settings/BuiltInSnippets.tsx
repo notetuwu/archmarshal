@@ -1,15 +1,15 @@
-// Settings → Code editor → Snippets → Built in: the snippets that come with the editor (ext/snippets-builtin.ts), a
+// Settings → Code editor → Snippets → Built in: the snippets that come with the editor (ext/snippets/builtin.ts), a
 // set for each language or group of languages. Each set opens to show its snippets as they read (prefix, name, what
 // they put in); a set, or one snippet of it, can be switched off, and is then no longer offered as you type. What's
-// off is kept on the server (server/code/snippets.ts) and saved as it's changed.
+// off is kept on the server (server/code/snippets/) and saved as it's changed.
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, ChevronRight, LoaderCircle, TriangleAlert } from "lucide-react";
 import i18n from "i18next";
 import { Trans, useTranslation } from "react-i18next";
-import { SETS, describe, setName, sizeOf, type SnippetDef } from "../ext/snippets-builtin";
+import { SETS, describe, setName, sizeOf, type SnippetDef } from "../ext/snippets/builtin";
 import { formatList } from "../../i18n/format";
-import { preview } from "../ext/snippets-parse";
-import { currentExtra, loadExtra, onExtra, saveOff, type Extra } from "../ext/snippets-store";
+import { preview } from "../ext/snippets/parse";
+import { currentExtra, loadExtra, onExtra, saveOff, type Extra } from "../ext/snippets/store";
 
 const friendly = (e: unknown) => {
   const m = (e as Error).message || String(e);

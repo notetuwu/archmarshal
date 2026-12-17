@@ -1,4 +1,4 @@
-// What a model on this computer is told or refused while it works (server/code/circles.ts). Run: npx tsx tests/circles.test.ts
+// What a model on this computer is told or refused while it works (server/code/circles/). Run: npx tsx tests/circles.test.ts
 // Each row: a call as the hooks see it, and the note expected on it (null: nothing said).
 import { circles } from "../server/code/circles";
 

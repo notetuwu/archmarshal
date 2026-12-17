@@ -1,5 +1,5 @@
-// What there is at a place in the code, for the commands that go from a name to other places (../lsp.ts), the
-// right-click menu (contextMenu.tsx) and the Ctrl underline (links.ts): first what the grammar says (a name, a comment,
+// What there is at a place in the code, for the commands that go from a name to other places (../lsp/), the
+// right-click menu (contextMenu/) and the Ctrl underline (links.ts): first what the grammar says (a name, a comment,
 // a string, a word of the language, or nothing), then the language server's answers, compared with the place itself.
 // The server answers about a name's own definition with that same place ("the definition of x is here"), and about a
 // plain function's implementations with the function: these helpers tell such answers from ones that lead elsewhere.

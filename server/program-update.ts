@@ -1,4 +1,4 @@
-// The Update button of a local model program (Strata: server/strata.ts, Ollama: server/ollama.ts): what's installed and
+// The Update button of a local model program (Strata: server/strata/, Ollama: server/ollama/): what's installed and
 // what's newer, why not now, and the one update under way. While it runs, `settled` holds back whoever would ask the
 // program for something, so nothing is started into it or cut off.
 import type { ProgramUpdateStatus } from "../shared/program-update";

@@ -1,12 +1,13 @@
-// What Drive (server/drive/routes.ts) does with files, all inside one drive: listing, making folders, renaming, moving, deleting into
+// What Drive (server/drive/routes/) does with files, all inside one drive: listing, making folders, renaming, moving, deleting into
 // .trash, and taking uploads. Every path from the page goes through safe.ts first. Deleting never removes anything
 // for good: it moves things into <drive>/.trash, which listings leave out.
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import type { Readable } from "node:stream";
+import { kindOf } from "./kinds";
 import { PathError, resolve, resolveDir, segments, uniqueName } from "./safe";
+export { IMAGE_EXT, VIDEO_EXT, TEXT_EXT, kindOf } from "./kinds";
+export { reveal, writeText, saveUpload } from "./files-write";
 
 export const TRASH = ".trash";
 
@@ -18,54 +19,6 @@ export interface Entry {
   ctime: number;
   kind: string;
   hasKids: boolean;
-}
-
-export const IMAGE_EXT = new Set([
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".gif",
-  ".webp",
-  ".avif",
-  ".bmp",
-  ".heic",
-  ".heif",
-  ".tif",
-  ".tiff",
-]);
-export const VIDEO_EXT = new Set([".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi"]);
-export const TEXT_EXT = new Set([
-  ".txt",
-  ".md",
-  ".json",
-  ".csv",
-  ".log",
-  ".yml",
-  ".yaml",
-  ".toml",
-  ".ini",
-  ".xml",
-  ".html",
-  ".css",
-  ".js",
-  ".mjs",
-  ".cjs",
-  ".ts",
-  ".tsx",
-  ".jsx",
-  ".sh",
-  ".bat",
-  ".ps1",
-  ".gitignore",
-  ".env",
-]);
-export function kindOf(name: string): string {
-  const ext = path.extname(name).toLowerCase();
-  if (IMAGE_EXT.has(ext)) return "image";
-  if (VIDEO_EXT.has(ext)) return "video";
-  if (ext === ".pdf") return "pdf";
-  if (TEXT_EXT.has(ext)) return "text";
-  return ext ? ext.slice(1) : "file";
 }
 
 /** Names in order, "2" before "10". (Made once: a folder of thousands compares tens of thousands of times.) */
@@ -209,82 +162,4 @@ export async function trashOne(root: string, name: string): Promise<string> {
     dest = path.join(trashDir, uniqueName(trashDir, base));
   await fsp.rename(src, dest);
   return dest;
-}
-
-/** Hand the path to the computer's own file manager: Windows' Explorer, else xdg-open. A file is pointed at
- *  (selected in its folder), a folder is opened. */
-export async function reveal(file: string): Promise<void> {
-  let isDir = false;
-  try {
-    isDir = fs.statSync(file).isDirectory();
-  } catch {
-    /* gone: open what was there anyway */
-  }
-  await new Promise<void>((ok) => {
-    if (process.platform === "win32") execFile("explorer.exe", isDir ? [file] : [`/select,${file}`], () => ok());
-    else execFile("xdg-open", [file], () => ok());
-  });
-}
-
-/** Write text into a file of the folder `rel`. With `create`: a new file under `name` (a taken name gets " (2)",
- *  as an upload does). Without: the file `name` must already be there, and its text is replaced. A bad name or a
- *  path out is refused before anything is written. */
-export async function writeText(
-  root: string,
-  rel: string,
-  name: string,
-  content: string,
-  create: boolean,
-): Promise<string> {
-  const dir = resolveDir(root, rel);
-  const clean = String(name || "").trim();
-  const parts = segments(clean);
-  if (parts.length !== 1) throw new PathError("That isn't a plain file name.");
-  if (typeof content !== "string" || content.length > 20 * 1024 * 1024) throw new PathError("That text is too large.");
-  if (create) {
-    const target = path.join(dir, uniqueName(dir, clean));
-    await fsp.writeFile(target, content);
-    return path.basename(target);
-  }
-  const target = resolve(root, path.posix.join(rel || ".", clean));
-  let st: fs.Stats | null = null;
-  try {
-    st = await fsp.stat(target);
-  } catch {
-    /* not there */
-  }
-  if (!st || !st.isFile()) throw new PathError(`"${clean}" isn't there.`);
-  await fsp.writeFile(target, content);
-  return path.basename(target);
-}
-
-/** Write an upload into `rel` under `name`, streamed (large files go straight to the disk). A name already taken
- *  gets " (2)". A bad name or a path out is refused before anything is written. */
-export async function saveUpload(
-  root: string,
-  rel: string,
-  name: string,
-  body: Readable,
-): Promise<{ name: string; size: number }> {
-  const dir = resolveDir(root, rel);
-  const clean = String(name || "").trim() || "upload";
-  const parts = segments(clean);
-  if (parts.length !== 1) throw new PathError("That isn't a plain file name.");
-  const target = path.join(dir, uniqueName(dir, clean));
-  await new Promise<void>((ok, err) => {
-    const out = fs.createWriteStream(target);
-    body.on("error", (e) => {
-      out.destroy();
-      fs.rm(target, { force: true }, () => {});
-      err(e);
-    });
-    out.on("error", (e) => {
-      body.destroy();
-      err(e);
-    });
-    out.on("close", () => ok());
-    body.pipe(out);
-  });
-  const st = await fsp.stat(target);
-  return { name: path.basename(target), size: st.size };
 }

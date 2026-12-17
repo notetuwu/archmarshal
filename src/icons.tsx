@@ -1,4 +1,4 @@
-// The icons an app's manifest can name (shared/protocol.ts ICONS); anything else gets the plain app icon.
+// The icons an app's manifest can name (shared/protocol/ ICONS); anything else gets the plain app icon.
 import {
   BookOpen,
   Bot,

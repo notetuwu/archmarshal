@@ -1,7 +1,7 @@
 // Where the cursor is in the file in front, kept outside React's state: it changes on every key and, while a selection
-// is dragged, on every move of the mouse, and the code view (CodeSpace.tsx) is too big a tree to draw again each
+// is dragged, on every move of the mouse, and the code view (CodeSpace/) is too big a tree to draw again each
 // time. The status bar's "Ln, Col (n selected)" is a small component of its own that follows every change; what costs
-// more to follow (the chat's reference chip, chatRef.tsx) gets the cursor a moment after it settles.
+// more to follow (the chat's reference chip, chatRef/) gets the cursor a moment after it settles.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 

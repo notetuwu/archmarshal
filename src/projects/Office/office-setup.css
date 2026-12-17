@@ -1,0 +1,121 @@
+/* The office's setup dialog, which divides it into rooms (see office-floor.css). */
+
+/* The rooms' settings. */
+.of-style {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.92em;
+}
+.of-say {
+  margin: 0;
+}
+.of-rows {
+  display: grid;
+  gap: 14px;
+}
+.of-row {
+  display: grid;
+  gap: 6px;
+}
+.of-row-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.of-row-line > input,
+.of-row-name {
+  flex: 1 1 0;
+  min-width: 90px;
+}
+.of-row-line > input {
+  font-weight: 600;
+}
+.of-look {
+  flex: none;
+  width: 150px;
+  padding: 0 10px;
+  justify-content: flex-start;
+}
+.of-look i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.of-look span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.of-count {
+  flex: none;
+  width: 5.2em;
+  color: var(--muted);
+  font-size: 0.84em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.of-row-gap {
+  flex: none;
+  width: 28px;
+}
+.of-choice {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--field);
+}
+.of-choice .of-frame {
+  width: min(389px, 100%);
+}
+.of-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.of-chips .chip {
+  cursor: pointer;
+}
+.of-chips .chip:hover {
+  color: var(--ink);
+}
+.of-chips .chip.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.of-dot {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--field);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+}
+.of-dot.on {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.of-setup-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .of-row-line {
+    flex-wrap: wrap;
+  }
+  .of-row-line > input,
+  .of-row-name {
+    flex-basis: 100%;
+  }
+  .of-look {
+    flex: 1;
+  }
+}

@@ -1,4 +1,4 @@
-// Phone access (server/remote.ts): only a paired device gets in from another address, only while it's on, only for its
+// Phone access (server/remote/): only a paired device gets in from another address, only while it's on, only for its
 // own page's requests, and a code pairs once. Run: npx tsx --test tests/remote.test.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";

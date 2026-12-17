@@ -1,4 +1,4 @@
-// Drive's routes (server/drive/routes.ts) on throwaway folders: drives are named by id, deleting in a subfolder takes
+// Drive's routes (server/drive/routes/) on throwaway folders: drives are named by id, deleting in a subfolder takes
 // the file there (not one of the same name at the top), files come with Range and never as a page, and opening
 // Explorer is the computer's alone. Run: npx tsx --test tests/drive-routes.test.ts
 import assert from "node:assert/strict";

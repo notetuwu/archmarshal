@@ -1,4 +1,4 @@
-/** Terminals (server/term.ts, src/term/): a shell on the server, kept running while the page is elsewhere or being
+/** Terminals (server/term/, src/term/): a shell on the server, kept running while the page is elsewhere or being
  *  reloaded, with its output streamed over a WebSocket; and the terminals saved in the sidebar, which open from
  *  anywhere — an SSH session with a click, its password (when one is kept, encrypted on this computer) typed with
  *  Enter at the question. */
@@ -40,7 +40,7 @@ export interface TermInfo {
   cols: number;
   rows: number;
   startedAt: number;
-  /** The chat that last ran a command in it (server/own/terminals.ts), and whether that command still runs: the tab
+  /** The chat that last ran a command in it (server/own/terminals/), and whether that command still runs: the tab
    *  wears a mark for it. */
   chat?: { id: string; title: string; busy: boolean };
 }

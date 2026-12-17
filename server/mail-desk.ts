@@ -5,7 +5,7 @@
 // window holds by then.
 //
 // Nothing here sends mail: "send" asks the page to press its own Send for the email it shows, and the mail tool only
-// gives that command after the person said yes (server/own/tools.ts askFirst).
+// gives that command after the person said yes (server/own/tools/ askFirst).
 import type http from "node:http";
 import { onPageJoins, pagesOpen, toPages } from "./activity";
 import type { DeskAck, DeskCommand, DeskCompose, DeskOrder, DeskState } from "../shared/mail-desk";
@@ -42,16 +42,14 @@ export function deskReport(b: { state?: Partial<DeskState>; ack?: DeskAck }) {
       query: typeof s.query === "string" ? s.query.slice(0, 300) : state.query,
       place: typeof s.place === "string" ? s.place.slice(0, 80) : state.place,
       items: Array.isArray(s.items)
-        ? s.items
-            .slice(0, 60)
-            .map((x) => ({
-              account: String(x?.account || ""),
-              id: String(x?.id || ""),
-              from: String(x?.from || "").slice(0, 200),
-              subject: String(x?.subject || "").slice(0, 300),
-              date: String(x?.date || ""),
-              ...(x?.unread ? { unread: true } : {}),
-            }))
+        ? s.items.slice(0, 60).map((x) => ({
+            account: String(x?.account || ""),
+            id: String(x?.id || ""),
+            from: String(x?.from || "").slice(0, 200),
+            subject: String(x?.subject || "").slice(0, 300),
+            date: String(x?.date || ""),
+            ...(x?.unread ? { unread: true } : {}),
+          }))
         : state.items,
       open:
         s.open === undefined

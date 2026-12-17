@@ -1,4 +1,4 @@
-// The conversation's tools (server/talk.ts, tuck; server/chat.ts): the ones it rarely needs are only named, can be
+// The conversation's tools (server/talk/, tuck; server/chat/): the ones it rarely needs are only named, can be
 // looked up and called all the same, and nothing is given with the Agent switch off; the instructions stay the same from
 // turn to turn. With a stand-in for the model. Run: npx tsx --test tests/talk-tools.test.ts
 import assert from "node:assert/strict";

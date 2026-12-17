@@ -1,5 +1,5 @@
 // The languages the page can be shown in (src/i18n): each one's code and its name in itself, as the picker in
-// Settings → Language lists them. Shared, so the table of settings a chat may change (shared/own-settings.ts) offers
+// Settings → Language lists them. Shared, so the table of settings a chat may change (shared/own-settings/) offers
 // the same ones. English is the source: every other language falls back to it, key by key.
 const ALL = [
   { code: "en", name: "English" },

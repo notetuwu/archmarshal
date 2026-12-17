@@ -1,7 +1,7 @@
 // What happened to a file or folder (the Drive sidebar's Activity tab), kept in data/drive-activity.json as an
 // append-only list of DriveActivityEvent (shared/drive.ts): only ever added, never changed; the oldest go past 20,000. The owner's
-// routes (server/drive/routes.ts), the share server's guest uploads (server/share/guest.ts) and the sharing routes
-// (server/share/api.ts) record here; the page reads one item's events back through GET /api/drive/activity, newest
+// routes (server/drive/routes/), the share server's guest uploads (server/share/guest/) and the sharing routes
+// (server/share/api/) record here; the page reads one item's events back through GET /api/drive/activity, newest
 // first and capped. Recording never breaks the action it follows: a bad path or a full disk skips the event.
 import fs from "node:fs";
 import path from "node:path";

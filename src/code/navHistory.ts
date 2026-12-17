@@ -1,7 +1,7 @@
 // Going back and forward through where the cursor was, as VS Code's Go Back and Go Forward (Alt+Left, Alt+Right, and
 // the mouse's back and forward buttons anywhere in the code view). A place is remembered when the cursor leaves it by
 // a jump: going to a definition, opening another file (a tab, the tree, Go to a file, a search result, the peek), or a
-// move of more than 10 lines (cm.ts says so). Typing and small moves aren't jumps. Going back from the newest place
+// move of more than 10 lines (cm/ says so). Typing and small moves aren't jumps. Going back from the newest place
 // first remembers where the cursor is now, so Go Forward comes back to it; a jump after going back drops the places
 // ahead, as a browser's history does.
 

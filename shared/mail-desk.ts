@@ -1,5 +1,5 @@
 // Mail's desk: what the Mail page shows and what's in its compose window, as the page tells the server, and what the
-// chat's mail tools (server/apps/mail.ts) ask the page to do: show a search, open a conversation, go back to the list,
+// chat's mail tools (server/apps/mail/) ask the page to do: show a search, open a conversation, go back to the list,
 // open the compose window, change its fields, send what it shows (only after the person said yes). The server keeps
 // it in server/mail-desk.ts; the page hears the commands in src/mailDesk.ts and does them in MailView and MailCompose.
 

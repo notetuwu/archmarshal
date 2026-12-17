@@ -1,4 +1,4 @@
-// What "Keep going" lets through unasked, and what it asks (server/code/policy.ts). Run: npx tsx tests/policy.test.ts
+// What "Keep going" lets through unasked, and what it asks (server/code/policy/). Run: npx tsx tests/policy.test.ts
 // Each line: the shell ("b": the Bash tool, "p": the PowerShell tool), the command, and whether it has to be asked.
 import path from "node:path";
 import { endsOthers, judge, judgeCommand, type PolicyCtx } from "../server/code/policy";

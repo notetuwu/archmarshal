@@ -1,5 +1,5 @@
 // The share server's HTTP server: on 127.0.0.1 only (whatever reaches it from outside comes through Tailscale Funnel,
-// funnel.ts), with what holds for every answer and the limits on connections. What it answers is guest.ts's. It runs in
+// funnel/), with what holds for every answer and the limits on connections. What it answers is guest/'s. It runs in
 // the front's process (front-child.ts); in tests also in theirs (server.ts).
 import http from "node:http";
 import type { Desk } from "./desk";
@@ -7,7 +7,7 @@ import { handleShareRequest } from "./guest";
 import { clientOf, LIMITS, mayDawdle } from "./limits";
 
 /** A header on every answer of the share server, so the Funnel setup can tell it answers at the public address and
- *  not something else Tailscale serves (funnel.ts's reaches). */
+ *  not something else Tailscale serves (funnel/'s reaches). */
 export const SHARE_MARK = "X-Archmarshal-Share";
 
 export function shareServer(desk: Desk): http.Server {
@@ -30,7 +30,7 @@ export function shareServer(desk: Desk): http.Server {
     if (/\.ts\.net(:\d+)?$/i.test(String(req.headers.host || "")))
       res.setHeader("Strict-Transport-Security", "max-age=31536000");
     // (One visitor can't hold every connection: so many at once, and a body that doesn't arrive ends the request —
-    // only a signed-in guest's upload may take its time, guest.ts.)
+    // only a signed-in guest's upload may take its time, guest/.)
     const client = clientOf(req),
       now = (atOnce.get(client) || 0) + 1;
     atOnce.set(client, now);

@@ -96,7 +96,7 @@ const signIn = async (email: string) => {
   return ok.cookie;
 };
 
-/** One call to the main server's routes (server/share/api.ts), as main.ts would hand it over. */
+/** One call to the main server's routes (server/share/api/), as main.ts would hand it over. */
 const owner = async (method: string, url: string, body: object = {}) => {
   let status = 0,
     sent = "";

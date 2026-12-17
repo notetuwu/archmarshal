@@ -1,4 +1,4 @@
-// Sending a file of the disk as an answer, for Drive (routes.ts) and the share server (server/share/guest.ts). The file is
+// Sending a file of the disk as an answer, for Drive (routes/) and the share server (server/share/guest/). The file is
 // opened before anything is answered, so one that can't be read (locked, not allowed, gone) is a plain refusal; and it
 // is closed however the answer ends. (On 2026-12-15 a file that couldn't be opened ended the whole program, and every
 // download broken off left its file open.)

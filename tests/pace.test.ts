@@ -1,4 +1,4 @@
-// Conversation mode draws a reply as the voice says it (src/voice/pace.ts): the pieces a reply is said in, and what is
+// Conversation mode draws a reply as the voice says it (src/voice/pace/): the pieces a reply is said in, and what is
 // drawn at each moment.
 // Run: npx tsx tests/pace.test.ts
 import { cutAt, drawn, mdPieces, Pace, segsOf } from "../src/voice/pace";

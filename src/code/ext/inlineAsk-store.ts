@@ -1,4 +1,4 @@
-// The small question box in the text (inlineAsk.tsx): talking to the server's side of it (server/code/ask.ts), the
+// The small question box in the text (inlineAsk/): talking to the server's side of it (server/code/ask/), the
 // model it asks (remembered in the browser), and the list of models. Nothing of the editor is loaded by this file.
 import type { ModelList } from "../../../shared/types";
 import { api, post } from "../../api";

@@ -1,5 +1,5 @@
 // Links for apps: a long-lived, revocable bearer token for ONE folder, for a program (the trip planner) that can't
-// carry a guest's HttpOnly cookie. It's sent as `Authorization: Bearer <token>` to the guest routes (desk.ts), which
+// carry a guest's HttpOnly cookie. It's sent as `Authorization: Bearer <token>` to the guest routes (desk/), which
 // take it as a second kind of credential next to the session cookie. Only its SHA-256 is kept, like tokens.ts.
 //
 //   data/drive-share-applinks.json   [{ id, hash, by, share?, drive?, rel, role?, fid?, label, created, lastUsed }]
@@ -8,7 +8,7 @@
 //   A guest's (`by`: their address, `share`: one of their shares, `rel`: a folder inside it). It acts as that address,
 //   limited to that folder and what's under it: every request is checked fresh against their shares and overrides
 //   (access.ts), so a share taken away or a folder closed to them opens nothing through it either. Removing the share
-//   removes its links; removing the address's last share removes all of theirs (store.ts).
+//   removes its links; removing the address's last share removes all of theirs (store/).
 //   The owner's (`by`: "", `drive`, `rel`, `role`, `fid`). It acts like a share of that folder with no address: "view",
 //   "upload", or "edit" (upload and delete: it may also save new versions of .json files, the old one to the trash),
 //   nothing more. It's one of what's shared (the front may read its folder, front.ts), listed in
@@ -20,6 +20,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeWhole } from "../files";
 import { DATA } from "../store";
+export { followLinks } from "./applinks-follow";
 
 const FILE = () => path.join(DATA, "drive-share-applinks.json");
 /** The token's form: 32 random bytes as base64url. */
@@ -55,7 +56,7 @@ export type AppLinkView = Omit<AppLink, "hash">;
 
 const hash = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 /** The list. One that can't be read opens nothing (and is never written over by a new link: an error). */
-function readLinks(strict = false): AppLink[] {
+export function readLinks(strict = false): AppLink[] {
   let raw: string;
   try {
     raw = fs.readFileSync(FILE(), "utf8");
@@ -84,7 +85,7 @@ const damaged = () =>
   Object.assign(new Error("The list of links for apps is damaged. Settings → Sharing → Stop sharing starts it anew."), {
     status: 409,
   });
-const writeLinks = (list: AppLink[]) => writeWhole(FILE(), JSON.stringify(list, null, 2));
+export const writeLinks = (list: AppLink[]) => writeWhole(FILE(), JSON.stringify(list, null, 2));
 export const view = ({ hash: _, ...v }: AppLink): AppLinkView => v;
 const cleanLabel = (x: unknown) =>
   String(x ?? "")
@@ -92,7 +93,7 @@ const cleanLabel = (x: unknown) =>
     .trim()
     .slice(0, LABEL_MAX);
 
-/** Keeps a new link (its checks are the caller's: desk.ts for a guest's, api.ts for the owner's): the token, once. */
+/** Keeps a new link (its checks are the caller's: desk/ for a guest's, api/ for the owner's): the token, once. */
 export function addLink(input: Omit<AppLink, "id" | "hash" | "created" | "lastUsed" | "label"> & { label?: unknown }): {
   token: string;
   link: AppLinkView;
@@ -160,51 +161,4 @@ export function dropLinks(which: { share?: string; email?: string } | "all"): vo
       !((which.share !== undefined && x.share === which.share) || (which.email !== undefined && x.by === which.email)),
   );
   if (left.length !== list.length) writeLinks(left);
-}
-
-/** A folder was renamed or moved in Drive: links to it, and to what's under it, go along (as shares do). A guest's is a path
- *  inside its share (`shares`: as they were before): it changes when the folder lies inside that, not when the share itself
- *  went along; one moved out of the share isn't followed, and opens nothing. */
-export function followLinks(
-  drive: string,
-  from: string,
-  to: string,
-  fold: (s: string) => string,
-  segs: (s: string) => string[],
-  shares: { id: string; drive: string; rel: string }[],
-): void {
-  const a = fold(segs(from).join("/")),
-    b = segs(to).join("/");
-  if (!a || !b) return;
-  const list = readLinks();
-  let changed = false;
-  for (const x of list) {
-    if (x.by) {
-      const s = shares.find((y) => y.id === x.share),
-        top = s ? segs(s.rel).join("/") : "",
-        in_ = top ? `${top}/` : "";
-      const full = in_ + x.rel,
-        was = fold(full),
-        next = b + full.slice(a.length);
-      if (
-        !s ||
-        s.drive !== drive ||
-        !x.rel ||
-        (was !== a && !was.startsWith(`${a}/`)) ||
-        !a.startsWith(fold(in_)) ||
-        !fold(next).startsWith(fold(in_))
-      )
-        continue;
-      x.rel = next.slice(in_.length);
-      changed = true;
-      continue;
-    }
-    if (x.drive !== drive) continue;
-    const rel = segs(x.rel).join("/"),
-      f = fold(rel);
-    if (f !== a && !f.startsWith(`${a}/`)) continue;
-    x.rel = b + rel.slice(a.length);
-    changed = true;
-  }
-  if (changed) writeLinks(list);
 }

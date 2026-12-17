@@ -1,4 +1,4 @@
-// The manner of conversation mode (shared/manner.ts) and where it stands in what the model is told (server/talk.ts):
+// The manner of conversation mode (shared/manner.ts) and where it stands in what the model is told (server/talk/):
 // Plain tells nothing (as before), a manner comes before the rules, and the rules say they win over it.
 // Run: npx tsx tests/manner.test.ts
 import fs from "node:fs";

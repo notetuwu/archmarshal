@@ -3,56 +3,13 @@
 // model. Where a new folder may be made is checked in where.ts, before the person is asked and again before it's made.
 import fs from "node:fs";
 import path from "node:path";
-import type { Project } from "../../shared/projects";
 import { places } from "../code/workspace";
 import { makeProject, projectList, renameProject } from "../projects";
-import { projectsChanged, runStates } from "../runs";
+import { runStates } from "../runs";
 import { DATA, readChat } from "../store";
-import type { OwnContext, OwnResult, OwnTool, Proposal } from "./tools";
+import type { OwnResult, OwnTool, Proposal } from "./tools";
 import { naturalPlaces, placeOf, Refused } from "./where";
-
-const str = (description: string) => ({ type: "string", description });
-const text = (v: unknown, max = 200) =>
-  typeof v === "string"
-    ? v
-        .replace(/[\u0000-\u001f]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, max)
-    : "";
-const madeOf = (p: Project) => ({ kind: "project" as const, id: p.id, name: p.name, folder: p.folder });
-const known = () =>
-  projectList().map((p) => ({
-    id: p.id,
-    name: p.name,
-    folder: p.folder,
-    ...(p.folders?.length ? { folders: p.folders } : {}),
-  }));
-
-/** The project a model means: its id, its name, or its folder. */
-function pick(said: unknown): Project {
-  const q = text(said, 500),
-    all = projectList();
-  if (!q) throw new Refused("Say which project: its name or id (projects_list).");
-  const low = q.toLowerCase(),
-    asPath = path.isAbsolute(q) ? path.resolve(q).toLowerCase() : "";
-  const hit =
-    all.find((p) => p.id === q) ||
-    all.find((p) => p.name.toLowerCase() === low) ||
-    (asPath ? all.find((p) => p.folder.toLowerCase() === asPath) : undefined) ||
-    all.filter((p) => p.name.toLowerCase().includes(low)).find((_, i, l) => l.length === 1);
-  if (!hit) throw new Refused(`There is no project "${q.slice(0, 80)}". projects_list shows the ones there are.`);
-  return hit;
-}
-
-/** What it says when it changed something, and the left bar is told. */
-function changed(ctx: OwnContext, doing: string) {
-  try {
-    projectsChanged(ctx.chatId, doing);
-  } catch {
-    /* the list is read again later anyway */
-  }
-}
+import { known, text, str, madeOf, changed, pick } from "./project-pick";
 
 const list: OwnTool = {
   name: "projects_list",

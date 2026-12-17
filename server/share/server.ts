@@ -2,17 +2,17 @@
 // reaches it from outside comes through a proxy the person sets up over the internet, never a port of its own). It knows
 // nothing of chats, settings, terminals or models. It's in two parts, so that what strangers send never reaches the
 // program that holds everything else:
-//   the front   guest.ts, listen.ts   answers the internet, in a locked process of its own (front.ts): it may read what's
+//   the front   guest/, listen.ts   answers the internet, in a locked process of its own (front.ts): it may read what's
 //                                     shared and the built page, and write nothing
-//   the desk    desk.ts, access.ts    in Archmarshal: who a visitor is, what they may reach, and what's written down
+//   the desk    desk/, access.ts    in Archmarshal: who a visitor is, what they may reach, and what's written down
 //
 // The person's own side (main.ts and its API) takes what is exported from here:
 //   startShareServer(opts?) / stopShareServer() / ports.share   run it, and where it answers
 //   sharesChanged()                                              after a change to what's shared: the front may read that
-//   listShares / shareOf / createShare / removeShare / setShareRole / setShareAccess / shareFolder / shareTarget   the shares themselves (server/share/store.ts)
-//   listOverrides / overridesOf / setOverride / removeOverride   the overrides over them (server/share/store.ts)
+//   listShares / shareOf / createShare / removeShare / setShareRole / setShareAccess / shareFolder / shareTarget   the shares themselves (server/share/store/)
+//   listOverrides / overridesOf / setOverride / removeOverride   the overrides over them (server/share/store/)
 //   sendInvite(shareId) / setSendMail(fn) / setPublicBase(url)   invite links and the mail hook (server/share/mail.ts)
-// The routes the person's page uses are in server/share/api.ts; Tailscale Funnel in server/share/funnel.ts.
+// The routes the person's page uses are in server/share/api/; Tailscale Funnel in server/share/funnel/.
 import type http from "node:http";
 import { openDesk } from "./desk";
 import { closeFront, openFront, renewFront, tellBase } from "./front";
@@ -63,7 +63,7 @@ export async function startShareServer(opts: { port?: number; here?: boolean } =
 }
 
 /** Every few seconds: closed files that programs saved anew are followed, so one saved and then renamed stays closed
- *  (store.ts's followSaved); and folders moved outside Archmarshal may be read where they are now, and no others. (It
+ *  (store/'s followSaved); and folders moved outside Archmarshal may be read where they are now, and no others. (It
  *  runs on a timer, where an error would end Archmarshal: a list that can't be written once is tried again.) */
 export function lookAfter(): void {
   try {

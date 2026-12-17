@@ -1,14 +1,16 @@
 // The side bar's Types tab: a type from an object. An object is pasted into the box (or taken from what's selected in
 // the open file), the language is picked from a menu, and the type shows under it as it's typed, to copy or to put
-// in at the cursor. The reading and the writing are types-convert.ts; this is only the tab. The language and the
+// in at the cursor. The reading and the writing are types-convert/; this is only the tab. The language and the
 // options are remembered (kept, files.ts). Something else can hand it text: a window event "cs:types" with {text}.
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Copy, TextCursorInput, TriangleAlert, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { CodeLines, useCopy } from "../../CodeBlock";
 import { baseName, kept } from "../files";
+import { KEY, OPTIONS, remembered, type Kept } from "./types-kept";
+import { LangMenu } from "./TypesLangMenu";
+import { TypesOutput } from "./TypesOutput";
 import type { SideProps } from "./types";
-import { convert, DEFAULTS, LANGS, type LangId, type OptionKey, type Options, type Result } from "./types-convert";
+import { convert, LANGS, type Result } from "./types-convert";
 
 /** Text handed over before the tab was ever shown (it's only made once it's looked at): taken when it is. */
 let waiting: string | null = null;
@@ -17,27 +19,6 @@ if (typeof window !== "undefined")
     const t = (e as CustomEvent<{ text?: unknown }>).detail?.text;
     if (typeof t === "string") waiting = t;
   });
-
-type Kept = Pick<Options, "lang" | "missing" | "readonly" | "exported" | "formats">;
-const KEY = "code-types";
-function remembered(): Kept {
-  const k = kept.get<Partial<Kept>>(KEY, {});
-  return {
-    lang: LANGS.some((l) => l.id === k.lang) ? (k.lang as LangId) : DEFAULTS.lang,
-    missing: k.missing === "nullable" ? "nullable" : "optional",
-    readonly: typeof k.readonly === "boolean" ? k.readonly : DEFAULTS.readonly,
-    exported: typeof k.exported === "boolean" ? k.exported : DEFAULTS.exported,
-    formats: typeof k.formats === "boolean" ? k.formats : DEFAULTS.formats,
-  };
-}
-
-/** The options, as tick boxes: what each says, and what it means (the tooltip); keys of the codeTools texts. */
-const OPTIONS: { key: OptionKey; label: string; title: string }[] = [
-  { key: "missing", label: "types.option.missing", title: "types.option.missingTip" },
-  { key: "readonly", label: "types.option.readonly", title: "types.option.readonlyTip" },
-  { key: "exported", label: "types.option.exported", title: "types.option.exportedTip" },
-  { key: "formats", label: "types.option.formats", title: "types.option.formatsTip" },
-];
 
 /** (The code view calls a tab as a function, so the tab itself has to be a component of its own to keep its state.) */
 export function TypesPanel(props: SideProps) {
@@ -85,7 +66,6 @@ function Types({ active, editors, say }: SideProps) {
   else if (result.empty) last.current = null;
   const out = result.ok ? result : result.empty ? null : last.current;
   const code = out ? out.code : "";
-  const [copied, copy] = useCopy(code);
   const file = active ? baseName(active) : "";
 
   const useSelection = () => {
@@ -192,183 +172,16 @@ function Types({ active, editors, say }: SideProps) {
         </div>
       )}
       {out ? (
-        <div
-          className={`codeblock ty-out${result.ok ? "" : " stale"}`}
-          title={result.ok ? undefined : t("types.staleTip")}
-        >
-          <div className="codeblock-head">
-            <span>{out.types > 1 ? t("types.langCount", { lang: lang.name, count: out.types }) : lang.name}</span>
-            <button
-              type="button"
-              className="icon-btn"
-              title={copied ? t("common:actions.copied") : t("types.copy")}
-              onClick={copy}
-            >
-              {copied ? <Check /> : <Copy />}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              disabled={!active || !editors}
-              onClick={insert}
-              title={active ? t("types.insertTip", { file }) : t("types.noFileTip")}
-            >
-              <TextCursorInput />
-            </button>
-          </div>
-          <CodeLines lang={out.hl} text={code.replace(/\n$/, "")} />
-        </div>
+        <TypesOutput
+          out={out}
+          stale={!result.ok}
+          langName={lang.name}
+          canInsert={!!active && !!editors}
+          insertTip={active ? t("types.insertTip", { file }) : t("types.noFileTip")}
+          insert={insert}
+        />
       ) : (
         !result.ok && result.empty && <div className="ty-empty">{t("types.empty")}</div>
-      )}
-    </div>
-  );
-}
-
-/** The language, picked from a menu as the model is (ModelMenu.tsx): a find field, groups, a tick on the chosen one;
- *  the arrow keys and Enter work from the find field. */
-function LangMenu({ value, onChange }: { value: LangId; onChange: (id: LangId) => void }) {
-  const { t } = useTranslation("codeTools");
-  const [open, setOpen] = useState(false),
-    [find, setFind] = useState(""),
-    [up, setUp] = useState(false),
-    [at, setAt] = useState(0);
-  const wrap = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!open || !wrap.current) return;
-    const fit = () => {
-      const menu = wrap.current?.querySelector<HTMLElement>(".menu");
-      if (!menu || !wrap.current) return;
-      const r = wrap.current.getBoundingClientRect();
-      const upward = r.top > window.innerHeight - r.bottom;
-      setUp(upward);
-      menu.style.setProperty(
-        "--menu-room",
-        `${Math.max(upward ? r.top - 8 : window.innerHeight - r.bottom - 8, 120)}px`,
-      );
-      const over = r.left + menu.offsetWidth - (window.innerWidth - 8);
-      menu.style.setProperty("--menu-left", over > 0 ? `${-over}px` : "0px");
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setOpen(false);
-        wrap.current?.querySelector<HTMLElement>(".model-btn")?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
-
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = LANGS.filter((l) => words.every((w) => `${l.name} ${t(l.group)}`.toLowerCase().includes(w)));
-  const groups = [...new Set(shown.map((l) => l.group))];
-  const picked = LANGS.find((l) => l.id === value) || LANGS[0];
-  const show = () => {
-    setFind("");
-    setAt(
-      Math.max(
-        0,
-        LANGS.findIndex((l) => l.id === value),
-      ),
-    );
-    setOpen(true);
-  };
-  const choose = (id: LangId) => {
-    onChange(id);
-    setOpen(false);
-    wrap.current?.querySelector<HTMLElement>(".model-btn")?.focus();
-  };
-  useEffect(() => {
-    if (open) wrap.current?.querySelector(".menu-item.at")?.scrollIntoView({ block: "nearest" });
-  }, [open, at]);
-  const keys = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      if (shown.length) setAt((a) => (a + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const l = shown[Math.min(at, shown.length - 1)];
-      if (l) choose(l.id);
-    }
-  };
-  return (
-    <div className="menu-wrap ty-lang" ref={wrap}>
-      <button
-        type="button"
-        className={`cp-tool model-btn${open ? " open" : ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={(e) => {
-          if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-            e.preventDefault();
-            show();
-          }
-        }}
-        title={t("types.langTip")}
-      >
-        <span>{picked.name}</span>
-        <ChevronDown />
-      </button>
-      {open && (
-        <div className={`menu ${up ? "up" : "down"}`} role="listbox">
-          <input
-            className="menu-find"
-            autoFocus
-            placeholder={t("types.findLang")}
-            aria-label={t("types.findLang")}
-            value={find}
-            spellCheck={false}
-            onKeyDown={keys}
-            onChange={(e) => {
-              setFind(e.target.value);
-              setAt(0);
-            }}
-          />
-          <div className="menu-list">
-            {groups.map((g) => (
-              <div key={g}>
-                <div className="menu-head">
-                  <span>{t(g)}</span>
-                </div>
-                {shown
-                  .filter((l) => l.group === g)
-                  .map((l) => {
-                    const i = shown.indexOf(l);
-                    return (
-                      <button
-                        type="button"
-                        key={l.id}
-                        role="option"
-                        aria-selected={l.id === value}
-                        className={`menu-item${l.id === value ? " on" : ""}${i === at ? " at" : ""}`}
-                        onMouseMove={() => setAt(i)}
-                        onClick={() => choose(l.id)}
-                      >
-                        <span className="grow">{l.name}</span>
-                        {l.id === value ? <Check className="tick" /> : <span className="tick" />}
-                      </button>
-                    );
-                  })}
-              </div>
-            ))}
-            {!shown.length && <div className="menu-empty">{t("types.noLang")}</div>}
-          </div>
-        </div>
       )}
     </div>
   );

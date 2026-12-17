@@ -1,4 +1,4 @@
-// The manner of conversation mode (server/talk.ts, src/voice/Talk.tsx): how the model the person talks with sounds —
+// The manner of conversation mode (server/talk/, src/voice/Talk.tsx): how the model the person talks with sounds —
 // its register and wit, how brief it is, how it addresses them, whether it offers the next step, how it confirms and
 // says no. Never what it may do: the rules after it in the instructions (asking before a change, never deciding in the
 // person's place, saying what it can't do, replies of one to three sentences) hold in every manner and win over it.

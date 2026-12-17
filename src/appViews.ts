@@ -1,12 +1,12 @@
 // What the apps' pages show in this window, and which app is in front. A page tells the portal what it shows with
-// { type: "portal-view", view } (docs/apps.md, "What is on screen"); App.tsx keeps the latest per app here, and says
+// { type: "portal-view", view } (docs/apps.md, "What is on screen"); App/ keeps the latest per app here, and says
 // which app is in front. Every turn and every button's call carries both (`screen`), so the model knows what "that
 // one" means in the app the person is looking at, and an app's tool gets its own page's view as `context.view`. Kept
 // for this window only: another window shows other things.
 //
 // And where the person is in Archmarshal (`where`): a chat, a project (its chat or file in front), an app, Mail,
 // Search, with Settings or the terminal open over it; and where they were before a chat last took them somewhere
-// (`back`), so "go back" means something. App.tsx, ProjectView.tsx and Settings.tsx say it as it changes.
+// (`back`), so "go back" means something. App/, ProjectView.tsx and Settings/ say it as it changes.
 import { cleanView, type PortalView } from "../shared/protocol";
 import type { Where } from "../shared/types";
 
@@ -32,7 +32,7 @@ export function setAppView(app: string, view: unknown) {
 export function setFrontApp(app: string) {
   front = app;
 }
-/** Where the person is (App.tsx, as the view changes). */
+/** Where the person is (App/, as the view changes). */
 export function setWhere(w: Where | null) {
   where = w;
 }

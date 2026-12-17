@@ -1,0 +1,125 @@
+/* The To-dos tab's top: each kind's colour, the filter row with its buttons, and the kinds as small switches. */
+
+/* One colour per kind: data colours, a dark and a light value each. Only the kinds' icons wear them. */
+:root,
+html[data-scheme="dark"] {
+  --td-error: #f0605f;
+  --td-warning: #e2b340;
+  --td-info: #6cb6ff;
+  --td-fixme: #f0883e;
+  --td-bug: #f778ba;
+  --td-todo: #6fcfc4;
+  --td-hack: #c9a0f5;
+  --td-xxx: #b5cc5a;
+  --td-open: #82b6ff;
+  --td-note: #9aa7b8;
+  --td-done: #5ec98a;
+}
+html[data-scheme="light"] {
+  --td-error: #cf222e;
+  --td-warning: #9a6700;
+  --td-info: #0969da;
+  --td-fixme: #bc4c00;
+  --td-bug: #bf3989;
+  --td-todo: #0a7872;
+  --td-hack: #8a3cc4;
+  --td-xxx: #5a7a12;
+  --td-open: #1c5dbf;
+  --td-note: #5f6b7a;
+  --td-done: #1a7f37;
+}
+svg.td-k-error {
+  color: var(--td-error);
+}
+svg.td-k-warning {
+  color: var(--td-warning);
+}
+svg.td-k-info {
+  color: var(--td-info);
+}
+svg.td-k-fixme {
+  color: var(--td-fixme);
+}
+svg.td-k-bug {
+  color: var(--td-bug);
+}
+svg.td-k-todo {
+  color: var(--td-todo);
+}
+svg.td-k-hack {
+  color: var(--td-hack);
+}
+svg.td-k-xxx {
+  color: var(--td-xxx);
+}
+svg.td-k-open {
+  color: var(--td-open);
+}
+svg.td-k-note {
+  color: var(--td-note);
+}
+svg.td-k-done {
+  color: var(--td-done);
+}
+
+.td-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 6px;
+  margin: 8px 0;
+}
+.td-top .cs-find {
+  flex: 1;
+  min-width: 0;
+  margin: 0 4px 0 8px;
+}
+.td-top > .icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+/* The kinds: a pill each, with how many there are; dimmed while its kind is hidden. */
+.td-kinds {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 8px 6px;
+}
+.td-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 0.76em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.td-kind .lucide {
+  width: 13px;
+  height: 13px;
+}
+.td-kind:hover {
+  background: var(--hover);
+}
+.td-kind:not(.on) {
+  background: none;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.td-kind:not(.on) > * {
+  opacity: 0.5;
+}
+.td-kind:not(.on) > span {
+  text-decoration: line-through;
+}

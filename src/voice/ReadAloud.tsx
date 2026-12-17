@@ -1,4 +1,4 @@
-// Reading answers aloud in a chat (speak.ts does the speaking): the button under an answer, and, when "Read answers
+// Reading answers aloud in a chat (speak/ does the speaking): the button under an answer, and, when "Read answers
 // aloud by themselves" is on (Settings → Voice), the answer being written read as its sentences come.
 import { useEffect, useRef, useState } from "react";
 import { Square, TriangleAlert, Volume2 } from "lucide-react";

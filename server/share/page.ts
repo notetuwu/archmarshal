@@ -1,4 +1,4 @@
-// What the guest's page wears: the owner's theme, handed over by the owner's side (api.ts's wireShareMail), as the share
+// What the guest's page wears: the owner's theme, handed over by the owner's side (api/'s wireShareMail), as the share
 // server never reads Archmarshal's settings itself. And what's shown when there's no built page (dist/guest.html).
 import type { Theme } from "../../shared/theme";
 

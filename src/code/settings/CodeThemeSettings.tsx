@@ -1,9 +1,9 @@
 // Settings → Code editor → Code colours: the code themes as cards, each with a few lines of code in its own
 // colours, the chosen one marked; a click (or the arrow keys) applies one at once to every editor and to the code in
 // the chat. A switch says whether the theme's background and the editor's other colours come with it. The palette
-// has the same choice ("Pick the code colours…", ../ext/codeTheme.ts). After the app's themes come the person's
+// has the same choice ("Pick the code colours…", ../ext/codeTheme/). After the app's themes come the person's
 // own: "Make your own" starts one as a copy of the chosen theme and opens its editor under the cards
-// (CodeThemeEditor.tsx); the pencil on one of theirs opens it again.
+// (CodeThemeEditor/); the pencil on one of theirs opens it again.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, Pencil, Plus, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -18,9 +18,9 @@ import {
   setCodeTheme,
   themeName,
   useCodeTheme,
-} from "../ext/codeTheme-store";
+} from "../ext/codeTheme/store";
 import { CodeThemeEditor } from "./CodeThemeEditor";
-import type { Matcher } from "../ext/codeTheme-match";
+import type { Matcher } from "../ext/codeTheme/match";
 import "../css/codetheme.css";
 
 /** The sample in a theme's colours, on its own background whatever the switch says (a light theme can't be judged on

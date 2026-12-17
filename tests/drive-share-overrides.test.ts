@@ -1,4 +1,4 @@
-// Sharing Drive folders, the OVERRIDES over the shares (server/share/store.ts and guest.ts): one address's access
+// Sharing Drive folders, the OVERRIDES over the shares (server/share/store/ and guest.ts): one address's access
 // at one path set apart from the shares — "view"/"upload" replace the union there and "none" refuses it — so an
 // upload share with a view override is read-only under it, a view share with a none override is refused there while
 // the rest still answers, the override taken away is back to the shares alone, and the override exactly at the path
@@ -90,7 +90,7 @@ const signIn = async (email: string) => {
   return ok.cookie;
 };
 
-/** One call to the main server's routes (server/share/api.ts), as main.ts would hand it over. */
+/** One call to the main server's routes (server/share/api/), as main.ts would hand it over. */
 const owner = async (method: string, url: string, body: object = {}) => {
   let status = 0,
     sent = "";

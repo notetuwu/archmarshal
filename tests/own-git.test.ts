@@ -1,4 +1,4 @@
-// A project's tests, its source control and the review as Archmarshal's own tools (server/own/git.ts), without a
+// A project's tests, its source control and the review as Archmarshal's own tools (server/own/git/), without a
 // model: the tools are called with what a model might send, and stub yes/no answers stand in for the person. Every
 // git command runs in a small repository made here, with a bare repository beside it as its remote.
 // Run: npx tsx tests/own-git.test.ts (everything is under a new folder in the system's temp folder, or OWN_TEST_DIR,

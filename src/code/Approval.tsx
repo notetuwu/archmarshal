@@ -1,56 +1,13 @@
 // A step of code mode that waits for the person's OK: a command or a change to a file (a card that names the tool and
 // what it will do, shows it, and offers Deny, Always allow and Allow), or a plan to approve before anything changes.
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
 import { Map as MapIcon, ShieldQuestion } from "lucide-react";
-import type { CodeAllow, CodeApproval, CodeStep } from "../../shared/code";
-import { post } from "../api";
+import type { CodeAllow, CodeStep } from "../../shared/code";
+import { useAnswer, useFocusFirst } from "./approval-answer";
 import { StepsHost } from "./StepsHost";
-
-/** Sends the person's answer to a step. Once sent, `waiting` until the step's next news (the step arrives anew when
- *  the server heard the answer); if the answer didn't get through, `note` says so and it can be given again. */
-function useAnswer(step: CodeStep) {
-  const { t } = useTranslation("code");
-  const { chatId } = useContext(StepsHost);
-  const [sent, setSent] = useState<CodeStep | null>(null);
-  const [note, setNote] = useState("");
-  const waiting = sent === step;
-  async function tell(said: Omit<CodeApproval, "chatId" | "stepId">) {
-    if (waiting) return false;
-    if (!chatId) {
-      setNote(t("approval.unsaved"));
-      return false;
-    }
-    setSent(step);
-    setNote("");
-    try {
-      const r = await post<{ ok: boolean }>("/api/code/approve", {
-        chatId,
-        stepId: step.id,
-        ...said,
-      } satisfies CodeApproval);
-      if (r.ok) return true;
-      setSent(null);
-      setNote(t("approval.expired"));
-    } catch (e) {
-      setSent(null);
-      setNote(t("approval.error", { error: (e as Error).message }));
-    }
-    return false;
-  }
-  return { waiting, note, tell };
-}
-/** Ready for Enter, unless they're in the middle of writing something. */
-function useFocusFirst(btn: React.RefObject<HTMLButtonElement | null>) {
-  useEffect(() => {
-    const at = document.activeElement;
-    if (!at || at === document.body || (at instanceof HTMLTextAreaElement && !at.value))
-      btn.current?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-}
 
 /** `children`: what it wants to do (the command, the change). With the card focused, Enter allows and Esc denies.
  *  What's written in the message box goes along with a Deny, as what to do instead. */

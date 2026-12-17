@@ -1,4 +1,4 @@
-// How much anyone may ask of the share server (server/share/guest.ts, server.ts): counters over sliding windows, in
+// How much anyone may ask of the share server (server/share/guest/, server.ts): counters over sliding windows, in
 // memory only (a restart forgets them, which only ever gives a little more room). Keyed by what's limited — a client,
 // an address, or everyone at once — so one person hammering can't get far, and many together can't either.
 //

@@ -1,5 +1,5 @@
-// Whether game mode holds the graphics card free (server/games.ts decides it). Apart and with nothing imported, so what
-// starts models (strata.ts, local.ts) can ask without a circle.
+// Whether game mode holds the graphics card free (server/games/ decides it). Apart and with nothing imported, so what
+// starts models (strata/, local/) can ask without a circle.
 export const gameMode: {
   on: boolean;
   name: string;

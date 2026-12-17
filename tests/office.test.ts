@@ -1,4 +1,4 @@
-// A project's office (shared/office.ts, server/office.ts, src/projects/office-art.ts): what's kept of what was sent,
+// A project's office (shared/office.ts, server/office.ts, src/projects/office-art/): what's kept of what was sent,
 // which room a chat sits in, the rooms read out of a model's answer, and the desks fitting the room at any width.
 // Run: npx tsx tests/office.test.ts
 import fs from "node:fs";

@@ -22,7 +22,7 @@ export const cleanPowers = (x: unknown): GuestPower[] =>
   Array.isArray(x) ? GUEST_POWERS.filter((p) => x.includes(p)) : [];
 /** One share: a folder or a file (a drive id and the path inside it), the email it's shared with, and what they may do. */
 // (`fid`: which folder on the disk was shared, so another one that takes its name later isn't; `file`: it was a file that
-// was shared, so a folder that takes its name later isn't; server/share/store.ts. `may`: missing on shares made before
+// was shared, so a folder that takes its name later isn't; server/share/store/. `may`: missing on shares made before
 // 2026-12-16, which grants nothing more.)
 export interface ShareRecord {
   id: string;
@@ -41,7 +41,7 @@ export type OverrideRole = "view" | "upload" | "none";
 /** One override: a path (a drive id and the path inside it), the email it's for, and what it does there. */
 // (`fid`: which folder or file on the disk it was set on, so it stays with it when it's renamed or moved outside
 // Archmarshal; `born`, `sole` and `was`: a file's creation time, whether no other in its folder has the same, and the numbers it had before a program saved it anew;
-// server/share/store.ts.)
+// server/share/store/.)
 export interface OverrideRecord {
   id: string;
   drive: string;

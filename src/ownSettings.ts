@@ -1,5 +1,5 @@
-// The page's side of the settings a chat may read and change for the person (shared/own-settings.ts; the tools are in
-// server/own/settings.ts and models.ts). The settings this browser keeps are sent with each turn (`browserSettings`,
+// The page's side of the settings a chat may read and change for the person (shared/own-settings/; the tools are in
+// server/own/settings/ and models.ts). The settings this browser keeps are sent with each turn (`browserSettings`,
 // in the body ChatView sends), so the chat can read them; and a change the person allowed comes back as a "setting"
 // event of that chat's turn, which `settingFromChat` carries out here: one the browser keeps is set through its own
 // store (so every part of the page follows at once, as when it's changed in Settings), one kept on the server is read
@@ -11,8 +11,8 @@ import { kept } from "./code/files";
 import { setSuggestOn, suggestOn } from "./Suggest";
 import { mannerName, ownInUse, pickManner, setOwnWords, setTalkPrefs, talkPrefs } from "./voice/Talk";
 import { speechState } from "./voice/speak";
-import { setCodeTheme } from "./code/ext/codeTheme-store";
-import { reloadSuggest } from "./code/ext/inlineAi-store";
+import { setCodeTheme } from "./code/ext/codeTheme/store";
+import { reloadSuggest } from "./code/ext/inlineAi/store";
 import { setAutoSave } from "./code/autosave";
 import { setCrumbsShown } from "./code/Breadcrumbs";
 import { setGitPrefs } from "./code/git-prefs";

@@ -1,5 +1,5 @@
-// Kokoro's phonemes (server/phonemes.ts), with a few words of Misaki's dictionaries written here (the real ones are a
-// download), and the first sentence said in two (src/voice/speak.ts). With KOKORO_DIR set to a downloaded
+// Kokoro's phonemes (server/phonemes/), with a few words of Misaki's dictionaries written here (the real ones are a
+// download), and the first sentence said in two (src/voice/speak/). With KOKORO_DIR set to a downloaded
 // data/voice/kokoro, also the real dictionaries and the network on the app's words.
 // Run: npx tsx tests/phonemes.test.ts
 import fs from "node:fs";

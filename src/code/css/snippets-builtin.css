@@ -1,0 +1,78 @@
+/* Snippets → Built in, in Settings: the sets that come with the editor (see snippets.css). */
+
+/* Built in (settings/BuiltInSnippets.tsx): a box for each set, its head opening it, a switch at its right; its
+   snippets as rows (prefix, name and what it puts in, a switch). */
+.snip-set-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 16px;
+}
+.snip-set-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px * var(--pad)) 8px calc(10px * var(--pad)) 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.snip-set-open:hover:not(:disabled) {
+  background: var(--hover);
+}
+.snip-set-open:disabled {
+  cursor: default;
+}
+.snip-set-open > .lucide {
+  flex: none;
+  color: var(--muted);
+}
+.snip-set-open .snip-what > span {
+  font-weight: 600;
+}
+.snip-set.off .snip-set-open .snip-what > span {
+  color: var(--muted);
+}
+.snip-list {
+  border-top: 1px solid var(--line);
+}
+.snip-row.bi {
+  grid-template-columns: minmax(90px, 0.55fr) minmax(0, 2fr) auto;
+  align-items: start;
+}
+.snip-row.bi + .snip-row.bi {
+  border-top: 1px solid var(--line);
+}
+.snip-row.bi > input {
+  margin-top: 2px;
+}
+.snip-row.bi.off .snip-prefix,
+.snip-row.bi.off .snip-what {
+  opacity: 0.55;
+}
+.snip-prefix small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.snip-body {
+  margin: 5px 0 0;
+  padding: 5px 9px;
+  max-height: 8.5em;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--muted);
+  font:
+    0.86em/1.45 ui-monospace,
+    "Cascadia Code",
+    Consolas,
+    monospace;
+  white-space: pre;
+  tab-size: 2;
+  scrollbar-width: thin;
+}

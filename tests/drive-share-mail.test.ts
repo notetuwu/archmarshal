@@ -1,4 +1,4 @@
-// Sharing Drive folders, the main-server side (server/share/api.ts and server/share/funnel.ts): Funnel set up over
+// Sharing Drive folders, the main-server side (server/share/api/ and server/share/funnel/): Funnel set up over
 // the stand-in Tailscale (tests/fixtures/fake-tailscale.mjs — the right funnel command with the share server's port,
 // the pages that open on their own, the address checked and published), invites through the Gmail stand-in
 // (MAIL_FAKE=1, tests/mail-fake.ts — sending only adds to an in-memory box, and every request is watched here: none
@@ -54,7 +54,7 @@ after(async () => {
   for (const d of [data, root]) fs.rmSync(d, { recursive: true, force: true });
 });
 
-/** One call to the main server's routes (server/share/api.ts), as main.ts would hand it over. */
+/** One call to the main server's routes (server/share/api/), as main.ts would hand it over. */
 const call = async (method: string, p: string, body: object = {}, local = true) => {
   let status = 0,
     sent = "";
@@ -84,6 +84,27 @@ const call = async (method: string, p: string, body: object = {}, local = true) 
   return { status, body: sent ? JSON.parse(sent) : null };
 };
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/** The source of a file of server/share/, or of each file of the folder it was split into (its imports then written
+ *  as from server/share/ itself, so the same checks hold for them). */
+function shareSources(f: string): string[] {
+  const at = new URL(`../server/share/${f}`, import.meta.url);
+  if (fs.existsSync(at)) return [fs.readFileSync(at, "utf8")];
+  const dir = f.replace(/\.ts$/, ""),
+    folder = new URL(`../server/share/${dir}/`, import.meta.url);
+  return fs
+    .readdirSync(folder)
+    .filter((n) => n.endsWith(".ts"))
+    .map((n) =>
+      fs
+        .readFileSync(new URL(n, folder), "utf8")
+        .replace(
+          /from "((?:\.\.\/)*)(\.\/)?/g,
+          (_, ups: string, dot?: string) =>
+            `from "${ups ? (ups.length > 3 ? ups.slice(3) : "./") : dot ? `./${dir}/` : ""}`,
+        ),
+    );
+}
 
 describe("funnel setup", () => {
   it("sets Tailscale Funnel up from one button", async () => {
@@ -523,9 +544,18 @@ describe("the owner's routes", () => {
     assert.equal((await call("GET", "/api/drive-shares/nope")).status, 404);
     // (And structurally: the share server's own files still reach nothing of the main server's, api.ts and
     // funnel.ts excepted — they are the main server's side.)
-    for (const f of ["server.ts", "guest.ts", "desk.ts", "front.ts", "store.ts", "tokens.ts", "mail.ts"]) {
-      const src = fs.readFileSync(new URL(`../server/share/${f}`, import.meta.url), "utf8");
-      assert.ok(!/from "\.\.\/(api|funnel)(\/|")/.test(src), `${f} knows nothing of the main server's side`);
-    }
+    for (const f of [
+      "server.ts",
+      "guest.ts",
+      "desk.ts",
+      "front.ts",
+      "front-start.ts",
+      "store.ts",
+      "tokens.ts",
+      "tries.ts",
+      "mail.ts",
+    ])
+      for (const src of shareSources(f))
+        assert.ok(!/from "\.\.\/(api|funnel)(\/|")/.test(src), `${f} knows nothing of the main server's side`);
   });
 });

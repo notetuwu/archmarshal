@@ -1,5 +1,5 @@
 // A phone that isn't paired (yet): it opened Archmarshal through the person's own network, and the server lets in only
-// paired devices (server/remote.ts). With the code from Settings → Phone in its address (#pair=…) it pairs at once.
+// paired devices (server/remote/). With the code from Settings → Phone in its address (#pair=…) it pairs at once.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, Smartphone } from "lucide-react";

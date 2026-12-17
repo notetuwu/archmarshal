@@ -1,0 +1,120 @@
+/* Snippets → Find more, in Settings: the packs from Open VSX (see snippets.css). */
+
+/* Find more (settings/SnippetPacks.tsx): the packs installed, the search, its results, and a look inside one. */
+.snip-head.snip-sub {
+  margin: 18px 0 8px;
+  min-height: 1.9em;
+}
+.snip-sub h3 {
+  margin: 0;
+  font-size: 1em;
+}
+.snip-sub .set-note .link-btn {
+  margin-left: 4px;
+}
+.snip-pack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: calc(10px * var(--pad)) 16px;
+}
+.snip-pack.off .snip-what > span:first-child {
+  color: var(--muted);
+}
+.snip-pack .snip-what small {
+  white-space: nowrap;
+}
+.snip-pack .snip-what > span small {
+  font-size: 0.86em;
+  color: var(--muted);
+  font-weight: 400;
+}
+.snip-pack.find {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.snip-pack.find:hover {
+  background: var(--hover);
+}
+.snip-pack.find.on {
+  background: var(--accent-soft);
+}
+.snip-pack .snip-acts {
+  gap: 10px;
+}
+.snip-pack .snip-desc {
+  color: var(--ink);
+  opacity: 0.8;
+}
+.snip-star {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.13em;
+  color: var(--muted);
+}
+.snip-look {
+  display: grid;
+  gap: 10px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--field);
+}
+.snip-look p {
+  margin: 0;
+}
+.snip-look .warn {
+  color: var(--warn);
+}
+.snip-sample {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 11em;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.snip-sample > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 9px 2px 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.86em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snip-sample > span.muted {
+  border: 0;
+  background: none;
+  padding-left: 4px;
+}
+.snip-sample code {
+  flex: none;
+}
+.snip-look-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.snip-look-foot .fill {
+  flex: 1;
+}
+.snip-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}
+.snip-ideas .link-btn {
+  font-size: inherit;
+}

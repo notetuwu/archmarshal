@@ -10,13 +10,13 @@ A review on 2026-12-16 of what guests may change and of links for apps closed mo
 ## What's exposed, and to whom
 
 - **The share server** (`server/share/listen.ts`) listens on `127.0.0.1` only. From outside it's reached through
-  Tailscale Funnel on **port 8443** (`server/share/funnel.ts`), with Tailscale's certificate. Anyone on the internet
+  Tailscale Funnel on **port 8443** (`server/share/funnel/`), with Tailscale's certificate. Anyone on the internet
   can reach it; the address is public (certificate transparency logs list `*.ts.net` names).
 - **Archmarshal itself** (chats, settings, terminals, models, the owner's Drive API) stays on 443 behind
   `tailscale serve`, **tailnet only**. Funnel is never switched on there, and taking sharing down removes only 8443
   (`funnel --https=8443 off`, never `funnel reset`). `tests/drive-share-mail.test.ts`.
 - **On the tailnet, only a paired phone gets in.** A request counts as this computer's own only when its `Host` is local
-  *and* no proxy passed it on (`isLocalHost` in `server/remote.ts`: Tailscale adds `X-Forwarded-For` to every request).
+  *and* no proxy passed it on (`isLocalHost` in `server/remote/`: Tailscale adds `X-Forwarded-For` to every request).
   The `Host` alone is whatever the visitor writes: until the second review, any device of the tailnet could say
   `localhost` and have everything, terminals included. `tests/remote.test.ts`.
 - **While developing** (`npm run dev`), 443 leads to Vite, which hands out this folder's files to any device of the
@@ -251,7 +251,7 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
 
 Guests can upload files that are later previewed or thumbnailed.
 
-- Previews (`server/drive/preview.ts`) read at most 16 KB of text; office files and zips go through a small zip reader
+- Previews (`server/drive/preview/`) read at most 16 KB of text; office files and zips go through a small zip reader
   of its own: each part at most 8 MB unpacked, at most 5000 directory entries, only the first 512 KB of a part looked at,
   in **one pass forward**. No pattern there may look for a closing `>` from every `<`: that took 78 seconds on a file of
   790 bytes. **holes** ("keep it busy with a crafted document")

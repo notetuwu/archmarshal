@@ -1,6 +1,6 @@
 // Where a model server is, from its address: on this computer, on the person's own network (another computer of theirs:
 // a Raspberry Pi, a desktop with a graphics card, a machine reached over Tailscale), or online (a service on the
-// internet). Used by the server (server/ai.ts) to decide what a model may be sent and how long to wait for it, and by the
+// internet). Used by the server (server/ai/) to decide what a model may be sent and how long to wait for it, and by the
 // page to put a server in the right list. docs/models-on-other-computers.md says how to set one up.
 
 /** "here": this computer. "network": another computer of the person's (Archmarshal never starts it; it's used when it

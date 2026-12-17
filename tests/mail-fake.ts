@@ -1,6 +1,6 @@
 // A stand-in for Gmail, for tests only: a small mailbox in memory with a few dozen made-up emails (purchases from
 // Steam this year and last, newsletters, a conversation, a booking and an invoice with files), answering the same
-// requests server/google.ts sends Gmail's API. It's loaded only when the server is started with MAIL_FAKE=1 (google.ts
+// requests server/google/ sends Gmail's API. It's loaded only when the server is started with MAIL_FAKE=1 (google.ts
 // imports it by its path then); the normal start never loads it. Nothing leaves this computer: sending only adds the
 // email to the box and to `sentLog`.
 export const FAKE_ACCOUNT = "you@example.com";

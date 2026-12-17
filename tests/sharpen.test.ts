@@ -1,4 +1,4 @@
-// What Sharpen reads before it rewrites a message (server/sharpen.ts): the project's CLAUDE.md and AGENTS.md, its top,
+// What Sharpen reads before it rewrites a message (server/sharpen/): the project's CLAUDE.md and AGENTS.md, its top,
 // the projects and folders beside them that the message names, and the paths it names; and how the brief is finished.
 // No model is asked. Everything is under a new folder in the system's temp folder, removed at the end.
 // Run: npx tsx tests/sharpen.test.ts

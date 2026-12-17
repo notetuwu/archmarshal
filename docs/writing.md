@@ -231,7 +231,7 @@ The contract is [i18n.md](i18n.md); in short:
 Text that a model reads, not a person:
 
 - system prompts, tool names, tool descriptions and parameter descriptions in `server/`;
-- the `about` texts in `shared/own-settings.ts`, written for the model;
+- the `about` texts in `shared/own-settings/`, written for the model;
 - what a turn tells the model of where the person is (`src/appViews.ts`, `setOverlays`, and Mail's lines like "Mail's list shows what the search … finds");
 - manner presets' instructions to the model in `shared/manner.ts` (their names and the sample lines people hear are user-facing);
 - log lines, `talkLog` reasons, code comments, test names, commit messages.

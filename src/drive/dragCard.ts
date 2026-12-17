@@ -1,4 +1,4 @@
-// What's seen of files being dragged in Drive (Files.tsx), as Google Drive shows it: a card with the icon and name of the
+// What's seen of files being dragged in Drive (Files/), as Google Drive shows it: a card with the icon and name of the
 // one taken hold of, and how many go with it, follows the pointer a little behind; the others fly into it as the drag
 // begins. Dropped on a folder it sinks into that folder, whose icon answers; let go anywhere else it goes back to where
 // it came from. The drag itself is the browser's (so what can be dropped where stays its business): this only stands

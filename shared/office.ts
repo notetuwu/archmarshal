@@ -1,10 +1,10 @@
-// A project's office (its tab in the code view's side bar, src/projects/Office.tsx): its chats as people at their
+// A project's office (its tab in the code view's side bar, src/projects/Office/): its chats as people at their
 // desks. The chats the person started themselves are its board, at the top; the ones other chats started are the agents,
 // below. Those share one open office (the page calls it the sweatshop), until the person divides it into rooms of their own:
 // each with a name, a look (what hangs on its walls and stands in it), a colour, and the words that say which chats
 // sit there. Kept with the project (Project.office); the rooms can be suggested by a model (server/office.ts).
 
-/** What a room looks like: its wall, its furniture, what's on its screens (src/projects/office-art.ts draws them). */
+/** What a room looks like: its wall, its furniture, what's on its screens (src/projects/office-art/ draws them). */
 export const ROOM_KINDS = [
   "general",
   "code",

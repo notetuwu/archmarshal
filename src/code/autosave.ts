@@ -1,6 +1,6 @@
 // How and when files are saved in the code view (Settings → Code editor → Saving): by hand (Ctrl+S), by itself a
 // moment after typing stops, or when the keyboard leaves the file or the window; and whether a file is formatted as
-// it's saved (ext/format.ts). Remembered in the browser.
+// it's saved (ext/format/). Remembered in the browser.
 import { useSyncExternalStore } from "react";
 import { kept } from "./files";
 

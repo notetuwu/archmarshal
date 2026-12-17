@@ -2,34 +2,14 @@
 // project's other chats) and a tile's list of its tabs when its strip can't show them all. The kit's .menu, floating
 // over the page under the button that opened it (so a narrow tile never cuts it), kept inside the window. A find field
 // when there are more than 8; the arrows move, Enter takes, Escape or a click elsewhere closes.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
+import type { ChatEntry, ChatGroup, MenuFoot } from "./chat-menu-types";
+import { useMenuPlace } from "./useMenuPlace";
 
-/** A chat (or the Overview) in the menu: what it's doing, its title, a quiet word at the right (its state when it isn't
- *  idle, else when it last did something); `front`: the one in front, ticked; `kind`: what the word says, for its colour. */
-export interface ChatEntry {
-  key: string;
-  title: string;
-  mark: ReactNode;
-  hint: string;
-  hintTitle?: string;
-  kind?: string;
-  front?: boolean;
-}
-export interface ChatGroup {
-  name: string;
-  note?: string;
-  entries: ChatEntry[];
-  /** How many are listed before the find field is needed. */ cap?: number;
-}
-export interface MenuFoot {
-  icon: ReactNode;
-  label: string;
-  title?: string;
-  run: () => void;
-}
+export type { ChatEntry, ChatGroup, MenuFoot } from "./chat-menu-types";
 
 export function ChatMenu({
   anchor,
@@ -86,40 +66,7 @@ export function ChatMenu({
     }
   };
 
-  useEffect(() => {
-    const away = (ev: Event) => {
-      const t = ev.target as Node;
-      if (!el.current?.contains(t) && !anchor.contains(t)) close.current();
-    };
-    const gone = () => close.current();
-    document.addEventListener("mousedown", away, true);
-    window.addEventListener("blur", gone);
-    window.addEventListener("resize", gone);
-    return () => {
-      document.removeEventListener("mousedown", away, true);
-      window.removeEventListener("blur", gone);
-      window.removeEventListener("resize", gone);
-    };
-  }, [anchor]);
-  // Under the button (or over it, when there's more room there), inside the window whatever its size.
-  useLayoutEffect(() => {
-    const m = el.current;
-    if (!m) return;
-    const r = anchor.getBoundingClientRect(),
-      w = m.offsetWidth,
-      below = window.innerHeight - r.bottom,
-      upward = below < 220 && r.top > below;
-    const room = Math.max(upward ? r.top - 14 : below - 14, 140);
-    m.style.setProperty("--menu-room", `${room}px`);
-    const x = Math.max(6, Math.min(right ? r.right - w : r.left, window.innerWidth - w - 6));
-    m.style.left = `${x}px`;
-    if (upward) {
-      m.style.top = "";
-      m.style.bottom = `${window.innerHeight - r.top + 6}px`;
-    } else m.style.top = `${r.bottom + 6}px`;
-    m.style.visibility = "visible";
-    (m.querySelector<HTMLElement>(".menu-find") || m).focus({ preventScroll: true });
-  }, [anchor, right]);
+  useMenuPlace(el, anchor, right, close);
   useEffect(() => {
     list.current?.querySelector(".menu-item.at")?.scrollIntoView({ block: "nearest" });
   }, [atNow, find]);

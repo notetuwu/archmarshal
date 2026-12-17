@@ -1,4 +1,4 @@
-// What a start of Strata's says it's downloading (server/strata.ts, downloadNow): never what another, cancelled download
+// What a start of Strata's says it's downloading (server/strata/, downloadNow): never what another, cancelled download
 // left behind. Run: npx tsx --test tests/strata-download.test.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -1,6 +1,6 @@
 // Settings → Language servers: what makes the code editor understand a kind of file (completion, problems as you
 // type, go to definition, rename). Those that are a download are installed here (or from the editor's status bar);
-// the others are programs of the person's own, found on the PATH. server/code/editor.ts does the work.
+// the others are programs of the person's own, found on the PATH. server/code/editor/ does the work.
 import { askConfirm } from "./Ask";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Download, LoaderCircle, RefreshCw, Trash2, TriangleAlert } from "lucide-react";

@@ -1,4 +1,4 @@
-// Selecting by drawing a box over the file list (Files.tsx), as Windows' Explorer has it: pressed on empty space, or on a
+// Selecting by drawing a box over the file list (Files/), as Windows' Explorer has it: pressed on empty space, or on a
 // row beside its icon and name, and dragged, everything the box touches is selected. With Ctrl what it touches is
 // switched (in or out of what was selected), with Shift it's added. Near the list's upper or lower edge, or past it, the
 // list scrolls along. Escape gives the selection back as it was. A thing's icon and name, and a thing already

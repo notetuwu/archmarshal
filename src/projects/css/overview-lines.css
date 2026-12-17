@@ -1,0 +1,81 @@
+/* The Overview's lines of chats, and how they read in a narrow tile. */
+
+/* A chat's line: its actions come in place of its time under the pointer (and with the keyboard). */
+.pj-ov-line {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.pj-ov-line > .pj-over-chat {
+  flex: 1;
+}
+.pj-ov-line .pj-over-main small > span {
+  min-width: 0;
+}
+.pj-ov-line .pj-over-main .pj-rename {
+  max-width: 100%;
+}
+.pj-ov-said {
+  color: var(--muted);
+}
+.pj-ov-acts {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  translate: 0 -50%;
+  display: none;
+  gap: 2px;
+  padding-left: 8px;
+  background: var(--hover);
+  border-radius: var(--radius);
+}
+.pj-ov-line:hover .pj-ov-acts,
+.pj-ov-line:focus-within .pj-ov-acts {
+  display: flex;
+}
+.pj-ov-line:hover > .pj-over-chat .row-time,
+.pj-ov-line:focus-within > .pj-over-chat .row-time {
+  visibility: hidden;
+}
+.pj-ov-line:hover > .pj-over-chat {
+  background: var(--hover);
+}
+.pj-ov-acts .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+.pj-ov-helpers {
+  display: grid;
+  padding: 0 0 4px 22px;
+}
+.pj-ov-line.helper > .pj-over-chat {
+  padding-top: calc(4px * var(--pad));
+  padding-bottom: calc(4px * var(--pad));
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.pj-ov-line.helper:hover > .pj-over-chat {
+  color: var(--ink);
+}
+.pj-ov-line.helper .pj-over-main b {
+  font-weight: 500;
+}
+.pj-ov-line.helper .pj-ov-acts {
+  background: var(--hover);
+}
+
+@container (max-width: 460px) {
+  .pj-ov-facts {
+    gap: 3px 10px;
+  }
+  .pj-ov-find {
+    flex: 1 1 100%;
+    order: 3;
+  }
+  .pj-ov-helpers {
+    padding-left: 12px;
+  }
+}
+.pj-ov-line.naming > .pj-over-chat {
+  cursor: default;
+}

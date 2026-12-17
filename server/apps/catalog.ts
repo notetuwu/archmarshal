@@ -149,7 +149,7 @@ async function view() {
   });
 }
 
-/** For a chat's own tools (server/own/apps.ts): the catalog as Settings shows it, one entry whole (its commands, to
+/** For a chat's own tools (server/own/apps/): the catalog as Settings shows it, one entry whole (its commands, to
  *  name them when the person is asked), and an install begun as the Install button begins it. */
 export const catalogView = view;
 export const catalogEntry = (id: string) => CATALOG.find((a) => a.id === id) || null;

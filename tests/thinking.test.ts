@@ -1,5 +1,5 @@
-// How much a model thinks, as it reaches the model's server (server/ai.ts, server/code/harness.ts), and deep research in
-// a code chat (server/code/mcp.ts, server/research.ts): its notes go to the chat's model, once. With stand-ins for the
+// How much a model thinks, as it reaches the model's server (server/ai/, server/code/harness/), and deep research in
+// a code chat (server/code/mcp/, server/research/): its notes go to the chat's model, once. With stand-ins for the
 // models, the search and the web. Run: npx tsx --test tests/thinking.test.ts
 import assert from "node:assert/strict";
 import fs from "node:fs";

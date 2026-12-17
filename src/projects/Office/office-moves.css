@@ -1,0 +1,144 @@
+/* What moves in the office's pictures: the pixel art's two frames, and the neon look's steps (see office-floor.css). */
+
+/* The pixel art (office-pixel.ts): on the bar's own colour, each cell a whole number of screen pixels. Two frames of a
+   thing take turns. */
+.of.pixel .of-floor {
+  background: var(--sidebar);
+}
+.of.pixel .of-away {
+  color: var(--muted);
+}
+.ox-room {
+  max-width: 100%;
+  margin: 0 auto;
+}
+.of-room.ox-room .ox-text {
+  font-weight: 600;
+  fill: #efe6d2;
+}
+.ox-f1 {
+  animation: ox-first 0.7s steps(1) infinite;
+}
+.ox-f2 {
+  animation: ox-second 0.7s steps(1) infinite;
+}
+.ox-hop {
+  animation: ox-hop 2s steps(1) infinite;
+}
+@keyframes ox-first {
+  50% {
+    visibility: hidden;
+  }
+}
+@keyframes ox-second {
+  0% {
+    visibility: hidden;
+  }
+  50% {
+    visibility: visible;
+  }
+}
+@keyframes ox-hop {
+  70% {
+    transform: translateY(-1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ox-f2 {
+    visibility: hidden;
+  }
+}
+
+/* What moves in the neon look, in steps. */
+.of-typeL {
+  animation: of-type 0.42s steps(1) infinite;
+}
+.of-typeR {
+  animation: of-type 0.42s steps(1) -0.21s infinite;
+}
+.of-nod {
+  animation: of-nod 3.4s steps(1) infinite;
+}
+.of-draw {
+  transform-box: fill-box;
+  transform-origin: left;
+  animation: of-draw 4.8s steps(8) infinite;
+}
+.of-grow {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: of-grow 4.8s steps(6) infinite;
+}
+.of-wave {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: of-wave 1s steps(4) infinite alternate;
+}
+.of-float {
+  animation: of-float 2.4s steps(2) infinite alternate;
+}
+.of-led {
+  animation: of-led 2.2s steps(1) infinite;
+}
+.of-hop {
+  animation: of-hop 1.2s steps(1) infinite;
+}
+@keyframes of-type {
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+@keyframes of-nod {
+  46% {
+    transform: translateY(1px);
+  }
+  58% {
+    transform: none;
+  }
+}
+@keyframes of-draw {
+  0% {
+    transform: scaleX(0.12);
+  }
+  60%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes of-grow {
+  0% {
+    transform: scaleY(0.3);
+  }
+  50%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes of-wave {
+  from {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes of-float {
+  to {
+    transform: translateY(-1.5px);
+  }
+}
+@keyframes of-led {
+  55% {
+    opacity: 0.25;
+  }
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes of-hop {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-room * {
+    animation: none !important;
+  }
+}

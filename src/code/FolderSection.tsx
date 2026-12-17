@@ -10,7 +10,7 @@ import { ChevronRight } from "lucide-react";
 import type { GitCommit, GitState, WatchEvent } from "../../shared/code";
 import { FileTree, useFileIndex, useTree, type GitMark } from "./FileTree";
 import { getGit, kept, parentsOf, watchUrl } from "./files";
-import { GitPanels } from "./GitPanels";
+import { GitPanels } from "./git";
 
 export interface ExtraRoot {
   path: string;

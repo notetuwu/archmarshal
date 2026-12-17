@@ -1,4 +1,4 @@
-// What the editor's parts (the files beside this one) share with the editor itself (../cm.ts).
+// What the editor's parts (the files beside this one) share with the editor itself (../cm/).
 import { Facet } from "@codemirror/state";
 
 /** Which file a state is of, as the code view names it ("src/app.ts"; "" for none). */

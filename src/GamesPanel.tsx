@@ -1,10 +1,11 @@
-// Settings → Local models → Game mode (server/games.ts): the switch, what it's doing now, the programs that count as
+// Settings → Local models → Game mode (server/games/): the switch, what it's doing now, the programs that count as
 // games besides the ones Steam and Windows know, and the ones that never do.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, Joystick, LoaderCircle, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Joystick, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, post, put } from "./api";
 import type { SettingsView } from "../shared/types";
+import { GamesPick } from "./GamesPick";
 
 export interface GamesNow {
   supported: boolean;
@@ -46,9 +47,6 @@ export function GamesPanel({
   const { t } = useTranslation("settings");
   const [now, look] = useGames();
   const [typed, setTyped] = useState("");
-  const [open, setOpen] = useState(false),
-    [programs, setPrograms] = useState<{ name: string; path: string }[] | null>(null);
-  const wrap = useRef<HTMLDivElement>(null);
   const save = (patch: Partial<Games>) =>
     put<SettingsView>("/api/settings", { games: patch }).then(
       (s) => {
@@ -63,32 +61,9 @@ export function GamesPanel({
     const at = p.trim().replace(/^"|"$/g, "");
     if (at) void save({ extra: [...without(games.extra, at), at], not: without(games.not, at) });
     setTyped("");
-    setOpen(false);
   };
   const never = (p: string) =>
     void save({ not: [...without(games.not, p), p], extra: without(games.extra, p) }).then(look);
-  useEffect(() => {
-    if (!open) return;
-    setPrograms(null);
-    api<{ name: string; path: string }[]>("/api/games/running").then(setPrograms, () => setPrograms([]));
-    const away = (e: Event) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
-  const fresh = programs?.filter((p) => !games.extra.some((x) => x.toLowerCase() === p.path.toLowerCase()));
   const list = (items: string[], from: "extra" | "not") => (
     <div className="rows">
       {items.map((p) => (
@@ -191,35 +166,7 @@ export function GamesPanel({
               <button className="btn" disabled={!typed.trim()} onClick={() => add(typed)}>
                 {t("gameMode.add")}
               </button>
-              <div className="menu-wrap" ref={wrap}>
-                <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                  {t("gameMode.pick")} <ChevronDown />
-                </button>
-                {open && (
-                  <div className="menu up games-menu" role="menu">
-                    {!fresh ? (
-                      <span className="menu-head">
-                        <LoaderCircle className="spin" />
-                      </span>
-                    ) : fresh.length ? (
-                      fresh.map((p) => (
-                        <button
-                          key={p.path}
-                          type="button"
-                          role="menuitem"
-                          className="menu-item"
-                          title={p.path}
-                          onClick={() => add(p.path)}
-                        >
-                          <span>{p.name}</span>
-                        </button>
-                      ))
-                    ) : (
-                      <span className="menu-head">{t("gameMode.pickNone")}</span>
-                    )}
-                  </div>
-                )}
-              </div>
+              <GamesPick extra={games.extra} onAdd={add} />
             </div>
           </div>
           {games.not.length > 0 && (

@@ -5,7 +5,7 @@
 //      address this tab had). It is kept in step with the place as the person moves (replaceState: no history entries).
 //   2. This tab's own memory (sessionStorage): what it showed last. Only a reload (or a duplicated or restored tab) has
 //      it; a new tab or window starts without. So F5 stays where it was, also on a new chat, which has no address.
-//   3. Settings → Start page (the server's settings, shared/types.ts StartSettings): a new chat, where I left off
+//   3. Settings → Start page (the server's settings, shared/types/ StartSettings): a new chat, where I left off
 //      (this browser's memory, localStorage), a project, or an app.
 import i18n from "i18next";
 import type { StartSettings } from "../shared/types";

@@ -1,11 +1,11 @@
-// The person's OK for one of Archmarshal's own tools (tools.ts), where it waits in the server. Kept apart from the
+// The person's OK for one of Archmarshal's own tools (tools/), where it waits in the server. Kept apart from the
 // registry, with nothing imported, so the harness and the chat can reach it without pulling the tools in.
 //
 // - A plain chat: the tool's part is "asking" and the turn waits here until POST /api/code/approve (the same route as
 //   code mode's steps: harness.approve hands on what isn't its own) says yes or no, or the turn is stopped.
 // - A code chat: the harness's own asking step is used (harness.askStep); nothing of it is here.
 // - The conversation's conductor: nothing waits; what it would do is kept here as `proposed`, it asks aloud, and the
-//   person's answer in a later message of theirs settles it (tools.ts, confirm_change).
+//   person's answer in a later message of theirs settles it (tools/, confirm_change).
 import type { Made } from "../../shared/types";
 
 const waiting = new Map<string, (yes: boolean) => void>();

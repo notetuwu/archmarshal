@@ -1,4 +1,4 @@
-// Text made sayable before the voice reads it (shared/sayable.ts): numbers, dates, money and the rest as words, in
+// Text made sayable before the voice reads it (shared/sayable/): numbers, dates, money and the rest as words, in
 // English and German; where sentences end; which language a sentence is in; how long a written word lasts when said.
 // Run: npx tsx tests/sayable.test.ts
 import {
@@ -53,7 +53,7 @@ const SAID: [Lang, string, string][] = [
   ],
   [
     "en",
-    "The file src/voice/speak.ts has 301 lines.",
+    "The file src/voice/speak/ has 301 lines.",
     "The file speak dot T S in source voice has three hundred one lines.",
   ],
   ["en", "2026-12-13", "December thirteenth, twenty twenty-six"],
@@ -179,7 +179,7 @@ const SAID: [Lang, string, string][] = [
   ],
   [
     "de",
-    "Die Datei src/voice/speak.ts hat 301 Zeilen.",
+    "Die Datei src/voice/speak/ hat 301 Zeilen.",
     "Die Datei speak Punkt T S in source voice hat dreihundert eins Zeilen.",
   ],
   [

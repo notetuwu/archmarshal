@@ -1,4 +1,4 @@
-// Game mode (server/games.ts): what leaves the graphics card and when it comes back, with a stand-in for the models;
+// Game mode (server/games/): what leaves the graphics card and when it comes back, with a stand-in for the models;
 // and on Windows the real look at the running programs. Run: npx tsx --test tests/games.test.ts
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

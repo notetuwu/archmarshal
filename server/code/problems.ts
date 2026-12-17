@@ -1,6 +1,6 @@
-// The Problems tab of the code view's side bar (src/code/side/ProblemsPanel.tsx), from the server's side: which of a
+// The Problems tab of the code view's side bar (src/code/side/ProblemsPanel/), from the server's side: which of a
 // folder's files a language server could be asked about. The problems themselves come from the language servers,
-// through the page (src/code/lsp.ts); this only lists the files, as the To-dos tab's reading does (what git ignores
+// through the page (src/code/lsp/); this only lists the files, as the To-dos tab's reading does (what git ignores
 // and the folders that hold what was fetched or built are left out).
 //
 //   GET /api/code/x/problems/files?root=&exts=ts,tsx,py   → {files: string[], more}: the files with those extensions

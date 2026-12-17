@@ -1,65 +1,24 @@
 // Guests' uploads, written by Archmarshal's own process: the one that answers the internet (front.ts) can write nothing
-// anywhere, it hands over what arrives piece by piece (desk.ts). Everything that limits an upload is kept here.
+// anywhere, it hands over what arrives piece by piece (desk/). Everything that limits an upload is kept here.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { PathError, segments, uniqueName } from "../drive/safe";
+import { PathError, segments } from "../drive/safe";
 import { LIMITS } from "./limits";
 import { refusedName } from "./upload-names";
+import { newFile, sentToday } from "./upload-usage";
+export { countFolder, resetUploads, uploadUsage } from "./upload-usage";
 
 /** A file at most: 2 GB (an upload is refused before or as it goes past this). */
 export const MAX_UPLOAD = 2 * 1024 * 1024 * 1024;
 const no = (status: number, message: string) => Object.assign(new Error(message), { status });
 const HALF = "The upload stopped half-way.";
 
-// Uploads: how many a guest has under way, and what they've put in over the last day (limits.ts).
-const DAY = 86_400_000;
+// Uploads: how many a guest has under way (what they've put in over the last day: upload-usage.ts).
 const busy = new Map<string, number>();
-const sent = new Map<string, { at: number; bytes: number }[]>();
 /** Bytes announced by uploads under way and not written yet, everyone's: room on the disk that is spoken for. */
 let coming = 0;
-/** What each guest has uploaded over the last day (Settings → Sharing shows it). */
-export function uploadUsage(): Record<string, { files: number; bytes: number }> {
-  const out: Record<string, { files: number; bytes: number }> = {};
-  for (const who of [...sent.keys()]) {
-    const list = sentToday(who);
-    if (list.length) out[who] = { files: list.length, bytes: list.reduce((n, x) => n + x.bytes, 0) };
-  }
-  return out;
-}
-/** The owner lets a guest upload a full day's worth again (Settings → Sharing). */
-export function resetUploads(who: string): void {
-  sent.delete(who);
-}
-const sentToday = (who: string) => {
-  const now = Date.now(),
-    list = (sent.get(who) || []).filter((x) => now - x.at < DAY);
-  sent.set(who, list);
-  return list;
-};
-
-/** A folder a guest makes counts as one of their files for the day. */
-export function countFolder(who: string): void {
-  const today = sentToday(who);
-  if (today.length >= LIMITS.uploadFilesPerDay)
-    throw no(429, "That's as much as can be added today. Try again tomorrow.");
-  today.push({ at: Date.now(), bytes: 0 });
-}
-
-/** A new file in `dir` under `name` or the first free name like it, opened for writing: never a file that was there,
- *  even when two ask for the same name at once. */
-async function newFile(dir: string, name: string): Promise<{ target: string; fh: fsp.FileHandle }> {
-  for (let i = 0; i < 100; i++) {
-    const target = path.join(dir, uniqueName(dir, name));
-    try {
-      return { target, fh: await fsp.open(target, "wx") };
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw no(403, "That file can't be saved here.");
-    }
-  }
-  throw no(409, "That name is taken.");
-}
 
 /** One upload under way. `still`: whether its guest may (still) add files there, asked again every few seconds. */
 interface Upload {
@@ -134,7 +93,7 @@ export async function beginUpload(
   coming += declared;
   let made: { target: string; fh: fsp.FileHandle };
   // (`into`: a new file of the caller's at that exact place, a new version being written before it takes the old one's
-  // place, desk.ts. Never over anything there either.)
+  // place, desk/. Never over anything there either.)
   try {
     made = opts.into
       ? {

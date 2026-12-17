@@ -1,4 +1,4 @@
-// What the code editor's own server part says (server/code/editor.ts): the language servers that make the editor
+// What the code editor's own server part says (server/code/editor/): the language servers that make the editor
 // understand code (completion, errors, go to definition), and the keyboard shortcuts the person changed.
 
 /** One language server: where it comes from, and whether it's here. */

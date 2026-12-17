@@ -1,0 +1,148 @@
+/* The Overview under its message box: where you left off (cards), and where a chat stands in a word. */
+
+/* Under the message box. */
+.pj-ov {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  margin-top: 10px;
+  text-align: left;
+}
+.pj-ov-sec {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.pj-ov-sec h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 2px;
+  font-size: 0.74em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.pj-ov-sec h2 span {
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+.pj-ov-empty {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.pj-ov-empty.small {
+  margin: 0 2px;
+  font-size: 0.88em;
+}
+.pj-ov > .pj-ov-empty:first-child {
+  margin-top: 6px;
+  text-align: center;
+}
+
+/* Pick up where you left off: a card per chat, side by side when there's room. */
+.pj-ov-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17em), 1fr));
+  gap: 8px;
+}
+.pj-ov-card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: calc(10px * var(--pad)) 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pj-ov-card:hover {
+  background: var(--hover);
+}
+.pj-ov-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pj-ov-card.waiting,
+.pj-ov-card.error,
+.pj-ov-card.cut {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+}
+.pj-ov-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pj-ov-card-top .row-mark:empty {
+  display: none;
+}
+.pj-ov-card-top b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.95em;
+}
+.pj-ov-card > .pj-ov-state {
+  font-size: 0.82em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pj-ov-card-said {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-height: 2.8em;
+  color: var(--muted);
+  font-size: 0.86em;
+  line-height: 1.4;
+}
+.pj-ov-card-said i {
+  font-style: normal;
+  color: var(--ink);
+  opacity: 0.8;
+}
+.pj-ov-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.78em;
+}
+.pj-ov-card-foot span {
+  white-space: nowrap;
+}
+
+/* Where a chat stands, in a word. */
+.pj-ov-state {
+  color: var(--muted);
+  font-weight: 600;
+}
+.pj-ov-state.working,
+.pj-ov-state.new {
+  color: var(--accent);
+}
+.pj-ov-state.waiting,
+.pj-ov-state.cut {
+  color: color-mix(in srgb, var(--warn) 80%, var(--ink));
+}
+.pj-ov-state.error {
+  color: var(--pj-error);
+}
+.pj-ov-state.done,
+.pj-ov-state.empty {
+  font-weight: 500;
+}

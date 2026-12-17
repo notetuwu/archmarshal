@@ -1,4 +1,4 @@
-// Where a chat may make a project (server/own/where.ts), and the project tools with their asking (server/own/tools.ts),
+// Where a chat may make a project (server/own/where.ts), and the project tools with their asking (server/own/tools/),
 // without a model: the functions are called with what a model might send. Run: npx tsx tests/own-projects.test.ts
 // Everything it makes is under a new folder in the system's temp folder (or OWN_TEST_DIR), removed again at the end.
 import fs from "node:fs";

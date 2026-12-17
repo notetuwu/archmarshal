@@ -1,4 +1,4 @@
-/* ---- Cards: what an app's tool shows in a chat (the Card of shared/protocol.ts) ---- */
+/* ---- Cards: what an app's tool shows in a chat (the Card of shared/protocol/) ---- */
 .card {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);

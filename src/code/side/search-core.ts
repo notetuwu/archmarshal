@@ -1,4 +1,4 @@
-// What the Search tab (SearchPanel.tsx) and the server's search (server/code/search.ts) agree on: what a search asks,
+// What the Search tab (SearchPanel/) and the server's search (server/code/search.ts) agree on: what a search asks,
 // what comes back, how the pattern is made, and how matches are replaced in a text. The server finds; replacing is
 // done here, on the text of the editor (an open file) or of the disk (the rest), for exactly the matches that were
 // listed: one that isn't there anymore, because the file changed since, is left alone and counted.

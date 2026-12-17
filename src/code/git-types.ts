@@ -1,6 +1,6 @@
-// What the Source control tab and server/code/gitdo.ts say to each other (the server imports these as types only),
+// What the Source control tab and server/code/gitdo/ say to each other (the server imports these as types only),
 // and the page's calls to it. The older reading endpoints (git state, a file's history, a commit's files) are in
-// shared/code.ts and server/code/workspace.ts.
+// shared/code.ts and server/code/workspace/.
 import { api, post } from "../api";
 
 /** A changed file, as VS Code's lists show it. `x`: how it differs, as a letter: M changed, A added (staged), D

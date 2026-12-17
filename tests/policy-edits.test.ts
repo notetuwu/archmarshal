@@ -1,4 +1,4 @@
-// What "Edit automatically" lets through unasked, and what it asks (server/code/policy.ts, `attended`). The person is
+// What "Edit automatically" lets through unasked, and what it asks (server/code/policy/, `attended`). The person is
 // at the chat and it works in the project's own folder: only what's risky is asked.
 // Run: npx tsx tests/policy-edits.test.ts
 import path from "node:path";

@@ -1,5 +1,5 @@
 // What's too private to hand out: the disk the system is on, which is never a drive (Drive's store.ts), and the files
-// and folders programs keep sign-ins in, which no guest gets whatever is shared (server/share/store.ts's neverShared).
+// and folders programs keep sign-ins in, which no guest gets whatever is shared (server/share/store/'s neverShared).
 // It can't know every private folder: the share dialog says so too.
 import fs from "node:fs";
 import os from "node:os";

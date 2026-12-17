@@ -1,9 +1,9 @@
-// Where the person is in Archmarshal, in words for the model of a turn (server/chat.ts): which chat, project, app,
+// Where the person is in Archmarshal, in words for the model of a turn (server/chat/): which chat, project, app,
 // Mail, Search, Settings over it, the terminal; and where they were before a chat last took them somewhere, so "go
 // back" means something. The page says it with every turn (src/appViews.ts); it is data about the screen, said so.
 import type { Where } from "../shared/types";
 
-/** The screen as a turn says it (server/chat.ts, Screen): only where the person is, and was. */
+/** The screen as a turn says it (server/chat/, Screen): only where the person is, and was. */
 interface Placed {
   where?: Where;
   back?: Where;

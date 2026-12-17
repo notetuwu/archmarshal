@@ -1,0 +1,143 @@
+/* The Overview's files opened last, and the bar over all the chats (find and sort). */
+
+/* The files opened last. */
+.pj-ov-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.pj-ov-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84em;
+  cursor: pointer;
+}
+.pj-ov-file:hover {
+  background: var(--hover);
+}
+.pj-ov-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pj-ov-file .lucide {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.pj-ov-file-name {
+  flex: none;
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pj-ov-file-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  direction: rtl;
+  text-align: left;
+}
+
+/* All chats: a bar to find and sort, then the groups. */
+.pj-ov-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pj-ov-bar h2 {
+  flex: 1 0 auto;
+}
+/* (The find field is the kit's input, as .cs-find and .keys-find draw it: the icon inside at the left, as tall as the
+   Sort button beside it.) */
+.pj-ov-find {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 16em;
+  min-width: 9em;
+  color: var(--muted);
+}
+.pj-ov-find > .lucide {
+  position: absolute;
+  left: 9px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+/* (Its border is the button's, --line-strong: --line hardly shows on --field against the page.) */
+.pj-ov-find input {
+  height: 30px;
+  padding: 0 28px 0 29px;
+  border-color: var(--line-strong);
+  font-size: 0.88em;
+}
+.pj-ov-find input:hover:not(:focus) {
+  border-color: color-mix(in srgb, var(--muted) 45%, var(--line-strong));
+}
+.pj-ov-find .icon-btn {
+  position: absolute;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+}
+.pj-ov-sort {
+  flex: none;
+  position: relative;
+}
+.pj-ov-sort .btn {
+  gap: 6px;
+}
+.pj-ov-sort .btn .lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.pj-ov-sort .menu {
+  width: 200px;
+}
+.pj-ov-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.pj-ov-group + .pj-ov-group {
+  margin-top: 8px;
+}
+.pj-ov-group h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 2px 0;
+  font-size: 0.74em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.pj-ov-group h3 span {
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+.pj-ov-group.needs h3 {
+  color: color-mix(in srgb, var(--warn) 70%, var(--ink));
+}
+.pj-ov-group.needs .pj-over-row {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+}

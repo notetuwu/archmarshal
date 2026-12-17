@@ -1,4 +1,4 @@
-// How the models and settings tools (models.ts, settings.ts) reach the rest of Archmarshal: its own routes (asked over
+// How the models and settings tools (models/, settings/) reach the rest of Archmarshal: its own routes (asked over
 // the loopback, so a route that reads a request body is used as the page uses it), the page of the chat that asks
 // (through its turn's events), the model list, and the local model servers' state. One object, so a test puts stubs
 // in its place (tests/own-settings.test.ts) and nothing of Strata or Ollama is started, stopped or asked.

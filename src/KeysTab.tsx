@@ -1,24 +1,23 @@
-// Settings → Keyboard shortcuts: every command (commands.ts) with its keys, found by name or by key; a click on the
+// Settings → Keyboard shortcuts: every command (commands/) with its keys, found by name or by key; a click on the
 // keys records new ones (two keys one after the other make a two-step shortcut, like Ctrl+K Ctrl+S). Saved as they're
 // changed, on the server, like every setting.
 import { askConfirm } from "./Ask";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pencil, Plus, Search, TriangleAlert, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatList } from "./i18n/format";
 import {
   COMMANDS,
-  comboOf,
   isChanged,
   keysOf,
   label,
   resetAllKeys,
   setKeys,
-  setRecording,
   usedBy,
   useKeysVersion,
   type When,
 } from "./commands";
+import { useKeyRecording } from "./useKeyRecording";
 
 const WHERE: Record<When, string> = {
   global: "keys.where.global",
@@ -30,10 +29,7 @@ export function KeysTab() {
   const { t } = useTranslation("settings");
   useKeysVersion();
   const [query, setQuery] = useState("");
-  /** The command whose keys are being recorded: in place of them (`add`: besides them). */
-  const [rec, setRec] = useState<{ id: string; add: boolean } | null>(null);
-  const [steps, setSteps] = useState<string[]>([]);
-  const done = useRef(0);
+  const { rec, setRec, steps, setSteps } = useKeyRecording();
   const q = query.trim().toLowerCase();
   const rows = useMemo(
     () =>
@@ -47,45 +43,6 @@ export function KeysTab() {
     [q, rec],
   ); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = COMMANDS.some((c) => isChanged(c.id));
-
-  // Recording: the keys pressed are the shortcut (nothing else on the page gets them). Enter keeps what was pressed;
-  // a moment without a key after the first keeps it too, unless a second follows; Escape gives up.
-  useEffect(() => {
-    if (!rec) return;
-    setRecording(true);
-    let got: string[] = [];
-    const keep = () => {
-      if (got.length)
-        setKeys(
-          rec.id,
-          rec.add ? [...keysOf(rec.id).filter((k) => k !== got.join(" ")), got.join(" ")] : [got.join(" ")],
-        );
-      setRec(null);
-      setSteps([]);
-    };
-    const key = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-        setRec(null);
-        setSteps([]);
-        return;
-      }
-      if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.shiftKey && got.length) return keep();
-      const c = comboOf(e);
-      if (!c) return;
-      got = got.length >= 2 ? [c] : [...got, c];
-      setSteps(got);
-      clearTimeout(done.current);
-      done.current = window.setTimeout(keep, got.length === 2 ? 600 : 1600);
-    };
-    addEventListener("keydown", key, true);
-    return () => {
-      removeEventListener("keydown", key, true);
-      setRecording(false);
-      clearTimeout(done.current);
-    };
-  }, [rec]);
 
   return (
     <>

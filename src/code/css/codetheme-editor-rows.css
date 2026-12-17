@@ -1,0 +1,137 @@
+/* The editor of a code theme: the rows of the kinds of code and the editor's colours, each with its colour and
+   style (see codetheme-editor.css). */
+
+.cte-rows {
+  display: grid;
+  gap: 1px;
+  padding: 4px 6px 8px;
+  max-height: 31.5em;
+  overflow: auto;
+}
+.cte-rows .menu-head {
+  padding: 10px 6px 4px;
+}
+.cte-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 3px 4px 3px 8px;
+  border-radius: var(--radius);
+}
+.cte-row.at {
+  background: var(--hover);
+}
+.cte-what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.cte-what b {
+  font-weight: 600;
+  font-size: 0.92em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cte-row.own .cte-what b::after {
+  content: " •";
+  color: var(--accent);
+}
+.cte-what code,
+.cte-what small {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8em;
+}
+.cte-what code {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.cte-colour {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cte-colour input[type="color"] {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.cte-colour input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+.cte-colour input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+.cte-colour input[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 3px;
+}
+.cte-hex {
+  width: 6.6em;
+  height: 26px;
+  padding: 0 7px;
+  font:
+    0.84em ui-monospace,
+    Consolas,
+    monospace;
+  text-transform: uppercase;
+}
+.cte-style,
+.cte-back,
+.cte-gap {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.cte-gap {
+  width: 58px;
+}
+.cte-style .lucide,
+.cte-back .lucide {
+  width: 14px;
+  height: 14px;
+}
+.cte-style.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.cte-back:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+@container (max-width: 720px) {
+  .cte-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cte-sample {
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 900px) {
+  .cte-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cte-sample {
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .cte-rows {
+    max-height: none;
+  }
+}

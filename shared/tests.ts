@@ -1,10 +1,10 @@
-// A project's tests as a step (server/code/tests.ts): the person's own command ("npm test"), run as them in the
+// A project's tests as a step (server/code/tests/): the person's own command ("npm test"), run as them in the
 // project's folder by hand, or in a chat's folder when a code turn of the project ends that changed files. What the
 // server and the page say to each other about it.
 //
 // The command is the person's alone. It is set only by PATCH /api/projects/:id {tests} from a page of this computer
 // (a browser's own request: a local Origin and Sec-Fetch-Site "same-origin"); anything else gets 403, so neither the
-// chats' tools (server/code/mcp.ts, server/own/) nor an app's server can set it. A chat's own tools (server/own/git.ts)
+// chats' tools (server/code/mcp/, server/own/) nor an app's server can set it. A chat's own tools (server/own/git/)
 // may read it and its runs, and run it only after the person said yes to the command, shown to them; none sets it.
 //
 // GET  /api/projects/:id/tests?chat=…   → TestsState: that chat's runs (without their output), the one running now in

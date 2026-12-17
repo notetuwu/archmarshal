@@ -1,0 +1,103 @@
+/* The Search tab's fields: what to find with its switches, what to replace it with, and which files. */
+.srch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* (The gaps leave room for a focused field's 3px ring: it never meets the tabs above, the next field or the buttons.) */
+.srch-fields {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 4px;
+}
+.srch-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.srch-field {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.srch-field > .lucide {
+  position: absolute;
+  left: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.srch-field input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px 0 32px;
+  font-size: 0.88em;
+}
+/* (Room for the three switches, and the X while something is typed.) */
+.srch-field:has(.srch-opts) input {
+  padding-right: 74px;
+}
+.srch-field:has(.srch-opts > :nth-child(4)) input {
+  padding-right: 97px;
+}
+.srch-field.bad input {
+  border-color: color-mix(in srgb, var(--warn) 60%, var(--line));
+}
+/* The switches inside the search field, and Replace all and More beside the replace field: the same buttons, the
+   latter two right under the last two switches. */
+.srch-opts,
+.srch-acts {
+  display: flex;
+  gap: 1px;
+}
+.srch-opts {
+  position: absolute;
+  right: 3px;
+}
+.srch-acts {
+  flex: none;
+  padding-right: 3px;
+}
+.srch-opts .icon-btn,
+.srch-acts .icon-btn {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
+}
+.srch-opts .icon-btn.on,
+.srch-acts .icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* A dot on "more" while its fields are folded away but filled in. */
+.srch-acts .icon-btn > i {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.srch-glob {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.srch-glob > span {
+  padding-left: 2px;
+  font-size: 0.76em;
+  color: var(--muted);
+}
+.srch-glob input {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 0.88em;
+}

@@ -1,4 +1,4 @@
-// Windows: handing an address to the default browser, and closing the app's own window (desktop.ts uses both). Each is
+// Windows: handing an address to the default browser, and closing the app's own window (desktop/ uses both). Each is
 // a small PowerShell script, as only Windows' own calls can bring another program's window forward.
 //   · The browser's own program is started, with the command Windows has registered for it, rather than asking Windows
 //     to open the address (explorer.exe, rundll32 url.dll, Start-Process): on a computer it refused every address at

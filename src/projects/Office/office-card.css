@@ -1,0 +1,131 @@
+/* The office's hover name and the card beside a desk (see office-floor.css). */
+
+/* An employee's name under the pointer, and the card beside the desk. */
+.of-tip,
+.of-card {
+  position: fixed;
+  z-index: 60;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+.of-tip {
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  font-size: 0.86em;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.of-tip b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.of-tip span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.of-card {
+  width: min(310px, calc(100vw - 16px));
+  border-radius: var(--radius-lg);
+}
+.of-card header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 10px 0 14px;
+}
+.of-card h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0 0;
+  font-size: 1em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.of-card-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 14px 0;
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.of-card-state b {
+  display: inline-block;
+  color: var(--ink);
+  font-weight: 600;
+}
+.of-card-state b::first-letter {
+  text-transform: uppercase;
+}
+.of-doing {
+  margin: 10px 14px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.of-last {
+  max-height: 6em;
+  margin: 10px 14px 0;
+  overflow: auto;
+  color: var(--muted);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.of-boss {
+  max-width: calc(100% - 28px);
+  margin: 10px 14px 0;
+  text-align: left;
+}
+.of-role {
+  color: var(--muted);
+  font-size: 0.86em;
+}
+.of-move {
+  max-height: 190px;
+  margin: 10px 8px 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  overflow: auto;
+}
+.of-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.of-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.of-fire-note {
+  margin: 10px 14px 0;
+}
+.of-room-btn {
+  min-width: 0;
+}
+.of-room-btn span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

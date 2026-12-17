@@ -1,22 +1,15 @@
 // Settings → Skills → Browse: the public directory of skills (skills.sh, which lists skills kept in GitHub
 // repositories and counts how often each was installed through it). A search field, a few topics to start from, and
 // the results with their install counts; with nothing typed, the most installed. What a skill says it is for is read
-// from its repository as its row is shown (server/skills.ts).
+// from its repository as its row is shown (server/skills/).
 import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, LoaderCircle, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, post } from "./api";
 import { formatNumber } from "./i18n/format";
 import type { SkillRef } from "./SkillReader";
+import { About, type Listing } from "./SkillAbout";
 
-interface Listing {
-  source: string;
-  skillId: string;
-  name: string;
-  installs: number;
-  installed: boolean;
-  page: string;
-}
 /** Topics to start from: the key of the name on the button, and the word the directory is asked (it matches skill
  *  names, in English). */
 const TOPICS: [string, string][] = [
@@ -32,53 +25,6 @@ const TOPICS: [string, string][] = [
   ["skillsBrowse.topics.research", "research"],
 ];
 const count = (n: number) => formatNumber(n, { notation: "compact", maximumFractionDigits: 1 });
-
-// Descriptions are asked for a few at a time (each makes the server look into a repository), and kept while the page is open.
-const known = new Map<string, string>();
-let running = 0;
-const waiting: (() => void)[] = [];
-function describe(s: Listing): Promise<string> {
-  const key = `${s.source}/${s.skillId}`;
-  if (known.has(key)) return Promise.resolve(known.get(key)!);
-  return new Promise((resolve) => {
-    const go = () => {
-      running++;
-      api<{ description: string }>(
-        `/api/skills/describe?source=${encodeURIComponent(s.source)}&id=${encodeURIComponent(s.skillId)}`,
-      )
-        .then(
-          (d) => d.description,
-          () => "",
-        )
-        .then((text) => {
-          known.set(key, text);
-          resolve(text);
-        })
-        .finally(() => {
-          running--;
-          waiting.shift()?.();
-        });
-    };
-    if (running < 4) go();
-    else waiting.push(go);
-  });
-}
-function About({ s }: { s: Listing }) {
-  const { t } = useTranslation("settings");
-  const [text, setText] = useState<string | null>(known.get(`${s.source}/${s.skillId}`) ?? null);
-  useEffect(() => {
-    let on = true;
-    describe(s).then((t) => {
-      if (on) setText(t);
-    });
-    return () => {
-      on = false;
-    };
-  }, [s]);
-  return (
-    <small title={text || ""}>{text === null ? t("skillsBrowse.describing") : text || t("skills.noDescription")}</small>
-  );
-}
 
 /** `onInstalled`: a skill was got (the list of the ones here is read again). */
 export function SkillsBrowse({

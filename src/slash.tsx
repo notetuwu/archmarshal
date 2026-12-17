@@ -4,45 +4,9 @@
 // them and sent to it as the message.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "./api";
+import { harnessCommands, type HarnessCommand, type SlashCommand } from "./slashCommands";
 
-export interface SlashCommand {
-  name: string;
-  about: string;
-  /** What it takes after its name ("[what to keep]"): then taking it from the list writes the name and waits. */
-  hint?: string;
-  /** Other names it answers to ("new" for "clear"). */
-  also?: string[];
-  group: string;
-  /** Done here, with what stands after the name. Without it the command is the harness's: sent as the message. */
-  run?: (arg: string) => void;
-}
-
-interface HarnessCommand {
-  name: string;
-  about: string;
-  hint?: string;
-  own?: true;
-}
-const kept = new Map<string, Promise<HarnessCommand[]>>();
-/** The harness's commands for a chat in this folder with this model (asked once, the server keeps them a while). */
-const harnessCommands = (folder: string, model: string) => {
-  const key = `${folder}\n${model}`;
-  if (!kept.has(key))
-    kept.set(
-      key,
-      api<{ commands: HarnessCommand[] }>(
-        `/api/code/commands?folder=${encodeURIComponent(folder)}&model=${encodeURIComponent(model)}`,
-      ).then(
-        (r) => r.commands || [],
-        () => {
-          kept.delete(key);
-          return [];
-        },
-      ),
-    );
-  return kept.get(key)!;
-};
+export type { SlashCommand } from "./slashCommands";
 
 const NAME = /^\/([\w:.-]*)$/,
   WHOLE = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/;

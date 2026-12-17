@@ -1,0 +1,37 @@
+// Entries of Settings' search that are neither in SETTINGS nor NEVER (checked by tests/own-settings.test.ts).
+/** Entries of Settings' search that are neither here nor NEVER, with why. */
+export const LEFT_OUT: { index: string; place: string; why: string }[] = [
+  {
+    index: "Usage and limits",
+    place: "Usage and limits",
+    why: "only shows how much is left; nothing to set but the Gemini project (an account's, NEVER)",
+  },
+  {
+    index: "Map data",
+    place: "Map data",
+    why: "downloads of hundreds of GB to a folder the person picks, started on its page",
+  },
+  { index: "SearXNG", place: "Web search", why: "web search is a group of its own (apps, terminals and web search)" },
+  {
+    index: "Apps the chat can use",
+    place: "Apps",
+    why: "the apps are a group of their own; what each may have is NEVER",
+  },
+  { index: "Add or install an app", place: "Apps", why: "the apps are a group of their own" },
+  {
+    index: "Game mode",
+    place: "Local models → Game mode",
+    why: "which programs count as games is a list edited in place, and it decides what may take the graphics card",
+  },
+  {
+    index: "Snippets",
+    place: "Code editor → Snippets",
+    why: "the person's own snippets and packs are lists edited in place, not settings",
+  },
+  {
+    index: "Keyboard shortcuts",
+    place: "Keyboard shortcuts",
+    why: "the keys are the person's to change; the commands and their keys live only in the page",
+  },
+  { index: "Claude Code", place: "Online models", why: "nothing to set; its sign-in is NEVER" },
+];

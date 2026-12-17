@@ -1,10 +1,11 @@
-// Settings → Voice input: which model turns speech into text (server/voice.ts). Nothing of it comes with the app: each
+// Settings → Voice input: which model turns speech into text (server/voice/). Nothing of it comes with the app: each
 // model is a download here, and the first one also brings the engine both run on. The one picked is used; removing the
 // last one removes the engine too.
 import { useEffect, useState } from "react";
 import { Download, LoaderCircle, Trash2, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { formatList, formatNumber } from "./i18n/format";
+import { formatNumber } from "./i18n/format";
+import { NamesToKnow } from "./VoiceNames";
 
 type Model = "whisper" | "parakeet" | "ultra";
 interface Engines {
@@ -162,66 +163,5 @@ export function VoiceSettings({ brand }: { brand: string }) {
       </div>
       <NamesToKnow />
     </>
-  );
-}
-
-/** The names voice input should know (server/voice.ts: written as they sound, they're put right afterwards). */
-function NamesToKnow() {
-  const { t } = useTranslation("voice");
-  const [words, setWords] = useState<string | null>(null),
-    [known, setKnown] = useState<string[]>([]),
-    [note, setNote] = useState("");
-  const take = (j: { words: string[]; known: string[] }) => {
-    setWords(j.words.join(", "));
-    setKnown(j.known);
-  };
-  useEffect(() => {
-    fetch("/api/voice/words")
-      .then((r) => r.json())
-      .then(take, () => setWords(""));
-  }, []);
-  const save = () => {
-    if (words === null) return;
-    const list = words
-      .split(/[,\n;]+/)
-      .map((w) => w.trim())
-      .filter(Boolean);
-    fetch("/api/voice/words", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ words: list }),
-    })
-      .then((r) => r.json())
-      .then(
-        (j) => {
-          take(j);
-          setNote(t("common:actions.saved"));
-        },
-        () => setNote(t("voiceSettings.saveError")),
-      );
-  };
-  return (
-    <div className="box">
-      <label className="field">
-        {t("voiceSettings.names")}
-        <textarea
-          rows={2}
-          value={words ?? ""}
-          disabled={words === null}
-          onChange={(e) => {
-            setWords(e.target.value);
-            setNote("");
-          }}
-          onBlur={save}
-          placeholder={t("voiceSettings.namesPlaceholder")}
-        />
-      </label>
-      <span className="muted small">
-        {t("voiceSettings.namesHint")} {note}
-      </span>
-      {known.length > 0 && (
-        <span className="muted small">{t("voiceSettings.namesKnown", { names: formatList(known) })}</span>
-      )}
-    </div>
   );
 }

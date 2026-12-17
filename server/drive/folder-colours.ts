@@ -1,6 +1,6 @@
-// The colours folders wear — their icon in Drive (src/drive/Files.tsx) — kept in data/drive-folder-colours.json as
+// The colours folders wear — their icon in Drive (src/drive/Files/) — kept in data/drive-folder-colours.json as
 // { "<drive>|<rel>": "#rrggbb" }. One colour per drive and path inside it; a folder with no entry wears its own
-// colour. The path is checked by the caller (server/drive/routes.ts, through safe.ts) and the colour is a hex string,
+// colour. The path is checked by the caller (server/drive/routes/, through safe.ts) and the colour is a hex string,
 // so nothing here can name a path outside its drive or keep a colour that isn't one.
 import fs from "node:fs";
 import path from "node:path";

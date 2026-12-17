@@ -186,3 +186,70 @@ fn patch_checks() {
     let q = patch(&p.id, &json!({ "hide": null, "instructions": " ", "folders": [] }), false).unwrap();
     assert!(q.hide.is_none() && q.instructions.is_none() && q.folders.is_none());
 }
+
+#[test]
+fn merge_refused_without_harm() {
+    task::run(async {
+        let data = testing::folder();
+        let p = repo(data.path());
+        // The folder in the middle of a merge of its own: refused, the copy and its work untouched.
+        let (id, wt) = tree_chat_of(&p).await;
+        let p = read_project(&p.id).unwrap();
+        put(&wt, "b.txt", "mine\n");
+        let git_dir = sh(Path::new(&p.folder), &["rev-parse", "--absolute-git-dir"]).trim().to_string();
+        fs::write(Path::new(&git_dir).join("MERGE_HEAD"), "0000000000000000000000000000000000000000\n").unwrap();
+        let e = merge_work(&p, tree_chat(&p, &id).unwrap()).await.err().unwrap();
+        assert_eq!(e.status, Some(409));
+        assert_eq!(
+            e.message,
+            "The project's folder is in the middle of a merge or rebase of its own. Finish that first."
+        );
+        assert_eq!(e.data["conflicts"], json!([]));
+        fs::remove_file(Path::new(&git_dir).join("MERGE_HEAD")).unwrap();
+        assert_eq!(fs::read_to_string(Path::new(&wt).join("b.txt")).unwrap(), "mine\n");
+        assert!(read_chat(&id).unwrap().place.unwrap().ended.is_none());
+        // The branch gone: refused, and the copy, what it wrote and the chat's place stay as they were.
+        let t = tree_chat(&p, &id).unwrap();
+        sh(Path::new(&t.top), &["checkout", "-q", "--detach"]);
+        sh(Path::new(&p.folder), &["branch", "-D", &t.branch]);
+        let e = merge_work(&p, t).await.err().unwrap();
+        assert_eq!(e.status, Some(409));
+        assert!(e.message.starts_with("It couldn't be merged: "), "{}", e.message);
+        assert!(Path::new(&wt).join("b.txt").exists());
+        assert!(!Path::new(&p.folder).join("b.txt").exists());
+        assert!(read_chat(&id).unwrap().place.unwrap().ended.is_none());
+        // The project's folder gone: refused before git is asked anything.
+        let (id2, _) = tree_chat_of(&p).await;
+        let p = read_project(&p.id).unwrap();
+        let t = tree_chat(&p, &id2).unwrap();
+        let moved = data.path().join("moved");
+        fs::rename(&p.folder, &moved).unwrap();
+        let e = merge_work(&p, t).await.err().unwrap();
+        assert_eq!((e.status, e.message.as_str()), (Some(400), "The project's folder isn't there anymore."));
+        fs::rename(&moved, &p.folder).unwrap();
+        // Nothing changed in the copy: merged with nothing, the copy goes.
+        let r = merge_work(&p, tree_chat(&p, &id2).unwrap()).await.unwrap();
+        assert_eq!(r, json!({ "ok": true, "merged": [] }));
+        assert_eq!(read_chat(&id2).unwrap().place.unwrap().ended, Some(PlaceEnded::Merged));
+    });
+}
+
+#[test]
+#[ignore = "needs code (workspace::used_folder)"]
+fn made_found_and_renamed() {
+    let data = testing::folder();
+    let p = repo(data.path());
+    // The folder that is a project already: that one.
+    let again = make_project(&p.folder, "Other").unwrap();
+    assert_eq!(again.id, p.id);
+    let other = data.path().join("other");
+    fs::create_dir_all(&other).unwrap();
+    let q = make_project(&crate::base::files::text(&other), "  Q  ").unwrap();
+    assert_eq!(q.name, "Q");
+    assert_eq!(project_list().len(), 2);
+    assert_eq!(rename_project(&q.id, "R").unwrap().name, "R");
+    assert_eq!(read_project(&q.id).unwrap().name, "R");
+    let gone = data.path().join("gone");
+    let e = make_project(&crate::base::files::text(&gone), "G").err().unwrap();
+    assert_eq!((e.status, e.message.as_str()), (Some(400), "That folder doesn't exist (anymore)."));
+}

@@ -7,11 +7,7 @@ pub const WIN: bool = cfg!(windows);
 
 /// path.isAbsolute(p)
 pub fn is_absolute(p: &str) -> bool {
-    if WIN {
-        p.starts_with(['/', '\\']) || re!(r"^[a-zA-Z]:[\\/]").is_match(p)
-    } else {
-        p.starts_with('/')
-    }
+    if WIN { p.starts_with(['/', '\\']) || re!(r"^[a-zA-Z]:[\\/]").is_match(p) } else { p.starts_with('/') }
 }
 fn sep(c: char) -> bool {
     c == '/' || (WIN && c == '\\')
@@ -50,7 +46,13 @@ pub fn join(a: &str, b: &str) -> String {
         }
     }
     let body = parts.join(s);
-    if rooted { format!("{lead}{s}{body}") } else if body.is_empty() { ".".into() } else { body }
+    if rooted {
+        format!("{lead}{s}{body}")
+    } else if body.is_empty() {
+        ".".into()
+    } else {
+        body
+    }
 }
 
 #[cfg(test)]

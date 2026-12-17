@@ -2,6 +2,7 @@
 use super::types::*;
 use crate::base::*;
 use crate::own::OwnContext;
+use crate::refuse;
 use crate::shared::types::Role;
 use crate::store::read_chat;
 use std::cell::RefCell;

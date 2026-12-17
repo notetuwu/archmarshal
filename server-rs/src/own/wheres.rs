@@ -5,6 +5,7 @@ use super::paths::{WIN, basename, dirname, is_absolute, join, resolve};
 use super::tools::refused;
 pub use super::where_system::{bad_name, system_folders};
 use crate::base::*;
+use crate::refuse;
 use std::path::{Path, PathBuf};
 
 fn fold(p: &str) -> String {
@@ -195,8 +196,10 @@ pub fn natural_places(projects: &[Known], picker: &[(String, String, String)]) -
         }
     }
     count.sort_by(|a, b| b.2.cmp(&a.2));
-    let mut out: Vec<(String, String)> =
-        count.into_iter().map(|(_, path, n)| (path, format!("{n} project{} there", if n == 1 { "" } else { "s" }))).collect();
+    let mut out: Vec<(String, String)> = count
+        .into_iter()
+        .map(|(_, path, n)| (path, format!("{n} project{} there", if n == 1 { "" } else { "s" })))
+        .collect();
     for (path, name, kind) in picker {
         if kind != "drive" && !out.iter().any(|o| same(&o.0, path)) {
             out.push((path.clone(), format!("the folder picker's {name}")));

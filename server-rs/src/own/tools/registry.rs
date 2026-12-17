@@ -5,6 +5,7 @@ use super::types::*;
 use crate::apps::AskPerson;
 use crate::base::*;
 use crate::own::{ChatAllow, Kind, OwnContext};
+use crate::refuse;
 use crate::shared::code::CodeAllow;
 use crate::store::read_chat;
 use std::cell::RefCell;

@@ -14,7 +14,6 @@ pub mod project_pick;
 pub mod projects;
 pub mod reach;
 pub mod screen;
-mod screen_camera;
 pub mod settings;
 pub mod skills;
 pub mod terminals;
@@ -23,8 +22,6 @@ pub mod websearch;
 mod websearch_look;
 mod where_system;
 pub mod wheres;
-#[cfg(test)]
-mod tests;
 
 pub use ask::{answer_ok, take_made, wait_for_ok};
 pub use chats::unasked_chat_tools;

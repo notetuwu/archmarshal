@@ -1,33 +1,23 @@
-// Stub: the functions of server/ollama other modules call (server-rs/PORTING.md).
-#![allow(unused)]
-use crate::base::*;
-use crate::shared::{code::*, drive::*, loops::*, mail_desk::*, manner::*, office::*, program_update::*, projects::*};
-use crate::shared::{protocol::*, runs::*, term::*, tests::*, types::*};
-use serde::{Deserialize, Serialize};
+// Ollama, managed from Settings → AI models: whether it's installed and running (an installed one that isn't running
+// is started), installing it (on Windows, by running the command ollama.com gives), the graphics card, the models
+// installed, models from ollama.com that fit this computer, a search of its library, downloading a model in the
+// background with its progress, cancelling, and deleting one.
+//
+// The parts: common.rs, program.rs (installed, running, started, the graphics card), library.rs and recommend.rs
+// (ollama.com's library), pulls.rs (downloads), install.rs, system.rs and update.rs, and routes.rs.
+mod common;
+mod install;
+mod library;
+mod program;
+mod pulls;
+mod recommend;
+mod routes;
+mod system;
+#[cfg(test)]
+mod tests;
+mod update;
 
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GpuInfo {
-    pub name: String,
-    pub mem_gb: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unified: Option<bool>,
-}
-pub async fn gpu_info() -> Option<GpuInfo> {
-    todo!()
-}
-pub async fn handle_ollama(req: &Rc<Req>) -> Handled {
-    todo!()
-}
-/// Has Ollama running: whether it answers. `asked`: the person asked for it.
-pub async fn ensure_ollama(asked: bool) -> bool {
-    todo!()
-}
-/// An update of it is under way.
-pub fn ollama_updating() -> bool {
-    todo!()
-}
-/// Until no update is under way.
-pub async fn ollama_settled(signal: Option<&Signal>) -> Res {
-    todo!()
-}
+pub use program::{GpuInfo, gpu_info};
+pub use routes::handle_ollama;
+pub use system::{SYSTEM, System};
+pub use update::{ensure_ollama, ollama_settled, ollama_update, ollama_updating};

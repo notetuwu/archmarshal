@@ -18,7 +18,7 @@ fn not_the_projects() -> HashSet<String> {
     let mut list: HashSet<String> = HashSet::new();
     list.insert(crate::share::api_port().to_string());
     list.extend(crate::proxy::proxy_ports().iter().map(u16::to_string));
-    if let Ok(p) = std::env::var("API_PORT").filter(|p| !p.is_empty()) {
+    if let Some(p) = std::env::var("API_PORT").ok().filter(|p| !p.is_empty()) {
         list.insert(p);
     }
     let known = crate::ai::known_local().iter().map(|(_, _, base)| base.to_string());

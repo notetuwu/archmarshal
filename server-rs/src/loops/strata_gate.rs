@@ -2,7 +2,7 @@
 // the builder's turn runs (and restarted when it stops moving).
 use super::base::{BUS_MB, E, SLOW_TOK, pause};
 use super::state::{note_on, save, set};
-use crate::base::{Res, Signal, bail, client, go, js, json};
+use crate::base::{Res, Signal, client, go, js, json};
 use crate::shared::loops::LoopStatus;
 use crate::store::read_settings;
 use serde_json::Value;

@@ -54,7 +54,7 @@ fn asked_running(data: &Path) -> Option<bool> {
     window_opened(port).ok()
 }
 /// POST /api/desktop/window to that copy, within 5 seconds (before the runtime is there: a plain request).
-fn window_opened(port: u16) -> std::io::Result<bool> {
+pub(super) fn window_opened(port: u16) -> std::io::Result<bool> {
     let limit = Duration::from_secs(5);
     let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), limit)?;
     s.set_read_timeout(Some(limit))?;

@@ -3,9 +3,10 @@
 use super::base::{E, cut_to, stopped, tail};
 use super::command::command;
 use super::commit::commit;
-use super::look::{browser_trail, look_at_pages, package_of};
+use super::look::{look_at_pages, package_of};
 use super::pages::script;
 use super::state::{doing, place_of, save, set};
+use super::trail::browser_trail;
 use crate::base::{Res, js};
 use crate::shared::loops::{ItemBy, ItemState, LoopCheck, LoopStatus};
 use indexmap::IndexMap;

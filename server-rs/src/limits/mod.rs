@@ -4,6 +4,7 @@
 // Parts: gemini.rs, openrouter.rs; Claude's come from claude/.
 mod gemini;
 mod openrouter;
+mod quotas;
 
 use crate::base::*;
 use crate::claude::{Notice, PlanUsage, claude_plan_usage, find_claude, money, plan_notice};

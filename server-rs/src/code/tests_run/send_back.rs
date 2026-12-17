@@ -46,7 +46,11 @@ pub async fn send_back(run: Run) {
         keep(&project);
         return;
     }
-    let model = chat.messages.iter().rev().find(|m| m.role == Role::Assistant && m.model.as_deref().is_some_and(|x| !x.is_empty()));
+    let model = chat
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.role == Role::Assistant && m.model.as_deref().is_some_and(|x| !x.is_empty()));
     let Some(model) = model.and_then(|m| m.model.clone()) else { return };
     let auto = NOf { n: n + 1, of: most };
     run.borrow_mut().auto = Some(auto);

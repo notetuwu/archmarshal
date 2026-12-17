@@ -37,6 +37,14 @@ pub fn stop(r: &Rc<Running>) {
         }
     });
 }
+/// Ends them all at once, with what they started. For the server's end.
+pub fn end_all() {
+    for r in RUNNING.take() {
+        if !r.exited.get() && r.pid != 0 {
+            kill_tree(r.pid);
+        }
+    }
+}
 /// Stops those of a kit (it's being removed).
 pub fn stop_kit(kit: &str) {
     let of: Vec<Rc<Running>> =

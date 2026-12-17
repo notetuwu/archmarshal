@@ -46,6 +46,12 @@ pub fn end(w: &Rc<Worker>, why: &str) {
     }
 }
 
+/// Ends them all. For the server's end.
+pub fn end_all() {
+    for w in WORKERS.take().into_values() {
+        kill_tree(w.pid);
+    }
+}
 pub fn worker(pkg: &Path, cwd: &Path) -> Res<Rc<Worker>> {
     // (One for each Prettier and version: one updated in its node_modules gets a new one.)
     let key = format!("{}@{}", files::text(pkg), version_of(pkg).unwrap_or_else(|| "null".into()));

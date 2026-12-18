@@ -23,7 +23,7 @@ pub fn talk_of(b: &Value) -> Option<TalkTurn> {
     let t = b.get("talk").filter(|t| js::truthy(t))?;
     let work = t.get("work")?.as_str()?;
     let news = t.get("news").and_then(Value::as_str).filter(|n| re!(r"^[\w-]{1,80}$").is_match(n));
-    let most = js::number(t.get("most").unwrap_or(&Value::Null));
+    let most = js::number_of(t.get("most"));
     Some(TalkTurn {
         work: js::cut(work, 200).to_string(),
         news: news.map(str::to_string),

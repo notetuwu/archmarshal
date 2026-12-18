@@ -103,7 +103,7 @@ async fn serve(socket: Socket, headers: Rc<http::HeaderMap>, peer: Option<Socket
 /// What the page said.
 fn heard(line: &Rc<Line>, raw: &str, headers: &Rc<http::HeaderMap>, peer: Option<SocketAddr>) {
     let Ok(m) = serde_json::from_str::<Value>(raw) else { return };
-    let id = js::number(m.get("id").unwrap_or(&Value::Null));
+    let id = js::number_of(m.get("id"));
     if !(id.fract() == 0.0 && id > 0.0 && id <= 9_007_199_254_740_991.0) {
         return;
     }

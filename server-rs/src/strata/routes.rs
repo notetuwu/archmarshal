@@ -61,7 +61,7 @@ pub async fn handle_strata(req: &Rc<Req>) -> Handled {
     }
     // What a context size would mean for the next start (see context_plan). Changes nothing.
     if p == "/api/strata/context-plan" {
-        let context = js::number(body.get("context").unwrap_or(&Value::Null)).round();
+        let context = js::number_of(body.get("context")).round();
         if !(4096.0..=8388608.0).contains(&context) {
             return error(400, "A context size is 4k to 8192k tokens.");
         }

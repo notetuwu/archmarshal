@@ -58,7 +58,7 @@ async fn directory(q: &str, limit: usize) -> Res<Vec<Listing>> {
             parse_source(source)?;
             let skill_id = x.get("skillId")?.as_str().filter(|s| js::len(s) <= 80)?;
             let name = x.get("name").filter(|n| js::truthy(n)).map_or_else(|| skill_id.to_string(), js::text);
-            let n = js::number(x.get("installs").unwrap_or(&Value::Null));
+            let n = js::number_of(x.get("installs"));
             Some(Listing {
                 source: source.into(),
                 skill_id: skill_id.into(),

@@ -29,7 +29,7 @@ pub async fn ask(path: &str, ms: u64, only_ok: bool) -> Option<Value> {
 /// The context the model being served was started with (0: nothing is served, or the server doesn't say).
 pub async fn served_context() -> i64 {
     let d = ask("/health", 800, false).await.unwrap_or(Value::Null);
-    let n = js::number(d.get("max_context").unwrap_or(&Value::Null));
+    let n = js::number_of(d.get("max_context"));
     if n.is_nan() { 0 } else { n as i64 }
 }
 /// Only a Strata at a local address is started or stopped from here: another address may be another machine.

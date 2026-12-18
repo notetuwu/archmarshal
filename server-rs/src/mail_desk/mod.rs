@@ -38,9 +38,8 @@ fn next_id() -> i64 {
     NEXT.set(id + 1);
     id
 }
-/// (A page that comes (back) says at once what it shows: after a restart of the server too.) Asked for the first time
-/// the desk is.
-fn listen() {
+/// (A page that comes (back) says at once what it shows: after a restart of the server too.) From the server's start.
+pub fn listen() {
     if JOINED.replace(true) {
         return;
     }

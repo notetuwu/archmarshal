@@ -43,7 +43,7 @@ pub async fn connect(req: &Req, verifier: &str, redirect: &str, c: &Client) -> R
     if email.is_empty() {
         bail!("Google didn't say which account that is. Connect again.");
     }
-    let secs = js::number(json.get("expires_in").unwrap_or(&Value::Null));
+    let secs = js::number_of(json.get("expires_in"));
     let secs = if secs.is_finite() && secs != 0.0 { secs } else { 3000.0 };
     TOKENS.with_borrow_mut(|t| {
         t.insert(email.clone(), Token { token: access, until: js::now() + (secs * 1000.0) as i64 })

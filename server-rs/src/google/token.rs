@@ -159,7 +159,7 @@ pub async fn gmail_token(email: &str, only: TokenFor) -> Res<Token> {
     {
         bail!("Google didn't give a token for just that, so none is handed to apps.");
     }
-    let secs = js::number(json.get("expires_in").unwrap_or(&Value::Null));
+    let secs = js::number_of(json.get("expires_in"));
     let secs = if secs.is_finite() && secs != 0.0 { secs } else { 3000.0 };
     let t = Token {
         token: json.get("access_token").map(js::text).unwrap_or_default(),

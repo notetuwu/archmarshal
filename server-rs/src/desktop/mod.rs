@@ -29,7 +29,7 @@ static VERSION: LazyLock<String> = LazyLock::new(|| match option_env!("ARCHMARSH
         .ok()
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
         .and_then(|v| v.get("version").and_then(|v| v.as_str()).map(String::from))
-        .unwrap_or_else(|| "dev".into()),
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string()),
 });
 
 /// The installed program (not a copy run from source).

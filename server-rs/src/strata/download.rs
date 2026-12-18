@@ -65,7 +65,7 @@ pub fn download_now(dir: &str, since: i64) -> Option<Now> {
             let Some(file) = name.strip_suffix(".part.chunks") else { continue };
             let Some(d) = files::read_json::<Value>(&full) else { continue };
             let at = js::ms(std::fs::metadata(&full).and_then(|m| m.modified()));
-            let num = |v: Option<&Value>| js::number(v.unwrap_or(&Value::Null));
+            let num = |v: Option<&Value>| js::number_of(v);
             let (total, chunk) = (num(d.get("total")), num(d.get("chunk")));
             let Some(Value::Array(pieces)) = d.get("done") else { continue };
             if !(total > 0.0) || !(chunk > 0.0) {

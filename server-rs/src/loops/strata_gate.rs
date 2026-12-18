@@ -18,7 +18,7 @@ pub fn is_strata(model: &str) -> bool {
     model.starts_with("strata::")
 }
 fn n(v: Option<&Value>) -> f64 {
-    let n = js::number(v.unwrap_or(&Value::Null));
+    let n = js::number_of(v);
     if n.is_finite() { n } else { 0.0 }
 }
 fn round(x: f64) -> String {

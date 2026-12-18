@@ -48,7 +48,7 @@ pub async fn run_update(tell: Rc<dyn Fn(&str)>) -> Res {
             if event == Some(&json!("progress")) {
                 let label = e.get("label").filter(|v| js::truthy(v));
                 let step = label.map_or("Downloading…".into(), |l| format!("Downloading {}…", js::text(l)));
-                let pct = js::number(e.get("percent").unwrap_or(&Value::Null));
+                let pct = js::number_of(e.get("percent"));
                 tell(&if pct.is_finite() { format!("{step} {}%", js::num(pct)) } else { step });
             } else if event.is_some() && e.get("message").is_some_and(js::truthy) {
                 tell(&js::text(&e["message"]));

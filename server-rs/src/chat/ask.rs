@@ -63,8 +63,7 @@ pub async fn ask_round(t: &Turn, messages: Rc<Vec<ModelMessage>>, defs: Rc<Vec<T
                 // (At it for longer than this was asked: another request. Reading this very conversation ahead counts
                 // as ours.)
                 let theirs = live.get("state").and_then(Value::as_str) != Some("idle")
-                    && js::number(live.get("elapsed_s").unwrap_or(&Value::Null)) * 1000.0
-                        > (js::now() - tr.since + 500) as f64
+                    && js::number_of(live.get("elapsed_s")) * 1000.0 > (js::now() - tr.since + 500) as f64
                     && !ahead_is_reading(&chat_id);
                 let words = if theirs {
                     "Waiting: the model is busy with something else".to_string()

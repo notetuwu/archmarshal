@@ -63,7 +63,7 @@ pub async fn find_skills(query: &str) -> Res<Vec<Found>> {
                         let source = x.get("source")?.as_str()?;
                         parse_source(source)?;
                         let skill_id = x.get("skillId")?.as_str()?;
-                        let n = js::number(x.get("installs").unwrap_or(&Value::Null));
+                        let n = js::number_of(x.get("installs"));
                         Some(Hit {
                             source: source.into(),
                             skill_id: skill_id.into(),

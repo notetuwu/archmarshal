@@ -80,7 +80,7 @@ pub async fn handle_remote(req: &Rc<Req>, local: bool) -> Handled {
         return one(200, json!({ "token": token, "until": until }));
     }
     if p == "/api/remote/setup" && method == "POST" {
-        let port = js::number(req.json().await?.get("port").unwrap_or(&Value::Null));
+        let port = js::number_of(req.json().await?.get("port"));
         if !(port > 0.0 && port < 65536.0) {
             return one(400, json!({ "error": "Which port?" }));
         }

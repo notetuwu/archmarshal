@@ -115,8 +115,8 @@ pub async fn strata_use() -> Option<Use> {
     let m = ask("/metrics", 1500, true).await.filter(|m| m.is_object() || m.is_array())?;
     let live = m.get("live");
     let state = text_or(live.and_then(|l| l.get("state")), "idle");
-    let queued = js::number(live.and_then(|l| l.get("queued")).unwrap_or(&Value::Null));
-    let time = js::number(m.get("requests").and_then(|r| r.get(0)).and_then(|r| r.get("time")).unwrap_or(&Value::Null));
+    let queued = js::number_of(live.and_then(|l| l.get("queued")));
+    let time = js::number_of(m.get("requests").and_then(|r| r.get(0)).and_then(|r| r.get("time")));
     let last = (time * 1000.0).round();
     Some(Use { busy: state != "idle" || queued > 0.0, last: if last.is_finite() { last as i64 } else { 0 } })
 }

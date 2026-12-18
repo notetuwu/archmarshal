@@ -53,7 +53,7 @@ pub fn saved_from(b: &Value, id: &str) -> Res<SavedTerm> {
     let mut out = SavedTerm { id: id.into(), kind, ..SavedTerm::default() };
     if kind == TermKind::Ssh {
         let (host, user) = (field(b, "host"), field(b, "user"));
-        let port = js::number(b.get("port").unwrap_or(&Value::Null));
+        let port = js::number_of(b.get("port"));
         let port = if port == 0.0 || port.is_nan() { 22.0 } else { port };
         if host.is_empty() {
             return Err(bad("An SSH terminal needs the address it goes to."));

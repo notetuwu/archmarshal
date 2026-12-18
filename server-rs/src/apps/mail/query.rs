@@ -38,7 +38,7 @@ pub fn mail_query(a: &Map<String, Value>) -> String {
     if !plain.is_empty() {
         parts.push(plain);
     }
-    let year = js::number(a.get("year").unwrap_or(&Value::Null)).round();
+    let year = js::number_of(a.get("year")).round();
     if (1990.0..=2100.0).contains(&year) {
         parts.push(format!("after:{year}/01/01"));
         parts.push(format!("before:{}/01/01", year + 1.0));

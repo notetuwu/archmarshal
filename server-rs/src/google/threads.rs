@@ -112,8 +112,7 @@ async fn summary(email: &str, id: &str, history: &str) -> Res<Thread> {
 }
 /// How many conversations in the inbox are unread.
 pub async fn unread_count(email: &str) -> Res<i64> {
-    let n =
-        js::number(gmail(email, "/labels/INBOX", &Init::default()).await?.get("threadsUnread").unwrap_or(&Value::Null));
+    let n = js::number_of(gmail(email, "/labels/INBOX", &Init::default()).await?.get("threadsUnread"));
     Ok(if n.is_finite() { n as i64 } else { 0 })
 }
 /// The person's own labels (not Gmail's built-in places), by name.

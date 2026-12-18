@@ -84,9 +84,7 @@ async fn warm(id: &str, talk: crate::talk::TalkTurn, found: crate::ai::Found) ->
     // (Not running: it isn't started for this.)
     let live = now.as_ref().and_then(|n| n.get("live")).filter(|l| l.is_object());
     let Some(live) = live else { return String::new() };
-    if live.get("state").and_then(Value::as_str) != Some("idle")
-        || js::number(live.get("queued").unwrap_or(&Value::Null)) > 0.0
-    {
+    if live.get("state").and_then(Value::as_str) != Some("idle") || js::number_of(live.get("queued")) > 0.0 {
         return String::new();
     }
     let req = TurnRequest { talk: Some(talk.clone()), tools: true, ..TurnRequest::default() };

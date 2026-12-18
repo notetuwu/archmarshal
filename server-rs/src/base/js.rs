@@ -103,6 +103,10 @@ pub fn number(v: &Value) -> f64 {
         _ => f64::NAN,
     }
 }
+/// Number(x) of what may not be there at all: a missing one is NaN (Number(undefined)), where null is 0.
+pub fn number_of(v: Option<&Value>) -> f64 {
+    v.map_or(f64::NAN, number)
+}
 /// String(x), a missing one (null) being "".
 pub fn text(v: &Value) -> String {
     match v {
@@ -194,5 +198,6 @@ mod tests {
             ("a%20b%2F%C3%A9'".into(), Some("é".into()), None)
         );
         assert!(number(&Value::String("12px".into())).is_nan());
+        assert!(number_of(None).is_nan() && number_of(Some(&Value::Null)) == 0.0);
     }
 }

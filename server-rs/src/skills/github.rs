@@ -104,7 +104,7 @@ pub async fn repo_files(source: &str, fresh: bool) -> Res<Rc<Repo>> {
                 .filter(|t| t.get("type").and_then(Value::as_str) == Some("blob"))
                 .filter_map(|t| {
                     let p = t.get("path")?.as_str()?.to_string();
-                    let n = js::number(t.get("size").unwrap_or(&Value::Null));
+                    let n = js::number_of(t.get("size"));
                     Some((p, if n.is_finite() && n > 0.0 { n as u64 } else { 0 }))
                 })
                 .collect()

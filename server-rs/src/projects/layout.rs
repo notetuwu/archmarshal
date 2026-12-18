@@ -29,7 +29,7 @@ pub fn round(n: f64) -> f64 {
     (n + 0.5).floor()
 }
 fn width(v: Option<&Value>) -> Option<f64> {
-    let n = js::number(v.unwrap_or(&Value::Null));
+    let n = js::number_of(v);
     (v.is_some() && n.is_finite() && n > 0.0 && n < 10_000.0).then(|| round(n)).filter(|n| *n != 0.0)
 }
 
@@ -71,7 +71,7 @@ pub fn write_layout(p: &Project, b: &Value) -> Result<Map<String, Value>, Fail> 
             .iter()
             .filter_map(|f| {
                 let path = f.get("path")?.as_str()?;
-                let at = js::number(f.get("at").unwrap_or(&Value::Null));
+                let at = js::number_of(f.get("at"));
                 let good = !path.is_empty() && js::len(path) <= 500 && !path.contains('\0') && at.is_finite();
                 good.then(|| serde_json::json!({ "path": path, "at": num(at) }))
             })

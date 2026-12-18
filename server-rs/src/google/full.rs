@@ -105,7 +105,7 @@ pub fn full_mail(email: &str, m: &Value) -> Full {
                 cid.is_empty() || !html.contains(&format!("cid:{cid}"))
             })
             .map(|(n, p)| {
-                let size = js::number(p.get("body").and_then(|b| b.get("size")).unwrap_or(&Value::Null));
+                let size = js::number_of(p.get("body").and_then(|b| b.get("size")));
                 FileOf { n, name: filename(p), size: if size.is_finite() { size } else { 0.0 } }
             })
             .collect(),

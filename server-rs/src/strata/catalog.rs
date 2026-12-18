@@ -134,9 +134,7 @@ pub async fn catalog() -> Rc<Catalog> {
             model: js::text(&r["model"]),
             id: js::text(&r["id"]),
             about: js::cut(&t(r.get("about")), 400).to_string(),
-            size_gb: Some(js::number(r.get("download_gb").unwrap_or(&Value::Null)))
-                .filter(|n| !n.is_nan())
-                .unwrap_or(0.0),
+            size_gb: Some(js::number_of(r.get("download_gb"))).filter(|n| !n.is_nan()).unwrap_or(0.0),
             fit: t(r.get("verdict")),
             fit_words: t(r.get("words")),
             installed: r.get("installed") == Some(&Value::Bool(true)),

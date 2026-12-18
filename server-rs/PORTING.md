@@ -34,7 +34,7 @@ Every `handle…`/`…routes` function is `async fn x(req: &Rc<Req>) -> Handled`
 
 - Lengths and cuts of text: `js::len`, `js::cut(s, n)` (`slice(0, n)`), `js::slice`, `js::from`. Never cut a `&str` at a byte index you haven't found with a search.
 - `re!(r"…")`: the `regex` crate reading the pattern as JavaScript does without the `u` flag (ASCII `\d \w \b`); flags in front: `re!(r"(?i)…")`. `rx!(r"…", "iu")`: JavaScript's own semantics with look-around and back-references, slower. Check every `g`, `i`, `m`, `s`, `y`, `u` flag. `try_build` for patterns made at run time.
-- Numbers in texts: `js::num` (3, not 3.0), `js::grouped` (`toLocaleString`). `js::number(&v)` is `Number(v)`, `js::text(&v)` is `String(v ?? "")`, `js::truthy`. Times in ms: `js::now()` (i64), `js::iso`.
+- Numbers in texts: `js::num` (3, not 3.0), `js::grouped` (`toLocaleString`). `js::number(&v)` is `Number(v)` (of what may be missing: `js::number_of(obj.get("x"))`, since `Number(undefined)` is NaN and `Number(null)` is 0), `js::text(&v)` is `String(v ?? "")`, `js::truthy`. Times in ms: `js::now()` (i64), `js::iso`.
 - Sort with `Intl.Collator` numeric/base: `base::natural::compare`. JavaScript's `sort` is stable, as `sort_by` is.
 - `encodeURIComponent` is `js::encode`; `path.resolve` is `files::resolve` (don't use `fs::canonicalize` where the TypeScript didn't use `realpath`; where it did, strip Windows' `\\?\` from the result).
 

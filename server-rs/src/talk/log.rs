@@ -13,7 +13,7 @@ pub fn talk_logged(b: &Value) {
     let lines: Vec<String> = rows
         .iter()
         .map(|r| {
-            let t = js::number(r.get("t").unwrap_or(&Value::Null));
+            let t = js::number_of(r.get("t"));
             let t = if t.is_finite() && t != 0.0 { t as i64 } else { js::now() };
             let ev = js::text(r.get("ev").filter(|v| js::truthy(v)).unwrap_or(&Value::Null));
             let x = js::text(r.get("x").filter(|v| js::truthy(v)).unwrap_or(&Value::Null));

@@ -67,6 +67,9 @@ function plain(s, v, ignore, shape) {
     if (shape) return "string";
     for (const [p, n] of [[s.project, "$PROJECT"], [s.data, "$DATA"], [path.dirname(s.data), "$ROOT"]])
       v = v.replaceAll(p, n).replaceAll(p.replaceAll("\\", "/"), n).replaceAll(p.replaceAll("\\", "\\\\"), n).replaceAll(p.toLowerCase(), n);
+    // (Ids made of the time or of chance: a drive's "d" + time + chance, a worktree's eight hex letters.)
+    v = v.replace(/\b([a-z])m[a-z0-9]{6}[a-z0-9]{3,4}\b/g, (m, k) => (/\d/.test(m) && "dopsk".includes(k) ? `${k}<id>` : m));
+    v = v.replace(/(archmarshal\/|worktrees[\\/]+[^\\/]+[\\/]+)[0-9a-f]{8}\b/g, "$1<id>");
     return v.replace(/(localhost|127\.0\.0\.1):\d+/g, "$1:PORT").replace(/(?!00000000)[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, "<uuid>").replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, "<time>");
   }
   if (typeof v === "number") return shape ? "number" : Math.abs(v - Date.now()) < 3 * 86400e3 ? "<now>" : v;
@@ -107,9 +110,12 @@ for (const g of groups) {
     await sleep(500);
     const skip = /(^|[\\/])(logs|runtime|cache|running\.json)/;
     const [fa, fb] = sides.map((s) => filesIn(s.data).filter((f) => !skip.test(f)).map((f) => [plain(s, f, []), path.join(s.data, f)]));
-    const [ma, mb] = [new Map(fa), new Map(fb)];
+    // (Several files can have the same name once their ids are made equal: those are compared as a set, in order.)
+    const group = (list, i) => { const m = new Map(); for (const [k, f] of list) { if (/\.(key|png|jpe?g|webp|bin|gz)$/i.test(k)) continue; (m.get(k) || m.set(k, []).get(k)).push(JSON.stringify(plain(sides[i], parsed(fs.readFileSync(f, "utf8")), c0))); } for (const l of m.values()) l.sort(); return m; };
+    const c0 = ["id", "ms", "at", "since"];
+    const [ma, mb] = [group(fa, 0), group(fb, 1)];
     for (const k of new Set([...ma.keys(), ...mb.keys()])) {
-      const [x, y] = [[ma, 0], [mb, 1]].map(([m, i]) => (m.has(k) ? plain(sides[i], parsed(fs.readFileSync(m.get(k), "utf8")), []) : "(no such file)"));
+      const [x, y] = [ma, mb].map((m) => (m.has(k) ? m.get(k).map((t) => JSON.parse(t)) : "(no such file)"));
       const d = differs(x, y);
       if (d.length) { bad++; console.log(`✗ ${name}: file ${k}\n    ${d.slice(0, 6).join("\n    ")}`); }
     }

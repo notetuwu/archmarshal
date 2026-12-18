@@ -20,7 +20,7 @@ fn list(v: &Value, key: &str) -> Vec<Value> {
 pub fn clean_manifest(m: &Value) -> Option<Manifest> {
     let id = str(m.get("id"), 30);
     if !m.is_object()
-        || js::number(m.get("protocol").unwrap_or(&Value::Null)) != PROTOCOL as f64
+        || js::number_of(m.get("protocol")) != PROTOCOL as f64
         || m.get("protocol").is_none()
         || !re!(r"^[a-z][a-z0-9_]{0,23}$").is_match(&id)
         || str(m.get("name"), 40).is_empty()

@@ -49,6 +49,8 @@ pub async fn serve(prod: bool) {
     after(3000, || {
         go(share::restore_funnel());
     });
+    // Mail asks a page that comes (back) what it shows.
+    crate::mail_desk::listen();
     // Loops that a restart cut off go on from where they were.
     crate::loops::take_up_soon();
     // A start of Strata's that's under way is taken up, and its model stopped once nobody has asked it for a while.

@@ -87,7 +87,7 @@ pub async fn chat_routes(req: &Rc<Req>) -> Handled {
     // Continue in a new chat from here: the chat up to that message, as a new chat (of its project, when it's in one).
     if let Some(m) = re!(r"^/api/chats/([\w-]+)/fork$").captures(p).filter(|_| method == "POST") {
         let c = read_chat(&m[1]);
-        let at = js::number(req.json().await?.get("at").unwrap_or(&Value::Null));
+        let at = js::number_of(req.json().await?.get("at"));
         let ok = at.fract() == 0.0 && at.is_finite() && at >= 0.0;
         let Some(c) = c.filter(|c| ok && (at as usize) < c.messages.len()) else {
             return error(400, "That message isn't in the chat (any more).");

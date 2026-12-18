@@ -4,6 +4,11 @@
 .cs-fmt {
   flex: none;
 }
+/* (As high as the bar, so the item's highlight fills it as its neighbours' do.) */
+.cs-status > .cs-fmt {
+  display: flex;
+  align-self: stretch;
+}
 .cs-fmt-btn.open {
   background: var(--hover);
   color: var(--ink);

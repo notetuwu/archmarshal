@@ -65,7 +65,7 @@ export default defineConfig({
   build: { outDir: "dist", emptyOutDir: true, rollupOptions: { input: { main: "index.html", guest: "guest.html" } } },
   server: {
     open: true,
-    // (Not shown inside another website's page: server/main.ts's NOT_FRAMED, while developing.)
+    // (Not shown inside another website's page, as the server's own answers aren't, while developing.)
     headers: { "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'" },
     // (A phone opens it through Tailscale's address for this computer: Settings → Phone.)
     allowedHosts: [".ts.net"],

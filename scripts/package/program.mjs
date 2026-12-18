@@ -1,27 +1,29 @@
-// Step 3 of packaging: the program, a copy of Node with the launcher injected (a single executable application).
+// Step 1 of packaging: the program, built by cargo in server/ with the version built in, then (on Windows) its icon
+// and version information set.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, WORK, run, version, win } from "./common.mjs";
 
-// 3. The program: a copy of Node with the launcher injected.
-// Answers the program's path.
-export async function makeProgram() {
-  fs.copyFileSync(path.join(ROOT, "packaging/launcher.cjs"), path.join(WORK, "launcher.cjs"));
-  // execArgv: a young generation of at most 4 MB a half (Node's own is 16 on 64 bits). Under a page's steady requests
-  // the server then sat at 124 MB, not 171, and answered as many (measured 2026-12-17); a 14 MB JSON parsed 20 times
-  // took as long. (2 MB was a tenth slower at that.) Node 22.24 honours it; a Node that has no execArgv ignores it.
-  fs.writeFileSync(
-    path.join(WORK, "sea-config.json"),
-    JSON.stringify({
-      main: "launcher.cjs",
-      output: "sea.blob",
-      disableExperimentalSEAWarning: true,
-      execArgv: ["--max-semi-space-size=4"],
-    }),
-  );
-  run(process.execPath, ["--experimental-sea-config", "sea-config.json"]);
+export const CRATE = path.join(ROOT, "server");
+
+/** Where cargo puts what it builds (CARGO_TARGET_DIR and .cargo/config are honoured, as cargo itself reads them). */
+export function targetDir() {
+  const meta = execFileSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], {
+    cwd: CRATE,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return JSON.parse(meta).target_directory;
+}
+
+// Answers the program's path, in the work folder, under the name the release gives it.
+// (CARGO_BUILD_JOBS, when set, reaches cargo with the rest of the environment.)
+export async function buildProgram() {
+  run("cargo", ["build", "--release"], { cwd: CRATE, env: { ...process.env, ARCHMARSHAL_VERSION: version } });
+  const built = path.join(targetDir(), "release", win ? "archmarshal.exe" : "archmarshal");
   const exe = path.join(WORK, win ? "Archmarshal.exe" : "archmarshal");
-  fs.copyFileSync(process.execPath, exe);
+  fs.copyFileSync(built, exe);
   fs.chmodSync(exe, 0o755);
   if (win) {
     const { rcedit } = await import("rcedit");
@@ -37,11 +39,5 @@ export async function makeProgram() {
       },
     });
   }
-  if (process.platform === "darwin") run("codesign", ["--remove-signature", exe]);
-  const { inject } = await import("postject");
-  await inject(exe, "NODE_SEA_BLOB", fs.readFileSync(path.join(WORK, "sea.blob")), {
-    sentinelFuse: "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
-    ...(process.platform === "darwin" ? { machoSegmentName: "NODE_SEA" } : {}),
-  });
   return exe;
 }

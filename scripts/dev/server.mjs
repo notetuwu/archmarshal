@@ -1,4 +1,4 @@
-// The Rust server while developing (scripts/dev-rs.mjs): built with `cargo build` in server, run, and built again
+// The Rust server while developing (scripts/dev.mjs): built with `cargo build` in server/, run, and built again
 // and restarted when a file in server/src changes. A build that fails prints its errors and leaves the server that
 // runs as it is. Nothing opens a console window.
 //
@@ -67,7 +67,7 @@ function kill(c) {
 
 async function start(env, args) {
   const built = path.join(targetDir(), "debug", win ? "archmarshal.exe" : "archmarshal");
-  const runDir = path.join(path.dirname(built), "dev-rs");
+  const runDir = path.join(path.dirname(built), "dev-run");
   fs.mkdirSync(runDir, { recursive: true });
   // (A new name each time: the old copy may take a moment to let go of its file after it's ended.)
   for (const f of fs.readdirSync(runDir))
@@ -81,7 +81,7 @@ async function start(env, args) {
   const c = spawn(exe, args, { cwd: root, env, stdio: "inherit", windowsHide: true, detached: !win });
   c.on("exit", (code, signal) => {
     if (child === c && !stopped)
-      console.log(`\n[dev-rs] The server ended (${signal || code}); it starts again on the next change.`);
+      console.log(`\n[dev] The server ended (${signal || code}); it starts again on the next change.`);
   });
   child = c;
 }
@@ -89,14 +89,14 @@ async function start(env, args) {
 async function rebuild(env, args) {
   if (building) return void (again = true);
   building = true;
-  console.log(`\n[dev-rs] Building the server…`);
+  console.log(`\n[dev] Building the server…`);
   const ok = await build();
   if (ok && !stopped) {
     await kill(child);
     await start(env, args);
-    console.log(`[dev-rs] Server started (port ${env.PORT}).`);
+    console.log(`[dev] Server started (port ${env.PORT}).`);
   } else if (!ok)
-    console.log(child ? "[dev-rs] The build failed: the server that runs stays." : "[dev-rs] The build failed.");
+    console.log(child ? "[dev] The build failed: the server that runs stays." : "[dev] The build failed.");
   building = false;
   if (again && !stopped) {
     again = false;

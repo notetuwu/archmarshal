@@ -1,5 +1,5 @@
-// What scripts/dev-rs.mjs sets up before starting anything, as scripts/dev.mjs does: free ports (on 127.0.0.1 and ::1
-// both, see dev.mjs for why), Vite's notes of dev servers that are gone, and the dev copy's own data folder.
+// What scripts/dev.mjs sets up before starting anything: free ports (on 127.0.0.1 and ::1 both, see dev.mjs for
+// why), Vite's notes of dev servers that are gone, and the dev copy's own data folder.
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";

@@ -23,7 +23,7 @@ static PACKAGED: LazyLock<bool> = LazyLock::new(|| std::env::var("ARCHMARSHAL_PA
 static HOME: LazyLock<PathBuf> =
     LazyLock::new(|| std::env::var_os("ARCHMARSHAL_HOME").map(PathBuf::from).unwrap_or_default());
 static VERSION: LazyLock<String> = LazyLock::new(|| match option_env!("ARCHMARSHAL_VERSION") {
-    // (Built in when packaged: scripts/package-rs.mjs.)
+    // (Built in when packaged: scripts/package/program.mjs.)
     Some(v) if !v.is_empty() => v.to_string(),
     _ => std::fs::read("package.json")
         .ok()

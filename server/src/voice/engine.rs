@@ -47,7 +47,7 @@ pub fn pinned() -> Option<Pinned> {
         _ => None,
     }
 }
-/// Which engine this version was built with, and how big its download is (scripts/package-rs passes them).
+/// Which engine this version was built with, and how big its download is (the build may pass them; else the pinned onnxruntime).
 pub fn engine_id() -> &'static str {
     option_env!("ARCHMARSHAL_VOICE_ENGINE").filter(|s| !s.is_empty()).unwrap_or("ort-1.30.0")
 }

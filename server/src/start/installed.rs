@@ -1,4 +1,4 @@
-// How the installed program starts (what packaging/start.cjs did): it finds its data folder, asks a copy that already
+// How the installed program starts (the Node version had packaging/start.cjs for it): it finds its data folder, asks a copy that already
 // runs on it to open its window and leaves it at that, or else goes on to start the server, with its output in
 // logs/app.log in the data folder.
 //   --no-window   start without opening the window (after an update: the open one reloads itself)

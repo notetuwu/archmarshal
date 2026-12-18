@@ -1,5 +1,5 @@
 // The portal's server (main.ts): its API, and for each added app a themed proxy its page is shown through, each on the
-// first free port from where it starts looking. While developing (`npm run dev`, scripts/dev-rs.mjs) Vite serves the
+// first free port from where it starts looking. While developing (`npm run dev`, scripts/dev.mjs) Vite serves the
 // page and passes /api on to this; `--prod` serves the built page as well. What answers lies in http_api; this starts it
 // and what goes with it, and runs the shutdown work on Ctrl+C or when the session ends.
 use crate::base::serve::{Server, listen_free};

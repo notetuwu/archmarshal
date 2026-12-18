@@ -1,4 +1,4 @@
-; Windows installer (Inno Setup 6). Built by the release workflow after `npm run package`:
+; Windows installer (Inno Setup 6), from release\win. Built by `npm run package` when Inno Setup is here, or by hand:
 ;   iscc /DAppVersion=0.2.0 packaging\archmarshal.iss   ->   release\Archmarshal-0.2.0-windows-x64-setup.exe
 ; Installs for the current user only (no admin rights needed). Chats and settings live in %APPDATA%\Archmarshal and
 ; are kept when uninstalling.

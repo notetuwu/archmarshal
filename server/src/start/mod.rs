@@ -3,7 +3,7 @@
 //   archmarshal --worker voice    the voice models in a process of their own (voice)
 //   archmarshal [--prod] [--no-window]
 // It's the installed program when an `app` folder with the built page lies beside it (macOS: in Resources): then
-// installed.rs sets it up as packaging/start.cjs did (its data folder, a copy already running asked to open its window,
+// installed.rs sets it up (its data folder, a copy already running asked to open its window,
 // the log). Otherwise it's a copy run from source (npm run dev, or --prod with the built page in ./dist).
 // Parts: installed.rs, console.rs (the console and the log), serve.rs (main.ts: the server and what starts with it).
 mod console;

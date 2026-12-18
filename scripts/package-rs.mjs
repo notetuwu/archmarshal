@@ -1,7 +1,7 @@
-// Packages Archmarshal with its Rust server (server-rs/) for this computer's system, into release/ with the same files
+// Packages Archmarshal with its Rust server (server/) for this computer's system, into release/ with the same files
 // and names as scripts/package.mjs (Windows: portable zip, release/win for the installer and the installer itself when
 // Inno Setup is here; macOS: .app zip; Linux: tar.gz). There is no voice engine archive any more: the program fetches
-// onnxruntime from Microsoft's own release when a voice model is first downloaded (server-rs/src/voice/fetch.rs).
+// onnxruntime from Microsoft's own release when a voice model is first downloaded (server/src/voice/fetch.rs).
 //   node scripts/package-rs.mjs
 // What's made: the Rust program (Archmarshal.exe / archmarshal) and beside it the app folder holding only the built
 // page (app/dist; macOS: Contents/Resources/app/dist). The program finds the page there, and takes an app folder with

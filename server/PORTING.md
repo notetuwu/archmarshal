@@ -1,12 +1,12 @@
 # Porting the server from TypeScript to Rust
 
-The TypeScript in `server/` and `shared/` is the specification. The Rust in `server-rs/src/` replaces it and must behave the same: the same routes, statuses, headers, JSON (names, omitted keys, order where it's shown), files on disk, texts shown to the person or the model (word for word), time limits, refusals and security checks. The page (`src/`), the person's data folder and the apps don't change.
+The TypeScript in `server/` and `shared/` is the specification. The Rust in `server/src/` replaces it and must behave the same: the same routes, statuses, headers, JSON (names, omitted keys, order where it's shown), files on disk, texts shown to the person or the model (word for word), time limits, refusals and security checks. The page (`src/`), the person's data folder and the apps don't change.
 
 Goals, in order: same behaviour, small memory, speed. Don't add features. Where the TypeScript has a plain bug, port the intended behaviour and list it in your report.
 
 ## Layout
 
-- `server/<module>/x.ts` becomes `server-rs/src/<module>/x.rs`, `server/code/<part>/x.ts` becomes `src/code/<part>/x.rs`. File names in snake_case. `loop` is `loops`, `shared/loop.ts` is `shared::loops`. A module is a folder with a `mod.rs` that has the overview comment and re-exports what others use.
+- `server/<module>/x.ts` becomes `server/src/<module>/x.rs`, `server/code/<part>/x.ts` becomes `src/code/<part>/x.rs`. File names in snake_case. `loop` is `loops`, `shared/loop.ts` is `shared::loops`. A module is a folder with a `mod.rs` that has the overview comment and re-exports what others use.
 - At most 200 lines a file (files of nothing but data may be longer; tests don't count), one concern each, a comment of a line or two at the top saying what it's for. Carry over the comments that say why; drop those that only made sense in TypeScript. English as in the original: plain, short.
 - `cargo fmt` (settings in `rustfmt.toml`).
 - `src/<module>/mod.rs` exists already with the functions other modules call, as stubs (`todo!()`). **Their names, paths and signatures are the contract**: others write against them at the same time as you. Fill them in (move them to the right file and `pub use` them). If a signature can't work, keep the old one working and say so in your report; don't change other modules' files. Never edit `Cargo.toml`, `src/main.rs`, `src/base/`, or another group's folder; if you need a crate that isn't there, say so in the report and do without (most are there: read `Cargo.toml`).
@@ -67,7 +67,7 @@ Each group has a git worktree and branch of its own: `C:\\Users\\lukas\\Document
 
 ## Parity requests
 
-Write `server-rs/parity/<your group>.json` as `parity/README.md` says: every route of yours, with good input, bad input, what's missing and what's refused. They're run against the Node server and the Rust one once everything is merged, so they are the real test of your part: be thorough (texts of errors included).
+Write `server/parity/<your group>.json` as `parity/README.md` says: every route of yours, with good input, bad input, what's missing and what's refused. They're run against the Node server and the Rust one once everything is merged, so they are the real test of your part: be thorough (texts of errors included).
 
 ## Working within the limits
 

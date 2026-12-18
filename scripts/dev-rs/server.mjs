@@ -1,5 +1,5 @@
-// The Rust server while developing (scripts/dev-rs.mjs): built with `cargo build` in server-rs, run, and built again
-// and restarted when a file in server-rs/src changes. A build that fails prints its errors and leaves the server that
+// The Rust server while developing (scripts/dev-rs.mjs): built with `cargo build` in server, run, and built again
+// and restarted when a file in server/src changes. A build that fails prints its errors and leaves the server that
 // runs as it is. Nothing opens a console window.
 //
 // (What runs is a copy of the built program, not cargo's own file: on Windows a running program's file can't be
@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { root } from "./ports.mjs";
 
-const crate = path.join(root, "server-rs");
+const crate = path.join(root, "server");
 const win = process.platform === "win32";
 const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -104,7 +104,7 @@ async function rebuild(env, args) {
   }
 }
 
-/** Builds and starts the server, then watches server-rs/src (and Cargo.toml) and does it again after a change. */
+/** Builds and starts the server, then watches server/src (and Cargo.toml) and does it again after a change. */
 export function runServer(env, args = []) {
   rebuild(env, args);
   const later = () => {

@@ -10,3 +10,5 @@ examples/hello-app/notes.json
 # Build caches.
 *.tsbuildinfo
 release/
+# The Rust server's build.
+server/target/

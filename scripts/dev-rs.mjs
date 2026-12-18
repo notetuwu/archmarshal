@@ -1,5 +1,5 @@
-// What `npm run dev` (scripts/dev.mjs) does, with the Rust server (server-rs/) in place of the Node one: finds free
-// ports, starts the server on one (built with cargo, and built again and restarted when a file in server-rs/src
+// What `npm run dev` (scripts/dev.mjs) does, with the Rust server (server/) in place of the Node one: finds free
+// ports, starts the server on one (built with cargo, and built again and restarted when a file in server/src
 // changes) and Vite for the page on another, told the server's port (vite.config.ts proxies /api to it).
 //   node scripts/dev-rs.mjs [Vite's options]
 // The steps are in scripts/dev-rs/: ports.mjs (ports, Vite's notes, the data folder), server.mjs (the server).

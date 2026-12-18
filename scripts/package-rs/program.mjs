@@ -1,11 +1,11 @@
-// Step 2 of packaging the Rust release: the program, built by cargo in server-rs with the version built in, then (on
+// Step 2 of packaging the Rust release: the program, built by cargo in server with the version built in, then (on
 // Windows) its icon and version information set as scripts/package/program.mjs does for the Node program.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, WORK, run, version, win } from "../package/common.mjs";
 
-export const CRATE = path.join(ROOT, "server-rs");
+export const CRATE = path.join(ROOT, "server");
 
 /** Where cargo puts what it builds (CARGO_TARGET_DIR and .cargo/config are honoured, as cargo itself reads them). */
 export function targetDir() {

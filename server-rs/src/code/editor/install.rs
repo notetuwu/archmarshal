@@ -1,7 +1,9 @@
-// Downloading the language servers with npm into data/lsp, removing them, and the list the page is shown.
-use super::find::{kit_dir, npm, own_in, ready};
+// Downloading the kits into data/lsp (fetch.rs, unpack.rs), removing them, and the list the page is shown.
+use super::fetch::{NPM, PYPI, download, find};
+use super::find::{kit_dir, kit_program, node, old_kit, own_in, ready};
 use super::running::stop_kit;
-use super::servers::{SERVERS, WIN, kit, server};
+use super::servers::{Kit, SERVERS, Server, kit, lsp_dir, server};
+use super::unpack::unpack;
 use crate::base::task::{Shared, shared};
 use crate::base::*;
 use crate::shared::editor::{LspList, LspServerInfo, LspSource};
@@ -13,7 +15,7 @@ thread_local! {
     static INSTALLING: RefCell<HashMap<&'static str, Shared<()>>> = RefCell::default();
     static FAILED: RefCell<HashMap<&'static str, String>> = RefCell::default();
 }
-/// "typescript 7.0.1": the package and its version, as installed in the folder.
+/// "typescript 7.0.1": a package and its version, as npm installed it in the folder.
 pub fn version_in(dir: &Path, p: &str) -> String {
     let file = dir.join("node_modules").join(p).join("package.json");
     match files::read_json::<Value>(&file) {
@@ -21,70 +23,71 @@ pub fn version_in(dir: &Path, p: &str) -> String {
         None => p.to_string(),
     }
 }
+/// "biome 2.6.11": a kit and the version downloaded (its kit.json; a kit npm installed has its package.json).
 pub fn versions(k: &str) -> String {
-    kit(k).pkgs.iter().map(|p| version_in(&kit_dir(k), p)).collect::<Vec<_>>().join(", ")
+    let dir = kit_dir(k);
+    match files::read_json::<Value>(&dir.join("kit.json")) {
+        Some(v) => format!("{k} {}", js::text(v.get("version").unwrap_or(&Value::Null))),
+        None if dir.join("node_modules").join(k).is_dir() => version_in(&dir, k),
+        None => k.to_string(),
+    }
+}
+/// Said of a kit of old when there's no Node to run it.
+pub const OLD: &str = "needs Node.js, which isn't on this computer's PATH.";
+fn info(s: &'static Server, root: Option<&Path>) -> LspServerInfo {
+    let own = own_in(s, root);
+    let new = kit_program(s).is_some();
+    let old = if new { None } else { old_kit(s) };
+    let is_ready = ready(s, root);
+    let failed = s.kit.and_then(failed);
+    let missing = match (s.kit, old) {
+        (None, _) if !is_ready => Some(format!("{} isn't on the PATH.", s.cmd.unwrap_or_default())),
+        (Some(_), Some(o)) if own.is_none() && node().is_none() => Some(format!("{} {OLD}", o.pkg)),
+        _ => None,
+    };
+    LspServerInfo {
+        id: s.id.into(),
+        name: s.name.into(),
+        exts: s.exts.iter().map(|e| (*e).to_string()).collect(),
+        source: if s.kit.is_some() { LspSource::Download } else { LspSource::Path },
+        ready: is_ready,
+        installing: s.kit.filter(|k| installing(k)).map(|_| true),
+        error: failed.or(missing),
+        what: match (own, s.kit) {
+            (Some(_), _) => format!("the folder's own {}", version_in(root.unwrap_or(Path::new("")), "typescript")),
+            (None, Some(k)) if new => versions(k),
+            (None, Some(k)) => k.into(),
+            (None, None) => s.cmd.unwrap_or_default().into(),
+        },
+        old: old.map(|o| version_in(&kit_dir(o.kit), o.pkg)),
+        size: s.kit.map(|k| kit(k).size),
+    }
 }
 pub fn list(root: Option<&Path>) -> LspList {
-    let servers = SERVERS
-        .iter()
-        .map(|s| {
-            let own = own_in(s, root);
-            let kit_ready = s.kit.is_some() && ready(s, None);
-            let is_ready = ready(s, root);
-            let failed = s.kit.and_then(|k| FAILED.with_borrow(|f| f.get(k).cloned()));
-            LspServerInfo {
-                id: s.id.into(),
-                name: s.name.into(),
-                exts: s.exts.iter().map(|e| (*e).to_string()).collect(),
-                source: if s.kit.is_some() { LspSource::Download } else { LspSource::Path },
-                ready: is_ready,
-                installing: s.kit.filter(|k| INSTALLING.with_borrow(|i| i.contains_key(k))).map(|_| true),
-                error: failed.or_else(|| {
-                    (s.kit.is_none() && !is_ready).then(|| format!("{} isn't on the PATH.", s.cmd.unwrap_or_default()))
-                }),
-                what: match (own, s.kit) {
-                    (Some(_), _) => {
-                        format!("the folder's own {}", version_in(root.unwrap_or(Path::new("")), "typescript"))
-                    }
-                    (None, Some(k)) if kit_ready => versions(k),
-                    (None, Some(k)) => kit(k).pkgs.join(", "),
-                    (None, None) => s.cmd.unwrap_or_default().into(),
-                },
-                size: s.kit.map(|k| kit(k).size),
-            }
-        })
-        .collect();
-    LspList { servers, npm: npm().is_some() }
+    LspList { servers: SERVERS.iter().map(|s| info(s, root)).collect(), npm: true }
 }
-/// The list as the page is sent it.
+/// The list as the page is sent it. (`npm`: a download can be installed; that needs no npm now, so it always can.)
 pub fn list_json(root: Option<&Path>) -> Value {
     let l = list(root);
     json!({ "npm": l.npm, "servers": l.servers })
 }
 
-pub const NO_NPM: &str =
-    "Installing it needs npm, which comes with Node.js. Install Node.js from nodejs.org, then try again.";
 pub async fn install(id: &str) -> Res {
     let Some(k) = server(id).and_then(|s| s.kit) else {
         bail!(400; "That one isn't a download: install it yourself, so it's on the PATH.")
     };
-    let Some(npm) = npm() else { return Err(fail!(400; "{NO_NPM}")) };
+    install_kit(k).await
+}
+/// Downloads a kit (asking again while it's under way waits for that one). How it went is in the list: its error,
+/// or its version.
+pub async fn install_kit(k: &'static str) -> Res {
     if let Some(was) = INSTALLING.with_borrow(|i| i.get(k).cloned()) {
         was.await;
         return Ok(());
     }
     FAILED.with_borrow_mut(|f| f.remove(k));
-    let pkgs: Vec<String> = kit(k).pkgs.iter().map(|p| format!("{p}@latest")).collect();
     let job = shared(async move {
-        if let Err(e) = npm_install(
-            &npm,
-            &kit_dir(k),
-            &format!("archmarshal-lsp-{k}"),
-            "A language server for Archmarshal's code editor",
-            &pkgs,
-        )
-        .await
-        {
+        if let Err(e) = fetch_kit(kit(k), NPM, PYPI).await {
             FAILED.with_borrow_mut(|f| f.insert(k, format!("It couldn't be installed: {}", e.message)));
         }
         INSTALLING.with_borrow_mut(|i| i.remove(k));
@@ -93,50 +96,72 @@ pub async fn install(id: &str) -> Res {
     job.await;
     Ok(())
 }
-/// npm install into a folder of its own, with a package.json saying what it's for.
-pub async fn npm_install(npm: &str, dir: &Path, name: &str, description: &str, pkgs: &[String]) -> Res {
-    std::fs::create_dir_all(dir)?;
-    let pkg = json!({ "name": name, "private": true, "description": description });
-    std::fs::write(dir.join("package.json"), js::json2(&pkg))?;
-    let mut args: Vec<String> =
-        ["install", "--no-audit", "--no-fund", "--no-package-lock", "--omit=dev", "--loglevel=error"]
-            .map(String::from)
-            .to_vec();
-    args.extend_from_slice(pkgs);
-    // (npm is a .cmd on Windows: run through the shell, with nothing but fixed words on its line.)
-    let c = if WIN {
-        proc::shell(&format!("npm {}", args.join(" ")))
-    } else {
-        let mut c = proc::cmd(npm);
-        c.args(&args);
-        c
-    };
-    let ran = proc::finish(c, proc::Opts { cwd: Some(dir.to_path_buf()), most: 1 << 20, ..Default::default() }).await?;
-    if ran.ok() {
-        return Ok(());
-    }
-    let err = ran.err();
-    let err = js::from(&err, -2000);
-    let lines: Vec<&str> = err.trim().split('\n').filter(|l| !l.is_empty()).collect();
-    let said = lines[lines.len().saturating_sub(3)..].join(" ");
-    if said.is_empty() {
-        bail!("npm stopped with code {}.", ran.code.map_or("null".into(), |c| c.to_string()))
-    }
-    bail!("{said}")
+pub fn failed(k: &str) -> Option<String> {
+    FAILED.with_borrow(|f| f.get(k).cloned())
 }
-pub fn remove(id: &str) -> Res {
+pub fn installing(k: &str) -> bool {
+    INSTALLING.with_borrow(|i| i.contains_key(k))
+}
+/// Fetches the newest version from the registries (`npm`, `pypi`: their addresses) and puts it in the kit's folder,
+/// in place of what was there; the version.
+pub async fn fetch_kit(k: &'static Kit, npm: &str, pypi: &str) -> Res<String> {
+    let found = find(k, npm, pypi).await?;
+    let lsp = lsp_dir();
+    std::fs::create_dir_all(&lsp)?;
+    let (file, part) = (lsp.join(format!("{}.download", k.id)), lsp.join(format!("{}.part", k.id)));
+    let _ = std::fs::remove_dir_all(&part);
+    download(&found, &file).await?;
+    let (f, p) = (file.clone(), part.clone());
+    let kept = heavy(move || unpack(k, &f, &p)).await;
+    let _ = std::fs::remove_file(&file);
+    let done = kept.and_then(|r| r).and_then(|_| {
+        let about = json!({ "name": found.name, "version": found.version });
+        std::fs::write(part.join("kit.json"), js::json2(&about))?;
+        if !(k.program)(&part).is_file() {
+            bail!("The package had no program for this system in it.");
+        }
+        Ok(())
+    });
+    if let Err(e) = done {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(e);
+    }
+    stop_kit(k.id);
+    remove_dir(&kit_dir(k.id)).await?;
+    std::fs::rename(&part, kit_dir(k.id))?;
+    Ok(found.version)
+}
+/// Removes a folder; a program in it that was just stopped may hold it a moment longer (Windows).
+async fn remove_dir(dir: &Path) -> Res {
+    let mut tries = 0;
+    loop {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if tries >= 20 => return Err(e.into()),
+            Err(_) => tries += 1,
+        }
+        sleep(150).await;
+    }
+}
+/// Removes what was downloaded for a server: its kit, and the one of old npm installed.
+pub async fn remove(id: &str) -> Res {
     let Some(k) = server(id).and_then(|s| s.kit) else {
         bail!(400; "That one isn't a download: it's a program of your own.")
     };
-    if INSTALLING.with_borrow(|i| i.contains_key(k)) {
+    remove_kit(k).await?;
+    if let Some(o) = server(id).and_then(|s| s.old.as_ref()) {
+        stop_kit(o.kit);
+        remove_dir(&kit_dir(o.kit)).await?;
+    }
+    Ok(())
+}
+pub async fn remove_kit(k: &str) -> Res {
+    if installing(k) {
         bail!(409; "It's being installed right now.");
     }
     stop_kit(k);
-    if let Err(e) = std::fs::remove_dir_all(kit_dir(k))
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        return Err(e.into());
-    }
+    remove_dir(&kit_dir(k)).await?;
     FAILED.with_borrow_mut(|f| f.remove(k));
     Ok(())
 }

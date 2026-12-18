@@ -1,6 +1,5 @@
 // What passes between the page and a language server: the protocol's "Content-Length" frames taken off its output
 // and put on its input, and the first message (initialize) completed with what this side knows.
-use super::servers::Server;
 use crate::base::*;
 use std::path::Path;
 
@@ -34,7 +33,7 @@ pub fn frame(text: &str) -> bytes::Bytes {
 
 /// The first message says how to start: what this side knows goes in (the folder as the one folder of the work, so
 /// servers that want a list have one, and where TypeScript's own is). None: it isn't that message.
-pub fn initialize(text: &str, s: &Server, root: &Path) -> Option<String> {
+pub fn initialize(text: &str, init: Option<fn() -> Value>, root: &Path) -> Option<String> {
     if !text.contains("\"initialize\"") {
         return None;
     }
@@ -59,7 +58,7 @@ pub fn initialize(text: &str, s: &Server, root: &Path) -> Option<String> {
         }
     };
     params.insert("workspaceFolders".into(), folders);
-    if let Some(init) = s.init {
+    if let Some(init) = init {
         let mut options = init().as_object().cloned().unwrap_or_default();
         if let Some(Value::Object(own)) = was.get("initializationOptions") {
             options.extend(own.clone());

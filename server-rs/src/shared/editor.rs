@@ -4,7 +4,8 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 str_enum! {
-    /// "download": Archmarshal installs it (with npm, into its data folder); "path": a program of its own the person
+    /// "download": Archmarshal downloads it (from npm's or PyPI's registry, without npm, into its data folder); "path":
+    /// a program of its own the person
     /// installs (rust-analyzer, gopls, clangd), found on the PATH.
     pub enum LspSource { Download = "download", Path = "path" }
 }
@@ -27,6 +28,9 @@ pub struct LspServerInfo {
     pub error: Option<String>,
     /// For one on the PATH: the program's name; for a download: what's installed (with its version once it is).
     pub what: String,
+    /// What npm installed for it before ("pyright 1.1.405"), which needs Node.js; used until it's downloaded anew.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub old: Option<String>,
     /// How big the download is, roughly, in MB.
     #[serde(skip_serializing_if = "Option::is_none", default, serialize_with = "crate::shared::num::opt")]
     pub size: Option<f64>,
@@ -34,7 +38,7 @@ pub struct LspServerInfo {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LspList {
     pub servers: Vec<LspServerInfo>,
-    /// npm can be run (a download can be installed).
+    /// A download can be installed (always: it needs no npm now; the name stays for the page).
     pub npm: bool,
 }
 /// The shortcuts the person changed: by command, the keys it has now ([] = none). Commands not named keep theirs.

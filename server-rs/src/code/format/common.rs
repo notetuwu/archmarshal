@@ -4,13 +4,8 @@ use crate::code::editor::absolute;
 use crate::code::editor::find::{is_dir, real};
 use std::path::{Path, PathBuf};
 
-pub fn dir() -> PathBuf {
-    crate::store::data().join("prettier")
-}
-/// How long one file may take (the first in a while starts Prettier and its plugins too).
+/// How long one file may take.
 pub const LIMIT_MS: u64 = 15_000;
-/// A Prettier left with nothing to do is ended after this long.
-pub const IDLE_MS: u64 = 180_000;
 /// Larger texts aren't formatted (the editor opens files up to 2 MB).
 pub const MAX_TEXT: usize = 4 * 1024 * 1024;
 

@@ -19,7 +19,7 @@ fn completes_the_first_message() {
     let root = Path::new(if cfg!(windows) { r"C:\work\shop" } else { "/work/shop" });
     let html = server("html").unwrap();
     let m = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":"file:///w","initializationOptions":{"provideFormatter":false}}}"#;
-    let out: Value = serde_json::from_str(&initialize(m, html, root).unwrap()).unwrap();
+    let out: Value = serde_json::from_str(&initialize(m, html.old.as_ref().unwrap().init, root).unwrap()).unwrap();
     let p = &out["params"];
     assert_eq!(p["workspaceFolders"], json!([{ "uri": "file:///w", "name": "shop" }]));
     assert_eq!(
@@ -30,9 +30,9 @@ fn completes_the_first_message() {
     let keys: Vec<&String> = p.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["rootUri", "initializationOptions", "processId", "workspaceFolders"]);
     // Others pass as they are; without a rootUri the folder has no uri.
-    assert_eq!(initialize(r#"{"method":"initialized"}"#, html, root), None);
+    assert_eq!(initialize(r#"{"method":"initialized"}"#, None, root), None);
     let rust = server("rust").unwrap();
-    let out = initialize(r#"{"method":"initialize"}"#, rust, root).unwrap();
+    let out = initialize(r#"{"method":"initialize"}"#, rust.init, root).unwrap();
     assert!(out.contains(r#""workspaceFolders":[{"name":"shop"}]"#) && !out.contains("initializationOptions"));
 }
 

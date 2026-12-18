@@ -1,11 +1,11 @@
 // Formatting one file, and the routes.
 use super::common::{MAX_TEXT, file_in, root_of};
 use super::download::{info, install, remove};
-use super::which::{downloaded, ignore_for, note_root, own_from, version_of};
-use super::workers::ask;
+use super::editorconfig::ignored;
+use super::run::{Made, knows, run};
+use super::which::{downloaded, ignore_for, note_root, own_from};
 use crate::base::reply::reply;
 use crate::base::*;
-use std::path::{Path, PathBuf};
 
 // ---- Formatting one file ----
 pub async fn format(b: &Value) -> Res<(u16, Value)> {
@@ -16,7 +16,7 @@ pub async fn format(b: &Value) -> Res<(u16, Value)> {
     if len > MAX_TEXT {
         return Ok((200, json!({ "skip": "big" })));
     }
-    let mut range = None;
+    let mut range = false;
     if let Some(r) = b.get("range").and_then(Value::as_array) {
         let n = |i: usize| js::number(r.get(i).unwrap_or(&json!("x")));
         let (a, z) = (n(0), n(1));
@@ -24,55 +24,37 @@ pub async fn format(b: &Value) -> Res<(u16, Value)> {
         if !whole(a) || !whole(z) || a < 0.0 || z < a || z > len as f64 {
             bail!(400; "That stretch isn't in the text.");
         }
-        range = Some(json!([a as i64, z as i64]));
+        range = true;
+    }
+    // (Biome formats whole files only: a stretch is left to the language server.)
+    if range || !knows(&file) {
+        return Ok((200, json!({ "skip": "unknown" })));
     }
     let parent = file.parent().unwrap_or(&root).to_path_buf();
     let own = own_from(&parent);
-    let Some(pkg) = own.clone().or_else(downloaded) else {
-        note_root(&root);
-        return Ok((200, json!({ "skip": "none" })));
-    };
-    // (Its plugins and settings are looked for from the folder that has its node_modules, as the command would.)
-    let base: PathBuf = match &own {
-        Some(o) => o.parent().and_then(Path::parent).unwrap_or(o).to_path_buf(),
-        None => root.clone(),
-    };
-    note_root(&base);
-    let mut q = Map::new();
-    q.insert("file".into(), files::text(&file).into());
-    q.insert("text".into(), text.into());
-    if let Some(i) = ignore_for(&root, &file) {
-        q.insert("ignore".into(), files::text(i).into());
-    }
-    if let Some(r) = range {
-        q.insert("range".into(), r);
-    }
-    let a = ask(&pkg, &base, q).await?;
     let by = if own.is_some() { "own" } else { "download" };
-    let version =
-        a.get("version").filter(|v| js::truthy(v)).map(js::text).or_else(|| version_of(&pkg)).unwrap_or_default();
-    let field = |k: &str| a.get(k).cloned();
-    if let Some(error) = a.get("error").filter(|v| js::truthy(v)) {
-        let mut out = json!({ "error": error });
-        for k in ["line", "col"] {
-            if let Some(v) = field(k) {
-                out[k] = v;
+    note_root(&root);
+    let Some(biome) = own.or_else(downloaded) else { return Ok((200, json!({ "skip": "none" }))) };
+    let version = biome.version.clone().unwrap_or_default();
+    if ignore_for(&root, &file).is_some_and(|i| ignored(&i, &file)) {
+        return Ok((200, json!({ "skip": "ignored", "by": by, "version": version })));
+    }
+    Ok(match run(&biome.exe, &file, text).await? {
+        Made::Text(t) => (200, json!({ "text": t, "by": by, "version": version })),
+        Made::Skip(skip) => (200, json!({ "skip": skip, "by": by, "version": version })),
+        Made::Error { error, line, col } => {
+            let mut out = json!({ "error": error });
+            if let Some(l) = line {
+                out["line"] = l.into();
             }
+            if let Some(c) = col {
+                out["col"] = c.into();
+            }
+            out["by"] = by.into();
+            out["version"] = version.into();
+            (422, out)
         }
-        out["by"] = by.into();
-        out["version"] = version.into();
-        return Ok((422, out));
-    }
-    if let Some(skip) = a.get("skip").filter(|v| js::truthy(v)) {
-        return Ok((200, json!({ "skip": skip, "by": by, "version": version })));
-    }
-    let mut out = Map::new();
-    if let Some(t) = field("text") {
-        out.insert("text".into(), t);
-    }
-    out.insert("by".into(), by.into());
-    out.insert("version".into(), version.into());
-    Ok((200, Value::Object(out)))
+    })
 }
 
 /// /api/code/x/format…
@@ -99,7 +81,7 @@ async fn routes(req: &Rc<Req>, rest: &str) -> Handled {
         return reply(status, &out);
     }
     if rest.is_empty() && method == "DELETE" {
-        remove()?;
+        remove().await?;
         return reply(200, &info(None));
     }
     if rest == "/install" && method == "POST" {

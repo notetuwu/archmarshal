@@ -1,42 +1,30 @@
-// The downloaded Prettier: installing it with npm, removing it, and what the page is told of the Prettiers there are.
-use super::common::dir;
-use super::which::{RECENT, downloaded, own_from, version_of};
-use super::workers::{WORKERS, end};
-use crate::base::task::{Shared, shared};
+// The downloaded Biome (the language servers' kit, so CSS, HTML and JSON get it too): installing it, removing it, and
+// what the page is told of the Biomes there are.
+use super::which::{RECENT, downloaded, own_from};
 use crate::base::*;
 use crate::code::editor::find::is_dir;
-use crate::code::editor::install::{NO_NPM, npm_install};
-use crate::code::editor::npm;
-use std::cell::RefCell;
+use crate::code::editor::install::{failed, install_kit, installing, remove_kit};
 use std::path::Path;
 
-thread_local! {
-    static INSTALLING: RefCell<Option<Shared<()>>> = const { RefCell::new(None) };
-    static FAILED: RefCell<String> = const { RefCell::new(String::new()) };
-}
-fn installing() -> bool {
-    INSTALLING.with_borrow(Option::is_some)
-}
-
-/// What the page is told of the Prettiers there are (FormatInfo): npm can be run; the download; the folder's own
-/// (for `root`, when asked with one: its version, or null); the folders formatted in lately and their own's version.
+/// What the page is told (FormatInfo): it can be downloaded (`npm`, a name of old: it needs no npm now); the download;
+/// the folder's own (for `root`, when asked with one: its version, or null); the folders formatted in lately and
+/// their own's version.
 pub fn info(root: Option<&Path>) -> Value {
-    let pkg = downloaded();
     let mut download = Map::new();
-    download.insert("ready".into(), pkg.is_some().into());
-    if let Some(v) = pkg.as_deref().and_then(version_of) {
+    let got = downloaded();
+    download.insert("ready".into(), got.is_some().into());
+    if let Some(v) = got.and_then(|b| b.version) {
         download.insert("version".into(), v.into());
     }
-    let failed = FAILED.with_borrow(Clone::clone);
-    if installing() {
+    if installing("biome") {
         download.insert("installing".into(), true.into());
-    } else if !failed.is_empty() {
-        download.insert("error".into(), failed.into());
+    } else if let Some(e) = failed("biome") {
+        download.insert("error".into(), e.into());
     }
-    download.insert("size".into(), 8.into());
-    let own = |r: &Path| own_from(r).and_then(|p| version_of(&p));
+    download.insert("size".into(), 37.into());
+    let own = |r: &Path| own_from(r).map(|b| b.version.unwrap_or_default());
     let mut out = Map::new();
-    out.insert("npm".into(), npm().is_some().into());
+    out.insert("npm".into(), true.into());
     out.insert("download".into(), Value::Object(download));
     if let Some(r) = root {
         out.insert("own".into(), json!(own(r)));
@@ -48,39 +36,16 @@ pub fn info(root: Option<&Path>) -> Value {
     Value::Object(out)
 }
 pub async fn install() -> Res {
-    let Some(npm) = npm() else { return Err(fail!(400; "{NO_NPM}")) };
-    if let Some(was) = INSTALLING.with_borrow(Clone::clone) {
-        was.await;
-        return Ok(());
-    }
-    FAILED.set(String::new());
-    let job = shared(async move {
-        let pkgs = ["prettier@latest".to_string()];
-        let what = "Prettier, for Archmarshal's code editor";
-        if let Err(e) = npm_install(&npm, &dir(), "archmarshal-prettier", what, &pkgs).await {
-            FAILED.set(format!("It couldn't be installed: {}", e.message));
-        }
-        INSTALLING.set(None);
-    });
-    INSTALLING.set(Some(job.clone()));
-    job.await;
-    Ok(())
+    install_kit("biome").await
 }
-pub fn remove() -> Res {
-    if installing() {
-        bail!(409; "It's being installed right now.");
-    }
-    let pkg = files::text(dir().join("node_modules").join("prettier"));
-    let of: Vec<_> =
-        WORKERS.with_borrow(|all| all.values().filter(|w| w.key.starts_with(&format!("{pkg}@"))).cloned().collect());
-    for w in &of {
-        end(w, "It was removed.");
-    }
-    if let Err(e) = std::fs::remove_dir_all(dir().join("node_modules"))
+/// Removes the downloaded Biome, and the Prettier npm installed before (data/prettier), when it's still there.
+pub async fn remove() -> Res {
+    remove_kit("biome").await?;
+    let old = crate::store::data().join("prettier");
+    if let Err(e) = std::fs::remove_dir_all(old)
         && e.kind() != std::io::ErrorKind::NotFound
     {
         return Err(e.into());
     }
-    FAILED.set(String::new());
     Ok(())
 }

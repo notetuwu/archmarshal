@@ -70,13 +70,12 @@ pub async fn stop_server() {
 }
 /// Ends the program (process.exit): the note for a second start goes with it, when it's this one's, and so does what it
 /// started and has no life of its own (process.on("exit")): terminals' shells, harnesses, the models' browsers, language
-/// servers, formatters, the map search, the voice models' worker.
+/// servers, the map search, the voice models' worker.
 pub fn exit(code: i32) -> ! {
     crate::term::end_all_shells();
     crate::code::harness::end_all();
     crate::code::browser::end_all();
     crate::code::editor::end_all();
-    crate::code::format::end_all();
     crate::games::end_all();
     crate::maps::end_all();
     crate::voice::end_all();

@@ -58,6 +58,13 @@ fn knows_absolute_paths_as_node_does() {
 }
 
 #[test]
+fn says_how_to_install_rust_analyzer() {
+    let said = "error: Unknown binary 'rust-analyzer.exe' in official toolchain 'stable-x86_64-pc-windows-msvc'.";
+    assert!(super::find::not_in_rustup(said).unwrap().contains("rustup component add rust-analyzer"));
+    assert!(super::find::not_in_rustup("thread 'main' panicked").is_none());
+}
+
+#[test]
 fn lists_the_servers() {
     let _data = crate::store::testing::folder();
     let l = super::install::list_json(None);

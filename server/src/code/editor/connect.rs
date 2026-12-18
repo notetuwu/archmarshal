@@ -1,5 +1,5 @@
 // A page's WebSocket to a language server: the server started in the folder, its messages passed through (pipe.rs).
-use super::find::{NO_NODE, Start, absolute, is_dir, kit_dir, old_kit, own_in, start_of};
+use super::find::{NO_NODE, Start, absolute, is_dir, kit_dir, not_in_rustup, old_kit, own_in, start_of};
 use super::pipe::{frame, frames, initialize};
 use super::running::{RUNNING, Running, count, stop};
 use super::servers::{MOST, SERVERS, Server, WIN};
@@ -153,6 +153,9 @@ pub async fn start(s: &'static Server, root: PathBuf, socket: Socket) {
                 let said = err.borrow().trim().to_string();
                 let lines: Vec<&str> = said.split('\n').collect();
                 let last = lines[lines.len().saturating_sub(3)..].join(" ");
+                if let Some(why) = not_in_rustup(&said) {
+                    return page.gone(why);
+                }
                 page.gone(&format!(
                     "The {} language server stopped{}.{}",
                     s.name,

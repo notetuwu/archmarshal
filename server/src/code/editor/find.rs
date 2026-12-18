@@ -36,6 +36,13 @@ pub fn node() -> Option<Node> {
 /// What's said when a kit of old wants Node and there's none.
 pub const NO_NODE: &str =
     "needs Node.js, which isn't on this computer. Install Node.js from nodejs.org, then try again.";
+/// What to do when rust-analyzer only said it isn't there: rustup puts a stand-in for it on the PATH whether the
+/// component is installed or not, and that one ends at once with this.
+pub fn not_in_rustup(said: &str) -> Option<&'static str> {
+    (said.contains("Unknown binary 'rust-analyzer") || said.contains("'rust-analyzer' is not installed")
+        || said.contains("'rust-analyzer.exe' is not installed"))
+    .then_some("rust-analyzer isn't installed yet. Run this in a terminal, then click here: rustup component add rust-analyzer rust-src")
+}
 
 pub fn is_file(p: impl AsRef<Path>) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file())

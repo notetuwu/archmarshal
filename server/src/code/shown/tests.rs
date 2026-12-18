@@ -8,7 +8,7 @@ use crate::base::files;
 use crate::base::*;
 
 /// A folder with a page, and files in it.
-fn folder(files: &[(&str, &str)]) -> (tempfile::TempDir, String) {
+pub(super) fn folder(files: &[(&str, &str)]) -> (tempfile::TempDir, String) {
     let d = tempfile::tempdir().unwrap();
     for (f, text) in [("index.html", "<h1>Welcome</h1>")].iter().chain(files) {
         let at = d.path().join(f);
@@ -19,7 +19,7 @@ fn folder(files: &[(&str, &str)]) -> (tempfile::TempDir, String) {
     (d, root)
 }
 /// An edit, made and heard of.
-fn edit(s: &Shown, root: &str, file: &str, old: &str, new: &str) {
+pub(super) fn edit(s: &Shown, root: &str, file: &str, old: &str, new: &str) {
     let at = format!("{root}/{file}");
     let text = std::fs::read_to_string(&at).unwrap().replace(old, new);
     std::fs::write(&at, text).unwrap();
@@ -146,90 +146,4 @@ fn sent_back() {
         assert_eq!((s.stop(&[], false), s.unproven()), (None, None));
         forget("back", &s);
     });
-}
-
-/// Something new that was made: looked at, reviewed, and looked at again after what was changed since.
-#[test]
-fn something_new_is_looked_at_and_reviewed() {
-    task::run(async {
-        let (_d, root) = folder(&[]);
-        let s = watch("built", &root, "make me an app", None);
-        let page = format!("{root}/app.html");
-        let text = "<p>line</p>\n".repeat(90);
-        std::fs::write(&page, &text).unwrap();
-        s.after(
-            "Write",
-            &json!({ "file_path": page, "content": text }),
-            &json!({ "type": "create", "originalFile": null }),
-        );
-        assert!(s.built() && s.pending());
-        assert!(s.stop(&[], false).unwrap().contains("haven't looked at it"));
-        assert!(review(&s, "built", &Value::Null, &Signal::new()).await.unwrap().starts_with("Open it first"));
-        let picture = |d: &str| crate::shared::types::Picture { kind: "image/png".into(), data: d.into() };
-        s.saw(picture("a"));
-        assert!(s.stop(&[], false).unwrap().contains("call browser_review"));
-        // What's open on its list comes first.
-        s.after("TodoWrite", &json!({ "todos": [{ "content": "A search", "status": "pending" }] }), &Value::Null);
-        assert!(s.stop(&[], false).unwrap().contains("still open: A search"));
-        s.after("TodoWrite", &json!({ "todos": [{ "content": "A search", "status": "completed" }] }), &Value::Null);
-        // (Reviewed, as review() notes it: not ready, then ready; then changed again.)
-        s.s.borrow_mut().reviews = 1;
-        assert!(s.stop(&[], false).unwrap().contains("didn't find it ready"));
-        s.s.borrow_mut().ready = true;
-        assert!(!s.pending() && s.stop(&[], false).is_none() && s.unproven().is_none());
-        edit(&s, &root, "app.html", "<p>line</p>\n<p>line</p>", "<p>first</p>\n<p>line</p>");
-        assert!(s.stop(&[], false).unwrap().contains("after the review and haven't looked since"));
-        s.saw(picture("b"));
-        assert_eq!(s.stop(&[], false), None);
-        // Many steps in: told to wrap up, once at each mark.
-        assert_eq!(s.wrap_up(), None);
-        edit(&s, &root, "app.html", "<p>first</p>", "<p>one</p>");
-        s.s.borrow_mut().calls = 140;
-        assert!(s.wrap_up().unwrap().contains("Wrap up") && s.wrap_up().is_none());
-        // A small new file is a change like another.
-        let s = watch("built", &root, "", None);
-        std::fs::write(format!("{root}/small.html"), "<b>New words</b>\n").unwrap();
-        let small = json!({ "file_path": format!("{root}/small.html"), "content": "<b>New words</b>\n" });
-        s.after("Write", &small, &Value::Null);
-        assert!(!s.built() && s.stop(&[], false).unwrap().contains("browser_confirm"));
-        forget("built", &s);
-    });
-}
-
-/// Something new is begun: its first big file waits for the brief, once.
-#[test]
-fn a_brief_comes_before_something_new() {
-    let (_d, root) = folder(&[]);
-    let found = crate::ai::Found { provider: Default::default(), model: "m".into() };
-    let s = watch("brief", &root, "make me an app", Some(found));
-    let big = json!({ "file_path": format!("{root}/app.html"), "content": "<p>line</p>\n".repeat(90) });
-    let small = json!({ "file_path": format!("{root}/app.html"), "content": "<p>line</p>\n" });
-    let there = json!({ "file_path": format!("{root}/index.html"), "content": "<p>line</p>\n".repeat(90) });
-    let code = json!({ "file_path": format!("{root}/server.py"), "content": "x = 1\n".repeat(90) });
-    for other in [&small, &there, &code] {
-        assert_eq!(s.unbriefed("Write", other), None);
-    }
-    assert!(s.unbriefed("Write", &big).unwrap().contains("build_brief"));
-    assert_eq!(s.unbriefed("Write", &big), None);
-    forget("brief", &s);
-}
-
-/// One call a message, message after message: reminded to queue them. Calls of one message count as one.
-#[test]
-fn calls_one_by_one_are_queued() {
-    let (_d, root) = folder(&[]);
-    let s = watch("queue", &root, "", None);
-    let mut told = 0;
-    for _ in 0..8 {
-        s.call_begins();
-        told += s.call_ended().is_some() as u32;
-        std::thread::sleep(std::time::Duration::from_millis(320));
-    }
-    assert_eq!(told, 1);
-    let s = watch("queue", &root, "", None);
-    for _ in 0..20 {
-        s.call_begins();
-        assert_eq!(s.call_ended(), None);
-    }
-    forget("queue", &s);
 }

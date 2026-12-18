@@ -133,7 +133,10 @@ pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
     // tokens of every request, read again and again by a model that is slow to read, and it rarely wrote one.
     // Measured on 2026-12-12, code/circles. The tools it never used were left in: taking them out saved only 200 more.)
     if matches!(how, Some(How::Strata | How::Ollama)) {
-        set(&mut env, &[("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")]);
+        // (Its to-do list is TodoWrite, one small tool: the harness (2.1.352) has four task tools in its place, and
+        // gave neither when asked for TodoWrite. And no stand-in for tools it would look up later: there are none.)
+        set(&mut env, &[("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"), ("CLAUDE_CODE_ENABLE_TASKS", "0")]);
+        set(&mut env, &[("ENABLE_TOOL_SEARCH", "false")]);
     }
     if how == Some(How::Strata) {
         set(&mut env, &names);

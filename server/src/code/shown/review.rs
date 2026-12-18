@@ -42,6 +42,13 @@ pub async fn review(shown: &Shown, chat: &str, a: &Value, stop: &Signal) -> Res<
                 .into(),
         );
     }
+    let open = shown.s.borrow().open.len();
+    if !early && open > 0 && reviews == 0 && shown.s.borrow().wraps == 0 {
+        return Ok(format!(
+            "Not yet: {open} of the parts on your to-do list {} still open. Build them first (or strike what truly can't be done here), then call this again. For a look at the base before the parts, call it with early: true.",
+            if open == 1 { "is" } else { "are" }
+        ));
+    }
     if !opened {
         return Ok(
             "Open it first with browser_open (since your last change), and look at it yourself: then call this again."

@@ -76,9 +76,14 @@ fn own_for(chat: Option<&Chat>) -> Vec<Value> {
     all
 }
 /// The tools one chat is given. (A name Archmarshal's own tools have too, models_list, is theirs: it isn't listed
-/// twice. A chat that keeps going gets only its own few of those, so there the one here stays.)
-pub fn tools_of(chat: Option<&Chat>) -> Vec<Value> {
+/// twice. A chat that keeps going gets only its own few of those, so there the one here stays.) `lean`: the person's
+/// message, for a model on this computer (more_tools.rs).
+pub fn tools_of(chat: Option<&Chat>, lean: Option<&str>) -> Vec<Value> {
     let own = own_for(chat);
+    let own = match lean {
+        Some(asked) => super::more_tools::lean(own, asked),
+        None => own,
+    };
     let mut out = vec![];
     if chat.is_some_and(|c| c.project.is_some()) {
         let m = models_tool();
@@ -87,6 +92,7 @@ pub fn tools_of(chat: Option<&Chat>) -> Vec<Value> {
         }
     }
     out.extend(browser_tools());
+    out.extend(super::more_tools::hands_tools());
     if chat.is_some_and(|c| c.r#loop.is_some()) {
         out.extend(loop_tools());
     }

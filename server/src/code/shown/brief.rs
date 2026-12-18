@@ -9,7 +9,7 @@ use crate::ai::{Ask, ask_model};
 use crate::base::*;
 use crate::shared::types::{ModelMessage, ModelRole};
 
-const MASTER: &str = "You are among the best designers and engineers there are for the kind of thing a user asked for. A builder is about to make it from the user's short request, and shows you its brief first. You know only the request and the brief.\n\nPicture what someone at the top of this craft would deliver for this request in one long working session: the version the user shows to friends. Then say what this brief lacks to get there.\n\nAnswer in under 380 words, in this shape:\nAim: one line, whether the brief aims at that version or at a demo.\nFirst view: what the user sees in the first second (what fills the frame, seen from where, in what layout or light), and what they can do from there.\nRaise: up to 6 additions or upgrades, the most valuable first. The main thing the request names, made excellent, comes before more things beside it: start with what deepens it (finer detail, a richer look, a smoother main action), then what's new. Each is specific to this request: name the feature, view, behaviour or level of detail, with numbers where size or amount matters. Each can be built in this session with ordinary means, and is something this user would notice and want. Think of what the thing is for (what they do with it every day, what they'd miss on the second day), of how it looks and feels (a look of its own, depth, light, movement, feedback), of how the user moves through it and acts on it, and of how much there is to see or do.\nAvoid: the 3 ways this kind of thing most often ends up looking amateur or unfinished, each with what to do instead.\nKeep small: what in the brief isn't worth its work, if anything.\nOrder: the order to build in, so that it runs early and the main thing comes first.\n\nNo accounts, sign-ins, settings pages, or anything that needs a service the user didn't ask for. Say nothing about code style.";
+const MASTER: &str = "You are among the best designers and engineers there are for the kind of thing a user asked for. A builder is about to make it from the user's short request, and shows you its brief first. You know only the request and the brief.\n\nPicture what someone at the top of this craft would deliver for this request in one long working session: the version the user shows to friends. Then say what this brief lacks to get there.\n\nAnswer in under 450 words, in this shape:\nAim: one line, whether the brief aims at that version or at a demo.\nFirst view: what the user sees in the first second (what fills the frame, seen from where, in what layout or light), and what they can do from there.\nRaise: up to 6 additions or upgrades, the most valuable first. The main thing the request names, made excellent, comes before more things beside it: start with what deepens it (finer detail, a richer look, a smoother main action), then what's new. Each is specific to this request: name the feature, view, behaviour or level of detail, with numbers where size or amount matters. Each can be built in this session with ordinary means, and is something this user would notice and want. Think of what the thing is for (what they do with it every day, what they'd miss on the second day), of how it looks and feels (a look of its own, depth, light, movement, feedback), of how the user moves through it and acts on it, and of how much there is to see or do.\nAmount: how much there must be for it to feel rich and not sparse: how many distinct things of each kind (kinds of objects and places in a scene, levels and foes in a game, records of believable sample data in an app, sections of a page), with the main ones named.\nAvoid: the 3 ways this kind of thing most often ends up looking amateur or unfinished, each with what to do instead.\nKeep small: what in the brief isn't worth its work, if anything.\nOrder: the order to build in, so that it runs early and the main thing comes first.\n\nNo accounts, sign-ins, settings pages, or anything that needs a service the user didn't ask for. Say nothing about code style.";
 
 pub fn brief_tool() -> Value {
     json!({
@@ -42,7 +42,7 @@ pub async fn brief(shown: &Shown, a: &Value, stop: &Signal) -> Res<String> {
     let said = ask_model(Ask::plain(found.provider, &found.model, messages, stop.within(300_000))).await;
     Ok(match said.map(|a| js::trim(&a.text).to_string()) {
         Ok(said) if !said.is_empty() => format!(
-            "A master of this craft, who knows only the user's request and your brief, says:\n\n{}\n\nTake this into your brief: put what it raises on your to-do list (TodoWrite), in its order, and build all of it unless something truly can't be done here; keep to its first view and what to avoid throughout: the main thing made excellent before anything beside it. Build a base that runs first and look at it, then one part at a time.",
+            "A master of this craft, who knows only the user's request and your brief, says:\n\n{}\n\nTake this into your brief: put the base and then each thing it raises on your to-do list (TodoWrite), one item each, in its order, and build all of it, in the amounts it names, unless something truly can't be done here; keep to its first view and what to avoid throughout: the main thing made excellent before anything beside it. Build a base that runs first and look at it, then one part at a time.",
             js::cut(&said, 5000)
         ),
         _ => "Nobody could look at it just now. Build from your brief, and aim at the version the user would show to friends.".into(),
@@ -51,7 +51,7 @@ pub async fn brief(shown: &Shown, a: &Value, stop: &Signal) -> Res<String> {
 
 impl Shown {
     /// Before a call: the first big new file that a person will see starts something new. Without a brief that was
-    /// looked at it's refused, once, with what to do first.
+    /// looked at it's refused, once, with what to do first; and once more without a list of its parts.
     pub fn unbriefed(&self, tool: &str, input: &Value) -> Option<String> {
         let file = input["file_path"].as_str().unwrap_or("");
         let big = input["content"].as_str().is_some_and(|c| c.lines().count() >= BUILT);
@@ -60,7 +60,14 @@ impl Shown {
         }
         sort_of(file, &self.folder)?;
         let mut s = self.s.borrow_mut();
-        if s.briefed || s.made >= BUILT || std::mem::replace(&mut s.brief_asked, true) {
+        if s.made >= BUILT {
+            return None;
+        }
+        // (Briefed, and no list of its parts yet: a build without one is written in one go and then only polished.)
+        if s.briefed && !s.listed && !std::mem::replace(&mut s.list_asked, true) {
+            return Some("Not written yet: first put the parts on your to-do list (TodoWrite), one item each: the base that runs, then every part your brief and the master named, in the order to build them, and at the end using it as the user would and browser_review. Then write the base, look at it, and build the parts one at a time, marking each done when you have seen it work.".into());
+        }
+        if s.briefed || std::mem::replace(&mut s.brief_asked, true) {
             return None;
         }
         Some("Not written yet: this starts something new, and its brief comes first. Write the brief (who uses it and where, the main thing they do, what they'd miss on the second day, what makes it feel finished, what you leave out), call build_brief with it, put what comes back on your to-do list (TodoWrite), then build: a base that runs first, in several files rather than one huge one.".into())

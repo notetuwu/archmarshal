@@ -21,6 +21,8 @@ pub struct Token {
     pub apart: Option<Rc<dyn Fn(NamedPicture)>>,
     /// Deep research is on for this run's message (once).
     pub research: RefCell<Option<AskWeb>>,
+    /// The person's message, when the run's model is on this computer: it's given fewer tools (more_tools.rs).
+    pub lean: Option<String>,
 }
 
 /// A tool's answer that says it couldn't (the model reads it and goes on).

@@ -36,10 +36,15 @@ pub async fn console_of(chat_id: &str) -> Res<String> {
         if !s.failed.is_empty() {
             all.push(format!("Requests that failed ({}):\n{}", s.failed.len(), list(&s.failed)));
         }
-        Ok(if all.is_empty() {
-            format!("No errors in the console and no failed requests since {} opened.", s.url)
+        let wrote = if s.logged.is_empty() {
+            String::new()
         } else {
-            all.join("\n")
+            format!("\nWhat the page wrote to its console (the last {}):\n{}", s.logged.len(), list(&s.logged))
+        };
+        Ok(if all.is_empty() {
+            format!("No errors in the console and no failed requests since {} opened.{wrote}", s.url)
+        } else {
+            format!("{}{wrote}", all.join("\n"))
         })
     })
     .await

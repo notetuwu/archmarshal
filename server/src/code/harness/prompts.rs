@@ -29,7 +29,7 @@ const TOOLS: &[&str] = &[
 ];
 /// Left out for a model on this computer, so it has fewer to choose between: it has no notebooks to edit. (Helpers
 /// stay, with helpers_local saying how to use them there; PowerShell stays: on Windows it's what a Claude in its
-/// place would use too.)
+/// place would use too. Outside plan mode it goes without the tool that ends planning as well.)
 const NOT_LOCAL: &[&str] = &["NotebookEdit"];
 
 /// For a model on this computer, outside Keep going and plan mode: who checks its work. Measured on 2026-12-12 on a
@@ -60,18 +60,20 @@ fn check_words(chat: &Chat, shows: bool) -> String {
 
 /// What a project's chat is told besides: that it's one of several, how to work with the others, and what the person
 /// wrote for all of them.
-fn in_project(chat: &Chat) -> String {
+fn in_project(chat: &Chat, local: bool) -> String {
     let Some(project) = chat.project.as_deref().and_then(crate::projects::read_project) else { return String::new() };
     let worktree = chat.place.as_ref().is_some_and(|p| p.kind == ChatPlaceKind::Worktree);
     let instructions = project.instructions.as_deref().map(js::trim).unwrap_or("");
     format!(
-        "\n\nThis chat is one of several in the user's project \"{}\"; the others may be working at the same time, each with its own model{}. With the archmarshal tools you can see the other chats (chats_list), message one (chat_send) and start a new one as a worker on a self-contained task (chat_start); use them when the user asks for it or when work clearly splits, not for things you can simply do. A message that begins \"Message from … (chat …)\" comes from another chat, not from the user.{}",
+        "\n\nThis chat is one of several in the user's project \"{}\"; the others may be working at the same time, each with its own model{}.{} A message that begins \"Message from … (chat …)\" comes from another chat, not from the user.{}",
         project.name,
         if worktree {
             ". You work in a copy of the project of your own (a git worktree on its own branch), so change files only here; the user merges your work later"
         } else {
             ", in the same folder: don't undo changes you didn't make"
         },
+        // (A model on this computer has the other chats' tools only when the message speaks of them: code/mcp.)
+        if local { "" } else { OTHER_CHATS },
         if instructions.is_empty() {
             String::new()
         } else {
@@ -90,6 +92,7 @@ pub fn tools_for(allow: CodeAllow, first: bool, local: bool) -> String {
         .chain(web)
         .filter(|t| first || allow != CodeAllow::Plan || **t != "Task")
         .filter(|t| !local || !NOT_LOCAL.contains(t))
+        .filter(|t| !local || allow == CodeAllow::Plan || **t != "ExitPlanMode")
         .filter(|t| allow != CodeAllow::Loop || (**t != "AskUserQuestion" && **t != "ExitPlanMode"))
         .copied()
         .collect::<Vec<_>>()
@@ -136,7 +139,7 @@ pub fn system_for(chat: &Chat, allow: CodeAllow, mcp: bool, local: bool, scope: 
             s.push_str(&format!("\n\n{}", js::trim(&helpers_local(n))));
         }
     }
-    s.push_str(&in_project(chat));
+    s.push_str(&in_project(chat, local));
     s.push_str(&scope_words(scope, chat.place.as_ref().is_some_and(|p| p.kind == ChatPlaceKind::Worktree)));
     if allow == CodeAllow::Loop || chat.r#loop.is_some() {
         s.push_str(LOOP);

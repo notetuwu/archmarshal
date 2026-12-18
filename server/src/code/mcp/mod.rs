@@ -15,12 +15,13 @@
 // Archmarshal's own tools (own/tools: its projects) are listed for every code chat too, and asked of the person in
 // the step of their call when they change something.
 //
-// The parts: tokens.rs (a token per run), tools.rs and browser_tools.rs (what's listed), call.rs and own_calls.rs
+// The parts: tokens.rs (a token per run), tools.rs, browser_tools.rs and more_tools.rs (what's listed), call.rs and own_calls.rs
 // (what a call does), handle.rs (the JSON-RPC line), common.rs (what they share).
 mod browser_tools;
 mod call;
 mod common;
 mod handle;
+mod more_tools;
 mod own_calls;
 #[cfg(test)]
 mod tests;

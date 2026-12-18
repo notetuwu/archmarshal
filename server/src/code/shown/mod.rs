@@ -23,6 +23,8 @@ mod review;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_new;
 mod words;
 
 pub use brief::{brief, brief_tool};

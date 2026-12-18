@@ -46,6 +46,8 @@ pub struct St {
     /// Since the page opened: what its console said was wrong, and the requests that failed.
     pub errors: Vec<String>,
     pub failed: Vec<String>,
+    /// What the page itself wrote to its console (console.log and the like): the last few lines.
+    pub logged: Vec<String>,
     /// Requests under way (by id, with their address), and when the network last did anything.
     pub loading: HashMap<String, String>,
     pub last_net: i64,

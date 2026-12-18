@@ -1,5 +1,5 @@
 // A browser of its own for a code chat, so the model can look at what it builds: open a page, take a picture of it,
-// click, type, read what's written and what the console says (the tools of code/mcp; shared/loops lists them).
+// click, type, press keys, drag, read what's written and what the console says (the tools of code/mcp).
 //
 // It is Microsoft Edge without a window (Chrome if there's no Edge), one per chat, started when first used and ended
 // after three idle minutes, when asked (close_browser) and with the server (end_all). It is driven over the DevTools
@@ -20,6 +20,7 @@ mod connect;
 mod debug_port;
 mod heard;
 mod inspect;
+mod keys;
 mod launch;
 mod look;
 mod open;
@@ -39,6 +40,7 @@ pub use act::{click, scroll};
 pub use check::{PageCheck, page_check};
 pub use confirm::confirm;
 pub use inspect::inspect;
+pub use keys::{drag, keys};
 pub use look::look;
 pub use open::open;
 pub use read::{console_of, text, viewport};

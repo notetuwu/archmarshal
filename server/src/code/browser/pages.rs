@@ -52,14 +52,16 @@ pub fn address_of(chat_id: &str, said: &str) -> Res<String> {
         let hash = url::Url::parse(&url).ok().and_then(|u| u.fragment().map(|f| format!("#{f}")));
         return Ok(as_file(&path)? + hash.as_deref().filter(|h| *h != "#").unwrap_or(""));
     }
-    // (A path: "index.html", "C:\…\page.html".)
-    let path_like = crate::re!(r"^[a-zA-Z]:[\\/]").is_match(&url)
-        || crate::re!(r"^[.\\/]").is_match(&url)
-        || (crate::re!(r"(?i)\.(html?|svg|pdf|png|jpe?g|gif|webp|txt|md)$").is_match(&ci(&url))
-            && !crate::re!(r"(?i)^(localhost|127\.|\[::1\])").is_match(&ci(&url))
-            && !crate::re!(r":\d+").is_match(&url));
+    // (A path: "index.html", "C:\…\page.html"; what follows a ? or # goes along: "index.html#view=gate".)
+    let cut = url.find(['?', '#']).unwrap_or(url.len());
+    let (path, rest) = (&url[..cut], &url[cut..]);
+    let path_like = crate::re!(r"^[a-zA-Z]:[\\/]").is_match(path)
+        || crate::re!(r"^[.\\/]").is_match(path)
+        || (crate::re!(r"(?i)\.(html?|svg|pdf|png|jpe?g|gif|webp|txt|md)$").is_match(&ci(path))
+            && !crate::re!(r"(?i)^(localhost|127\.|\[::1\])").is_match(&ci(path))
+            && !crate::re!(r":\d+").is_match(path));
     if !crate::re!(r"(?i)^[a-z][a-z0-9+.-]*://").is_match(&ci(&url)) && path_like {
-        return as_file(&url);
+        return Ok(as_file(path)? + rest);
     }
     if !crate::re!(r"(?i)^[a-z][a-z0-9+.-]*:").is_match(&ci(&url))
         || crate::re!(r"(?i)^(localhost|127\.\d+\.\d+\.\d+):\d+").is_match(&ci(&url))

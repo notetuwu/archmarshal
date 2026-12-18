@@ -28,6 +28,8 @@ async fn browser_call(t: &Token, name: &str, a: &Value) -> Res<Option<Said>> {
             text(late(browser::type_text(chat, selector, words, a["enter"] == Value::Bool(true))).await)
         }
         "browser_scroll" => text(late(browser::scroll(chat, &a["to"])).await),
+        "browser_key" => text(late(browser::keys(chat, &text_of(a, "keys"), js::number(&a["hold"]))).await),
+        "browser_drag" => text(late(browser::drag(chat, a)).await),
         "browser_text" => text(late(browser::text(chat)).await),
         "browser_console" => text(late(browser::console_of(chat)).await),
         "browser_viewport" => {

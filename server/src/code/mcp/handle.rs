@@ -90,9 +90,12 @@ async fn answer(t: &Rc<Token>, m: &Value) -> Value {
             let project = chat.as_ref().is_some_and(|c| c.project.is_some());
             let lp = chat.as_ref().is_some_and(|c| c.r#loop.is_some());
             let version = if VERSIONS.contains(&asked.as_str()) { asked.as_str() } else { VERSIONS[1] };
+            // (A model on this computer that got none of Archmarshal's own tools isn't told of them: more_tools.rs.)
+            let own = crate::own::own_mcp_tools();
+            let none = t.lean.as_deref().is_some_and(|asked| super::more_tools::lean(own, asked).is_empty());
             let instructions = format!(
-                "A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click and type (browser_click, browser_type), read it (browser_text) and its console (browser_console), ask how something looks exactly (browser_inspect).{}{} {} The user sees every such call live.",
-                if project {
+                "A browser of your own for pages on this computer: open one (browser_open), take a picture of it (browser_screenshot), click, type, press keys and drag (browser_click, browser_type, browser_key, browser_drag), read it (browser_text) and its console (browser_console), ask how something looks exactly (browser_inspect).{}{} {} The user sees every such call live.",
+                if project && !none {
                     " The other chats of the user's project: see them (chats_list), message one (chat_send), start a new one as a worker (chat_start, with a model from models_list), read one's answer (chat_read)."
                 } else {
                     ""
@@ -102,7 +105,7 @@ async fn answer(t: &Rc<Token>, m: &Value) -> Value {
                 } else {
                     ""
                 },
-                crate::own::own_guide(crate::own::Kind::Code)
+                if none { String::new() } else { crate::own::own_guide(crate::own::Kind::Code) }
             );
             result(
                 m,
@@ -121,7 +124,7 @@ async fn answer(t: &Rc<Token>, m: &Value) -> Value {
         "ping" => result(m, json!({})),
         "tools/list" => {
             let chat = crate::store::read_chat(&t.chat_id);
-            let mut tools = tools_of(chat.as_ref());
+            let mut tools = tools_of(chat.as_ref(), t.lean.as_deref());
             if crate::code::shown::shown_of(&t.chat_id).is_some() {
                 tools.push(crate::code::shown::confirm_tool());
                 tools.push(crate::code::shown::review_tool());

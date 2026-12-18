@@ -75,6 +75,7 @@ pub async fn open_in(b: &Browser, url: &str) -> Res<Opened> {
     {
         let mut s = b.s.borrow_mut();
         s.errors.clear();
+        s.logged.clear();
         s.failed.clear();
         s.dialogs.clear();
         s.status = 0;
@@ -83,6 +84,11 @@ pub async fn open_in(b: &Browser, url: &str) -> Res<Opened> {
         s.on_load = Some(tx);
     }
     let nav = send(b, "Page.navigate", json!({ "url": url }), 15_000).await?;
+    // (An address that differs from the open page's only after its "#" loads nothing anew, and the files as they
+    // were stay: the page is loaded again.)
+    if !js::truthy(&nav["loaderId"]) && !js::truthy(&nav["errorText"]) {
+        let _ = send(b, "Page.reload", json!({}), 15_000).await;
+    }
     let mut why = String::new();
     if js::truthy(&nav["errorText"]) {
         let e = js::text(&nav["errorText"]);

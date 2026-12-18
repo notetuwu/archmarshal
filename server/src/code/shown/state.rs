@@ -45,8 +45,11 @@ pub(super) struct Inner {
     pub(super) early: bool,
     pub(super) faults: String,
     pub(super) ready: bool,
-    /// The parts on its to-do list that aren't done; it was told once to have the base reviewed.
+    /// The parts on its to-do list that aren't done (`listed`: it wrote one; `list_asked`: it was told to, once); it
+    /// was told once to have the base reviewed.
     pub(super) open: Vec<String>,
+    pub(super) listed: bool,
+    pub(super) list_asked: bool,
     pub(super) hinted: bool,
     /// Its brief was looked at (brief.rs).
     pub(super) briefed: bool,
@@ -121,6 +124,7 @@ impl Shown {
             let all = input["todos"].as_array().cloned().unwrap_or_default();
             let open = all.iter().filter(|t| t["status"] != "completed");
             s.open = open.map(|t| t["content"].as_str().unwrap_or("").to_string()).collect();
+            s.listed = true;
         } else if tool == "mcp__archmarshal__browser_open" {
             (s.opened, s.tried) = (true, true);
         } else if input["run_in_background"] == Value::Bool(true) {

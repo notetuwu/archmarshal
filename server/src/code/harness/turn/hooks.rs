@@ -99,7 +99,7 @@ pub fn hook(t: &Rc<Turn>, ev: &Value) {
     // (Many steps into something new: to wrap up. One call a message for a while: to queue them.)
     let ended = matches!(event.as_str(), "PostToolUse" | "PostToolUseFailure");
     if let Some(s) = t.shown.as_ref().filter(|_| event == "PreToolUse") {
-        s.call_begins();
+        s.call_begins(&tool);
     }
     let queue = t.shown.as_ref().filter(|_| ended).and_then(|s| s.call_ended());
     let wrap = t.shown.as_ref().filter(|_| event == "PostToolUse" && !settled).and_then(|s| s.wrap_up());

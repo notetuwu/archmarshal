@@ -63,15 +63,10 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
         let label = match name {
             "open" => Some(three(["Open", "Opening", "Opened"], &|v| format!("{v} {at}"))),
             "screenshot" => Some(three(["Take", "Taking", "Took"], &|v| format!("{v} a picture of the {whole}page"))),
-            "click" => Some(three(["Click", "Clicking", "Clicked"], &|v| {
-                let what = if truthy("text") {
-                    q(&i["text"], 40)
-                } else if truthy("selector") {
-                    short(&js::text(&i["selector"]), 40)
-                } else {
-                    "something".into()
-                };
-                format!("{v} {what}")
+            "click" => Some(three(["Click", "Clicking", "Clicked"], &|v| match () {
+                () if truthy("text") => format!("{v} {}", q(&i["text"], 40)),
+                () if truthy("selector") => format!("{v} {}", short(&js::text(&i["selector"]), 40)),
+                () => format!("{v} something"),
             })),
             "type" => Some(three(["Type", "Typing", "Typed"], &|v| {
                 let field = if truthy("selector") { js::text(&i["selector"]) } else { "a field".into() };
@@ -81,6 +76,8 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
                 let to = if i["to"].is_null() { "…".into() } else { js::text(&i["to"]) };
                 format!("{v} the page to {}", short(&to, 30))
             })),
+            "key" => Some(three(["Press", "Pressing", "Pressed"], &|v| format!("{v} {}", q(&i["keys"], 40)))),
+            "drag" => Some(three(["Drag", "Dragging", "Dragged"], &|v| format!("{v} on the page"))),
             "confirm" => Some(three(["Check", "Checking", "Checked"], &|v| {
                 let k = if truthy("text") { "text" } else { "selector" };
                 format!("{v} the page for {}", q(&i[k], 50))

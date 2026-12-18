@@ -39,7 +39,13 @@ fn the_line() {
             Box::pin(async move { super::handle_mcp(&req).await })
         })
         .await;
-        let t = Rc::new(Token { chat_id: "c1".into(), stop: Signal::new(), apart: None, research: RefCell::new(None) });
+        let t = Rc::new(Token {
+            chat_id: "c1".into(),
+            stop: Signal::new(),
+            apart: None,
+            research: RefCell::new(None),
+            lean: None,
+        });
         TOKENS.with_borrow_mut(|all| all.insert("tok".into(), t));
         let at = format!("{url}/mcp/tok");
         let http = client::http();
@@ -76,7 +82,13 @@ fn a_call_as_a_stream() {
             Box::pin(async move { super::handle_mcp(&req).await })
         })
         .await;
-        let t = Rc::new(Token { chat_id: "c1".into(), stop: Signal::new(), apart: None, research: RefCell::new(None) });
+        let t = Rc::new(Token {
+            chat_id: "c1".into(),
+            stop: Signal::new(),
+            apart: None,
+            research: RefCell::new(None),
+            lean: None,
+        });
         TOKENS.with_borrow_mut(|all| all.insert("tok2".into(), t));
         let call =
             r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"nothing_like_it","arguments":{}}}"#;
@@ -88,4 +100,23 @@ fn a_call_as_a_stream() {
             "{body}"
         );
     });
+}
+
+/// A model on this computer gets Archmarshal's own tools only when the message speaks of what they're about.
+#[test]
+fn own_tools_for_a_local_model() {
+    let own = crate::own::own_mcp_tools();
+    let names = |asked: &str| -> Vec<String> {
+        super::more_tools::lean(own.clone(), asked).iter().map(|t| js::text(&t["name"])).collect()
+    };
+    assert!(own.len() > 30);
+    for asked in
+        ["make me a snake game", "the model should say so when the page is empty", "make me an app for my plants"]
+    {
+        assert_eq!(names(asked), Vec::<String>::new(), "{asked}");
+    }
+    assert!(names("start a worker chat for the css").contains(&"chat_start".to_string()));
+    assert!(names("switch the model to the bigger one").contains(&"model_switch".to_string()));
+    assert!(names("open the settings for voice").iter().any(|n| n == "go_to"));
+    assert!(names("run the tests").iter().all(|n| n.starts_with("tests_")));
 }

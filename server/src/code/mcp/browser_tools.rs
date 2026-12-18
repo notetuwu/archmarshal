@@ -67,7 +67,7 @@ pub fn browser_tools() -> Vec<Value> {
         }),
         json!({
             "name": "browser_console",
-            "description": "The errors in the open page's console and the requests that failed, since the page opened. Use it after clicking through the page to see whether anything broke. Example: {}.",
+            "description": "The errors in the open page's console and the requests that failed, since the page opened, and the last lines the page itself wrote there (console.log): so your page can tell you a value you can't see in a picture. Use it after clicking through the page to see whether anything broke. Example: {}.",
             "inputSchema": { "type": "object", "properties": {} },
         }),
         json!({

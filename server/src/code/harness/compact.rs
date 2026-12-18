@@ -43,7 +43,7 @@ pub async fn compact_code(chat: &ChatRef, found: &Found, signal: &Signal, keep: 
     let local = matches!(how, How::Strata | How::Ollama);
     // (Started as a turn is, so that what it counts afterwards is what a turn reads.)
     let snapshot = chat.borrow();
-    let mcp = crate::code::mcp::mcp_for(&snapshot.id, None, None);
+    let mcp = crate::code::mcp::mcp_for(&snapshot.id, None, None, None);
     let scope = scope_of(&snapshot, &code.folder);
     let deny = deny_settings(&scope);
     let mut temp: Vec<String> = vec![];

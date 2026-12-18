@@ -43,7 +43,7 @@ pub fn heard(b: &Rc<Browser>, method: &str, p: &Value) {
                 let _ = send(&b, "Page.handleJavaScriptDialog", json!({ "accept": true }), 10_000).await;
             });
         }
-        "Runtime.consoleAPICalled" if p["type"] == "error" || p["type"] == "assert" => {
+        "Runtime.consoleAPICalled" => {
             let args = p["args"].as_array().map(Vec::as_slice).unwrap_or_default();
             let said: Vec<String> = args
                 .iter()
@@ -54,7 +54,15 @@ pub fn heard(b: &Rc<Browser>, method: &str, p: &Value) {
                     None => or_empty(&a["unserializableValue"]),
                 })
                 .collect();
-            note(&mut b.s.borrow_mut().errors, short(&said.join(" "), 300));
+            let mut s = b.s.borrow_mut();
+            if p["type"] == "error" || p["type"] == "assert" {
+                note(&mut s.errors, short(&said.join(" "), 300));
+            } else if matches!(p["type"].as_str(), Some("log" | "info" | "warning" | "debug" | "table")) {
+                // (So a page can tell a value it has: the last 30 lines.)
+                s.logged.push(short(&said.join(" "), 600));
+                let over = s.logged.len().saturating_sub(30);
+                s.logged.drain(..over);
+            }
         }
         "Runtime.exceptionThrown" => {
             let d = &p["exceptionDetails"];
@@ -83,6 +91,7 @@ pub fn heard(b: &Rc<Browser>, method: &str, p: &Value) {
                 s.doc = id.clone();
                 s.status = 0;
                 s.errors.clear();
+                s.logged.clear();
                 s.failed.clear();
                 s.loading.clear();
             }

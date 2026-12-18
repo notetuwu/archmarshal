@@ -16,3 +16,11 @@
 - `stream`: true for an endless stream: what comes in the first `ms` (default 800) is compared. `wait`: milliseconds to wait before it. `shape`: true compares only keys and types.
 - Nothing that reaches the internet, starts Docker, Ollama, Strata or Claude, installs something, or opens a window.
 - The seed: chats `00000000-0000-4000-8000-` + the number in 12 digits, 0 to 299; every fifth is in project `…000000009000` (folder `$PROJECT`).
+
+## Running it
+
+The Node server is kept on the branch `node-server`: check it out in a folder of its own and install its packages there (`git worktree add ../archmarshal-node node-server`, then `npm ci` in it). `NODE_CWD` names that folder; the Node side is started there, the Rust side in its own work folder. From `server/`, with the program built (`cargo build --release`):
+
+    NODE_CWD=../../archmarshal-node node parity/run.mjs <work folder> "npx tsx server/main.ts" "<path of target/release/archmarshal(.exe)> --no-window" [group …]
+
+`FAKE` names the address of a running fake model server (`parity/fake.mjs`), `DIST` a built page to serve. What differs is printed; each side's output is in the work folder (`<group>-node.log`, `<group>-rust.log`).

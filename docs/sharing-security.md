@@ -1,29 +1,29 @@
 # Sharing Drive folders: security
 
-What protects a shared Drive folder, for anyone reviewing it. The code is in `server/share/`, `server/locked.ts`,
-`server/drive/safe.ts`, `server/drive/send.ts` and `server/drive/pictures.ts`; the tests that prove each point are named beside it. A review on
+What protects a shared Drive folder, for anyone reviewing it. The code is in `server/src/share/`, `server/src/locked/`,
+`server/src/drive/safe.rs`, `server/src/drive/send.rs` and `server/src/drive/pictures.rs`; the tests that prove each point are named beside it. A review on
 2026-12-15 found a number of holes, and three more the same day others; each is closed and has a test in
-`tests/drive-share-holes.test.ts` (called **holes** below) or `tests/drive-share-locked.test.ts` (**locked**), unless another is named.
-A review on 2026-12-16 of what guests may change and of links for apps closed more: `tests/drive-share-edit-holes.test.ts`
+`server/src/share/tests/holes*.rs` (called **holes** below) or `server/src/share/tests/locked.rs` (**locked**), unless another is named.
+A review on 2026-12-16 of what guests may change and of links for apps closed more: `server/src/share/tests/edit_holes.rs`
 (**edit-holes**).
 
 ## What's exposed, and to whom
 
-- **The share server** (`server/share/listen.ts`) listens on `127.0.0.1` only. From outside it's reached through
-  Tailscale Funnel on **port 8443** (`server/share/funnel/`), with Tailscale's certificate. Anyone on the internet
+- **The share server** (`server/src/share/listen.rs`) listens on `127.0.0.1` only. From outside it's reached through
+  Tailscale Funnel on **port 8443** (`server/src/share/funnel/`), with Tailscale's certificate. Anyone on the internet
   can reach it; the address is public (certificate transparency logs list `*.ts.net` names).
 - **Archmarshal itself** (chats, settings, terminals, models, the owner's Drive API) stays on 443 behind
   `tailscale serve`, **tailnet only**. Funnel is never switched on there, and taking sharing down removes only 8443
-  (`funnel --https=8443 off`, never `funnel reset`). `tests/drive-share-mail.test.ts`.
+  (`funnel --https=8443 off`, never `funnel reset`). `server/src/share/tests/` (the mail).
 - **On the tailnet, only a paired phone gets in.** A request counts as this computer's own only when its `Host` is local
-  *and* no proxy passed it on (`isLocalHost` in `server/remote/`: Tailscale adds `X-Forwarded-For` to every request).
+  *and* no proxy passed it on (`isLocalHost` in `server/src/remote/`: Tailscale adds `X-Forwarded-For` to every request).
   The `Host` alone is whatever the visitor writes: until the second review, any device of the tailnet could say
-  `localhost` and have everything, terminals included. `tests/remote.test.ts`.
+  `localhost` and have everything, terminals included. `server/src/remote/tests.rs`.
 - **While developing** (`npm run dev`), 443 leads to Vite, which hands out this folder's files to any device of the
   tailnet. `vite.config.ts` (`onlyThePage`) lets it serve only what the page is made of, never `data/`. Not covered by a
   test: after changing it, ask for `/data/settings.json`; it must answer 403.
 - The share server has **no route** to anything but shares, and never reads Archmarshal's settings (the theme is handed
-  to it, `page.ts`). Checked structurally in `tests/drive-share.test.ts`.
+  to it, `page.rs`). Checked structurally in `server/src/share/tests/`.
 
 ## In processes of their own
 
@@ -32,26 +32,29 @@ What strangers' bytes touch now runs apart (**locked**):
 
 | | Does | Can |
 | --- | --- | --- |
-| **The front** (`guest.ts`, `listen.ts`, started by `front.ts`) | Answers the internet: reads requests, sends files, reads folders, previews documents | Read what's shared right now and the built page |
-| **The picture readers** (`pictures-child.ts`, started by `pictures.ts`; one for guests, one for the owner) | Make JPEGs of pictures, guests' uploads among them (`sharp`, libheif) | Read their own packages; they're handed a picture's bytes |
-| **Archmarshal** (`desk.ts`, `access.ts`, `uploads.ts`) | Decides who a visitor is and what they may reach, and writes uploads, sign-ins and logs | Everything, as before, but it parses no HTTP of strangers and opens no picture of theirs |
+| **The front** (`guest/`, `front_child.rs`, `listen.rs`, started by `front.rs`) | Answers the internet: reads requests, sends files, reads folders, previews documents | Read what's shared right now and the built page |
+| **The picture readers** (`pictures_main.rs`, started by `pictures.rs`; one for guests, one for the owner) | Make JPEGs of pictures, guests' uploads among them (the `image` crate, libwebp) | Nothing: they're handed a picture's bytes |
+| **Archmarshal** (`desk/`, `access.rs`, `uploads.rs`) | Decides who a visitor is and what they may reach, and writes uploads, sign-ins and logs | Everything, as before, but it parses no HTTP of strangers and opens no picture of theirs |
 
-- **The locks** (`server/locked.ts`): Node's permission model (reads only what it's given, writes nothing, starts no
-  program and no thread); on Windows a **low integrity** process too, which Windows itself refuses to let change the
-  person's files, settings or other programs, whatever code runs in it; none of Archmarshal's environment; a limit on its
-  memory. The low mark comes from a copy of the program in `data/runtime/`, compared by its SHA-256 before each start. Where
+- **The locks** (`server/src/locked/`): the program itself (`archmarshal --locked <name>`) with nothing else running, which
+  opens no file, no connection and no program (what it needs comes over its input). On Windows a restricted token, a
+  **low integrity** process, which Windows itself refuses to let change the person's files, settings or other programs,
+  whatever code runs in it, an AppContainer with no network, a job with a limit on its memory, and mitigations (no child
+  processes, no code made at run time); on Linux Landlock and a seccomp filter where the kernel has them; on a Mac the
+  system's "pure computation" sandbox. None of Archmarshal's environment. The low mark comes from a copy of the program in
+  `data/runtime/`, compared by its SHA-256 before each start. Where
   the disk can't hold such marks (FAT), Settings → Sharing says that this lock is missing.
 - **The front decides nothing.** Every question it asks comes with the visitor's cookies, and the desk checks it from the
   start: taken over, it could ask what its visitors may ask. It gets no keys, no list of shares, and no sign-in but those
-  passing through it. New routes go into `desk.ts`; the front must not be given a path by anyone but the desk.
+  passing through it. New routes go into `desk/`; the front must not be given a path by anyone but the desk.
 - **What it may read** is fixed when it starts. When the shared folders change another one takes over the port, and the one
   before finishes what's under way and ends.
 - **It can fall over** or hang without Archmarshal: it's started again on the same port, and half uploads are removed.
-- Writing anything, for a guest, is only in `uploads.ts`, which keeps all the limits on it.
+- Writing anything, for a guest, is only in `uploads.rs`, which keeps all the limits on it.
 
 ## Turning it off
 
-Settings → Sharing; the state is in `data/drive-sharing.json` (`state.ts`). `tests/drive-share-mail.test.ts`
+Settings → Sharing; the state is in `data/drive-sharing.json` (`state.rs`). `server/src/share/tests/` (the mail)
 ("pauses…").
 
 - **Pause**: the share server's process is ended (connections cut, uploads under way dropped) and Funnel is ended. Nothing
@@ -60,7 +63,7 @@ Settings → Sharing; the state is in `data/drive-sharing.json` (`state.ts`). `t
   it's tried again every minute. Allowed from a paired phone; Resume only on the computer.
 - **Stop sharing**: the same, and every share, override, link, sign-in and known device is removed.
 - A state file that can't be read counts as paused.
-- **The list of shares** (`data/drive-shares.json`) is replaced whole, never written in place (`server/files.ts`). One that can't
+- **The list of shares** (`data/drive-shares.json`) is replaced whole, never written in place (`server/src/base/files.rs`). One that can't
   be read opens nothing, is never written over, and says so in Settings → Sharing: taken for empty, a folder closed to
   someone was open the next time the one above it was shared. **locked**
 - **When Archmarshal quits**, Funnel is ended, and opened again when it starts. After a crash Funnel stays on and points
@@ -71,8 +74,8 @@ Settings → Sharing; the state is in `data/drive-sharing.json` (`state.ts`). `t
 
 - **Only invited people.** A visitor who never had access can ask for nothing: the page says they need an invite, and
   `/request-code` and `/verify-code` refuse before reading or counting anything. So a stranger can't find out who is
-  shared with, have mails sent, or use up a guest's codes. `tests/drive-share.test.ts`, **holes**.
-- **Invite links**: 18 random bytes (base64url), only a SHA-256 hash stored, **one use**, seven days (`tokens.ts`).
+  shared with, have mails sent, or use up a guest's codes. `server/src/share/tests/`, **holes**.
+- **Invite links**: 18 random bytes (base64url), only a SHA-256 hash stored, **one use**, seven days (`tokens.rs`).
   Opening the link shows a page with a button, and only pressing it (a POST) redeems it and sets the session cookie: chat
   and mail programs open links themselves to show a preview, which used the link up. **holes**
   Void once the share is removed. Never written to the log. A link that's valid works
@@ -87,10 +90,10 @@ Settings → Sharing; the state is in `data/drive-sharing.json` (`state.ts`). `t
   address's last share is removed, its sessions, links and known devices go too: sharing with it again later starts
   with a new invite.
 
-## Links for apps (`applinks.ts`)
+## Links for apps (`applinks.rs`)
 
 A program (the trip planner, on someone's own computer) can't carry a guest's HttpOnly cookie, so a guest or the owner
-can make a **link for apps** to one folder: `https://<public address>:8443/app#<token>`. `tests/drive-share-applinks.test.ts`.
+can make a **link for apps** to one folder: `https://<public address>:8443/app#<token>`. `server/src/share/tests/applinks.rs`.
 
 - **Whoever holds the link gets that access**, from anywhere, without signing in: it's like a password. It's revocable at
   any time (the guest page's "Copy link for apps…" dialog for a guest's own, Settings → Sharing for every one), and has no
@@ -99,13 +102,13 @@ can make a **link for apps** to one folder: `https://<public address>:8443/app#<
   whole). It sits after the `#`, so a browser never sends it and it's never in a request line or a log; opening the link
   in a browser shows a page saying it's for an app, and takes the token out of the address bar. A program sends it as
   `Authorization: Bearer <token>`. Logged as `app:<address>` or `app:owner`, never the token.
-- **One set of routes**: the guest routes in `desk.ts`, with the token as a second credential next to the session cookie.
+- **One set of routes**: the guest routes in `desk/`, with the token as a second credential next to the session cookie.
   A request with an `Authorization` header is judged by it alone: its cookies are dropped in the front, so the two never
   mix (a bad token with a good cookie is a 401). It may use only `state`, `list`, `children`, `file` (with `Range`),
   `thumb`, `preview`, `meta`, `upload` and `PUT file` (below); anything that changes the folder otherwise is a 403, and it can't make links, read
   `/api/me` or sign in. Programs send no `Origin` or `Sec-Fetch-Site`; a request that does is checked like any other.
 - **Its folder only**: `/state` answers one drive, the link's own id, whose top is the linked folder. Every path is put under
-  that folder (`inLink` in `access.ts`) after `safe.ts`'s `segments` has refused `..` and the like in it, then goes through
+  that folder (`inLink` in `access.rs`) after `safe.rs`'s `segments` has refused `..` and the like in it, then goes through
   `placeIn()` as a guest's does. A link is held to the folder it was made for by its number on the disk: renamed in Drive or by a
   guest it goes along, and another folder that takes the name isn't it. **edit-holes** Another share of the same guest, or the share's own id, is a 404.
 - **A guest's link** acts as that address, every request checked fresh against their current shares and overrides (`placeIn`,
@@ -115,14 +118,14 @@ can make a **link for apps** to one folder: `https://<public address>:8443/app#<
   session, for a folder they reach at that moment.
 - **The owner's link** acts like a share of its folder with no address: "view", "upload", or "edit" (upload and the delete
   right, which only `PUT file` uses: it still can't delete, rename or move). It's made only for
-  a folder that could be shared (`store.ts` `shareableFolder`: not the system disk, nothing never-shared) and kept with the
+  a folder that could be shared (`store/` `shareableFolder`: not the system disk, nothing never-shared) and kept with the
   folder's number on the disk, so another folder under its name isn't it; renaming in Drive takes it along. The front may
-  read its folder (it's one of what's shared, `front.ts`).
+  read its folder (it's one of what's shared, `front.rs`).
 - **Wrong tokens** count as failed tries, the same limit as wrong invite links (8 a minute per visitor, 300 overall), at the
   first request and at an upload's beginning; a right token works whatever others tried.
-- **Uploads** keep all of `uploads.ts`'s limits; a guest's link counts in that guest's day, the owner's links in one of
+- **Uploads** keep all of `uploads.rs`'s limits; a guest's link counts in that guest's day, the owner's links in one of
   their own (`app:owner`). Never in another file's place.
-- **Versions** (`etag.ts`): every file a link lists has an `etag`, also in `GET meta` and the file's `ETag` header: a hash
+- **Versions** (`etag.rs`): every file a link lists has an `etag`, also in `GET meta` and the file's `ETag` header: a hash
   of the file's number on the disk, its size and the time it was last written (to the nanosecond). It says nothing of the
   disk, and no file is read for it.
 - **New versions of files** (`PUT /api/drive/file`, for trips several people edit): the one exception to "never in another
@@ -138,7 +141,7 @@ can make a **link for apps** to one folder: `https://<public address>:8443/app#<
   Recorded in Drive's activity as "update" by `app:…`. Counts in the same day of uploads.
 - **Pause** stops them with everything else; **Stop sharing** removes them all.
 
-## Limits (`limits.ts`, all in memory)
+## Limits (`limits.rs`, all in memory)
 
 | What | Limit |
 | --- | --- |
@@ -159,16 +162,16 @@ IPv6 visitor counts by their /64 network.
 
 ## What a guest can reach
 
-Every path goes through **`placeIn()` in `access.ts`**, and every listing is filtered by the same check (`kept()`). There is one
-set of guest routes (`desk.ts`); a new one must take its path from there.
+Every path goes through **`placeIn()` in `access.rs`**, and every listing is filtered by the same check (`kept()`). There is one
+set of guest routes (`desk/`); a new one must take its path from there.
 
-- `safe.ts`: `..`, absolute paths, drive letters, backslashes, NUL, `:` (alternate data streams), control characters
+- `safe.rs`: `..`, absolute paths, drive letters, backslashes, NUL, `:` (alternate data streams), control characters
   and `<>"|?*` are refused, after decoding repeatedly; **links and junctions** anywhere on the way are refused; the
   resolved real path must be under the share's folder. On Windows, names ending in a dot or space and device names
   (`CON`, `NUL`, `COM1`…) are refused too.
 - **The disk the system is on** (`C:`, or `/` on a Mac and Linux) can't be added as a drive, nor shared whole if it was one
-  before (`server/drive/private.ts`, `isSystemDisk`). Single folders of it can. **holes**
-- **Never shared**, whatever is (`store.ts` `neverShared`, the lists in `private.ts`): **everything whose name starts with a dot**
+  before (`server/src/drive/private.rs`, `isSystemDisk`). Single folders of it can. **holes**
+- **Never shared**, whatever is (`store/` `neverShared`, the lists in `private.rs`): **everything whose name starts with a dot**
   (`.ssh`, `.git`, `.env`, `.cargo`…), `AppData`, files that hold keys by their name or ending (`server.key`, `.pem`, `.ppk`, `.kdbx`,
   `.pfx`, `prod.env`, `id_ed25519_work`, `credentials.json`…; a Keynote presentation also ends in `.key` and is let through. **locked**), a drive's `.trash`, a disk's recycle bin and `System Volume
   Information`, and any Archmarshal data folder (this
@@ -184,7 +187,7 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
   **holes**, **guest-edit**
 - **A closed folder closes everything in it**: no override further down, whatever it says, opens a part of it, and the owner
   is told to open the closed one first. Otherwise the nearest override above a path holds. **holes**,
-  `tests/drive-share-overrides.test.ts`
+  `server/src/share/tests/overrides.rs`
 - **A closed file stays closed when a program saves it anew** (a new file in the old one's place) and it's renamed after
   that: the share server looks at closed files every 15 seconds and follows the new one, and a file is also known by when it
   was made, which Windows and most programs keep. **holes**
@@ -201,7 +204,7 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
 - **Uploads**: only where the share or an override says "upload", always a new file (`wx`, a taken name gets " (2)"; the one
   exception is a link for apps saving a new `.json` version where it may also delete, see Links for apps), size
   announced up front (`Content-Length`, else 411) and enforced while streaming; a truncated upload is deleted.
-- **Other changes** (`edits.ts`): delete, rename, move and make folders are each a power of its own (`may` on a folder share
+- **Other changes** (`edits.rs`): delete, rename, move and make folders are each a power of its own (`may` on a folder share
   or an override), none by default, an "upload" share included (shares from before 2026-12-16 have none). Each is checked
   on Archmarshal's side for every request: a guest granted it nowhere is refused before their request is read; every path
   goes through `placeIn`; the share's own folder is never changed; the power must hold in the folder a thing lies in as well
@@ -214,9 +217,9 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
   (**edit-holes**). One change at a time, 120 a minute per guest, 200 things per request; a folder
   made counts in the guest's files for the day. Who asks is looked up anew when their turn comes (`guestNow`), so a right taken
   away, or Pause, also stops what was waiting. **edit-holes**, **guest-edit**
-  (`tests/drive-share-guest-edit.test.ts`)
+  (`server/src/share/tests/guest_edit.rs`)
 
-## What a guest may add (`upload-names.ts`)
+## What a guest may add (`upload_names.rs`)
 
 - Refused: files that act by lying in a folder (`desktop.ini`, `.lnk`, `.url`, `.scf`, `.library-ms`, `.theme`…, which make
   Explorer contact another computer), names starting with a dot, an AI's instruction files (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`…),
@@ -251,17 +254,17 @@ set of guest routes (`desk.ts`); a new one must take its path from there.
 
 Guests can upload files that are later previewed or thumbnailed.
 
-- Previews (`server/drive/preview/`) read at most 16 KB of text; office files and zips go through a small zip reader
+- Previews (`server/src/drive/preview/`) read at most 16 KB of text; office files and zips go through a small zip reader
   of its own: each part at most 8 MB unpacked, at most 5000 directory entries, only the first 512 KB of a part looked at,
   in **one pass forward**. No pattern there may look for a closing `>` from every `<`: that took 78 seconds on a file of
   790 bytes. **holes** ("keep it busy with a crafted document")
-- `sharp` goes by what's in a file, not by its name, so it may only read JPEG, PNG, WebP, GIF, TIFF and AVIF
-  (`pictures-child.ts`, `sharp.block`). An SVG named `a.jpg` was drawn, and an SVG shows other files of its folder and those in it: it could show
-  a folder closed to that guest. Never let SVG in again. A thumbnail may take 20 seconds. **holes**
-- Thumbnails use `sharp` (libvips) and, for HEIC, libheif, in the locked picture readers: at most 120 million pixels, looked at
-  before unpacking; a HEIC picture that takes over two minutes ends its process. One that takes the process down takes only
-  itself. **locked**
-- A file is opened before anything is answered (`send.ts`): one that can't be read is a 403, and it's closed however the
+- The picture readers go by what's in a file, not by its name, and read only JPEG, PNG, WebP, GIF and TIFF
+  (`draw.rs`). An SVG named `a.jpg` was once drawn, and an SVG shows other files of its folder and those in it: it could
+  show a folder closed to that guest. Never let SVG in again. A thumbnail may take 20 seconds. **holes**
+- Thumbnails are drawn by the `image` crate (and libwebp) in the locked picture readers: at most 120 million pixels,
+  looked at before unpacking. HEIC has no decoder yet (no thumbnail); one that takes over two minutes would end its
+  process. One that takes the process down takes only itself. **locked**
+- A file is opened before anything is answered (`send.rs`): one that can't be read is a 403, and it's closed however the
   download ends.
 
 ## Logged
@@ -274,11 +277,11 @@ written.
 
 ## Known residual risks
 
-1. The locked processes run as the owner's Windows user. Against a mistake in a script the permission model holds; against one
-   in Node or a library's own program (native code) only Windows' lock does, and that keeps it from **changing** things, not
-   from **reading** what that user can read, nor from using the network. A Windows account of its own would close that; it needs
-   an administrator and changes the permissions of every shared folder. On a Mac and Linux there's only the permission model.
-2. `sharp`/libvips, libheif, Node's `zlib` and its HTTP server read what strangers send. Keep them up to date.
+1. The locked processes run as the owner's user. The restricted token keeps a Windows one from the person's own files, but
+   not from what's open to everyone. A Windows account of its own would close that; it needs an administrator and changes
+   the permissions of every shared folder. On a Mac and Linux the locks are only as strong as the kernel's sandbox there.
+2. The picture readers (the `image` crate, libwebp), `flate2` and the HTTP server (hyper) read what strangers send. Keep
+   them up to date.
 3. Many visitors together (a botnet) can still keep the share server busy; nobody gets in that way. Pause is the answer.
 4. The app's built JavaScript and the owner's theme colours are public without signing in (no data, no keys).
 5. Limits live in memory: a restart resets them.
@@ -290,7 +293,7 @@ written.
    named above: documents, photos, password files under other names. The front may then read all of it, what's closed to a
    guest and Archmarshal's own data folder included if they lie in it; only the desk keeps those back. Archmarshal says so when sharing, but doesn't stop it. Share the folders meant for it.
 9. What guests upload may be read by an AI working with it later, and may hold text written to mislead it.
-10. Node itself answers the internet here: keep it up to date.
+10. The program itself (hyper, rustls by way of Tailscale) answers the internet here: keep its crates up to date.
 11. A guest's link for apps can do all they can there (within reading, uploads and new `.json` versions), also what they're granted
    later, unless they made it to only look (the user's choice, 2026-12-16). The trip planner keeps a photo folder's link in the
    trip, so everyone the trip is shared with has it: such a link should only look.

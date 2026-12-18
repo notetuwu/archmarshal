@@ -30,26 +30,28 @@ function snapshot() {
   }
 }
 
+/** Builds the copy as it's checked out: its page's packages when its lock file changed since they were last installed
+ *  there, the page (dist/), and the program (cargo build --release in its server/). The copy in use goes on as it
+ *  was meanwhile: it runs from a copy of the program (see program()) and from no package. */
+export function build(force = false) {
+  const lock = lockHash();
+  if (force || read().lock !== lock || !fs.existsSync(path.join(live, "node_modules"))) {
+    console.log("Installing the page's packages…");
+    run("npm", ["ci", "--no-audit", "--no-fund"], live);
+  }
+  console.log("Building the page…");
+  run("npx", ["vite", "build", "--logLevel", "warn"], live);
+  console.log("Building the program…");
+  run("cargo", ["build", "--release"], path.join(live, "server"));
+  return lock;
+}
+
 export async function update() {
   const take = snapshot();
   if (!fs.existsSync(live)) run("git", ["worktree", "add", "--detach", live, take]);
   else run("git", ["checkout", "--detach", "--force", take], live);
   const commit = run("git", ["rev-parse", "HEAD"], live, true).trim();
-  // Packages only when the lock file changed since the last install there.
-  const lock = lockHash();
-  const s = read();
-  if (s.lock !== lock || !fs.existsSync(path.join(live, "node_modules"))) {
-    // (The copy in use runs from these packages, and Windows won't replace a program that runs (tsx's esbuild.exe, the
-    // terminal's and onnxruntime's .node files): it's stopped first. Until then it goes on as it was.)
-    if (alive(read().pid)) {
-      console.log("Stopping the copy in use, so its packages can be replaced…");
-      await stop();
-    }
-    console.log("Installing packages…");
-    run("npm", ["ci", "--no-audit", "--no-fund"], live);
-  }
-  console.log("Building the page…");
-  run("npx", ["vite", "build", "--logLevel", "warn"], live);
+  const lock = build();
   write({ ...read(), lock, commit, builtAt: Date.now() });
   if (alive(read().pid)) await stop();
   await start();

@@ -2,9 +2,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { answers, data, live, lockHash, read, root, run, self, win, write } from "./common.mjs";
+import { answers, data, live, read, root, run, self, win, write } from "./common.mjs";
 import { start, stop } from "./server.mjs";
-import { update } from "./update.mjs";
+import { build, update } from "./update.mjs";
 
 // The Rebuild button: an update asked for by the running copy itself. It goes on apart from it (the server it would stop
 // is the one that started it: stopping takes the server's whole tree, so this starts itself again with no parent left
@@ -54,13 +54,8 @@ export async function rebuild() {
         await stop();
         run("git", ["checkout", "--detach", "--force", before], live);
         // (Its packages too: a failed install may have left them half there.)
-        run("npm", ["ci", "--no-audit", "--no-fund"], live);
-        run("npx", ["vite", "build", "--logLevel", "warn"], live);
-        write({
-          ...read(),
-          commit: before,
-          lock: lockHash(),
-        });
+        const lock = build(true);
+        write({ ...read(), commit: before, lock });
         await start();
         error += "\n\nThe version before is running again.";
       } catch (e2) {

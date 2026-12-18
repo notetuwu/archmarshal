@@ -2,7 +2,22 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { PORT, alive, answers, data, free, live, read, root, run, self, sleep, win, write } from "./common.mjs";
+import {
+  PORT,
+  alive,
+  answers,
+  data,
+  free,
+  live,
+  program,
+  read,
+  root,
+  run,
+  self,
+  sleep,
+  win,
+  write,
+} from "./common.mjs";
 
 export async function stop() {
   const s = read();
@@ -30,7 +45,8 @@ export async function start() {
     console.log(`It runs already: http://127.0.0.1:${PORT}`);
     return;
   }
-  if (!fs.existsSync(path.join(live, "dist", "index.html")))
+  const { built, running } = program();
+  if (!fs.existsSync(path.join(live, "dist", "index.html")) || !fs.existsSync(built))
     throw new Error("There's no built copy yet: run `node scripts/live.mjs update` first.");
   // (The usual address must be free: the page keeps what it remembers per address. `npm run dev` moves aside by itself
   // when it's started after this; one that runs already has to be stopped first.)
@@ -40,9 +56,14 @@ export async function start() {
     );
   fs.mkdirSync(path.join(data, "logs"), { recursive: true });
   const log = fs.openSync(path.join(data, "logs", "live.log"), "a");
-  const { PORTAL_DATA: _d, APP_PORT: _a, API_PORT: _i, ...env } = process.env;
-  const child = spawn(process.execPath, ["--import", "tsx", "server/main.ts", "--prod"], {
-    // (ARCHMARSHAL_LIVE: this script, for its Rebuild button; see server/live.ts.)
+  // (Its own data, page and port, not those of a copy whose shell this runs in.)
+  const { PORTAL_DATA: _d, PORTAL_DIST: _p, APP_PORT: _a, API_PORT: _i, ...env } = process.env;
+  // (The program last built is what runs: it isn't running now, so its copy can be replaced.)
+  fs.mkdirSync(path.dirname(running), { recursive: true });
+  fs.copyFileSync(built, running);
+  // (--no-window: it runs hidden in the background; `open` opens its window.)
+  const child = spawn(running, ["--prod", "--no-window"], {
+    // (ARCHMARSHAL_LIVE: this script, for its Rebuild button; see server/src/live.)
     cwd: live,
     env: { ...env, PORT: String(PORT), PORTAL_DATA: data, ARCHMARSHAL_LIVE: self },
     detached: true,

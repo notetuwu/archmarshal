@@ -63,12 +63,25 @@ fn lists_the_servers() {
     let l = super::install::list_json(None);
     let s = &l["servers"];
     assert_eq!(l.as_object().unwrap().keys().next().unwrap(), "npm");
+    assert_eq!(l["npm"], true);
     assert_eq!(
         s[0],
-        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 30 })
+        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 10 })
     );
-    assert_eq!(s[2]["what"], "vscode-langservers-extracted");
+    assert_eq!((&s[1]["what"], &s[2]["what"], &s[4]["size"]), (&json!("pyrefly"), &json!("biome"), &json!(37)));
     assert_eq!(s[5]["source"], "path");
-    assert!(super::install::remove("rust").unwrap_err().message.contains("a program of your own"));
-    assert!(super::install::remove("css").is_ok());
+    // One npm installed before is said, and used while Node is there.
+    let web = super::find::kit_dir("web").join("node_modules/vscode-langservers-extracted");
+    std::fs::create_dir_all(web.join("bin")).unwrap();
+    std::fs::write(web.join("bin/vscode-css-language-server"), "").unwrap();
+    std::fs::write(web.join("package.json"), r#"{"version":"4.10.0"}"#).unwrap();
+    let css = &super::install::list_json(None)["servers"][2];
+    assert_eq!(css["old"], "vscode-langservers-extracted 4.10.0");
+    assert_eq!(css["ready"], super::find::node().is_some());
+    task::run(async {
+        assert!(super::install::remove("rust").await.unwrap_err().message.contains("a program of your own"));
+        assert!(super::install::remove("css").await.is_ok());
+    });
+    assert!(!super::find::kit_dir("web").exists());
+    assert!(super::install::list_json(None)["servers"][2].get("old").is_none());
 }

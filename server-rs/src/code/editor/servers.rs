@@ -1,6 +1,7 @@
 // The language servers there are: what's downloaded for them (the kits, each a program of its own, fetched from npm's
 // or PyPI's registry without npm), how each server is started, and the kits of old (Node scripts installed with npm),
 // which still run while Node is on the PATH; with the limits the other parts use.
+pub use super::find::{arch, exe, musl, platform};
 use crate::base::*;
 use std::path::{Path, PathBuf};
 
@@ -94,32 +95,6 @@ pub fn server(id: &str) -> Option<&'static Server> {
     SERVERS.iter().find(|s| s.id == id)
 }
 
-/// process.platform and process.arch, as npm's packages are named.
-pub fn platform() -> &'static str {
-    match std::env::consts::OS {
-        "windows" => "win32",
-        "macos" => "darwin",
-        o => o,
-    }
-}
-pub fn arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        "x86" => "ia32",
-        a => a,
-    }
-}
-/// Linux with musl's C library (Alpine) has packages of its own.
-pub fn musl() -> &'static str {
-    let has = cfg!(target_os = "linux")
-        && std::fs::read_dir("/lib")
-            .is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("ld-musl-")));
-    if has { "-musl" } else { "" }
-}
-pub fn exe(name: &str) -> String {
-    if WIN { format!("{name}.exe") } else { name.to_string() }
-}
 fn ts_pkg() -> String {
     format!("node_modules/@typescript/typescript-{}-{}", platform(), arch())
 }

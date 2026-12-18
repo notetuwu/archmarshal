@@ -167,7 +167,7 @@ pub fn parse(text: &str) -> Map<String, Value> {
         return o;
     }
     let mut o = Map::new();
-    let braced = text.trim_start().starts_with('{');
+    let braced = text.lines().any(|l| l.trim_start().starts_with('{'));
     for line in text.lines() {
         if !braced && line.starts_with([' ', '\t']) {
             continue;

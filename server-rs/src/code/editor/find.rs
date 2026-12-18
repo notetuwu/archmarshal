@@ -98,3 +98,30 @@ pub fn start_of(s: &'static Server, root: Option<&Path>) -> Option<Start> {
 pub fn ready(s: &'static Server, root: Option<&Path>) -> bool {
     start_of(s, root).is_some()
 }
+
+/// process.platform and process.arch, as npm's packages are named.
+pub fn platform() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        o => o,
+    }
+}
+pub fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        "x86" => "ia32",
+        a => a,
+    }
+}
+/// Linux with musl's C library (Alpine) has packages of its own.
+pub fn musl() -> &'static str {
+    let has = cfg!(target_os = "linux")
+        && std::fs::read_dir("/lib")
+            .is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("ld-musl-")));
+    if has { "-musl" } else { "" }
+}
+pub fn exe(name: &str) -> String {
+    if WIN { format!("{name}.exe") } else { name.to_string() }
+}

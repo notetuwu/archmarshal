@@ -5,7 +5,7 @@ use super::guest_drive::make_zip;
 use super::holes::*;
 use super::kit::*;
 use crate::base::*;
-use crate::share::limits::{LIMITS, client_of, keys_kept, note};
+use crate::share::limits::{client_of, keys_kept, note};
 use crate::share::tries::reset_tries;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -327,11 +327,20 @@ fn hold_every_connection_with_requests_that_never_finish() {
                 s.write_all(b"POST /request-code HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1000\r\n\r\n{").await;
             socks.push(s);
         }
-        sleep(250).await;
-        assert_eq!(status(k.port, None).await, 429, "one visitor has only so many at once");
+        // (Each counts until a second after it's refused: looked at as soon as they're all in, however busy the
+        // computer is with other tests.)
+        let mut held = false;
+        for _ in 0..16 {
+            sleep(50).await;
+            held = status(k.port, None).await == 429;
+            if held {
+                break;
+            }
+        }
+        assert!(held, "one visitor has only so many at once");
         assert_eq!(status(k.port, Some("203.0.113.9")).await, 200, "everyone else gets in meanwhile");
-        // (The body has LIMITS.body_ms to come; the TypeScript test shortened it, here it's waited out.)
-        sleep(LIMITS.body_ms + 1200).await;
+        // (Refused before their bodies came, they are cut a second later: listen.rs.)
+        sleep(1500).await;
         let ended = futures_util::future::join_all(socks.iter_mut().map(|s| async move {
             let mut buf = vec![];
             matches!(tokio::time::timeout(std::time::Duration::from_millis(200), s.read_to_end(&mut buf)).await, Ok(_))

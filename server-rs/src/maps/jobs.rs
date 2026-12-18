@@ -162,6 +162,9 @@ pub async fn do_move(place: MapPlace, to: Option<String>, signal: &Signal) -> Re
     let from = dir_of(place);
     let dest = to.clone().or_else(|| k(|k| k.folder.clone()));
     job(MapJob { moving: Some(place), phase: MapPhase::Moving, ..MapJob::default() });
+    // (JavaScript's await lets the request that queued it answer first, with this job in it, even when the move is
+    // only a rename.)
+    tokio::task::yield_now().await;
     let Some(dest) = dest.filter(|d| !d.is_empty()) else { bail!("Choose a folder for map data first.") };
     let was_on = place == MapPlace::Search && k(|k| k.photon.on);
     if let Some(from) = from.as_deref().filter(|f| !same_path(Some(f), Some(&dest))) {

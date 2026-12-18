@@ -29,6 +29,8 @@ export interface TreeEntry {
   ignored?: boolean;
   /** Its state in git, when the folder is a repository: modified, added (new, untracked), deleted. */
   git?: "M" | "A" | "D";
+  /** A folder: whether it holds anything (drawn full or empty, as Drive draws its folders). */
+  hasKids?: boolean;
 }
 /** GET /api/code/tree?root=&dir=: one folder's entries (folders first, then files, by name). */
 export interface TreeList {

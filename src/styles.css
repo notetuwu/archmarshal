@@ -4910,6 +4910,10 @@ svg.cs-ico {
 .cs-ico.dir {
   color: color-mix(in srgb, var(--accent) 72%, var(--muted));
 }
+/* (A folder with something inside: filled, as Drive draws it.) */
+.cs-ico.dir.full {
+  fill: currentColor;
+}
 .cs-ico.t-fn {
   color: var(--code-fn);
 }

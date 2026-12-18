@@ -1,6 +1,6 @@
 // The repository's commit graph (useGraph.ts reads it): a row per commit, its files under an unfolded one, a card
 // with the whole message for the one pointed at, its menu, and the branch picker for a branch made from it.
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle } from "lucide-react";
 import type { GitCommit } from "../../../../shared/code";
@@ -8,7 +8,7 @@ import type { Place } from "../../git-menu";
 import type { GraphCommit } from "../../git-types";
 import { BranchPicker } from "../branches/BranchPicker";
 import type { PickMode } from "../common";
-import type { HistoryProps } from "./common";
+import { LW, MAX_LANES, type HistoryProps } from "./common";
 import { CommitCard } from "./CommitCard";
 import { CommitFiles, CommitRow } from "./CommitRow";
 import { HistoryMenu } from "./HistoryMenu";
@@ -111,8 +111,15 @@ export function Graph({
       );
   }
   const m = menu?.c;
+  // (Every row at least as wide as the widest graph and some of its subject, so they line up when it scrolls sideways.)
+  const lanes = Math.min(Math.max(...rows.map((r) => r.width)), MAX_LANES);
   return (
-    <div className="gt-graph" ref={list} onScroll={leave}>
+    <div
+      className="gt-graph"
+      ref={list}
+      onScroll={leave}
+      style={{ "--gt-lanes": `${lanes * LW + 4}px` } as CSSProperties}
+    >
       {items}
       <div ref={end} className="gt-end">
         {more ? (

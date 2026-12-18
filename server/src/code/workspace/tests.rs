@@ -58,6 +58,11 @@ fn saves_keeping_what_was_sent_and_refuses_a_changed_file() {
         let v = serde_json::to_value(&listed).unwrap();
         assert_eq!(v["entries"][0]["name"], "sub");
         assert_eq!(v["entries"][1]["size"], 3);
+        // (A folder says whether it holds anything, so the page draws it full or empty.)
+        std::fs::create_dir(std::path::Path::new(&root).join("empty")).unwrap();
+        let v = serde_json::to_value(tree::tree(&root, "").await.unwrap()).unwrap();
+        let of = |n: &str| v["entries"].as_array().unwrap().iter().find(|e| e["name"] == n).unwrap()["hasKids"].clone();
+        assert_eq!((of("sub"), of("empty"), of("bin.dat")), (json!(true), json!(false), Value::Null));
         let e = tree::tree(&root, "bin.dat").await.unwrap_err();
         assert_eq!((e.status, e.message.as_str()), (Some(400), "That's a file, not a folder."));
     });

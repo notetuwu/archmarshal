@@ -9,6 +9,8 @@
   white-space: nowrap;
   user-select: none;
   contain: layout style;
+  /* (The whole graph shows: past the panel's width the list scrolls sideways.) */
+  min-width: calc(var(--gt-lanes, 0px) + 16em);
 }
 .gt-c:hover {
   background: var(--hover);

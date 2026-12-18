@@ -3,10 +3,11 @@ import type { GitCommit } from "../../../../shared/code";
 import type { GitStatus } from "../../git-types";
 import type { Mark, Run } from "../common";
 
-/** A row's height and a lane's width, in pixels: the lines of one row meet those of the next. */
+/** A row's height and a lane's width, in pixels: the lines of one row meet those of the next. The graph is drawn as wide
+ *  as it is (it scrolls sideways when that's wider than the panel); only a repository gone wild is cut, at MAX_LANES. */
 export const H = 24,
   LW = 11,
-  MAX_LANES = 14;
+  MAX_LANES = 160;
 export const PAGE = 150;
 
 export interface HistoryProps {

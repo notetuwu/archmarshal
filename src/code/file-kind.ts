@@ -1,4 +1,7 @@
-// Which icon a file gets in code mode, and which of the code colours (the --code-* data colours) tints it.
+// Which icon a file gets in code mode: Drive's (the Material Icon Theme's glyph, src/fileGlyphs.tsx) for the kinds that
+// have one, else Lucide's, with which of the code colours (the --code-* data colours) tints it.
+import { createElement, type ComponentType } from "react";
+import { GlyphSvg, glyphOf } from "../fileGlyphs";
 import {
   Database,
   File,
@@ -32,7 +35,21 @@ const KINDS: [RegExp, LucideIcon, string][] = [
   [/\.(zip|gz|tgz|tar|7z|rar)$/i, FileArchive, ""],
   [/\.(ttf|otf|woff2?)$/i, FileType, ""],
 ];
-export function fileKind(name: string): { Icon: LucideIcon; tint: string } {
+type Icon = ComponentType<{ className?: string }>;
+const drawn = new Map<object, Icon>();
+/** The glyph as an icon like Lucide's (one component for each glyph, so React keeps it from draw to draw). */
+function glyphIcon(g: NonNullable<ReturnType<typeof glyphOf>>): Icon {
+  let I = drawn.get(g);
+  if (!I) {
+    I = ({ className }) => createElement(GlyphSvg, { g, className: `${className || ""} glyph` });
+    drawn.set(g, I);
+  }
+  return I;
+}
+
+export function fileKind(name: string): { Icon: Icon; tint: string } {
+  const g = glyphOf(name);
+  if (g?.body) return { Icon: glyphIcon(g), tint: "" };
   for (const [re, Icon, tint] of KINDS) if (re.test(name)) return { Icon, tint };
   return { Icon: File, tint: "" };
 }

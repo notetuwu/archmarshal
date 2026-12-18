@@ -1,4 +1,4 @@
-// A file's or folder's row in the tree: its icon and name (or the field to rename it), whether it's kept from the
+// A file's or folder's row in the tree: its icon (Drive's; a folder full or empty) and name (or the field to rename it), whether it's kept from the
 // model, changed a moment ago, being worked on by the harness, or changed in git. It's dragged to move it.
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
@@ -71,6 +71,10 @@ export function EntryRow({
   const fresh = tree.recent[e.path] || (e.dir && !open ? freshDirs.get(e.path) : 0);
   const beating = live && (live.path === e.path || (e.dir && !open && liveDirs.has(e.path)));
   const Icon = e.dir ? (open ? FolderOpen : Folder) : kind!.Icon;
+  // A folder with something inside is drawn full, an empty one hollow, as Drive draws them (what's loaded of it is newer
+  // than what its parent's listing said).
+  const loaded = e.dir ? tree.dirs[e.path]?.entries : undefined,
+    full = e.dir && (loaded ? loaded.length > 0 : !!e.hasKids);
   return (
     <div
       data-path={e.path}
@@ -105,7 +109,7 @@ export function EntryRow({
       {fresh ? <span key={fresh} className="cs-fresh" /> : null}
       {guides(depth)}
       {e.dir ? <ChevronRight className={`cs-chev${open ? " open" : ""}`} /> : <span className="cs-chev" />}
-      <Icon className={`cs-ico${e.dir ? " dir" : kind!.tint ? ` t-${kind!.tint}` : ""}`} />
+      <Icon className={`cs-ico${e.dir ? ` dir${full ? " full" : ""}` : kind!.tint ? ` t-${kind!.tint}` : ""}`} />
       {naming === e.path ? (
         <NameBox was={e.name} done={(name) => rename(e, name)} cancel={() => setNaming("")} />
       ) : (

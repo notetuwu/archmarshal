@@ -56,6 +56,9 @@ pub struct TreeEntry {
     pub ignored: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub git: Option<GitMark>,
+    /// A folder: whether it holds anything (drawn full or empty, as Drive draws its folders).
+    #[serde(rename = "hasKids", skip_serializing_if = "Option::is_none", default)]
+    pub has_kids: Option<bool>,
 }
 /// GET /api/code/tree?root=&dir=: one folder's entries (folders first, then files, by name).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

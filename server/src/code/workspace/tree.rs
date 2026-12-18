@@ -20,7 +20,7 @@ pub struct TreeOut {
 pub async fn tree(root: &str, dir_raw: &str) -> Res<TreeOut> {
     let dir = at_top(root, Some(dir_raw))?;
     let full = dir.full.clone();
-    let listed = heavy(move || -> Res<Vec<(String, bool, Option<i64>)>> {
+    let listed = heavy(move || -> Res<Vec<(String, bool, Option<i64>, bool)>> {
         let mut out = vec![];
         for d in std::fs::read_dir(&full)? {
             let d = d?;
@@ -30,13 +30,19 @@ pub async fn tree(root: &str, dir_raw: &str) -> Res<TreeOut> {
             }
             let t = d.file_type().ok();
             let dir = t.is_some_and(|t| t.is_dir()) || (t.is_some_and(|t| t.is_symlink()) && is_dir(d.path()));
-            out.push((name, dir, None));
+            out.push((name, dir, None, false));
         }
         out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| natural::compare(&a.0, &b.0)));
         out.truncate(MAX_ENTRIES + 1);
-        // (The files' sizes, for those that are listed.)
-        for e in out.iter_mut().take(MAX_ENTRIES).filter(|e| !e.1) {
-            e.2 = std::fs::metadata(Path::new(&full).join(&e.0)).ok().map(|m| m.len() as i64); // (None: a broken link)
+        // (The files' sizes, and whether the folders hold anything, for those that are listed.)
+        for e in out.iter_mut().take(MAX_ENTRIES) {
+            let at = Path::new(&full).join(&e.0);
+            if e.1 {
+                e.3 = std::fs::read_dir(&at)
+                    .is_ok_and(|mut r| r.any(|k| k.is_ok_and(|k| !temp(&k.file_name().to_string_lossy()))));
+            } else {
+                e.2 = std::fs::metadata(&at).ok().map(|m| m.len() as i64); // (None: a broken link)
+            }
         }
         Ok(out)
     })
@@ -50,11 +56,12 @@ pub async fn tree(root: &str, dir_raw: &str) -> Res<TreeOut> {
     let mut entries: Vec<TreeEntry> = listed
         .into_iter()
         .take(MAX_ENTRIES)
-        .map(|(name, d, size)| TreeEntry {
+        .map(|(name, d, size, kids)| TreeEntry {
             path: if dir.rel.is_empty() { name.clone() } else { format!("{}/{name}", dir.rel) },
             name,
             dir: d,
             size,
+            has_kids: d.then_some(kids),
             ..TreeEntry::default()
         })
         .collect();

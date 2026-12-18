@@ -5,8 +5,7 @@
 // first and turned afterwards, so a 100-megapixel photo fits in the program's memory limit.
 //
 // Only JPEG, PNG, WebP, GIF and TIFF are read: an SVG named photo.jpg was once drawn, and an SVG may show other files.
-// HEIC (iPhones') needs a decoder no crate here has yet: such a picture answers as one that can't be read, so it has no
-// small picture (`heic` below is where one goes in).
+// HEIC (iPhones') is read by heif-oxide, a decoder in plain Rust with limits of its own (what heic-decode did before).
 use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::metadata::Orientation;
@@ -52,9 +51,15 @@ pub fn draw(job: &Job, bytes: &[u8]) -> Result<Vec<u8>, String> {
     jpeg(&img, quality)
 }
 
-/// HEIC/HEIF: no decoder yet.
-fn heic(_bytes: &[u8], _pixels: u64) -> Result<DynamicImage, String> {
-    Err("That picture couldn't be read.".into())
+/// HEIC/HEIF, as the phone shows it (the file's own turning is applied by the decoder).
+fn heic(bytes: &[u8], pixels: u64) -> Result<DynamicImage, String> {
+    let mut limits = heif_oxide::Limits::default();
+    limits.max_pixels = pixels as usize;
+    let img = heif_oxide::decode_bytes_with(bytes, &limits).map_err(|e| e.to_string())?;
+    let (w, h) = (img.width, img.height);
+    image::RgbaImage::from_raw(w, h, img.to_rgba8())
+        .map(|i| DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(i).into_rgb8()))
+        .ok_or_else(|| "That picture couldn't be read.".to_string())
 }
 
 fn decode(bytes: &[u8], pixels: u64) -> Result<(DynamicImage, Option<Orientation>), String> {

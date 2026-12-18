@@ -74,7 +74,8 @@ fn refuses_what_it_doesnt_read() {
     assert_eq!(draw(&few, &png(100, 100)).unwrap_err(), "Input image exceeds pixel limit");
     let mut heic = job(360, true, false);
     heic.heic = true;
-    assert!(draw(&heic, &png(10, 10)).is_err(), "HEIC: no decoder yet");
+    assert!(draw(&heic, &png(10, 10)).is_err(), "not a HEIC, whatever it's called");
+    assert!(draw(&heic, b"not a picture at all").is_err());
 }
 
 #[test]
@@ -135,4 +136,17 @@ fn thumbnails_through_the_locked_program() {
         assert_eq!(size_of(r.path().join("IMG_0001.HEIC")), size_of(heic));
         crate::drive::pictures::stop(crate::drive::Whose::Owner).await;
     });
+}
+
+/// libheif's own example picture (1280×854), as tests/drive-heic.test.ts had it.
+#[test]
+fn draws_iphone_pictures() {
+    let p = include_bytes!("../../../../tests/fixtures/example.heic");
+    let heic = |side, square| Job { heic: true, ..job(side, square, false) };
+    assert_eq!(size(&draw(&heic(360, true), p).unwrap()), (360, 360, ImageFormat::Jpeg));
+    // (The whole picture for the viewer: never larger than the picture is.)
+    assert_eq!(size(&draw(&heic(2560, false), p).unwrap()), (1280, 854, ImageFormat::Jpeg));
+    assert_eq!(size(&draw(&heic(640, false), p).unwrap()), (640, 427, ImageFormat::Jpeg));
+    // (A picture claiming more pixels than allowed isn't unpacked.)
+    assert!(draw(&Job { pixels: 1000, ..heic(360, true) }, p).is_err());
 }

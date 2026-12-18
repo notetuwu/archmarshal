@@ -40,8 +40,9 @@ fn says_words_as_misaki() {
 }
 
 #[test]
+#[ignore = "needs Kokoro's dictionaries (a download): KOKORO_DIR=<data>/voice/kokoro cargo test phonemes -- --ignored"]
 fn real_dictionaries() {
-    let Ok(dir) = std::env::var("KOKORO_DIR") else { return };
+    let dir = std::env::var("KOKORO_DIR").expect("KOKORO_DIR");
     let dir = std::path::Path::new(&dir);
     let read = |f: &str| serde_json::from_slice::<Value>(&std::fs::read(dir.join(f)).unwrap()).unwrap();
     let gb = lexicon(read("misaki/gb_gold.json"), read("misaki/gb_silver.json"), true);
@@ -60,8 +61,9 @@ fn real_dictionaries() {
 /// The TypeScript's phonemes of a few thousand words and sentences of the project's own texts (fixture.json), said
 /// again here: they must be the same. Needs KOKORO_DIR (the dictionaries are a download).
 #[test]
+#[ignore = "needs Kokoro's dictionaries (a download): KOKORO_DIR=<data>/voice/kokoro cargo test phonemes -- --ignored"]
 fn same_as_the_typescript() {
-    let Ok(dir) = std::env::var("KOKORO_DIR") else { return };
+    let dir = std::env::var("KOKORO_DIR").expect("KOKORO_DIR");
     let dir = std::path::Path::new(&dir);
     let read = |f: &str| serde_json::from_slice::<Value>(&std::fs::read(dir.join(f)).unwrap()).unwrap();
     let fixture: Value = serde_json::from_str(include_str!("fixture.json")).unwrap();

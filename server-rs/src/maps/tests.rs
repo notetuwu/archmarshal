@@ -212,6 +212,19 @@ fn height_map_and_downloads() {
         assert!(get_url(&format!("{at}/endless"), &more, opts(&s, None, Some(5_000_000))).await.is_err());
         assert!(!Path::new(&more).exists());
         assert!(read_range(&format!("{at}/endless"), 0, 1000, None, false).await.is_err());
+        // Where there are no tiles, nothing is written for each; an area that doesn't fit on the drive isn't begun.
+        let alps = files::text(base.path().join("Alps"));
+        let ao = AreaOpts { signal: &s, limit: &|| 0.0, tell: &|_| {} };
+        save_area(&alps, &[7.6, 45.9, 7.8, 46.1], 12, ao).await.unwrap();
+        // (Up to zoom 3 the stand-in has the tiles; above, none.)
+        assert!(tile_path(&alps, 3, 4, 2).exists());
+        for z in 4..=12 {
+            let zdir = Path::new(&alps).join("terrain").join("tiles").join(z.to_string());
+            assert!(!zdir.exists(), "no file per missing tile at zoom {z}");
+        }
+        let e = super::budget::room_for(&alps, 1e18).unwrap_err();
+        assert!(e.message.contains("room"), "{}", e.message);
+        super::budget::room_for(&alps, 1.0).unwrap();
         // A drive that can't be written to is an error of that download.
         let gone = base.path().join("gone").join("x.bin");
         std::fs::create_dir_all(format!("{}.part", gone.display())).unwrap();
@@ -220,4 +233,5 @@ fn height_map_and_downloads() {
     });
 }
 
+mod photon;
 mod routes;

@@ -14,7 +14,7 @@ pub type Ws = WebSocketStream<TcpStream>;
 pub async fn connect(url: &str) -> Res<Ws> {
     let u = url::Url::parse(url)?;
     let host = u.host_str().unwrap_or("127.0.0.1").trim_start_matches('[').trim_end_matches(']').to_string();
-    let tcp = TcpStream::connect((host.as_str(), u.port_or_known_default().unwrap_or(80))).await?;
+    let tcp = crate::base::knock::connect_to(host.as_str(), u.port_or_known_default().unwrap_or(80)).await?;
     let config = WebSocketConfig::default().max_message_size(Some(512 << 20)).max_frame_size(None);
     let (ws, _) = tokio_tungstenite::client_async_with_config(url, tcp, Some(config))
         .await

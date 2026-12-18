@@ -61,7 +61,7 @@ pub async fn pass(app_url: &str, req: &Rc<Req>) -> Reply {
     let port = target.port().unwrap_or(80);
     let hostname = target.host_str().unwrap_or("localhost").trim_start_matches('[').trim_end_matches(']').to_string();
     let asked = async {
-        let tcp = tokio::net::TcpStream::connect((hostname.as_str(), port)).await?;
+        let tcp = crate::base::knock::connect_to(hostname.as_str(), port).await?;
         let (mut send, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tcp)).await?;
         let s = stop.clone();
         go(async move {

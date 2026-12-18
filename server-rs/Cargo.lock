@@ -100,6 +100,8 @@ dependencies = [
  "tokio-stream",
  "tokio-tungstenite",
  "tokio-util",
+ "tower-layer",
+ "tower-service",
  "unicode-normalization",
  "unicode-segmentation",
  "url",

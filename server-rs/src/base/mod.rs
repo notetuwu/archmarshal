@@ -8,6 +8,7 @@ pub mod client;
 pub mod files;
 pub mod js;
 pub mod kill;
+pub mod knock;
 pub mod natural;
 pub mod proc;
 pub mod reply;

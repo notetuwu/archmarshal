@@ -14,6 +14,8 @@ pub fn base() -> reqwest::ClientBuilder {
         .pool_idle_timeout(Duration::from_secs(15))
         .pool_max_idle_per_host(4)
         .redirect(reqwest::redirect::Policy::limited(20))
+        // (That nothing listens on this computer is told at once, as it was in Node: knock.rs.)
+        .connector_layer(super::knock::Knock)
 }
 pub fn http() -> &'static reqwest::Client {
     &HTTP

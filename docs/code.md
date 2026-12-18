@@ -34,6 +34,8 @@ On Windows, `src/Settings` and `src/settings` are the same folder: don't make tw
 
 ## Where things are
 
+`shared/` exists twice: the TypeScript in `shared/` for the page, and its Rust copy in `server/src/shared/` for the server. They describe the same types and texts, so change both together.
+
 | Folder | What's in it |
 | --- | --- |
 | `server/` | The Node server (run with tsx). `main.ts` only starts it; `http/` holds the request handling and the groups of routes in the order they're asked. One folder per feature: `chat/` (a turn of the chat), `runs/` (turns that run on their own), `loop/` (Keep going), `projects/`, `strata/`, `ollama/`, `ai/` and `claude/` (where models come from), `voice/` and `speech/` (listening and reading aloud), `google/` (Gmail), `share/` and `drive/` (Drive and sharing), `term/` (terminals), `own/` (Archmarshal's own tools for the chat), `code/` (code mode: the Claude Code harness, its policy, git, the editor's language servers), `store/` (settings and chats on disk). |

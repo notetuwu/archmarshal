@@ -17,12 +17,12 @@ fn base_name(p: &Path) -> String {
 /// Hand the path to the computer's own file manager: Windows' Explorer, else xdg-open. A file is pointed at (selected
 /// in its folder), a folder is opened.
 pub async fn reveal(file: &str) {
-    // (Gone: what was there is opened anyway.)
-    let is_dir = std::fs::metadata(file).is_ok_and(|m| m.is_dir());
     let o = proc::Opts { timeout: 30_000, ..Default::default() };
-    if cfg!(windows) {
+    #[cfg(windows)]
+    {
+        // (Gone: what was there is opened anyway.)
+        let is_dir = std::fs::metadata(file).is_ok_and(|m| m.is_dir());
         let mut c = proc::cmd("explorer.exe");
-        #[cfg(windows)]
         if is_dir {
             c.arg(file);
         } else {
@@ -30,9 +30,9 @@ pub async fn reveal(file: &str) {
             c.raw_arg(format!("\"/select,{file}\""));
         }
         let _ = proc::finish(c, o).await;
-    } else {
-        let _ = proc::run("xdg-open", &[file], o).await;
     }
+    #[cfg(not(windows))]
+    let _ = proc::run("xdg-open", &[file], o).await;
 }
 
 /// Write text into a file of the folder `rel`. With `create`: a new file under `name` (a taken name gets " (2)", as an

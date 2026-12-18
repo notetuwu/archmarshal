@@ -11,10 +11,10 @@ on:
 permissions:
   contents: write
 
-# On Linux, onnxruntime-node's install fetches its graphics card files (large, and left out of the package anyway:
-# scripts/package.mjs). When that download fails, so does the whole Linux build.
-env:
-  ONNXRUNTIME_NODE_INSTALL: skip
+# The program is built from server/ (Rust) by `npm run package`, with the page (built by Vite, hence Node) beside it.
+# What the crates build from C (libwebp, AWS-LC for TLS) needs only the C compiler every runner has: no system
+# packages on Linux (the terminal, file watching and the rest go through the kernel and libc), and no NASM on Windows
+# (AWS-LC then takes its own prebuilt objects).
 
 jobs:
   build:
@@ -37,22 +37,26 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+      # (Only the page's packages: nothing of Node goes into what's built.)
       - run: npm ci
       - name: Use the tag as the version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
       - run: npm run typecheck
-      - run: npm run package
-      - name: Windows installer
+      # (`npm run package` makes the Windows installer itself when it finds Inno Setup: scripts/package/setup.mjs.)
+      - name: Inno Setup, for the Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = (Get-Content package.json | ConvertFrom-Json).version
-          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup --no-progress -y | Out-Null }
-          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
-          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DAppVersion=$version" packaging\archmarshal.iss
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y | Out-Null
+          }
+      - run: npm run package
       # GitHub's file storage sometimes times out, so a failed upload is tried once more.
       - id: upload
         continue-on-error: true

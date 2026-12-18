@@ -1,5 +1,5 @@
-// Step 3 on Windows: the installer, made by Inno Setup from release/win with packaging/archmarshal.iss, as the release
-// workflow does after `npm run package`. Skipped (with a word) when Inno Setup isn't on this computer.
+// Step 3 on Windows: the installer, made by Inno Setup from release/win with packaging/archmarshal.iss (the release
+// workflow installs Inno Setup first). Skipped (with a word) when Inno Setup isn't on this computer.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

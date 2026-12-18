@@ -1,4 +1,4 @@
-// Step 4 of packaging: the program and the app folder put together for the system (Windows, macOS, Linux).
+// Step 3 of packaging: the program and the app folder put together for the system (Windows, macOS, Linux).
 import fs from "node:fs";
 import path from "node:path";
 import { APP, OUT, ROOT, WORK, base, run, version } from "./common.mjs";

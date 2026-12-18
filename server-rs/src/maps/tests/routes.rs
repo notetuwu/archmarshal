@@ -8,7 +8,7 @@ use crate::maps::handle_maps;
 use crate::store;
 use std::path::Path;
 
-async fn serve() -> (String, Server) {
+pub(super) async fn serve() -> (String, Server) {
     let (l, port) = listen_free(0, 0).await.unwrap();
     let h: Handler = Rc::new(|req: Rc<Req>| {
         Box::pin(async move {
@@ -21,7 +21,7 @@ async fn serve() -> (String, Server) {
     });
     (format!("http://127.0.0.1:{port}"), Server::start(l, h))
 }
-async fn send(at: &str, m: &str, p: &str, b: Option<Value>) -> (u16, Value) {
+pub(super) async fn send(at: &str, m: &str, p: &str, b: Option<Value>) -> (u16, Value) {
     let mut r = client::http().request(m.parse().unwrap(), format!("{at}{p}"));
     if let Some(b) = b {
         r = r.json(&b);
@@ -29,7 +29,7 @@ async fn send(at: &str, m: &str, p: &str, b: Option<Value>) -> (u16, Value) {
     let a = r.send().await.unwrap();
     (a.status().as_u16(), a.json().await.unwrap_or_default())
 }
-async fn ask(at: &str, p: &str, h: &[(&str, &str)]) -> (u16, String) {
+pub(super) async fn ask(at: &str, p: &str, h: &[(&str, &str)]) -> (u16, String) {
     let mut r = client::http().get(format!("{at}{p}"));
     for (k, v) in h {
         r = r.header(*k, *v);
@@ -37,7 +37,7 @@ async fn ask(at: &str, p: &str, h: &[(&str, &str)]) -> (u16, String) {
     let a = r.send().await.unwrap();
     (a.status().as_u16(), a.text().await.unwrap_or_default())
 }
-async fn until(at: &str, ok: impl Fn(&Value) -> bool) -> Value {
+pub(super) async fn until(at: &str, ok: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..100 {
         let (_, s) = send(at, "GET", "/api/maps", None).await;
         if ok(&s) {

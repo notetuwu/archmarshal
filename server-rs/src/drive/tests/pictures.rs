@@ -95,9 +95,11 @@ fn speaks_in_messages() {
 }
 
 #[test]
-#[ignore = "needs the built program (locked::TEST_EXE)"]
+#[ignore = "needs ARCHMARSHAL_EXE: a built archmarshal.exe"]
 fn thumbnails_through_the_locked_program() {
     let _data = crate::store::testing::folder();
+    let exe = std::env::var("ARCHMARSHAL_EXE").expect("ARCHMARSHAL_EXE: a built archmarshal.exe");
+    crate::locked::TEST_EXE.set(Some(exe.into()));
     crate::base::task::run(async {
         let r = super::root();
         std::fs::write(r.path().join("a.png"), png(800, 600)).unwrap();
@@ -111,5 +113,26 @@ fn thumbnails_through_the_locked_program() {
         assert!(
             crate::drive::thumbnail(&root, &cache, "a.png", true, crate::drive::Whose::Owner).await.unwrap().is_none()
         );
+        // Asked for many at once, each is made once.
+        std::fs::remove_dir_all(r.path().join(".cache")).unwrap();
+        let all = futures_util::future::join_all(
+            (0..5).map(|_| crate::drive::thumbnail(&root, &cache, "a.png", false, crate::drive::Whose::Owner)),
+        );
+        let all: Vec<_> = all.await.into_iter().map(|x| x.unwrap()).collect();
+        assert!(all[0].is_some() && all.iter().all(|x| *x == all[0]));
+        // HEIC (no decoder yet): nothing, and the next still works; the original stays.
+        let heic = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/example.heic");
+        std::fs::copy(&heic, r.path().join("IMG_0001.HEIC")).unwrap();
+        for whole in [false, true] {
+            let got = crate::drive::thumbnail(&root, &cache, "IMG_0001.HEIC", whole, crate::drive::Whose::Owner);
+            assert!(got.await.unwrap().is_none());
+        }
+        std::fs::remove_dir_all(r.path().join(".cache")).unwrap();
+        assert!(
+            crate::drive::thumbnail(&root, &cache, "a.png", false, crate::drive::Whose::Owner).await.unwrap().is_some()
+        );
+        let size_of = |p: std::path::PathBuf| std::fs::metadata(p).unwrap().len();
+        assert_eq!(size_of(r.path().join("IMG_0001.HEIC")), size_of(heic));
+        crate::drive::pictures::stop(crate::drive::Whose::Owner).await;
     });
 }

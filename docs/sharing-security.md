@@ -262,7 +262,7 @@ Guests can upload files that are later previewed or thumbnailed.
   (`draw.rs`). An SVG named `a.jpg` was once drawn, and an SVG shows other files of its folder and those in it: it could
   show a folder closed to that guest. Never let SVG in again. A thumbnail may take 20 seconds. **holes**
 - Thumbnails are drawn by the `image` crate (and libwebp) in the locked picture readers: at most 120 million pixels,
-  looked at before unpacking. HEIC has no decoder yet (no thumbnail); one that takes over two minutes would end its
+  looked at before unpacking. HEIC is read by a decoder in plain Rust (heif-oxide), with the same limit on pixels; one that takes over two minutes would end its
   process. One that takes the process down takes only itself. **locked**
 - A file is opened before anything is answered (`send.rs`): one that can't be read is a 403, and it's closed however the
   download ends.

@@ -7,6 +7,8 @@ mod edit_holes;
 mod funnel;
 mod guest_drive;
 mod guest_edit;
+mod holes;
+mod holes_read;
 mod kit;
 mod locked;
 mod overrides;

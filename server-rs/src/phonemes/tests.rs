@@ -56,3 +56,41 @@ fn real_dictionaries() {
     );
     assert_eq!(guess("Hetzner").as_deref(), Some("hˈɛtsnə"));
 }
+
+/// The TypeScript's phonemes of a few thousand words and sentences of the project's own texts (fixture.json), said
+/// again here: they must be the same. Needs KOKORO_DIR (the dictionaries are a download).
+#[test]
+fn same_as_the_typescript() {
+    let Ok(dir) = std::env::var("KOKORO_DIR") else { return };
+    let dir = std::path::Path::new(&dir);
+    let read = |f: &str| serde_json::from_slice::<Value>(&std::fs::read(dir.join(f)).unwrap()).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("fixture.json")).unwrap();
+    let texts =
+        |k: &str| fixture[k].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let (words, sentences) = (texts("words"), texts("sentences"));
+    let mut wrong = Vec::new();
+    for accent in ["gb", "us"] {
+        let lex = lexicon(
+            read(&format!("misaki/{accent}_gold.json")),
+            read(&format!("misaki/{accent}_silver.json")),
+            accent == "gb",
+        );
+        let net = std::fs::read(dir.join(format!("guess/{accent}.safetensors"))).unwrap();
+        let guess = load_guess(&net, &read(&format!("guess/{accent}.json"))).unwrap();
+        for (k, list) in [&words, &sentences].into_iter().enumerate() {
+            for (i, t) in list.iter().enumerate() {
+                let want = fixture[accent][k][i].as_str().unwrap();
+                let got = phonemize(t, &lex, &guess, true);
+                if got != want {
+                    wrong.push(format!("{accent} {t:?}: {got:?} ≠ {want:?}"));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong.iter().take(30).cloned().collect::<Vec<_>>().join("\n")
+    );
+}

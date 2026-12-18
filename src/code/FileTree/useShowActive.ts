@@ -2,6 +2,7 @@
 // harness's file's too, while it's at it.
 import { useEffect, type RefObject } from "react";
 import { rowEl } from "./helpers";
+import { showRow } from "./useSticky";
 import type { Tree } from "./useTree";
 import type { FileTreeProps, Row } from "./types";
 
@@ -29,7 +30,7 @@ export function useShowActive({
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = active && rows.some((r) => "e" in r && r.e.path === active);
   useEffect(() => {
-    if (active && shown) rowEl(box, active)?.scrollIntoView({ block: "nearest" });
+    if (active && shown) showRow(rowEl(box, active));
   }, [active, shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // The harness's file too, while it's at it.
   useEffect(() => {

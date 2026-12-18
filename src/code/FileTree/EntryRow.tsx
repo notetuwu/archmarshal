@@ -1,6 +1,6 @@
 // A file's or folder's row in the tree: its icon (Drive's; a folder full or empty) and name (or the field to rename it), whether it's kept from the
 // model, changed a moment ago, being worked on by the harness, or changed in git. It's dragged to move it.
-import type { RefObject } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Folder, FolderOpen, Lock } from "lucide-react";
 import type { TreeEntry } from "../../../shared/code";
@@ -9,6 +9,7 @@ import { DRAG, setDragged } from "./drag-state";
 import { inDrop } from "./helpers";
 import { NameBox } from "./NameBox";
 import { guides } from "./Rows";
+import { unstick } from "./useSticky";
 import type { Clip } from "./treeKeys";
 import type { Tree } from "./useTree";
 import type { FileTreeProps, GitMark, Row } from "./types";
@@ -20,6 +21,7 @@ export function EntryRow({
   box,
   active,
   sel,
+  setSel,
   naming,
   setNaming,
   rename,
@@ -37,6 +39,7 @@ export function EntryRow({
   closeMenu,
   openMenu,
   onOpen,
+  most,
 }: {
   r: Extract<Row, { e: unknown }>;
   root: string;
@@ -44,6 +47,7 @@ export function EntryRow({
   box: RefObject<HTMLDivElement | null>;
   active: string | null;
   sel: string;
+  setSel: (path: string) => void;
   naming: string;
   setNaming: (path: string) => void;
   rename: (e: TreeEntry, name: string) => void;
@@ -61,6 +65,8 @@ export function EntryRow({
   closeMenu: () => void;
   openMenu: (ev: React.MouseEvent, e: TreeEntry | null) => void;
   onOpen: FileTreeProps["onOpen"];
+  /** How many open folders may stay at the top. */
+  most: number;
 }) {
   const { t } = useTranslation("code");
   const { expanded } = tree;
@@ -95,10 +101,13 @@ export function EntryRow({
       }}
       aria-expanded={e.dir ? !!open : undefined}
       aria-selected={e.path === active}
-      className={`cs-row${e.path === active ? " on" : ""}${e.path === sel ? " sel" : ""}${e.ignored ? " ignored" : ""}${mark ? ` git-${mark}` : ""}${dragging === e.path ? " dragging" : ""}${clip?.cut && clip.path === e.path ? " cut" : ""}${over && e.path === over ? " drop" : inDrop(over, e.path)}`}
+      className={`cs-row${open && depth < most ? " sticks" : ""}${e.path === active ? " on" : ""}${e.path === sel ? " sel" : ""}${e.ignored ? " ignored" : ""}${mark ? ` git-${mark}` : ""}${dragging === e.path ? " dragging" : ""}${clip?.cut && clip.path === e.path ? " cut" : ""}${over && e.path === over ? " drop" : inDrop(over, e.path)}`}
       title={e.path}
-      onClick={() => {
-        box.current?.focus();
+      style={{ "--depth": depth, "--held": Math.min(depth, most) } as CSSProperties}
+      onClick={(ev) => {
+        box.current?.focus({ preventScroll: true });
+        // (Held at the top: a click goes to the folder's place in the list, one on its arrow closes it there.)
+        if (unstick(ev.currentTarget) && !(ev.target as Element).closest(".cs-chev")) return setSel(e.path);
         act(e, false);
       }}
       onDoubleClick={() => {

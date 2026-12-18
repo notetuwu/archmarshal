@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import type { TreeEntry } from "../../../shared/code";
 import { dirName } from "../files";
 import { rowEl } from "./helpers";
+import { showRow } from "./useSticky";
 import type { Tree } from "./useTree";
 import type { Making } from "./types";
 
@@ -48,7 +49,7 @@ export function treeKeys({
       const n = entries[Math.max(0, Math.min(entries.length - 1, k))];
       if (n) {
         setSel(n.path);
-        requestAnimationFrame(() => rowEl(box, n.path)?.scrollIntoView({ block: "nearest" }));
+        requestAnimationFrame(() => showRow(rowEl(box, n.path)));
       }
     };
     const k = ev.key;

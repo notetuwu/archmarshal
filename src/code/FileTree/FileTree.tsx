@@ -1,8 +1,7 @@
 // The folder's files as a tree, in code mode's side bar: folders open one at a time as they're clicked (each asked for
 // when first opened), the keyboard walks it, a right-click or the buttons above it make, rename and delete, and it
-// keeps up with the disk (what just changed lights up for a moment; the file being worked on has a beating dot).
-// Under it, the same files as a flat list to find one by name (the field above the tree, Ctrl+P).
-//
+// keeps up with the disk (what just changed lights up for a moment; the file being worked on has a beating dot). The
+// folders you're inside stay at the top as it scrolls (useSticky.ts). Files are found by name in FoundFiles.tsx.
 // A file or folder is dragged onto a folder (or onto the empty part of the tree: the top folder) to move it there;
 // with Ctrl held it's copied. Files dragged in from the computer's file manager are copied in. Ctrl+X, Ctrl+C and
 // Ctrl+V do the same from the keyboard. A name that's taken is asked about (replace, or keep both), and what was
@@ -17,11 +16,13 @@ import { MakeRow, NoteRow, TopNotes } from "./Rows";
 import { treeKeys, type Clip } from "./treeKeys";
 import { TreeHead } from "./TreeHead";
 import { TreeMenu, useTreeMenu } from "./TreeMenu";
+import { TreeRows } from "./TreeRows";
 import { useBringIn } from "./useBringIn";
 import { useEntryEdits } from "./useEntryEdits";
 import { useMoveNotes } from "./useMoveNotes";
 import { usePlace } from "./usePlace";
 import { useShowActive } from "./useShowActive";
+import { useSticky } from "./useSticky";
 import { useTreeDrag } from "./useTreeDrag";
 import { useTreeRows } from "./useTreeRows";
 import type { FileTreeProps, Hands, Making } from "./types";
@@ -50,6 +51,7 @@ export function FileTree({
   const hands = useRef<Hands>({ onRenamed, onDeleted, onError });
   hands.current = { onRenamed, onDeleted, onError };
   const { rows, entries, freshDirs, liveDirs } = useTreeRows(tree, making, live);
+  const most = useSticky(box, rows);
   const mark = (e: TreeEntry) => markOf(e, git, gitDirs);
   useShowActive({ tree, box, rows, active, live, setSel });
   const { startMaking, make, rename, remove, act } = useEntryEdits({
@@ -134,40 +136,45 @@ export function FileTree({
         }}
       >
         <TopNotes tree={tree} making={making} />
-        {rows.map((r) =>
-          "make" in r ? (
-            <MakeRow key={`new:${r.dir}`} r={r} over={over} onName={make} onCancel={() => setMaking(null)} />
-          ) : "note" in r ? (
-            <NoteRow key={`note:${r.note}:${r.dir}`} r={r} over={over} />
-          ) : (
-            <EntryRow
-              key={r.e.path}
-              r={r}
-              root={root}
-              tree={tree}
-              box={box}
-              active={active}
-              sel={sel}
-              naming={naming}
-              setNaming={setNaming}
-              rename={rename}
-              act={act}
-              mark={mark}
-              freshDirs={freshDirs}
-              liveDirs={liveDirs}
-              live={live}
-              locked={locked}
-              dragging={dragging}
-              setDragging={setDragging}
-              stopDrag={stopDrag}
-              clip={clip}
-              over={over}
-              closeMenu={() => setMenu(null)}
-              openMenu={openMenu}
-              onOpen={onOpen}
-            />
-          ),
-        )}
+        <TreeRows
+          rows={rows}
+          draw={(r) =>
+            "make" in r ? (
+              <MakeRow key={`new:${r.dir}`} r={r} over={over} onName={make} onCancel={() => setMaking(null)} />
+            ) : "note" in r ? (
+              <NoteRow key={`note:${r.note}:${r.dir}`} r={r} over={over} />
+            ) : (
+              <EntryRow
+                key={r.e.path}
+                r={r}
+                root={root}
+                tree={tree}
+                box={box}
+                active={active}
+                sel={sel}
+                setSel={setSel}
+                naming={naming}
+                setNaming={setNaming}
+                rename={rename}
+                act={act}
+                mark={mark}
+                freshDirs={freshDirs}
+                liveDirs={liveDirs}
+                live={live}
+                locked={locked}
+                dragging={dragging}
+                setDragging={setDragging}
+                stopDrag={stopDrag}
+                clip={clip}
+                over={over}
+                closeMenu={() => setMenu(null)}
+                openMenu={openMenu}
+                onOpen={onOpen}
+                most={most}
+              />
+            )
+          }
+        />
       </div>
       {menu && (
         <TreeMenu

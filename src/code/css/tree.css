@@ -19,6 +19,41 @@
   background: none;
 }
 
+/* The open folders above what's in view stay at the top (useSticky.ts), one under the other, each until its own rows
+   have passed. While held they have the bar's background, so the rows go by behind them. */
+.cs-tree {
+  --cs-row: max(24px, calc(1.5em + 2px * var(--pad)));
+  --cs-top: 0px;
+  isolation: isolate;
+}
+/* (Several folders in one list: under the folder's own head.) */
+.cs-roots .cs-tree {
+  --cs-top: 28px;
+}
+.cs-tree .cs-row {
+  height: var(--cs-row);
+  scroll-margin-top: calc(var(--cs-top) + var(--held, 0) * var(--cs-row));
+}
+.cs-tree .cs-row.sticks {
+  position: sticky;
+  top: calc(var(--cs-top) + var(--depth) * var(--cs-row));
+  z-index: calc(9 - var(--depth));
+}
+.cs-tree .cs-row.sticks[data-stuck] {
+  --tint: transparent;
+  background: linear-gradient(var(--tint), var(--tint)), var(--sidebar);
+  backdrop-filter: var(--glass, none);
+}
+.cs-tree .cs-row.sticks[data-stuck]:hover {
+  --tint: var(--hover);
+}
+.cs-tree .cs-row.sticks[data-stuck]:is(.drop, .drop-in) {
+  --tint: var(--accent-soft);
+}
+.cs-tree .cs-row.sticks[data-stuck="last"] {
+  box-shadow: 0 1px 0 var(--line-strong);
+}
+
 /* What's being dragged, and what was cut and waits to be pasted. */
 .cs-row.dragging,
 .cs-row.cut {

@@ -108,3 +108,78 @@ fn hears_as_the_typescript() {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     });
 }
+
+/// A stand-in for GitHub: /slow trickles 64 KB every 50 ms of a body said to be 50 MB, /cut sends 1 MB of it and
+/// closes, anything else is 404. Its address.
+async fn fake_github() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    crate::base::go(async move {
+        while let Ok((mut s, _)) = l.accept().await {
+            crate::base::go(async move {
+                let mut b = [0u8; 4096];
+                let n = s.read(&mut b).await.unwrap_or(0);
+                let ask = String::from_utf8_lossy(&b[..n]).to_string();
+                let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", 50 << 20);
+                if ask.starts_with("GET /slow") {
+                    s.write_all(head.as_bytes()).await.ok();
+                    while s.write_all(&[0u8; 64 << 10]).await.is_ok() {
+                        crate::base::sleep(50).await;
+                    }
+                } else if ask.starts_with("GET /cut") {
+                    s.write_all(head.as_bytes()).await.ok();
+                    s.write_all(&vec![0u8; 1 << 20]).await.ok();
+                } else {
+                    s.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 2\r\n\r\nno").await.ok();
+                }
+            });
+        }
+    });
+    at
+}
+
+/// The engine's download from a stand-in server: what Settings is told while it goes, stopped in the middle (nothing
+/// of it left), not there, and cut off.
+#[test]
+fn engine_download() {
+    use super::Download;
+    use super::fetch::fetch_engine;
+    use crate::base::*;
+    use std::cell::RefCell;
+    task::run(async {
+        let data = crate::store::testing::folder();
+        let at = fake_github().await;
+        let voice = data.path().join("voice");
+        let fetch = |path: &str| {
+            // SAFETY: only this test reads it (the engine's download).
+            unsafe { std::env::set_var("ARCHMARSHAL_VOICE_URL", format!("{at}{path}")) };
+            let d = Rc::new(RefCell::new(Download { stage: String::new(), received: 0, total: 0 }));
+            let stop = Signal::new();
+            let (dd, s) = (d.clone(), stop.clone());
+            (d, stop, go(async move { fetch_engine(dd, &s).await }))
+        };
+        let (d, stop, job) = fetch("/slow/onnxruntime.zip");
+        sleep(600).await;
+        {
+            let d = d.borrow();
+            assert_eq!((d.stage.as_str(), d.total), ("engine", 50 << 20));
+            assert!(d.received > 0 && d.received < 50 << 20, "{}", d.received);
+        }
+        assert!(voice.join("engine-download.zip").is_file());
+        stop.abort("");
+        assert!(job.await.unwrap().unwrap().is_err());
+        let left: Vec<_> = std::fs::read_dir(&voice).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert!(left.is_empty(), "{left:?}");
+
+        let (_, _, job) = fetch("/missing.zip");
+        let e = job.await.unwrap().unwrap().unwrap_err();
+        assert_eq!(e.message, format!("This version's voice engine isn't on GitHub ({}).", crate::desktop::version()));
+
+        let (_, _, job) = fetch("/cut/onnxruntime.zip");
+        let e = job.await.unwrap().unwrap().unwrap_err();
+        assert!(e.is("TypeError"), "told as couldn't be reached: {e:?}");
+        assert!(!voice.join("engine-download.zip").exists() && !voice.join("engine-new").exists());
+        unsafe { std::env::remove_var("ARCHMARSHAL_VOICE_URL") };
+    });
+}

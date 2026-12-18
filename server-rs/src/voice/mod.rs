@@ -43,7 +43,7 @@ mod recording;
 mod routes;
 mod session;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 pub mod whisper;
 mod whole;
 pub mod worker;

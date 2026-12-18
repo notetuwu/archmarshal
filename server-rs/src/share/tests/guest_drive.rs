@@ -23,7 +23,7 @@ async fn sign_in(k: &Kit, email: &str) -> String {
 fn raw(c: &str, body: &str) -> Opts {
     Opts { body: Some(body.as_bytes().to_vec()), ..cookie(c) }
 }
-fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
+pub(super) fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
     let mut w = ::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, text) in files {
         w.start_file(*name, ::zip::write::SimpleFileOptions::default()).unwrap();

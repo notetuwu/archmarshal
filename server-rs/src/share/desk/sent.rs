@@ -136,6 +136,11 @@ impl Desk {
         self.files.borrow_mut().insert(id, OpenFile { file, size });
         Reply::Opened { id, size, headers, ranges, who }
     }
+    /// Files handed over and not read yet (tests).
+    #[cfg(test)]
+    pub fn files_open(&self) -> usize {
+        self.files.borrow().len()
+    }
     /// The front no longer needs a file it was handed.
     pub fn close_file(&self, id: u64) {
         self.files.borrow_mut().remove(&id);

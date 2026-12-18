@@ -174,7 +174,13 @@ async fn owner_server(local: bool) -> (crate::base::serve::Server, u16) {
     let (l, port) = crate::base::serve::listen_free(0, 0).await.unwrap();
     let handler: crate::base::serve::Handler = Rc::new(move |req: Rc<Req>| {
         Box::pin(async move {
-            match crate::share::handle_drive_shares(&req, local).await {
+            // (Drive's own routes too: the owner's changes in Drive, which the shares follow.)
+            let r = if req.path().starts_with("/api/drive/") {
+                crate::drive::handle_drive(&req, local).await
+            } else {
+                crate::share::handle_drive_shares(&req, local).await
+            };
+            match r {
                 Ok(Some(r)) => r,
                 Ok(None) => crate::base::reply::json(404, &json!({ "error": "Not found." })),
                 Err(e) => crate::base::reply::json(e.status.unwrap_or(500), &json!({ "error": e.message })),

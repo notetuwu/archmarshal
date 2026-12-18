@@ -1,10 +1,10 @@
-// Finding a server's program: in its kit's folder, in the folder's own node_modules, or on the PATH; and the Node that
-// runs a downloaded server's script.
-use super::servers::{Server, WIN, lsp_dir};
+// Finding a server's program: in its kit's folder, in the folder's own node_modules, or on the PATH; and, for a kit of
+// old that npm installed, the script and the Node that runs it.
+use super::servers::{Old, Server, WIN, kit, lsp_dir};
 use crate::base::files;
 use std::path::{Path, PathBuf};
 
-/// A Node to run a language server or a formatter with.
+/// A Node to run a kit of old with.
 #[derive(Clone, Debug, Default)]
 pub struct Node {
     pub cmd: String,
@@ -29,15 +29,11 @@ pub fn on_path(name: &str, exts: Option<&[&str]>) -> Option<String> {
     }
     None
 }
-/// npm, as installing asks for it.
-pub fn npm() -> Option<String> {
-    on_path("npm", Some(if WIN { &[".cmd", ".exe"] } else { &[""] }))
-}
 /// The Node on this computer's PATH (None: there's none; what needs it says so, as installing did without npm).
 pub fn node() -> Option<Node> {
     on_path("node", Some(if WIN { &[".exe"] } else { &[""] })).map(|cmd| Node { cmd, env: vec![] })
 }
-/// What's said when Node is wanted and there's none.
+/// What's said when a kit of old wants Node and there's none.
 pub const NO_NODE: &str =
     "needs Node.js, which isn't on this computer. Install Node.js from nodejs.org, then try again.";
 
@@ -72,17 +68,60 @@ pub fn own_in(s: &Server, root: Option<&Path>) -> Option<PathBuf> {
     let p = exe(root);
     is_file(&p).then_some(p)
 }
-pub fn ready(s: &Server, root: Option<&Path>) -> bool {
-    match s.kit {
-        Some(kit) => {
-            own_in(s, root).is_some() || {
-                let dir = kit_dir(kit);
-                is_file(match s.exe {
-                    Some(exe) => exe(&dir),
-                    None => dir.join(s.main.unwrap_or_default()),
-                })
-            }
-        }
-        None => on_path(s.cmd.unwrap_or_default(), None).is_some(),
+/// The program of a server's kit, when it's downloaded.
+pub fn kit_program(s: &Server) -> Option<PathBuf> {
+    let k = kit(s.kit?);
+    let p = (k.program)(&kit_dir(k.id));
+    is_file(&p).then_some(p)
+}
+/// The kit of old that npm installed for a server, when it's there (whether Node is there or not).
+pub fn old_kit(s: &'static Server) -> Option<&'static Old> {
+    let old = s.old.as_ref()?;
+    is_file(kit_dir(old.kit).join(old.main)).then_some(old)
+}
+/// How a server is started now.
+pub enum Start {
+    /// A program of its own: the folder's, the downloaded one, or one on the PATH.
+    Program(PathBuf),
+    /// A kit of old: its script, run with Node.
+    Old(&'static Old, Node),
+}
+pub fn start_of(s: &'static Server, root: Option<&Path>) -> Option<Start> {
+    if s.kit.is_none() {
+        return on_path(s.cmd.unwrap_or_default(), None).map(|p| Start::Program(p.into()));
     }
+    if let Some(p) = own_in(s, root).or_else(|| kit_program(s)) {
+        return Some(Start::Program(p));
+    }
+    Some(Start::Old(old_kit(s)?, node()?))
+}
+pub fn ready(s: &'static Server, root: Option<&Path>) -> bool {
+    start_of(s, root).is_some()
+}
+
+/// process.platform and process.arch, as npm's packages are named.
+pub fn platform() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        o => o,
+    }
+}
+pub fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        "x86" => "ia32",
+        a => a,
+    }
+}
+/// Linux with musl's C library (Alpine) has packages of its own.
+pub fn musl() -> &'static str {
+    let has = cfg!(target_os = "linux")
+        && std::fs::read_dir("/lib")
+            .is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("ld-musl-")));
+    if has { "-musl" } else { "" }
+}
+pub fn exe(name: &str) -> String {
+    if WIN { format!("{name}.exe") } else { name.to_string() }
 }

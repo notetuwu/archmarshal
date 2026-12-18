@@ -19,7 +19,7 @@ fn completes_the_first_message() {
     let root = Path::new(if cfg!(windows) { r"C:\work\shop" } else { "/work/shop" });
     let html = server("html").unwrap();
     let m = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":"file:///w","initializationOptions":{"provideFormatter":false}}}"#;
-    let out: Value = serde_json::from_str(&initialize(m, html, root).unwrap()).unwrap();
+    let out: Value = serde_json::from_str(&initialize(m, html.old.as_ref().unwrap().init, root).unwrap()).unwrap();
     let p = &out["params"];
     assert_eq!(p["workspaceFolders"], json!([{ "uri": "file:///w", "name": "shop" }]));
     assert_eq!(
@@ -30,9 +30,9 @@ fn completes_the_first_message() {
     let keys: Vec<&String> = p.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["rootUri", "initializationOptions", "processId", "workspaceFolders"]);
     // Others pass as they are; without a rootUri the folder has no uri.
-    assert_eq!(initialize(r#"{"method":"initialized"}"#, html, root), None);
+    assert_eq!(initialize(r#"{"method":"initialized"}"#, None, root), None);
     let rust = server("rust").unwrap();
-    let out = initialize(r#"{"method":"initialize"}"#, rust, root).unwrap();
+    let out = initialize(r#"{"method":"initialize"}"#, rust.init, root).unwrap();
     assert!(out.contains(r#""workspaceFolders":[{"name":"shop"}]"#) && !out.contains("initializationOptions"));
 }
 
@@ -63,12 +63,25 @@ fn lists_the_servers() {
     let l = super::install::list_json(None);
     let s = &l["servers"];
     assert_eq!(l.as_object().unwrap().keys().next().unwrap(), "npm");
+    assert_eq!(l["npm"], true);
     assert_eq!(
         s[0],
-        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 30 })
+        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 11 })
     );
-    assert_eq!(s[2]["what"], "vscode-langservers-extracted");
+    assert_eq!((&s[1]["what"], &s[2]["what"], &s[4]["size"]), (&json!("pyrefly"), &json!("biome"), &json!(37)));
     assert_eq!(s[5]["source"], "path");
-    assert!(super::install::remove("rust").unwrap_err().message.contains("a program of your own"));
-    assert!(super::install::remove("css").is_ok());
+    // One npm installed before is said, and used while Node is there.
+    let web = super::find::kit_dir("web").join("node_modules/vscode-langservers-extracted");
+    std::fs::create_dir_all(web.join("bin")).unwrap();
+    std::fs::write(web.join("bin/vscode-css-language-server"), "").unwrap();
+    std::fs::write(web.join("package.json"), r#"{"version":"4.10.0"}"#).unwrap();
+    let css = &super::install::list_json(None)["servers"][2];
+    assert_eq!(css["old"], "vscode-langservers-extracted 4.10.0");
+    assert_eq!(css["ready"], super::find::node().is_some());
+    task::run(async {
+        assert!(super::install::remove("rust").await.unwrap_err().message.contains("a program of your own"));
+        assert!(super::install::remove("css").await.is_ok());
+    });
+    assert!(!super::find::kit_dir("web").exists());
+    assert!(super::install::list_json(None)["servers"][2].get("old").is_none());
 }

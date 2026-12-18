@@ -8,6 +8,8 @@ use tokio::sync::mpsc::UnboundedSender;
 
 pub struct Running {
     pub server: &'static Server,
+    /// The kit it runs from (its own, or the one of old), if any.
+    pub kit: Option<&'static str>,
     pub pid: u32,
     /// What goes to its input; dropped (which closes it) when it's stopped.
     pub input: RefCell<Option<UnboundedSender<Bytes>>>,
@@ -47,8 +49,7 @@ pub fn end_all() {
 }
 /// Stops those of a kit (it's being removed).
 pub fn stop_kit(kit: &str) {
-    let of: Vec<Rc<Running>> =
-        RUNNING.with_borrow(|all| all.iter().filter(|r| r.server.kit == Some(kit)).cloned().collect());
+    let of: Vec<Rc<Running>> = RUNNING.with_borrow(|all| all.iter().filter(|r| r.kit == Some(kit)).cloned().collect());
     for r in &of {
         stop(r);
     }

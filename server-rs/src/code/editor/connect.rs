@@ -1,5 +1,5 @@
 // A page's WebSocket to a language server: the server started in the folder, its messages passed through (pipe.rs).
-use super::find::{NO_NODE, absolute, is_dir, kit_dir, node, on_path, own_in, ready};
+use super::find::{NO_NODE, Start, absolute, is_dir, kit_dir, old_kit, own_in, start_of};
 use super::pipe::{frame, frames, initialize};
 use super::running::{RUNNING, Running, count, stop};
 use super::servers::{MOST, SERVERS, Server, WIN};
@@ -64,30 +64,33 @@ pub async fn start(s: &'static Server, root: PathBuf, socket: Socket) {
         }
     });
     let page = Page { tx, open: Rc::new(Cell::new(true)) };
-    if !ready(s, Some(&root)) {
-        return page.gone(&match s.kit {
-            Some(_) => format!("The {} language server isn't installed.", s.name),
-            None => format!("{} isn't on the PATH.", s.cmd.unwrap_or_default()),
-        });
-    }
-    let dir = s.kit.map(kit_dir).unwrap_or_default();
-    let mut c = if let Some(exe) = s.exe {
-        let mut c = cmd(own_in(s, Some(&root)).unwrap_or_else(|| exe(&dir)));
-        c.args(s.args);
-        c
-    } else if s.kit.is_some() {
-        let Some(n) = node() else { return page.gone(&format!("The {} language server {NO_NODE}", s.name)) };
-        let mut c = cmd(&n.cmd);
-        c.arg(dir.join(s.main.unwrap_or_default())).args(s.args).envs(n.env);
-        c
-    } else {
-        let exe = on_path(s.cmd.unwrap_or_default(), None).unwrap_or_default();
-        if WIN && exe.to_lowercase().ends_with(".cmd") {
-            shell(&format!("\"{exe}\" {}", s.args.join(" ")))
+    let Some(how) = start_of(s, Some(&root)) else {
+        return page.gone(&if s.kit.is_none() {
+            format!("{} isn't on the PATH.", s.cmd.unwrap_or_default())
+        } else if let Some(o) = old_kit(s) {
+            format!("{} {NO_NODE} Or install {} in Settings, which needs no Node.js.", o.pkg, s.name)
         } else {
-            let mut c = cmd(&exe);
-            c.args(s.args);
-            c
+            format!("The {} language server isn't installed.", s.name)
+        });
+    };
+    // (The kit it runs from, so that removing it stops it; and what it's told as it starts.)
+    let (mut c, kit, init) = match how {
+        Start::Old(o, n) => {
+            let mut c = cmd(&n.cmd);
+            c.arg(kit_dir(o.kit).join(o.main)).arg("--stdio").envs(n.env);
+            (c, Some(o.kit), o.init)
+        }
+        Start::Program(exe) => {
+            let kit = s.kit.filter(|_| own_in(s, Some(&root)).is_none());
+            let exe = files::text(exe);
+            let c = if WIN && exe.to_lowercase().ends_with(".cmd") {
+                shell(&format!("\"{exe}\" {}", s.args.join(" ")))
+            } else {
+                let mut c = cmd(&exe);
+                c.args(s.args);
+                c
+            };
+            (c, kit, s.init)
         }
     };
     c.current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -98,6 +101,7 @@ pub async fn start(s: &'static Server, root: PathBuf, socket: Socket) {
     let (input, mut to_server) = mpsc::unbounded_channel::<bytes::Bytes>();
     let r = Rc::new(Running {
         server: s,
+        kit,
         pid: child.id().unwrap_or(0),
         input: RefCell::new(Some(input)),
         done: Cell::new(false),
@@ -169,7 +173,7 @@ pub async fn start(s: &'static Server, root: PathBuf, socket: Socket) {
         if r.done.get() {
             continue;
         }
-        if !inited && let Some(t) = initialize(&text, s, &root) {
+        if !inited && let Some(t) = initialize(&text, init, &root) {
             inited = true;
             text = t;
         }

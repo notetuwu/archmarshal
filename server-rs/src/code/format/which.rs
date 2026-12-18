@@ -1,23 +1,34 @@
-// Which Prettier formats a file: the folder's own (found as Node finds a package) or the downloaded one; the
-// .prettierignore that counts; and the folders formatted in lately.
-use super::common::{dir, within};
+// Which Biome formats a file: the folder's own (the program npm put in a node_modules for @biomejs/biome) or the
+// downloaded one (the language servers' kit); the .prettierignore that counts; and the folders formatted in lately.
+use super::common::within;
 use crate::base::*;
 use crate::code::editor::find::is_file;
+use crate::code::editor::servers::{arch, biome, musl, platform};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
-pub fn version_of(pkg: &Path) -> Option<String> {
-    let v = files::read_json::<Value>(&pkg.join("package.json"))?;
+/// A Biome: its program and its version.
+#[derive(Clone, Debug)]
+pub struct Biome {
+    pub exe: PathBuf,
+    pub version: Option<String>,
+}
+fn version_in(file: &Path) -> Option<String> {
+    let v = files::read_json::<Value>(file)?;
     v.get("version").filter(|v| js::truthy(v)).map(js::text)
 }
-/// The folder's own Prettier: in a node_modules beside the file or in one of the folders above it (as Node finds a
-/// package), the package's folder.
-pub fn own_from(start: &Path) -> Option<PathBuf> {
-    start.ancestors().map(|d| d.join("node_modules").join("prettier")).find(|p| is_file(p.join("package.json")))
+/// The folder's own Biome: its program for this system in a node_modules beside the file or in one of the folders
+/// above it (as Node finds a package).
+pub fn own_from(start: &Path) -> Option<Biome> {
+    let pkg = format!("cli-{}-{}{}", platform(), arch(), musl());
+    let dir =
+        start.ancestors().map(|d| d.join("node_modules").join("@biomejs").join(&pkg)).find(|p| is_file(biome(p)))?;
+    Some(Biome { exe: biome(&dir), version: version_in(&dir.join("package.json")) })
 }
-pub fn downloaded() -> Option<PathBuf> {
-    let pkg = dir().join("node_modules").join("prettier");
-    is_file(pkg.join("package.json")).then_some(pkg)
+pub fn downloaded() -> Option<Biome> {
+    let dir = crate::code::editor::find::kit_dir("biome");
+    let exe = biome(&dir);
+    is_file(&exe).then(|| Biome { exe, version: version_in(&dir.join("kit.json")) })
 }
 /// The .prettierignore that counts for a file: the nearest one above it, inside the folder.
 pub fn ignore_for(root: &Path, file: &Path) -> Option<PathBuf> {
@@ -35,8 +46,7 @@ pub fn ignore_for(root: &Path, file: &Path) -> Option<PathBuf> {
     None
 }
 thread_local! {
-    /// The folders formatted in lately (for Settings to say whose Prettier is used): where a folder's own Prettier
-    /// is, or the folder itself when it has none.
+    /// The folders formatted in lately (for Settings to say whose Biome is used).
     pub static RECENT: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 }
 pub fn note_root(root: &Path) {

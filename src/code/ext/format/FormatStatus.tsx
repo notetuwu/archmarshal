@@ -9,7 +9,7 @@ import type { LspInfo } from "../../lsp";
 import { setAutoSave, useAutoSave } from "../../autosave";
 import { formattedBy } from "./store";
 import { dirOf, prettierIn, serverCan, setChoice, useFormatVersion } from "./choice";
-import { extOf, langOf, PRETTIER_KNOWS, serverName, serverOf } from "./langs";
+import { extOf, FORMATTER, langOf, PRETTIER_KNOWS, serverName, serverOf } from "./langs";
 import { choiceSaid, fixIt, formattersFor, type Entry, type ServerNow } from "./formatters";
 import { useMenu } from "./useMenu";
 import "../../css/format.css";
@@ -35,7 +35,7 @@ function Item({ e, on, onPick }: { e: Entry; on: boolean; onPick: (e: Entry) => 
   );
 }
 
-/** The status bar's formatter, beside the language's name. `at`: where the file is (for whose Prettier). */
+/** The status bar's formatter, beside the language's name. `at`: where the file is (for whose Biome). */
 export function FormatStatus({
   path,
   at,
@@ -58,7 +58,7 @@ export function FormatStatus({
     knows = PRETTIER_KNOWS.has(extOf(path));
   const dir = at?.root ? dirOf(at) : null;
   const info = knows && dir ? prettierIn(dir) : null;
-  // (Asked again each time the menu opens: Prettier may have been added to the folder meanwhile.)
+  // (Asked again each time the menu opens: Biome may have been added to the folder meanwhile.)
   useEffect(() => {
     if (m.open && knows && dir) prettierIn(dir, true);
   }, [m.open, knows, dir]);
@@ -72,7 +72,7 @@ export function FormatStatus({
   const f = lang ? formattersFor(path, knows && !dir ? false : info, server) : null;
   if (!f || !lang) return null;
   const keys = keysOf("editor.format")[0];
-  const picked = f.choice === "prettier" ? "Prettier" : serverName(sid);
+  const picked = f.choice === "prettier" ? FORMATTER : serverName(sid);
   const tip = [
     f.now
       ? t("format.status.tip", { lang: lang.name, formatter: f.now.full })

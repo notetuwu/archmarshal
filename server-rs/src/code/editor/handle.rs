@@ -43,7 +43,7 @@ async fn routes(req: &Rc<Req>) -> Handled {
         return reply(200, &list_json(None));
     }
     if method == "DELETE" && !installs {
-        remove(&id)?;
+        remove(&id).await?;
         return reply(200, &list_json(None));
     }
     Ok(None)

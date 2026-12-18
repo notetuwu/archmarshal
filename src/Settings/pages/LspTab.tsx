@@ -1,6 +1,7 @@
 // Settings → Language servers: what makes the code editor understand a kind of file (completion, problems as you
 // type, go to definition, rename). Those that are a download are installed here (or from the editor's status bar);
-// the others are programs of the person's own, found on the PATH. server/code/editor/ does the work.
+// the others are programs of the person's own, found on the PATH. One npm installed before, which needs Node.js, is
+// said, with the download that replaces it. server/code/editor/ does the work.
 import { askConfirm } from "../../Ask";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Download, LoaderCircle, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
@@ -41,7 +42,7 @@ export function LspTab() {
     }
     setBusy("");
   };
-  // (Several share one download: the web one is CSS, HTML and JSON.)
+  // (Several share one download: Biome is CSS, HTML and JSON.)
   const shares = (s: LspServerInfo) =>
     list?.servers.filter((x) => x.id !== s.id && x.source === "download" && x.what === s.what).map((x) => x.name) || [];
 
@@ -86,12 +87,13 @@ export function LspTab() {
                       ? s.ready
                         ? t("lsp.fromPath", { what: s.what })
                         : t("lsp.installYourself", { what: s.what })
-                      : s.ready
+                      : s.ready && !s.old
                         ? s.what
                         : other.length
                           ? t("lsp.downloadWith", { size: s.size, others: formatList(other) })
                           : t("lsp.download", { size: s.size })}
                   </small>
+                  {s.old && !s.installing && <small className="muted">{t("lsp.old", { what: s.old })}</small>}
                   {s.error && !s.installing && s.source === "download" && (
                     <small className="msg-error">
                       <TriangleAlert /> {s.error}
@@ -99,17 +101,12 @@ export function LspTab() {
                   )}
                 </span>
                 <span className="lsp-acts">
-                  {s.source === "download" && !s.ready && !s.installing && (
-                    <button
-                      className="btn small"
-                      disabled={!!busy || !list.npm}
-                      title={list.npm ? undefined : t("lsp.needsNpm")}
-                      onClick={() => act(s, "install")}
-                    >
+                  {s.source === "download" && (!s.ready || s.old) && !s.installing && (
+                    <button className="btn small" disabled={!!busy} onClick={() => act(s, "install")}>
                       <Download /> {t("common:actions.install")}
                     </button>
                   )}
-                  {s.source === "download" && s.ready && !s.installing && (
+                  {s.source === "download" && s.ready && !s.old && !s.installing && (
                     <button
                       className="icon-btn"
                       disabled={!!busy}
@@ -137,7 +134,6 @@ export function LspTab() {
           })}
         </div>
       )}
-      {list && !list.npm && <p className="muted small">{t("lsp.noNpm")}</p>}
       {error && (
         <span className="msg-error">
           <TriangleAlert /> {error}

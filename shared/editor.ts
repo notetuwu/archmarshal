@@ -8,7 +8,7 @@ export interface LspServerInfo {
   name: string;
   /** The kinds of file it understands, as extensions without the dot. */
   exts: string[];
-  /** "download": Archmarshal installs it (with npm, into its data folder); "path": a program of its own the person
+  /** "download": Archmarshal downloads it (from npm's registry or PyPI, without npm, into its data folder); "path": a program of its own the person
    *  installs (rust-analyzer, gopls, clangd), found on the PATH. */
   source: "download" | "path";
   /** It can be started now. */
@@ -19,13 +19,15 @@ export interface LspServerInfo {
   error?: string;
   /** For one on the PATH: the program's name; for a download: what's installed (with its version once it is). */
   what: string;
+  /** What npm installed for it before ("pyright 1.1.405"), which needs Node.js; used until it's downloaded anew. */
+  old?: string;
   /** How big the download is, roughly, in MB. */
   size?: number;
 }
 
 export interface LspList {
   servers: LspServerInfo[];
-  /** npm can be run (a download can be installed). */ npm: boolean;
+  /** A download can be installed (always now: it needs no npm; the name stays). */ npm: boolean;
 }
 
 /** The shortcuts the person changed: by command, the keys it has now ([] = none). Commands not named keep theirs. */

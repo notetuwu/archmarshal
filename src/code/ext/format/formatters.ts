@@ -1,10 +1,20 @@
-// What would format a file now: the formatters its kind can have (Prettier, the language server), which can't be
+// What would format a file now: the formatters its kind can have (Biome, the language server), which can't be
 // used and why, which is chosen; what's said once a choice is made, and what a click on one that can't be used does.
 import i18n from "i18next";
 import { run } from "../../../commands";
 import { prettierName, type FormatInfo } from "./store";
 import { choiceFor } from "./choice";
-import { extOf, langOf, NO_FORMAT, PRETTIER_KNOWS, serverName, serverOf, type Choice, type Lang } from "./langs";
+import {
+  extOf,
+  FORMATTER,
+  langOf,
+  NO_FORMAT,
+  PRETTIER_KNOWS,
+  serverName,
+  serverOf,
+  type Choice,
+  type Lang,
+} from "./langs";
 
 // ---- What would format a file now ----
 /** A file's language server as the editor sees it: `state` as src/code/lsp/ says (none: no server for it, or not
@@ -27,12 +37,12 @@ export interface Formatters {
   lang: Lang;
   choice: Choice;
   entries: Entry[];
-  /** What formats it now: its name ("Prettier", "TypeScript"), null for nothing. */
+  /** What formats it now: its name ("Biome", "TypeScript"), null for nothing. */
   now: { by: "prettier" | "server"; name: string; full: string } | null;
   /** The choice can't be met now: by itself is used instead. */
   unmet: boolean;
 }
-/** Prettier for this file: the folder's own or the downloaded, with its version (null: none; undefined: not known yet). */
+/** Biome for this file: the folder's own or the downloaded, with its version (null: none; undefined: not known yet). */
 export function prettierOf(
   info: FormatInfo | null | false,
 ): { by: "own" | "download"; version?: string } | null | undefined {
@@ -58,13 +68,13 @@ export function formattersFor(
   const sid = serverOf(lang.id),
     s = sid && !NO_FORMAT.has(sid) ? server || { id: sid, state: "none" as const, format: null } : null;
   const entries: Entry[] = [];
-  // (Prettier: there, or not installed; the server: running and formatting, starting, missing, stopped.)
+  // (Biome: there, or not installed; the server: running and formatting, starting, missing, stopped.)
   if (knows)
     entries.push(
       p
         ? {
             choice: "prettier",
-            name: "Prettier",
+            name: FORMATTER,
             hint:
               p.by === "own"
                 ? p.version
@@ -75,10 +85,10 @@ export function formattersFor(
                   : i18n.t("codeTools:format.hint.downloaded"),
           }
         : p === undefined
-          ? { choice: "prettier", name: "Prettier", hint: i18n.t("codeTools:format.hint.checking") }
+          ? { choice: "prettier", name: FORMATTER, hint: i18n.t("codeTools:format.hint.checking") }
           : {
               choice: "prettier",
-              name: "Prettier",
+              name: FORMATTER,
               hint: i18n.t("codeTools:format.hint.notInstalled"),
               off: i18n.t("codeTools:format.off.noPrettier"),
               fix: "prettier",
@@ -136,7 +146,7 @@ export function formattersFor(
     );
   }
   const auto = p
-    ? { by: "prettier" as const, name: "Prettier", full: prettierName({ by: p.by, version: p.version }) }
+    ? { by: "prettier" as const, name: FORMATTER, full: prettierName({ by: p.by, version: p.version }) }
     : s && s.state === "ready" && s.format
       ? { by: "server" as const, name: serverName(s.id), full: serverName(s.id) }
       : null;

@@ -35,6 +35,8 @@ pub mod servers;
 mod tests;
 #[cfg(test)]
 mod tests_fetch;
+#[cfg(test)]
+mod tests_real;
 mod unpack;
 
 pub use connect::lsp_upgrade;

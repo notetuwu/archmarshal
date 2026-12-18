@@ -5,7 +5,6 @@ use super::kit::*;
 use crate::base::*;
 
 #[test]
-#[ignore = "needs drive"]
 fn the_owners_routes() {
     task::run(async {
         let k = Kit::start(false).await;

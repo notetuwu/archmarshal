@@ -168,7 +168,6 @@ fn a_chat_that_is_still_working() {
 }
 
 #[test]
-#[ignore = "needs share"]
 fn a_turn_of_a_conversation() {
     task::run(async {
         let h = here().await;

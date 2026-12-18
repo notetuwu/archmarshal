@@ -226,3 +226,16 @@ pub async fn until(test: impl Fn() -> bool, ms: u64) -> bool {
     }
     false
 }
+
+/// A whole theme with these fields over the usual one: the TypeScript tests hand over a part of one.
+pub fn theme_with(part: Value) -> Option<crate::shared::theme::Theme> {
+    let mut t = serde_json::to_value(crate::shared::theme::Theme::default()).ok()?;
+    for (k, v) in part.as_object()? {
+        if let (true, Some(from)) = (t[k].is_object(), v.as_object()) {
+            t[k].as_object_mut()?.extend(from.clone());
+        } else {
+            t[k] = v.clone();
+        }
+    }
+    serde_json::from_value(t).ok()
+}

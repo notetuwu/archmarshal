@@ -15,7 +15,6 @@ fn free_port(from: u16) -> u16 {
 }
 
 #[test]
-#[ignore = "needs share"]
 fn the_apps() {
     let _data = crate::store::testing::folder();
     let pid = Rc::new(Cell::new(0u32));

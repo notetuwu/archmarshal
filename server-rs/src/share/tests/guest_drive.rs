@@ -33,7 +33,6 @@ pub(super) fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_guests_drive() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -138,7 +137,9 @@ fn the_guests_drive() {
 
         // Serves the owner's look and no file outside the built page.
         crate::share::page::set_theme_source(Rc::new(|| {
-            serde_json::from_value(json!({ "scheme": "dark", "brand": "Lena's", "tagline": "t", "wallpaper": { "dark": "/api/wallpaper/dark.png", "light": "" } })).ok()
+            super::kit::theme_with(
+                json!({ "scheme": "dark", "brand": "Lena's", "tagline": "t", "wallpaper": { "dark": "/api/wallpaper/dark.png", "light": "" } }),
+            )
         }));
         let out = k.get("/api/theme", "").await.json["theme"].clone();
         let inside = k.get("/api/theme", &c).await.json["theme"].clone();

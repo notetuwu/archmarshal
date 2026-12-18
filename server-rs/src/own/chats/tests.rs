@@ -225,7 +225,6 @@ async fn main(w: World, code: std::path::PathBuf) {
 }
 
 #[test]
-#[ignore = "needs share"]
 fn into_a_project_and_to_an_app() {
     let _data = crate::store::testing::folder();
     let base = tempfile::tempdir().unwrap();

@@ -194,8 +194,8 @@ fn funnel_setup() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn funnel_pauses_until_resumed_over_a_restart_too_and_stops_for_good() {
+    let _turn = crate::store::testing::fake_ts_turn();
     task::run(async {
         let k = Kit::start(false).await;
         crate::share::server::set_public_base("");
@@ -229,6 +229,7 @@ fn funnel_pauses_until_resumed_over_a_restart_too_and_stops_for_good() {
             assert_eq!(funnel_state().setup.map(|s| s.step), Some(Step::Done));
         };
         set_up().await;
+        std::fs::create_dir_all(k.at("sub")).unwrap();
         let s = crate::share::store::create_share(
             &json!("d1"),
             &json!("sub"),
@@ -237,7 +238,6 @@ fn funnel_pauses_until_resumed_over_a_restart_too_and_stops_for_good() {
             &Value::Null,
         )
         .unwrap();
-        std::fs::create_dir_all(k.at("sub")).unwrap();
         k.put("a.txt", "hi");
         let inv = crate::share::mail::send_invite(&s.id).await.unwrap().unwrap();
         let signed = k.call("POST", &format!("/inv/{}", inv.token), Opts::default()).await;

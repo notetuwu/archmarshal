@@ -55,7 +55,6 @@ async fn app() -> (Server, String) {
 }
 
 #[test]
-#[ignore = "needs share"]
 fn added_apps_and_their_tools() {
     task::run(async {
         let _data = crate::store::testing::folder();

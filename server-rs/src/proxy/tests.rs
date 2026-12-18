@@ -50,7 +50,6 @@ async fn app() -> (Server, String) {
 }
 
 #[test]
-#[ignore = "needs share"]
 fn passes_on_and_dresses_pages() {
     task::run(async {
         let _data = crate::store::testing::folder();

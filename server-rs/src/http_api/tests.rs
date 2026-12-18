@@ -218,7 +218,7 @@ fn noisy(width: u32, height: u32) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "needs drive"]
+#[ignore = "needs the built program (locked::TEST_EXE)"]
 fn a_large_wallpaper_goes_as_a_smaller_webp() {
     let data = crate::store::testing::folder();
     task::run(async {

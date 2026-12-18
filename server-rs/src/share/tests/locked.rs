@@ -131,7 +131,6 @@ fn another_folder_shared_while_a_download_runs_is_read_at_once_and_the_download_
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_list_cant_be_written_and_archmarshal_goes_on() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -150,7 +149,6 @@ fn the_list_cant_be_written_and_archmarshal_goes_on() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_list_damaged_opens_nothing_forgets_nothing_and_is_never_written_over() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -178,7 +176,6 @@ fn the_list_damaged_opens_nothing_forgets_nothing_and_is_never_written_over() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn a_folder_that_takes_the_name_of_a_shared_file_isnt_shared() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -196,7 +193,6 @@ fn a_folder_that_takes_the_name_of_a_shared_file_isnt_shared() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn files_that_hold_keys_arent_shared_by_any_of_their_names() {
     task::run(async {
         let k = Kit::start(false).await;

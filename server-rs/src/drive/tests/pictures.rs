@@ -95,7 +95,7 @@ fn speaks_in_messages() {
 }
 
 #[test]
-#[ignore = "needs share (locked::start_locked)"]
+#[ignore = "needs the built program (locked::TEST_EXE)"]
 fn thumbnails_through_the_locked_program() {
     let _data = crate::store::testing::folder();
     crate::base::task::run(async {

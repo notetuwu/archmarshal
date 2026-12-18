@@ -36,7 +36,6 @@ fn ids(v: &Value, key: &str) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_union_of_a_guests_shares() {
     task::run(async {
         let k = Kit::start(false).await;

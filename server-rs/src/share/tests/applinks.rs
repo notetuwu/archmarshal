@@ -29,7 +29,6 @@ fn ids(v: &Value) -> Vec<(String, String)> {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn links_for_apps() {
     task::run(async {
         let k = Kit::start(false).await;

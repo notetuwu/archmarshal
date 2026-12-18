@@ -28,10 +28,11 @@ thread_local! {
 
 fn program() -> std::path::PathBuf {
     let me = std::env::current_exe().unwrap_or_default();
-    // (A test runs from target/debug/deps: the program is beside that folder.)
+    // (A test runs from a folder under target/<profile>: the program is in that one.)
     if cfg!(test) {
-        if let Some(p) = me.parent().and_then(|d| d.parent()) {
-            return p.join(if cfg!(windows) { "archmarshal.exe" } else { "archmarshal" });
+        let name = if cfg!(windows) { "archmarshal.exe" } else { "archmarshal" };
+        if let Some(p) = me.ancestors().skip(1).map(|d| d.join(name)).find(|p| p.is_file()) {
+            return p;
         }
     }
     me
@@ -179,6 +180,11 @@ pub fn end_all() {
         let _ = to.send(Err(Fail::new("The speech model stopped.")));
     }
     proc::kill_tree(w.pid);
+}
+/// The worker's process id, while it runs.
+#[cfg(test)]
+pub fn pid() -> Option<u32> {
+    WORKER.with_borrow(|w| w.as_ref().map(|w| w.pid))
 }
 /// How many questions to a part wait for their answer.
 pub fn pending(part: &str) -> usize {

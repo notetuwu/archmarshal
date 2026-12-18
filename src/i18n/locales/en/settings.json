@@ -234,7 +234,7 @@
     },
     "lsp": {
       "title": "Language servers",
-      "words": "lsp typescript python pyright rust gopls clangd completion intellisense errors definition rename"
+      "words": "lsp typescript python pyrefly pyright biome css html json rust gopls clangd completion intellisense errors definition rename"
     },
     "start": {
       "title": "Start page",
@@ -934,12 +934,11 @@
     "found": "Found",
     "fromPath": "{{what}} from PATH",
     "installYourself": "Install {{what}} and add it to PATH.",
-    "download": "About {{size}} MB download with npm.",
-    "downloadWith": "About {{size}} MB download with npm. Includes {{others}}.",
-    "needsNpm": "Needs npm. Install Node.js from nodejs.org first.",
+    "download": "About {{size}} MB download.",
+    "downloadWith": "About {{size}} MB download. Includes {{others}}.",
+    "old": "Uses {{what}}, which needs Node.js. Install to replace it with one that doesn't.",
     "removeConfirm": "Remove the {{name}} language server?",
-    "removeConfirmWith": "Remove the {{name}} language server? This also removes {{others}}.",
-    "noNpm": "Installing needs npm, which comes with Node.js. Node.js wasn't found."
+    "removeConfirmWith": "Remove the {{name}} language server? This also removes {{others}}."
   },
   "skills": {
     "loading": "Loading skills…",

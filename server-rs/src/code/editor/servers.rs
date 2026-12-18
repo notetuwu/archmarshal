@@ -38,7 +38,7 @@ pub const KITS: &[Kit] = &[
             (rest == "package.json" || rest.starts_with("lib/")).then(|| format!("{}/{rest}", ts_pkg()))
         },
         program: tsc,
-        size: 10.0,
+        size: 11.0,
     },
     Kit {
         id: "pyrefly",
@@ -48,7 +48,7 @@ pub const KITS: &[Kit] = &[
             (dir.ends_with(".data/scripts") && name == exe("pyrefly")).then(|| name.to_string())
         },
         program: |d| d.join(exe("pyrefly")),
-        size: 16.0,
+        size: 17.0,
     },
     Kit {
         id: "biome",

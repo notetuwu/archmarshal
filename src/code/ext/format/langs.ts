@@ -1,8 +1,10 @@
 // The kinds of file a formatter is chosen for (by their extension, named as VS Code names them), which of them
-// Prettier knows, and the language server each has (as src/code/lsp/ picks it). Nothing of the editor here.
+// Biome knows (the choice is still called "prettier", as people's saved choices are), and the language server each has (as src/code/lsp/ picks it). Nothing of the editor here.
 import i18n from "i18next";
 
 export type Choice = "auto" | "prettier" | "server";
+/** The formatter's name: Biome stands where Biome did (the "prettier" choice). */
+export const FORMATTER = "Biome";
 
 // ---- Kinds of file ----
 /** A file's language as VS Code names it, and its name for people. */
@@ -62,7 +64,7 @@ const LANGS: Record<string, Lang> = {
   hxx: CPP,
 };
 const BY_ID = new Map(Object.values(LANGS).map((l) => [l.id, l]));
-/** The kinds of file Prettier knows without plugins (by their extension). */
+/** The kinds of file Biome formats (by their extension; server/code/format/run.rs says the same). */
 export const PRETTIER_KNOWS = new Set([
   "js",
   "cjs",
@@ -73,23 +75,17 @@ export const PRETTIER_KNOWS = new Set([
   "mts",
   "tsx",
   "json",
-  "json5",
   "jsonc",
   "css",
   "scss",
-  "less",
   "html",
   "htm",
-  "vue",
   "md",
   "markdown",
-  "mdx",
   "yaml",
   "yml",
   "graphql",
   "gql",
-  "hbs",
-  "handlebars",
 ]);
 const PRETTIER_LANGS = new Set([...PRETTIER_KNOWS].map((x) => LANGS[x].id));
 export const extOf = (path: string) => (/\.([^./\\]+)$/.exec(path)?.[1] || "").toLowerCase();
@@ -106,7 +102,7 @@ const SERVERS: Record<string, () => string> = {
   rust: () => "rust-analyzer",
   go: () => "gopls",
   c: () => "clangd",
-  python: () => "Pyright",
+  python: () => "Pyrefly",
 };
 /** Which language server a language has (as src/code/lsp/ picks it). */
 const SERVER_OF: Record<string, string> = {
@@ -126,7 +122,7 @@ const SERVER_OF: Record<string, string> = {
   c: "c",
   cpp: "c",
 };
-/** Servers that never format (Pyright only checks). */
+/** Servers that never format (Pyrefly only checks). */
 export const NO_FORMAT = new Set(["python"]);
 export const serverOf = (lang: string) => SERVER_OF[lang] || null;
 /** A server's name; for none known, "Language server". */

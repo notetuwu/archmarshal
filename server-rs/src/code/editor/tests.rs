@@ -66,7 +66,7 @@ fn lists_the_servers() {
     assert_eq!(l["npm"], true);
     assert_eq!(
         s[0],
-        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 10 })
+        json!({ "id": "typescript", "name": "TypeScript and JavaScript", "exts": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "source": "download", "ready": false, "what": "typescript", "size": 11 })
     );
     assert_eq!((&s[1]["what"], &s[2]["what"], &s[4]["size"]), (&json!("pyrefly"), &json!("biome"), &json!(37)));
     assert_eq!(s[5]["source"], "path");

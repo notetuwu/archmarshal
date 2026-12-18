@@ -46,7 +46,7 @@ export async function formatView(view: EditorView, o: { selection?: boolean; noS
   say(r.note, r.ok);
 }
 /** Why "Format the file" (or the selection) can't work in this view now ("": it can, or it's for the command to
- *  find out: Prettier is asked only when it's run). */
+ *  find out: Biome is asked only when it's run). */
 export function formatOff(state: EditorState, view: EditorView, selection = false): string {
   if (state.readOnly) return locked();
   if (selection && state.selection.main.empty) return i18n.t("codeTools:format.selectFirst");

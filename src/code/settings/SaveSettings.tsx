@@ -1,5 +1,5 @@
 // Settings → Code editor → Saving: when a file's changes are written to disk, and whether it's formatted then; and
-// Formatting: which Prettier formats files (a folder's own, else the one downloaded here: server/code/format/).
+// Formatting: which Biome formats files (a folder's own, else the one downloaded here: server/code/format/).
 import { askConfirm } from "../../Ask";
 import { formatNumber } from "../../i18n/format";
 import { useCallback, useEffect, useState } from "react";
@@ -74,7 +74,7 @@ export function SaveSettings() {
   );
 }
 
-/** Which Prettier formats files: a folder's own, else the downloaded one (installed or removed here). */
+/** Which Biome formats files: a folder's own, else the downloaded one (installed or removed here). */
 function PrettierSettings() {
   const { t } = useTranslation("codeTools");
   const [info, setInfo] = useState<FormatInfo | null>(null);
@@ -92,7 +92,7 @@ function PrettierSettings() {
     } catch (e) {
       setError((e as Error).message);
     }
-    // (The status bar's formatter asks again which Prettier there is.)
+    // (The status bar's formatter asks again which Biome there is.)
     forgetPrettier();
     setBusy(false);
   };
@@ -143,7 +143,7 @@ function PrettierSettings() {
                 <span className="state">{t("format.hint.notInstalled")}</span>
               )}
               <small className="muted">
-                {d.ready ? `prettier ${d.version || ""}` : t("prettier.size", { size: formatNumber(d.size) })}
+                {d.ready ? `biome ${d.version || ""}` : t("prettier.size", { size: formatNumber(d.size) })}
               </small>
               {d.error && !d.installing && (
                 <small className="msg-error">
@@ -155,8 +155,8 @@ function PrettierSettings() {
               {!d.ready && !d.installing && (
                 <button
                   className="btn small"
-                  disabled={busy || !info.npm}
-                  title={info.npm ? t("prettier.installTip") : t("prettier.needsNpm")}
+                  disabled={busy}
+                  title={t("prettier.installTip")}
                   onClick={() => act("install")}
                 >
                   <Download /> {t("common:actions.install")}
@@ -185,7 +185,6 @@ function PrettierSettings() {
           </div>
         </div>
       )}
-      {info && !info.npm && !d?.ready && <p className="muted small">{t("prettier.noNode")}</p>}
       {error && (
         <span className="msg-error">
           <TriangleAlert /> {error}

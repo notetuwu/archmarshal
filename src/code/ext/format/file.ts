@@ -1,4 +1,4 @@
-// Formatting one file (or a stretch of it) with the formatter chosen for its kind: Prettier through the server, or
+// Formatting one file (or a stretch of it) with the formatter chosen for its kind: Biome through the server, or
 // the language server (by-server.ts). The new text goes in as the changes that make it, in one step.
 import i18n from "i18next";
 import type { EditorView } from "@codemirror/view";
@@ -31,7 +31,7 @@ export interface Formatted {
   /** The kind of file's chosen formatter couldn't be used, and this is the first time that's said (it's in `note`). */ fell?: boolean;
 }
 
-/** Formats a file with the formatter chosen for its kind (by itself: Prettier first, then the language server). */
+/** Formats a file with the formatter chosen for its kind (by itself: Biome first, then the language server). */
 export async function formatFile(job: FormatJob): Promise<Formatted> {
   const lang = langOf(job.path),
     choice: Choice = lang ? choiceFor(lang.id) : "auto";
@@ -51,7 +51,7 @@ export async function formatFile(job: FormatJob): Promise<Formatted> {
     }),
   );
 }
-/** Prettier, then the language server (unless that was asked already: `choice` "server"). */
+/** Biome, then the language server (unless that was asked already: `choice` "server"). */
 async function byItself(job: FormatJob, choice: Choice, unmet: (note: string) => void): Promise<Formatted> {
   const sent = job.text();
   if (sent == null) return { ok: false, note: i18n.t("codeTools:format.notOpen") };
@@ -74,7 +74,7 @@ async function byItself(job: FormatJob, choice: Choice, unmet: (note: string) =>
           job.range ? i18n.t("codeTools:format.selectionAlready") : i18n.t("codeTools:format.already"),
         );
       if (job.text() !== sent) return { ok: false, by, note: i18n.t("codeTools:format.changedMeanwhile") };
-      // (Prettier gives the whole text back; what goes in is only where it differs.)
+      // (Biome gives the whole text back; what goes in is only where it differs.)
       const changes = diff(sent, a.text, { scanLimit: 20000, timeout: 400 }).map((c) => ({
         from: c.fromA,
         to: c.toA,
@@ -102,7 +102,7 @@ async function byItself(job: FormatJob, choice: Choice, unmet: (note: string) =>
     if (choice === "prettier" && lang && (a.skip === "none" || a.skip === "unknown"))
       unmet(unmetNote(lang, "prettier"));
   }
-  // The language server, for what Prettier doesn't do.
+  // The language server, for what Biome doesn't do.
   const r = choice === "server" ? null : await byServer(job, sent);
   if (r) return r;
   return {

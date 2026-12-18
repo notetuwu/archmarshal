@@ -6,12 +6,12 @@ import { Check, ChevronDown, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { collator } from "../../../i18n/format";
 import { setChoice, useChoices } from "./choice";
-import { choicesOf, langName, serverName, serverOf, type Choice } from "./langs";
+import { choicesOf, FORMATTER, langName, serverName, serverOf, type Choice } from "./langs";
 import { useMenu } from "./useMenu";
 import "../../css/format.css";
 
 const choiceName = (lang: string, c: Choice) =>
-  c === "auto" ? i18n.t("codeTools:format.automatic") : c === "prettier" ? "Prettier" : serverName(serverOf(lang));
+  c === "auto" ? i18n.t("codeTools:format.automatic") : c === "prettier" ? FORMATTER : serverName(serverOf(lang));
 
 /** Settings → Code editor → Formatting: the kinds of file with a formatter of their own, each with its menu and a way
  *  back to by itself. */

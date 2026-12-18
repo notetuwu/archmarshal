@@ -13,7 +13,7 @@ fn ovr(rel: &str, email: &str, role: &str) {
 }
 
 #[test]
-#[ignore = "needs drive, and ARCHMARSHAL_EXE"]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn a_guest_through_the_real_processes() {
     task::run(async {
         let k = Kit::start(true).await;
@@ -60,7 +60,7 @@ fn a_guest_through_the_real_processes() {
 }
 
 #[test]
-#[ignore = "needs drive, and ARCHMARSHAL_EXE"]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn the_front_falls_over_and_is_back_on_the_same_port_a_half_upload_leaving_nothing() {
     task::run(async {
         let k = Kit::start(true).await;
@@ -83,7 +83,7 @@ fn the_front_falls_over_and_is_back_on_the_same_port_a_half_upload_leaving_nothi
         crate::share::front::front_now().unwrap().kill();
         let mut back = false;
         for _ in 0..300 {
-            if k.get(&g.at("file", "a.txt"), &g.cookie).await.text == "a" {
+            if k.try_text(&g.at("file", "a.txt"), &g.cookie).await.as_deref() == Some("a") {
                 back = true;
                 break;
             }
@@ -97,7 +97,7 @@ fn the_front_falls_over_and_is_back_on_the_same_port_a_half_upload_leaving_nothi
 }
 
 #[test]
-#[ignore = "needs drive, and ARCHMARSHAL_EXE"]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn another_folder_shared_while_a_download_runs_is_read_at_once_and_the_download_goes_on() {
     task::run(async {
         let k = Kit::start(true).await;
@@ -131,7 +131,6 @@ fn another_folder_shared_while_a_download_runs_is_read_at_once_and_the_download_
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_list_cant_be_written_and_archmarshal_goes_on() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -150,7 +149,6 @@ fn the_list_cant_be_written_and_archmarshal_goes_on() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_list_damaged_opens_nothing_forgets_nothing_and_is_never_written_over() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -178,7 +176,6 @@ fn the_list_damaged_opens_nothing_forgets_nothing_and_is_never_written_over() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn a_folder_that_takes_the_name_of_a_shared_file_isnt_shared() {
     task::run(async {
         let k = Kit::start(false).await;
@@ -196,7 +193,6 @@ fn a_folder_that_takes_the_name_of_a_shared_file_isnt_shared() {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn files_that_hold_keys_arent_shared_by_any_of_their_names() {
     task::run(async {
         let k = Kit::start(false).await;

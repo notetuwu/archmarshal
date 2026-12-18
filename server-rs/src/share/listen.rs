@@ -126,7 +126,13 @@ async fn respond(
                     one_less(&client2);
                 });
                 let guard = StopOnDrop(req.gone.clone());
-                let mut reply = handle_share_request(req, link, cx).await;
+                let mut reply = handle_share_request(req.clone(), link, cx).await;
+                // (A body left unread — refused before it was read — is read to its end and dropped, as Node does,
+                // so the visitor gets the answer and not a connection cut while they still send.)
+                go(async move {
+                    let mut rest = req.stream();
+                    while let Some(Ok(_)) = futures_util::StreamExt::next(&mut rest).await {}
+                });
                 dress(&mut reply, public);
                 return reply.map(|b| Sending(b, guard));
             }

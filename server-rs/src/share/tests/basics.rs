@@ -23,7 +23,6 @@ fn set_cookie_value(g: &Got) -> String {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn the_share_server() {
     task::run(async {
         let k = Kit::start(false).await;

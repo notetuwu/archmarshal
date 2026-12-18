@@ -63,7 +63,6 @@ fn hold() -> tokio::sync::oneshot::Sender<()> {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn holes_in_guests_changes() {
     task::run(async {
         let k = Kit::start(false).await;

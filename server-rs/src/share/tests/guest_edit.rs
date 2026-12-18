@@ -35,7 +35,6 @@ fn fails(r: Res<impl std::fmt::Debug>, has: &str) {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn what_a_guest_may_change() {
     task::run(async {
         let k = Kit::start(false).await;

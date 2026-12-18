@@ -40,7 +40,6 @@ fn row(v: &Value, email: &str) -> Value {
 }
 
 #[test]
-#[ignore = "needs drive"]
 fn overrides_over_the_shares_and_shares_of_a_file() {
     task::run(async {
         let k = Kit::start(false).await;

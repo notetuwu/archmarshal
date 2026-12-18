@@ -83,7 +83,8 @@ pub async fn handle_voice(req: &Rc<Req>) -> Handled {
             known_names().into_iter().filter(|n| !own.contains(&n.word.to_lowercase())).map(|n| n.word).collect();
         return json(200, &json!({ "words": own_words(), "known": known }));
     }
-    // (The pointer is on the microphone: the model is got ready, so the first words don't wait for it.)
+    // (A conversation is opening: the model is got ready while the microphone is asked for. Not on merely pointing at
+    // the microphone, which kept 750 MB loaded for ten minutes for someone who never spoke.)
     if method == "GET" && rest.len() == 1 && rest[0] == "warm" {
         if engine().is_none() {
             return json(200, &json!({ "ready": false, "available": false }));

@@ -70,6 +70,10 @@ pub fn start_model() -> Res<VoiceEngine> {
     let events: worker::Events = Rc::new(move |m: &Value| heard(start, m));
     worker::start(part(using), head(using), "The speech model stopped.", events)?;
     HELD.set(Some(using));
+    // (Loading until the worker says it's ready: a recording meanwhile says so, and is heard once it is.)
+    if !READY.get() {
+        LOADING.set(Some(0.0));
+    }
     Ok(using)
 }
 fn heard(start: u64, m: &Value) {

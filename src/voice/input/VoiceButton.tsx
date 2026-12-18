@@ -1,10 +1,9 @@
 // Voice input's microphone button in the message box: records or stops, shows how loud and how long while it records,
-// and how far the speech model is while it's fetched the first time.
+// and that the speech model is loading (only when voice is used; it's let go ten minutes after).
 import type { RefObject } from "react";
 import { LoaderCircle, Mic } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "../../i18n/format";
-import { api, type State } from "./rec";
+import type { State } from "./rec";
 
 export function VoiceButton({
   btn,
@@ -32,9 +31,6 @@ export function VoiceButton({
       aria-pressed={state === "recording"}
       disabled={state === "wrapping"}
       onClick={() => (state === "recording" || state === "asking" ? stop() : start())}
-      onPointerEnter={() => {
-        if (state === "idle") void api("/warm").catch(() => {});
-      }}
       title={getting ? t("input.downloadingTip") : state === "recording" ? t("input.recordingTip") : t("input.tip")}
     >
       {state === "wrapping" || state === "asking" ? <LoaderCircle className="spin" /> : <Mic />}
@@ -51,7 +47,8 @@ export function VoiceButton({
       )}
       {getting && (
         <span className="cp-voice-say">
-          {t("input.downloading", { percent: formatNumber(got || 0, { style: "percent" }) })}
+          <LoaderCircle className="spin" />
+          {t("input.downloading")}
         </span>
       )}
     </button>

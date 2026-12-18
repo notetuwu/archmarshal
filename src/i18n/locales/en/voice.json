@@ -2,8 +2,8 @@
   "input": {
     "tip": "Voice input (Ctrl+Space)",
     "recordingTip": "Finish (Enter) or discard (Esc)",
-    "downloadingTip": "Downloading the speech model (290 MB) from huggingface.co",
-    "downloading": "Downloading speech model, {{percent}}…",
+    "downloadingTip": "The speech model is loading. What you say meanwhile is kept and written once it's ready.",
+    "downloading": "Loading speech model…",
     "noMicApi": "This browser can't use the microphone here. Open the page at 127.0.0.1 or localhost.",
     "notInstalled": "Voice input isn't installed. Download a model in Settings.",
     "letGoEarly": "Let go too early. Keep holding until the microphone opens.",

@@ -19,16 +19,8 @@ export function targetDir() {
 
 // Answers the program's path, in the work folder, under the name the release gives it.
 // (CARGO_BUILD_JOBS, when set, reaches cargo with the rest of the environment.)
-export async function buildProgram(voice) {
-  run("cargo", ["build", "--release"], {
-    cwd: CRATE,
-    env: {
-      ...process.env,
-      ARCHMARSHAL_VERSION: version,
-      // The voice engine this version was built with, and how big its download is (as __VOICE_ENGINE__ in the Node one).
-      ...(voice ? { ARCHMARSHAL_VOICE_ENGINE: voice.engineId, ARCHMARSHAL_VOICE_ENGINE_SIZE: String(voice.size) } : {}),
-    },
-  });
+export async function buildProgram() {
+  run("cargo", ["build", "--release"], { cwd: CRATE, env: { ...process.env, ARCHMARSHAL_VERSION: version } });
   const built = path.join(targetDir(), "release", win ? "archmarshal.exe" : "archmarshal");
   const exe = path.join(WORK, win ? "Archmarshal.exe" : "archmarshal");
   fs.copyFileSync(built, exe);

@@ -118,21 +118,34 @@ async fn respond(
                         c2.cut.abort("long");
                     }
                 });
-                let (gone, conn2, client2) = (req.gone.clone(), conn.clone(), client.clone());
+                let (gone, conn2, client2, req2) = (req.gone.clone(), conn.clone(), client.clone(), req.clone());
                 go(async move {
                     gone.wait().await;
+                    // (Answered before its body was all here, a refusal: a second to read the answer — what still
+                    // comes meanwhile is read and dropped, as Node does —, then the connection is cut. It counts as
+                    // theirs until then.)
+                    if has_body {
+                        let mut rest = req2.stream();
+                        let whole = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+                            loop {
+                                match futures_util::StreamExt::next(&mut rest).await {
+                                    Some(Ok(_)) => {}
+                                    Some(Err(_)) => break false,
+                                    None => break true,
+                                }
+                            }
+                        });
+                        if !matches!(whole.await, Ok(true)) {
+                            conn2.cut.abort("refused");
+                        }
+                    }
+                    drop(req2);
                     conn2.busy.set(conn2.busy.get() - 1);
                     conn2.moved.set(js::now());
                     one_less(&client2);
                 });
                 let guard = StopOnDrop(req.gone.clone());
-                let mut reply = handle_share_request(req.clone(), link, cx).await;
-                // (A body left unread — refused before it was read — is read to its end and dropped, as Node does,
-                // so the visitor gets the answer and not a connection cut while they still send.)
-                go(async move {
-                    let mut rest = req.stream();
-                    while let Some(Ok(_)) = futures_util::StreamExt::next(&mut rest).await {}
-                });
+                let mut reply = handle_share_request(req, link, cx).await;
                 dress(&mut reply, public);
                 return reply.map(|b| Sending(b, guard));
             }

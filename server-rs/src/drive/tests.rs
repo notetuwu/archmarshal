@@ -102,12 +102,71 @@ fn segments_refuse_what_windows_spells_otherwise() {
         "CON .txt",
         "nul  .x",
         "sub/AUX",
+        "Beta.\\x",
+        "x/ ",
+        "...",
+        "a. /b",
+        "COM0",
+        "lpt³.txt",
+        "NUL:",
+        "con/x",
     ] {
         refused(segments_of(b), b);
     }
     // (Names that only look like them are fine.)
     assert_eq!(segments_of("console/connect.txt").unwrap(), ["console", "connect.txt"]);
     assert_eq!(segments_of(".hidden/a.b").unwrap(), [".hidden", "a.b"]);
+}
+
+#[test]
+fn segments_with_mixed_slashes_and_streams() {
+    let seg = |p: &str| segments_of(p).unwrap();
+    assert_eq!(seg("a/b\\c"), ["a", "b", "c"]);
+    assert_eq!(seg("a\\/b//\\c"), ["a", "b", "c"]);
+    assert_eq!(seg("a/.\\b/./"), ["a", "b"]);
+    for b in [
+        "a/..\\b",
+        "a\\..",
+        "a\\%2e%2e/b",
+        "a/%2e%2e%5cb",
+        "a/%2E%2E%2Fb",
+        "..%2f",
+        "\\/x",
+        "/\\x",
+        "//?/C:/x",
+        "\\\\?\\UNC\\server\\x",
+        "\\??\\C:\\x",
+        "a.txt:Zone.Identifier",
+        "a.txt:$DATA",
+        "dir/x::$INDEX_ALLOCATION",
+        "C:/x",
+        "c:x",
+        "a/C:\\x",
+    ] {
+        refused(segments_of(b), b);
+    }
+}
+
+#[test]
+#[cfg(windows)]
+fn short_names_mean_the_long_ones() {
+    let (r, out) = (root(), root());
+    std::fs::create_dir_all(r.path().join("Beta Folder").join("Inner")).unwrap();
+    put(out.path(), "secret.txt", "secret");
+    let root = s(r.path());
+    // (8.3 names can be switched off for a disk: then there is nothing to check.)
+    if !r.path().join("BETAFO~1").exists() {
+        return;
+    }
+    assert_eq!(canonical_rel(&root, "BETAFO~1/Inner/new.txt").unwrap(), "Beta Folder/Inner/new.txt");
+    assert_eq!(canonical_rel(&root, "betafo~1/inner").unwrap(), "Beta Folder/Inner");
+    let p = resolve(&root, "BETAFO~1/Inner").unwrap();
+    assert!(p.starts_with(&s(&safe::real(r.path()).unwrap())), "{p}");
+    refused(resolve(&root, "BETAFO~1/../.."), "leaving by a short name");
+    if link_dir(out.path(), &r.path().join("Outside Link")) && r.path().join("OUTSID~1").exists() {
+        refused(resolve(&root, "OUTSID~1/secret.txt"), "a junction by its short name");
+        refused(resolve_dir(&root, "outsid~1"), "a junction folder by its short name");
+    }
 }
 
 #[test]
@@ -231,6 +290,7 @@ fn private_names() {
     assert!(!is_private("talk.key", &s(&r.path().join("talk.key"))));
 }
 
+mod colours_activity;
 mod files;
 mod pictures;
 mod routes;

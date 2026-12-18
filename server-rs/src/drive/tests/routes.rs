@@ -8,17 +8,17 @@ use crate::drive::activity::{NewEvent, activity_for, record_activity};
 use crate::drive::{get_note, handle_drive};
 use crate::store;
 
-struct Got {
-    status: u16,
-    head: reqwest::header::HeaderMap,
-    body: bytes::Bytes,
+pub(super) struct Got {
+    pub status: u16,
+    pub head: reqwest::header::HeaderMap,
+    pub body: bytes::Bytes,
 }
 impl Got {
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or_default()
     }
 }
-async fn serve(local: bool) -> (String, serve::Server) {
+pub(super) async fn serve(local: bool) -> (String, serve::Server) {
     let (l, port) = serve::listen_free(0, 0).await.unwrap();
     let h: serve::Handler = Rc::new(move |req: Rc<Req>| {
         Box::pin(async move {
@@ -31,7 +31,7 @@ async fn serve(local: bool) -> (String, serve::Server) {
     });
     (format!("http://127.0.0.1:{port}"), serve::Server::start(l, h))
 }
-async fn call(at: &str, m: &str, url: &str, body: Option<Value>, range: Option<&str>) -> Got {
+pub(super) async fn call(at: &str, m: &str, url: &str, body: Option<Value>, range: Option<&str>) -> Got {
     let mut r = client::http().request(m.parse().unwrap(), format!("{at}{url}"));
     if let Some(b) = body {
         r = r.json(&b);

@@ -20,7 +20,16 @@ async fn nap(ms: i64) {
 pub fn poke() {
     WAKE.with(|w| w.notify_waiters());
     if !ME.with_borrow(|me| me.running) {
-        go(run());
+        // (As in JavaScript, its first steps are taken now, up to its first wait: the job a move begins is in the
+        // answer to the request that queued it. The rest goes on by itself.)
+        use futures_util::FutureExt;
+        let mut f = Box::pin(std::panic::AssertUnwindSafe(run()).catch_unwind());
+        let w = futures_util::task::noop_waker();
+        match f.as_mut().poll(&mut std::task::Context::from_waker(&w)) {
+            std::task::Poll::Pending => drop(go(f)),
+            std::task::Poll::Ready(Err(_)) => eprintln!("[panic] the map data queue"),
+            std::task::Poll::Ready(Ok(())) => {}
+        }
     }
 }
 

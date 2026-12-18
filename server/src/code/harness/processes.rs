@@ -43,6 +43,8 @@ impl Input {
 pub struct Harness {
     pub pid: u32,
     pub input: Input,
+    /// It and all it starts (Windows), to end what a stopped command leaves.
+    pub job: Option<Rc<job::Job>>,
     child: Child,
     out: ChildStdout,
     err: ChildStderr,
@@ -68,7 +70,8 @@ pub fn start(bin: &str, args: &[String], cwd: &str, env: &Env) -> Res<Harness> {
         }
     });
     RUNNING.with_borrow_mut(|r| r.insert(pid));
-    Ok(Harness { pid, input: Input(Rc::new(RefCell::new(Some(tx)))), child, out, err })
+    let job = job::Job::of(pid).map(Rc::new);
+    Ok(Harness { pid, job, input: Input(Rc::new(RefCell::new(Some(tx)))), child, out, err })
 }
 /// The last lines of what it said on its errors, at most 4,000 characters of them.
 pub fn keep_tail(kept: &mut String, chunk: &[u8]) {

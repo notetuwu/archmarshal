@@ -7,6 +7,7 @@ use super::state::Turn;
 use super::steps::input_of;
 use super::talk::{edit, show};
 use crate::base::*;
+use crate::code::shown::NOT_YET;
 use crate::shared::code::{CodeStep, StepKind, StepStatus};
 
 /// A tool's result: its step is done.
@@ -81,10 +82,15 @@ pub fn done(t: &Rc<Turn>, block: &Value, extra: &Value) {
             }
             where_it_landed(step, extra);
             // The browser's picture: the name it was kept under, for the step to show.
-            if step.tool == format!("{OURS}browser_screenshot") {
+            if step.tool == format!("{OURS}browser_screenshot") || step.tool == format!("{OURS}browser_confirm") {
                 if let Some(m) = re!(r"\(kept as ([\w-]+\.png)\)").captures(&text) {
                     step.shot = Some(m[1].to_string());
                 }
+            }
+            // (Whether the app could confirm a change on the page, and why not: said on the step.)
+            if step.tool == format!("{OURS}browser_confirm") && !is_error {
+                let no = text.starts_with(NOT_YET).then(|| short(text.split('\n').next().unwrap_or(""), 200));
+                step.note = Some(no.unwrap_or_else(|| "Confirmed on the page".into()));
             }
             // What one of Archmarshal's own tools made (a project): the step offers to open it.
             if let Some(name) = step.tool.strip_prefix(OURS).filter(|_| !is_error) {

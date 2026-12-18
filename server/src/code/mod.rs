@@ -18,6 +18,7 @@ pub mod policy;
 pub mod problems;
 pub mod scope;
 pub mod search;
+pub mod shown;
 pub mod snippets;
 pub mod stats;
 mod swarm_words;

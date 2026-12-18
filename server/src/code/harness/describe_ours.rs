@@ -1,12 +1,10 @@
-// The steps of Archmarshal's own tools (code/mcp): the chat's browser, deep research, Keep going's tools, the app's own
-// tools (own/tools) and the other chats, each with its label in the tense it's in (0, 1, 2: describe.rs's Tense).
+// The steps of Archmarshal's own tools (code/mcp), each with its label in the tense it's in (0, 1, 2: describe.rs).
 use super::common::{OURS, cut, short};
 use super::describe::Tense;
 use crate::base::*;
 use crate::shared::code::{CodeStep, StepKind};
 
-/// Archmarshal's own chat tools that keep the look they had as the project's chat tools (an agent's step, the message
-/// shown).
+/// Archmarshal's own chat tools that keep the look they had as the project's chat tools (an agent's step).
 const CHATTING: &[&str] = &["chat_start", "chat_send", "chat_read", "chats_list"];
 /// The other chats' steps, in the three tenses.
 fn chat_words(name: &str) -> Option<[&'static str; 3]> {
@@ -83,11 +81,13 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
                 let to = if i["to"].is_null() { "…".into() } else { js::text(&i["to"]) };
                 format!("{v} the page to {}", short(&to, 30))
             })),
+            "confirm" => Some(three(["Check", "Checking", "Checked"], &|v| {
+                let k = if truthy("text") { "text" } else { "selector" };
+                format!("{v} the page for {}", q(&i[k], 50))
+            })),
+            "review" => Some(three(["Have", "Having", "Had"], &|v| format!("{v} it reviewed with fresh eyes"))),
             "text" => Some(["Read the page", "Reading the page", "Read the page"][t].to_string()),
-            "console" => Some(
-                ["Look at the page's console", "Looking at the page's console", "Looked at the page's console"][t]
-                    .to_string(),
-            ),
+            "console" => Some(three(["Look", "Looking", "Looked"], &|v| format!("{v} at the page's console"))),
             "viewport" => Some(three(["Set", "Setting", "Set"], &|v| {
                 let n = |k: &str| {
                     let x = js::number(&i[k]);
@@ -101,8 +101,10 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
         if !url.is_empty() {
             step.command = Some(url.to_string());
         }
-    } else if name == "deep_research" {
-        step.label = ["Research on the web", "Researching on the web", "Researched on the web"][t].into();
+    } else if name == "deep_research" || name == "build_brief" {
+        let web = ["Research on the web", "Researching on the web", "Researched on the web"];
+        let brief = ["Have its brief challenged", "Having its brief challenged", "Had its brief challenged"];
+        step.label = if name == "build_brief" { brief } else { web }[t].into();
     } else if let Some(name) = name.strip_prefix("loop_") {
         // Keep going (shared/loops): what the builder tells the loop.
         step.kind = StepKind::Other;
@@ -113,11 +115,10 @@ pub fn describe_ours(step: &mut CodeStep, tool: &str, i: &Value, t: usize) {
         }];
         let done = t == 2;
         step.label = match name {
-            "note" => format!(
-                "{} {}",
-                if done { "Noted" } else { "Noting" },
-                if i["kind"] == "question" { "a question for you" } else { "an assumption" }
-            ),
+            "note" => {
+                let what = if i["kind"] == "question" { "a question for you" } else { "an assumption" };
+                format!("{} {what}", if done { "Noted" } else { "Noting" })
+            }
             "item" => {
                 let ticked = i["done"] == Value::Bool(true) || i["done"] == "true";
                 let what = match (ticked, done) {

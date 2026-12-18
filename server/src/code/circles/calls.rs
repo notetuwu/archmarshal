@@ -118,6 +118,10 @@ impl Detour {
         .is_match(text)
     }
 }
+/// Whether the person's message tells of something that goes wrong (seen on the page first, it's mended surer).
+pub fn a_fault(asked: &str) -> bool {
+    re!(r"(?i)\b(bugs?|broken|fix|wrong(ly)?|(does|is|do|are|was|ca|wo|did)n['’]?t|not working|cannot|fails?|crash(es)?|errors?|glitch(es)?|flickers?|overlaps?|cut off)\b").is_match(asked)
+}
 pub fn detour_of(tool: &str, input: &Value) -> Option<Detour> {
     if tool.starts_with("mcp__archmarshal__browser_") {
         return Some(Detour::Browser);

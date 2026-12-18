@@ -166,6 +166,9 @@ pub fn finish(t: &Turn, err: Option<Fail>) {
             m.remove(&chat_id);
         }
     });
+    if let Some(shown) = &t.shown {
+        crate::code::shown::forget(&chat_id, shown);
+    }
     t.over.abort("The turn is over.");
     for id in asked {
         answer(&key_of(&chat_id, &id), None);

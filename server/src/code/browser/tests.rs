@@ -2,7 +2,7 @@
 // driven through a page of the test's own (ignored by default: it starts a browser).
 use super::*;
 use crate::base::{go, sleep, task};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::io::Write;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -141,6 +141,33 @@ fn drives_a_real_browser() {
         assert!(said.starts_with("1 element matches h1:\n  <h1> at "), "{said}");
         let said = inspect(chat, &json!({ "x": 5, "y": 5 })).await.unwrap();
         assert!(said.starts_with("At 5,5 the window shows rgb(255, 255, 255) (#ffffff)."), "{said}");
+        // What a model says is there, checked (code/shown).
+        let no = json!({ "selector": "", "text": "", "style": {}, "gone": false, "beside": "", "names": [] });
+        let ask = |more: Value| {
+            let mut a = no.clone();
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            a
+        };
+        let yes = confirm(chat, &ask(json!({ "selector": "h1", "text": "pressed", "style": { "margin-top": "0" }, "names": ["Press me", "nowhere"] }))).await.unwrap();
+        assert!(yes["ok"] == true && yes["loaded"] == true && yes["named"] == 1, "{yes}");
+        assert!(yes["shot"].is_string() && yes["errors"].as_array().unwrap().len() == 2, "{yes}");
+        for (claim, why) in [
+            (json!({ "selector": "h1", "text": "Hello" }), "It doesn't say “Hello”. It is <h1> “Pressed”."),
+            (json!({ "selector": ".none" }), "There is no “.none” on this page now."),
+            (
+                json!({ "selector": "h1", "style": { "color": "red" } }),
+                "The style isn't so: color is rgb(0, 0, 0) there, not red",
+            ),
+            (json!({ "text": "Press me", "gone": true, "beside": "away" }), "It's still there: <button> “Press me”."),
+            (json!({ "text": "Old", "gone": true, "beside": "Elsewhere" }), "“Elsewhere” isn't on this page"),
+        ] {
+            let got = confirm(chat, &ask(claim)).await.unwrap();
+            assert!(got["ok"] == false && got["why"].as_str().unwrap().starts_with(why), "{got}");
+        }
+        let got = confirm(chat, &ask(json!({ "text": "Old", "gone": true, "beside": "away", "names": ["nowhere"] })))
+            .await
+            .unwrap();
+        assert!(got["ok"] == true && got["named"] == 0 && got["loaded"] == true, "{got}");
         let said = viewport(chat, 390.0, 844.0).await.unwrap();
         let phone = "The window is now 390×844 px (as on a phone). Take a picture with browser_screenshot to see it.";
         assert_eq!(said, phone);

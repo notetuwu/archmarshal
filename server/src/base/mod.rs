@@ -6,6 +6,7 @@ pub mod err;
 pub mod re;
 pub mod client;
 pub mod files;
+pub mod job;
 pub mod js;
 pub mod kill;
 pub mod knock;

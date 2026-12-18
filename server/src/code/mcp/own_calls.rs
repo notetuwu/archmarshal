@@ -42,6 +42,15 @@ async fn browser_call(t: &Token, name: &str, a: &Value) -> Res<Option<Said>> {
             }
             text(late(browser::inspect(chat, &Value::Object(what))).await)
         }
+        // (A change shown on the page: code/shown, for a model that's asked to.)
+        "browser_confirm" => match crate::code::shown::shown_of(chat) {
+            Some(shown) => text(late(crate::code::shown::confirm(&shown, chat, a)).await),
+            None => Ok(None),
+        },
+        "browser_review" => match crate::code::shown::shown_of(chat) {
+            Some(shown) => text(crate::code::shown::review(&shown, chat, a, &t.stop).await),
+            None => Ok(None),
+        },
         "browser_screenshot" => screenshot(t, a["full"] == Value::Bool(true)).await.map(Some),
         _ => Ok(None),
     }
@@ -58,6 +67,8 @@ async fn screenshot(t: &Token, full: bool) -> Res<Said> {
         &format!("{named}{}", if full { " (the whole page)" } else { "" }),
     );
     let data = base64::engine::general_purpose::STANDARD.encode(&shot.image);
+    let shown = crate::code::shown::shown_of(&t.chat_id);
+    let hint = shown.and_then(|s| s.saw(crate::shared::types::Picture { kind: shot.mime.into(), data: data.clone() }));
     // (Handed over first, and the answer held back a moment: the harness takes in what waits for the model when a
     // tool has answered, so the picture is there by then and reaches the model together with this answer.)
     if let Some(apart) = &t.apart {
@@ -84,6 +95,9 @@ async fn screenshot(t: &Token, full: bool) -> Res<Said> {
             "type": "text",
             "text": format!("Measured on the page (this holds whether or not you can see the picture):\n{}", shot.look),
         }));
+    }
+    if let Some(hint) = hint {
+        blocks.push(json!({ "type": "text", "text": hint }));
     }
     Ok(Said::Blocks(blocks))
 }
@@ -145,6 +159,10 @@ pub async fn own_call(t: &Token, name: &str, a: &Value) -> Res<Option<Said>> {
                 e.message
             ))
         });
+    }
+    if name == "build_brief" {
+        let Some(shown) = crate::code::shown::shown_of(&t.chat_id) else { return Ok(None) };
+        return crate::code::shown::brief(&shown, a, &t.stop).await.map(|s| Some(Said::Text(s)));
     }
     if name.starts_with("loop_") {
         return loop_call(t, name, a);

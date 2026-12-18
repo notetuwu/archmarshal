@@ -122,6 +122,11 @@ async fn answer(t: &Rc<Token>, m: &Value) -> Value {
         "tools/list" => {
             let chat = crate::store::read_chat(&t.chat_id);
             let mut tools = tools_of(chat.as_ref());
+            if crate::code::shown::shown_of(&t.chat_id).is_some() {
+                tools.push(crate::code::shown::confirm_tool());
+                tools.push(crate::code::shown::review_tool());
+                tools.push(crate::code::shown::brief_tool());
+            }
             if t.research.borrow().is_some() {
                 tools.push(research_tool());
             }

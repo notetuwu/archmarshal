@@ -7,6 +7,7 @@ use super::super::processes::Input;
 use crate::base::*;
 use crate::code::Scope;
 use crate::code::circles::{Circles, Nudge};
+use crate::code::shown::Shown;
 use crate::shared::code::CodeAllow;
 use crate::shared::runs::Queued;
 use std::cell::{Cell, RefCell};
@@ -28,6 +29,8 @@ pub struct Turn {
     pub scope: Scope,
     pub pid: u32,
     pub input: Input,
+    /// The harness and all it started (base/job).
+    pub job: Option<Rc<job::Job>>,
     /// Lets go of what was made for this start (the files of its settings, the app's own tools).
     pub forget: RefCell<Option<Box<dyn FnOnce()>>>,
     /// How the turn's end reaches once().
@@ -36,6 +39,8 @@ pub struct Turn {
     pub allow: Cell<CodeAllow>,
     /// A model on this computer is watched for going round in circles (code/circles), through the harness's hooks.
     pub watch: Option<Circles>,
+    /// A change it makes that can be seen on a page is to be shown there before its turn ends (code/shown).
+    pub shown: Option<Rc<Shown>>,
     /// In plan mode its commands are judged here, through the same hooks, before the harness's own plan mode looks at
     /// them: what only reads runs, the rest is refused with why (code/policy, judge_look). The harness's own judgement
     /// of a command it doesn't see as reading needs a safety check on Anthropic's servers: with any other model it
@@ -88,6 +93,8 @@ pub struct State {
     /// stopped, when it was.
     pub nudged: HashMap<String, Nudge>,
     pub circled: String,
+    /// What ran as a command was about to be stopped (TaskStop): what that leaves of it is ended after.
+    pub ran: Vec<job::Member>,
 }
 
 impl Turn {

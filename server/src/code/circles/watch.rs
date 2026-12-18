@@ -1,20 +1,18 @@
-// The watcher of one turn (the overview is in mod.rs): the rows of calls it keeps count of, and what the model is told,
-// or refused, when one gets too long.
-use super::calls::{Kind, command_of, detour_of, head_of, is_edit, is_shell, key_of, kind_of};
+// The watcher of one turn (overview: mod.rs): the rows of calls it counts, and what the model is told or refused then.
+use super::calls::{Detour, Kind, a_fault, command_of, detour_of, head_of, is_edit, is_shell, key_of, kind_of};
 use super::state::*;
 use crate::base::*;
 use crate::code::policy::{Shell, ends_others};
 use std::cell::RefCell;
 
-/// One watcher for a turn of a chat, keeping track of the main conversation and of each helper apart.
+/// One watcher for a turn of a chat (the main conversation and each helper apart).
 pub struct Circles {
     asked: String,
     attended: bool,
-    inner: RefCell<Inner>,
+    pub(super) inner: RefCell<Inner>,
 }
-/// `asked`: the person's message, to tell whether they asked for what would otherwise be a detour. `attended`: the
-/// person is at the chat (not Keep going, where starting the app and looking at it is the work): detours and the calls
-/// after a change are watched.
+/// `asked`: the person's message, to tell whether they asked for what would otherwise be a detour. `attended`: they're
+/// at the chat (not Keep going, where looking at the app is the work): detours and calls after a change are watched.
 pub fn circles(asked: Option<&str>, attended: bool) -> Circles {
     Circles { asked: asked.unwrap_or("").to_string(), attended, inner: RefCell::default() }
 }
@@ -44,7 +42,9 @@ impl Circles {
             return Some(i.final_());
         }
         let kind = kind_of(tool, input);
-        let detour = detour_of(tool, input);
+        // (Seeing a fault before mending it, and showing a change, are no detours.)
+        let looks = i.showed || (!i.of(who).changed && a_fault(&self.asked));
+        let detour = detour_of(tool, input).filter(|d| *d == Detour::Install || !looks);
         if let Some(d) = detour.filter(|d| self.attended && !i.held.contains(d) && !d.asked(&self.asked)) {
             i.held.insert(d);
             i.of(who).since += 1;
@@ -78,6 +78,7 @@ impl Circles {
         let mut guard = self.inner.borrow_mut();
         let i = &mut *guard;
         let nudges = i.nudges;
+        let most = if i.showing { WHILE_SHOWING } else { AFTER_CHANGE };
         let s = i.by.entry(who.to_string()).or_default();
         // A change (a file edited or written): the rows after it start again.
         if is_edit(tool) && !failed {
@@ -86,7 +87,7 @@ impl Circles {
             s.fails.clear();
         } else if self.attended && s.changed && {
             s.since += 1;
-            s.since >= AFTER_CHANGE
+            s.since >= most
         } {
             s.since = 0;
             i.nudges += 1;
@@ -98,9 +99,9 @@ impl Circles {
             }
             return Some(said(
                 format!(
-                    "You made your change {AFTER_CHANGE} calls ago and have changed nothing since. If it's done, stop here and answer: say what you changed and what you didn't check. If something the user asked for is still missing, make that change now."
+                    "You made your change {most} calls ago and have changed nothing since. If it's done, stop here and answer: say what you changed and what you didn't check. If something the user asked for is still missing, make that change now."
                 ),
-                format!("{AFTER_CHANGE} calls since its last change: it was asked whether it's done"),
+                format!("{most} calls since its last change: it was asked whether it's done"),
             ));
         }
         if failed {

@@ -53,6 +53,9 @@ pub async fn once(r: &CodeRun, bin: &str, resume: Option<String>, picked_up: Rc<
     let (tx, rx) = oneshot::channel();
     let chat_id = r.chat.borrow().id.clone();
     let watch = local.then(|| circles(Some(&r.text), attended_local(&r.chat.borrow(), r.allow, local)));
+    let shows = attended_local(&r.chat.borrow(), r.allow, local) && r.allow != CodeAllow::Plan;
+    let shows = shows && !crate::code::shown::not_wanted(&r.text);
+    let shown = shows.then(|| crate::code::shown::watch(&chat_id, &r.folder, &r.text, Some(r.found.clone())));
     let t = Rc::new(Turn {
         r: r.clone(),
         serial: next_serial(),
@@ -64,10 +67,12 @@ pub async fn once(r: &CodeRun, bin: &str, resume: Option<String>, picked_up: Rc<
         scope: started.scope,
         pid: started.harness.pid,
         input: started.harness.input.clone(),
+        job: started.harness.job.clone(),
         forget: RefCell::new(Some(started.forget)),
         done: RefCell::new(Some(tx)),
         allow: Cell::new(r.allow),
         watch,
+        shown,
         plan_hooks: r.allow == CodeAllow::Plan,
         over: Signal::new(),
         s: RefCell::new(State::default()),
@@ -143,7 +148,7 @@ fn begin(t: &Rc<Turn>, no_session: bool, local: bool) {
         // up. A harness that doesn't answer gets the message all the same, unwatched.)
         let hooks = if t.watch.is_some() {
             let all = json!([{ "matcher": "*", "hookCallbackIds": ["circles"] }]);
-            Some(json!({ "PreToolUse": all, "PostToolUse": all, "PostToolUseFailure": all }))
+            Some(json!({ "PreToolUse": all, "PostToolUse": all, "PostToolUseFailure": all, "Stop": all }))
         } else if t.plan_hooks {
             // (Another model in plan mode: only its commands are looked at.)
             Some(json!({ "PreToolUse": [{ "matcher": "Bash|PowerShell", "hookCallbackIds": ["plan"] }] }))

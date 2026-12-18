@@ -1,7 +1,8 @@
 // What the harness's parts give compared with what the TypeScript gave for the same inputs (from_ts.ts.txt was run
 // with tsx on Windows; from_ts.json is what it printed): steps from tool calls in every tense, the small readers, how
 // full the context is, errors in plain words, rules, what the harness is told and started with, and what's kept from
-// the model however it's written. (The MCP server's tools are compared in code/mcp.)
+// the model however it's written. (The MCP server's tools are compared in code/mcp. What a model on this computer is
+// told went on from there on 2026-12-18, to show its changes, code/shown: those texts in from_ts.json were changed by hand.)
 use super::asking::{ALLOWED, covered, rule_of};
 use super::context::context_of;
 use super::describe::{SCOPES, Tense, describe, scope_key};
@@ -207,6 +208,10 @@ fn as_the_typescript_gave() {
             && a["input"]["url"] == "localhost:3000/a/b"
             && got["label"].as_str().unwrap().ends_with(" localhost:3000/a/b")
         {
+            continue;
+        }
+        // (What a model on this computer is told with the person at the chat went on from the TypeScript's.)
+        if f == "systemFor" && got.as_str().is_some_and(|g| g.contains("Something new to make")) {
             continue;
         }
         wrong.push(format!("{f} {a}\n  ts:   {}\n  rust: {got}", c["out"]));

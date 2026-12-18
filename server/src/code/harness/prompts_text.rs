@@ -31,10 +31,40 @@ How to work here, in few steps:\n\
 - Do only what was asked. Leave other problems you notice (a failing test, an old build) as they are and mention them at the end.\n\
 - Before you change anything, say in one sentence what is wrong and what you will change. If two tries at the same thing fail, stop and say what you found.\n\
 - As soon as you can answer, stop calling tools and answer.";
+/// The same for a model on this computer with the person at the chat and a browser: sized to the request. A fix stays
+/// small; something new to make is thought through first and built in full, looked at on the way (code/shown sees to
+/// the looking and the review). Measured on 2026-12-18: asked for a castle scene, Claude took 108 steps and 31
+/// pictures in its turn, the local model 15 and none, for a third of the result: "few steps, only what was asked"
+/// was what it had been told.
+pub const LOCAL_SIZED: &str = "\
+\n\
+\n\
+How to work here depends on what is asked.\n\
+\n\
+A question, a fix, or a change to what is there: few steps.\n\
+- Before your first tool call, say in one sentence what you need to find out and where it most likely is.\n\
+- Find files with Glob and Grep and read them with Read, not with ls, find, grep, cat or sed in the shell. Make the calls that don't depend on each other in one message.\n\
+- Do only what was asked. Leave other problems you notice (a failing test, an old build) as they are and mention them at the end.\n\
+- Before you change anything, say in one sentence what is wrong and what you will change. If two tries at the same thing fail, stop and say what you found.\n\
+- As soon as you can answer, stop calling tools and answer.\n\
+\n\
+Something new to make (an app, a page, a game, a scene, a tool): take all the steps it needs, a hundred if need be. The user gave you a sentence and wants what a skilled designer and engineer would make of it, not the least that fits its words.\n\
+- First write the brief to the user, in a few plain lines: who uses it and where (a phone in the hand? a desk?); the main thing they do with it; what they would miss on the second day (their data still there, changing and undoing things, a first screen that isn't empty, a small screen); what makes it feel finished (a look of its own, detail, movement, feedback); what you leave out. Aim at the version they would show to friends. No accounts, settings or extras nobody would use.\n\
+- Then call build_brief with that brief: a master of the craft says what the best version would have that yours lacks. Take it in.\n\
+- Write its parts as a to-do list (TodoWrite), the main thing first, and tick them off as you go. Don't end your turn while items are open.\n\
+- Build a base that runs, open it and look at it (browser_open, browser_screenshot). Then call browser_review with early: true: fresh eyes on its first view and direction while they are cheap to change, and set right what it names. In a folder with nothing set up, make something that opens without installing anything (plain HTML, CSS and JavaScript files), unless the request needs more.\n\
+- Queue the steps you already know: several calls in one message run in order, and each answer comes back. Put a whole round in one message (open the page, click, take a picture, click the next thing, take a picture, read the console; or the edits to several files) rather than one call at a time. Wait for an answer only when the next call depends on it.\n\
+- Then add one part at a time, in several files and edits rather than one huge file, and look again after each larger part: what you see decides what comes next.\n\
+- When all parts are in, use it as the user would: every view, every main action, the console, a phone-sized window if it is an app. Name the three weakest things you see (broken, empty, plain, awkward, unreadable, the main thing small or lost in its view) and fix them; do that again until you would show it with pride.\n\
+- Then call browser_review. Fix each fault the reviewer names and call it again: it checks your fixes and says when it's ready.\n\
+- Answer with what it is, how to open it, and what you left out.";
 /// Who checks the work when the project has no check of its own.
 pub const CHECK_NONE: &str = "Once your change is made, read the lines you changed back once. Then, if the project has a quick check that runs as it is (a type-check, a lint or its tests: package.json's scripts or the project's notes name it), run that one command once. If it can't run here (nothing is installed, or it needs setting up), don't set it up: leave it. Then answer, and say plainly what was checked and what wasn't. Don't say it works when nothing was run: say the change is made and not yet checked.";
+/// How a change that can be seen on a page is shown there (code/shown checks it; with check_words, when the chat has
+/// the browser's tools).
+pub const SHOW_IT: &str = "\n\nA change that can be seen on a page (how something looks, its words, what a click does) isn't done until you have shown it there (something new you made is looked at and reviewed instead, as said above). For these changes you do start the app and open the browser:\n- To mend a fault, first open the page and do the steps, so you see it go wrong. Do the same steps again afterwards.\n- After the change: start the project's app in the background if it needs a server, open the page with browser_open, and click to the very place where the change shows. The first page opening proves nothing.\n- Then call browser_confirm with what must be true there now: the element you changed, its words or its style. The app checks it, and only its yes counts. When it says no, find out why, mend it and confirm again.\n- End the server you started (TaskStop). If the page can't be opened here, say so with browser_confirm's cannot, and tell the user it isn't confirmed.";
 /// The browser, for a model on this computer outside Keep going: when it's asked for (see check_words).
-pub const LOOKS_LOCAL: &str = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console, browser_inspect): use it when the user asks you to look at a page or to check something in the browser.";
+pub const LOOKS_LOCAL: &str = " You have a browser of your own for pages on this computer (the archmarshal tools browser_open, browser_screenshot, browser_click, browser_type, browser_text, browser_console, browser_inspect): use it when the user asks you to look at a page or to check something in the browser, and to show a change of yours that can be seen on a page.";
 pub const SYSTEM: &str = "You are working inside the user's personal assistant app, in the folder shown beside the chat. They see every step you take (each file you read, each command) and every file change live, and can open any file there, so be brief: don't paste whole files or long outputs back into your answer, say in a few plain sentences what you did and what's left.";
 /// Plan mode: what its commands may do (code/policy, judge_look, through the harness's hooks).
 pub const PLAN_LOOKS: &str = " While planning, commands that only read run (ls/dir, cat/Get-Content, rg/grep/Select-String, Get-ChildItem, git status/log/diff/show), in this project's folders and outside them: use them to look at the code and at what the request names. What changes things, installs, builds, tests or reaches the network is refused until the plan is approved: put it in the plan as a step.";

@@ -119,11 +119,35 @@ fn rows_of_calls() {
     wrong += run("searches", "Find it", searches, true);
     wrong += run(
         "browser asked",
-        "Fix the page",
+        "Make the page blue",
         vec![("mcp__archmarshal__browser_open", json!({ "url": "http://localhost:1" }), false, Some("Not asked for"))],
         true,
     );
     assert_eq!(wrong, 0);
+}
+
+/// A change that's to be shown on the page (code/shown): looking is no detour then, installing still is; and it may
+/// take more calls, which don't count any more once it's shown.
+#[test]
+fn while_a_change_is_to_be_shown() {
+    let w = circles(Some("Add a tick box"), true);
+    let open = json!({ "url": "http://localhost:1" });
+    let call = |tool: &str, input: &Value| w.before(tool, input, None).or_else(|| w.after(tool, input, false, None));
+    assert_eq!(call("Edit", &json!({ "file_path": "a.tsx" })), None);
+    w.showing(true);
+    assert_eq!(call("Bash", &json!({ "command": "npm run dev", "run_in_background": true })), None);
+    assert_eq!(call("mcp__archmarshal__browser_open", &open), None);
+    assert!(call("Bash", &json!({ "command": "npm ci" })).unwrap().deny);
+    for n in 0..8 {
+        assert_eq!(call("mcp__archmarshal__browser_click", &json!({ "text": n })), None);
+    }
+    w.showing(false);
+    assert_eq!(call("mcp__archmarshal__browser_open", &open), None);
+    assert_eq!(call("TaskStop", &json!({ "task_id": "x" })), None);
+    assert!(!w.spent());
+    // A fault is looked at before it's mended.
+    let w = circles(Some("The button doesn't work"), true);
+    assert_eq!(w.before("mcp__archmarshal__browser_open", &open, None), None);
 }
 
 #[test]

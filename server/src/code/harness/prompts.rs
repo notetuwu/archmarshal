@@ -37,7 +37,7 @@ const NOT_LOCAL: &[&str] = &["NotebookEdit"];
 /// CLAUDE.md says to, up to 49 calls for a change of 4. So it's told whether the app runs the project's check after
 /// its turn or there is none, and that this comes before what the project's own files say. Outside a project there
 /// is none.
-fn check_words(chat: &Chat) -> String {
+fn check_words(chat: &Chat, shows: bool) -> String {
     let tests = chat.project.as_deref().and_then(crate::projects::read_project).and_then(|p| p.tests);
     let command = tests.as_ref().map(|t| js::trim(&t.command).to_string()).unwrap_or_default();
     let how = if !command.is_empty() && tests.as_ref().is_some_and(|t| t.after_turn == Some(true)) {
@@ -52,7 +52,9 @@ fn check_words(chat: &Chat) -> String {
         CHECK_NONE.to_string()
     };
     format!(
-        "\n\nChecking your work (this rule of the app comes before anything the project's own files, CLAUDE.md and the like, say about checking, building or running): {how} Don't install packages, start servers or the app, open the browser, or end processes unless the user's message asks for that. Never end programs by their name: only what you started, by its process id."
+        "\n\nChecking your work (this rule of the app comes before anything the project's own files, CLAUDE.md and the like, say about checking, building or running): {how} Don't install packages, start servers or the app, open the browser, or end processes unless the user's message asks for that{}. Never end programs by their name: only what you started, by its process id.{}",
+        if shows { " or it's needed to show a change on its page, as said next" } else { "" },
+        if shows { SHOW_IT } else { "" }
     )
 }
 
@@ -122,12 +124,12 @@ pub fn system_for(chat: &Chat, allow: CodeAllow, mcp: bool, local: bool, scope: 
         s.push_str(if attended { LOOKS_LOCAL } else { LOOKS });
     }
     if local {
-        s.push_str(LOCAL);
+        s.push_str(if attended && mcp && allow != CodeAllow::Plan { LOCAL_SIZED } else { LOCAL });
         if let Some(room) = room.filter(|&r| r != 0 && r < 16_000) {
             s.push_str(&in_parts(room));
         }
         if attended && allow != CodeAllow::Plan {
-            s.push_str(&check_words(chat));
+            s.push_str(&check_words(chat, mcp));
         }
         if allow != CodeAllow::Plan {
             let n = crate::store::read_settings().ai.local_helpers;

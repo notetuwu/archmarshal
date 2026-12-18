@@ -18,10 +18,9 @@ pub fn kill_tree(pid: u32) {
         }
     }
 }
-/// The program, then those it started, then theirs. (A process id can be given out again: a "child" older than its
-/// parent is somebody else's.)
+/// Every process's id, and that of the one that started it.
 #[cfg(windows)]
-fn tree(root: u32) -> Vec<u32> {
+pub fn parents() -> Vec<(u32, u32)> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
@@ -29,7 +28,7 @@ fn tree(root: u32) -> Vec<u32> {
     let mut all: Vec<(u32, u32)> = vec![];
     // SAFETY: the structure is sized as asked, the snapshot this call's own.
     unsafe {
-        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return vec![root] };
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return all };
         let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
         let mut more = Process32FirstW(snap, &raw mut e).is_ok();
         while more {
@@ -38,6 +37,13 @@ fn tree(root: u32) -> Vec<u32> {
         }
         let _ = CloseHandle(snap);
     }
+    all
+}
+/// The program, then those it started, then theirs. (A process id can be given out again: a "child" older than its
+/// parent is somebody else's.)
+#[cfg(windows)]
+fn tree(root: u32) -> Vec<u32> {
+    let all = parents();
     let mut out = vec![root];
     let mut i = 0;
     while i < out.len() {

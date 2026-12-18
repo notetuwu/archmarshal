@@ -25,6 +25,8 @@ pub(super) const FAILED_ROW: u32 = 2;
 pub(super) const FAILED_TURN: u32 = 3;
 /// Calls after its last change, with nothing more changed, before it's asked whether it's done.
 pub(super) const AFTER_CHANGE: u32 = 6;
+/// The same while it has to show its change on the page (code/shown): opening it and clicking there takes its calls.
+pub(super) const WHILE_SHOWING: u32 = 30;
 /// Nudges before it's told to answer without more tools; calls refused after that before the turn is stopped.
 pub(super) const NUDGES: u32 = 3;
 pub(super) const REFUSED: u32 = 2;
@@ -44,6 +46,9 @@ pub(super) struct Inner {
     pub(super) by: HashMap<String, State>,
     pub(super) nudges: u32,
     pub(super) refused: u32,
+    /// A change is still to be shown on the page; and there was one this turn (a second look is no detour either).
+    pub(super) showing: bool,
+    pub(super) showed: bool,
     /// The detours already held back once (a second try runs: the person may have asked in other words).
     pub(super) held: HashSet<Detour>,
 }

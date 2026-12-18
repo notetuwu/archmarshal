@@ -15,6 +15,7 @@
 
 mod act;
 mod check;
+mod confirm;
 mod connect;
 mod debug_port;
 mod heard;
@@ -36,6 +37,7 @@ mod typing;
 
 pub use act::{click, scroll};
 pub use check::{PageCheck, page_check};
+pub use confirm::confirm;
 pub use inspect::inspect;
 pub use look::look;
 pub use open::open;

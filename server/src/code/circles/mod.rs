@@ -18,11 +18,15 @@
 // harness/first_message.rs folder_map): 31 calls in 47 s for the five tasks, three runs each, where it took 49 in 90 s
 // before any of this and 67 in 133 s with only the shorter rules; all answers right. The words alone were enough
 // there: nothing was held back or nudged.
+// (Since 2026-12-18 a change that can be seen on a page has to be shown there, code/shown: while that's still to be
+// done, starting the app and opening the browser aren't detours, and it may take more calls after its change.)
 mod calls;
+mod shows;
 mod state;
 #[cfg(test)]
 mod tests;
 mod watch;
 
+pub use calls::is_edit;
 pub use state::Nudge;
 pub use watch::{Circles, circles};

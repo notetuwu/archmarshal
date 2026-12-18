@@ -1,0 +1,87 @@
+(async function (q) {
+  const one = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+  const low = (s) => one(s).toLowerCase();
+  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    if (el.checkVisibility) return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0";
+  };
+  const own = (el) => [el.innerText === undefined ? el.textContent : el.innerText, typeof el.value === "string" ? el.value : "", ...["aria-label", "title", "placeholder", "alt"].map((a) => el.getAttribute(a))].filter(Boolean).join(" ");
+  const words = (el) => [own(el), ...[...el.querySelectorAll("input,textarea,[aria-label],[title],img[alt]")].slice(0, 200).map(own)].join(" ");
+  const say = (el) => {
+    const t = one(own(el));
+    const c = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+    return "<" + el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + c + ">" + (t ? " “" + cut(t, 80) + "”" : "");
+  };
+  const out = { ok: false, loaded: false, named: 0 };
+  const no = (why) => Object.assign(out, { why });
+  if (/^(about|chrome-error|edge-error):/.test(location.href)) return no("No page is open (the last one didn't load). Open it with browser_open.");
+  // Whether what the browser loaded has the names the change brought: the page itself, its scripts and styles.
+  if (/^https?:$/.test(location.protocol) && q.names.length) {
+    const left = new Set(q.names);
+    const files = performance.getEntriesByType("resource").map((e) => e.name).filter((u) => u.startsWith(location.origin) && /\.(m?[jt]sx?|css|scss|less|vue|svelte|astro)(\?|$)/.test(u) && !/node_modules|\/@vite\/|\/\.vite\//.test(u));
+    const stop = AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+    const read = (u) => fetch(u, { cache: "force-cache", signal: stop }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
+    const texts = await Promise.all([location.href, ...new Set(files)].slice(0, 400).map(read));
+    out.loaded = texts.some((t) => t !== null);
+    for (const t of [document.documentElement.outerHTML, ...texts]) if (t) for (const n of [...left]) if (t.includes(n)) left.delete(n);
+    out.named = q.names.length - left.size;
+  }
+  let hits = [];
+  if (q.selector) {
+    try { hits = [...document.querySelectorAll(q.selector)]; } catch (e) { return no("That isn't a selector the page understands: " + q.selector + "."); }
+  } else {
+    // (The smallest parts with the words.)
+    const want = low(q.text);
+    const all = [...document.body.querySelectorAll("*")].filter((e) => !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(e.tagName) && low(own(e)).includes(want));
+    hits = all.filter((e) => !all.some((x) => x !== e && e.contains(x)));
+  }
+  const name = q.selector ? "“" + q.selector + "”" : "“" + cut(q.text, 80) + "”";
+  const here = () => "What's written on this page: " + cut(one(document.body.innerText), 300);
+  const tells = (e) => !q.text || low(words(e)).includes(low(q.text));
+  const seen = hits.filter(vis);
+  if (q.gone) {
+    const still = seen.filter(tells);
+    if (still.length) return no("It's still there: " + say(still[0]) + ".");
+    if (!low(words(document.body)).includes(low(q.beside))) return no("“" + cut(q.beside, 80) + "” isn't on this page, so this isn't the place. Go to where it was. " + here());
+    return Object.assign(out, { ok: true, seen: name + " isn't on the page any more, and “" + cut(q.beside, 80) + "” is" });
+  }
+  if (!hits.length) return no("There is no " + name + " on this page now. Go to the place where it shows (click there); if this is the place, it doesn't work yet. " + here());
+  if (!seen.length) return no(say(hits[0]) + " is on the page but can't be seen (hidden, see-through or without a size). Do what makes it show first.");
+  const told = seen.filter(tells);
+  if (!told.length) return no("It doesn't say “" + cut(q.text, 80) + "”. It is " + say(seen[0]) + ".");
+  const styles = Object.entries(q.style);
+  // (A transition that's still going on has its moment.)
+  if (styles.length) await new Promise((r) => setTimeout(r, 450));
+  // What's wrong with an element's styles ("" when nothing is).
+  const wrong = (el) => {
+    for (const [k, v] of styles) {
+      const is = one(getComputedStyle(el).getPropertyValue(k));
+      if (is && low(is) === low(v)) continue;
+      if (k.startsWith("--")) return k + " is " + (is || "not set") + " there, not " + v;
+      if (!CSS.supports(k, v)) return "“" + k + ": " + v + "” isn't a style the browser knows";
+      // (What the browser makes of the wanted value in that place: "#222" is "rgb(34, 34, 34)".)
+      const probe = el.cloneNode(false);
+      probe.removeAttribute("id");
+      probe.style.setProperty("transition", "none", "important");
+      probe.style.setProperty(k, v, "important");
+      el.after(probe);
+      const want = one(getComputedStyle(probe).getPropertyValue(k));
+      probe.remove();
+      if (is !== want) return k + " is " + is + " there, not " + v + (want !== low(v) ? " (" + want + ")" : "");
+    }
+    return "";
+  };
+  const good = told.find((el) => !wrong(el));
+  if (!good) return no("The style isn't so: " + wrong(told[0]) + ", on " + say(told[0]) + ".");
+  good.scrollIntoView({ block: "center", inline: "center" });
+  const r = good.getBoundingClientRect();
+  const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), y = Math.min(Math.max(r.top + r.height / 2, 1), innerHeight - 1);
+  const top = document.elementFromPoint(x, y);
+  if (top && getComputedStyle(good).pointerEvents !== "none" && !good.contains(top) && !top.contains(good)) return no(say(good) + " is there, but " + say(top) + " lies on top of it, so nobody sees it. Close that, or mend it.");
+  const also = styles.map(([k, v]) => k + ": " + v).join("; ");
+  return Object.assign(out, { ok: true, seen: say(good) + " is there and can be seen" + (q.text ? ", with “" + cut(q.text, 80) + "”" : "") + (also ? ", with " + also : "") });
+})

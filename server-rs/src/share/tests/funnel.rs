@@ -27,6 +27,7 @@ async fn until_set_up(k: &Kit, ms: u64) -> Value {
 
 #[test]
 fn funnel_setup() {
+    let _turn = crate::store::testing::fake_ts_turn();
     task::run(async {
         let k = Kit::start(false).await;
         crate::share::server::set_public_base("");

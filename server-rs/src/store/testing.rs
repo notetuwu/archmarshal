@@ -28,3 +28,9 @@ impl Drop for Folder {
         super::chat_index::forget();
     }
 }
+
+/// Tests that point the stand-in Tailscale at their state through FAKE_TS take turns: the variable is the whole process.
+pub fn fake_ts_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
+}

@@ -174,6 +174,7 @@ async fn until_done(at: &str, host_local: &str, tries: usize) -> (Value, Vec<Str
 
 #[test]
 fn setting_tailscale_up() {
+    let _turn = crate::store::testing::fake_ts_turn();
     let data = crate::store::testing::folder();
     let state = data.path().join("fake-ts.json");
     // SAFETY: only this test reads these, in the stand-in it starts.

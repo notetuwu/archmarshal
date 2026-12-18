@@ -28,7 +28,8 @@ async function start(side, cmd, group) {
   const env = { ...process.env, PORTAL_DATA: data, PORTAL_DIST: process.env.DIST || "", STRATA_DATA_DIR: empty, PORT: side === "node" ? "19400" : "19600" };
   for (const k of ["ARCHMARSHAL_PACKAGED", "ARCHMARSHAL_HOME", "ARCHMARSHAL_LIVE", "APP_PORT", "API_PORT"]) delete env[k];
   const log = fs.openSync(path.join(work, `${group}-${side}.log`), "w");
-  const child = spawn(cmd, { shell: true, env, cwd: root, stdio: ["ignore", log, log], windowsHide: true });
+  // (The Node server finds its made-up mail and its version by the folder it's started in: NODE_CWD, its repository.)
+  const child = spawn(cmd, { shell: true, env, cwd: side === "node" && process.env.NODE_CWD ? process.env.NODE_CWD : root, stdio: ["ignore", log, log], windowsHide: true });
   for (let i = 0; i < 150; i++) {
     const m = /localhost:(\d+)/.exec(fs.readFileSync(path.join(work, `${group}-${side}.log`), "utf8"));
     if (m) return { side, data, project, port: Number(m[1]), pid: child.pid, kept: {} };
@@ -68,7 +69,7 @@ function plain(s, v, ignore, shape) {
     for (const [p, n] of [[s.project, "$PROJECT"], [s.data, "$DATA"], [path.dirname(s.data), "$ROOT"]])
       v = v.replaceAll(p, n).replaceAll(p.replaceAll("\\", "/"), n).replaceAll(p.replaceAll("\\", "\\\\"), n).replaceAll(p.toLowerCase(), n);
     // (Ids made of the time or of chance: a drive's "d" + time + chance, a worktree's eight hex letters.)
-    v = v.replace(/\b([a-z])m[a-z0-9]{6}[a-z0-9]{3,4}\b/g, (m, k) => (/\d/.test(m) && "dopsk".includes(k) ? `${k}<id>` : m));
+    v = v.replace(/\b([a-z])m[a-z0-9]{7}[a-z0-9]{0,4}\b/g, (m, k) => (/\d/.test(m) && "dopsk".includes(k) ? `${k}<id>` : m));
     v = v.replace(/(archmarshal\/|worktrees[\\/]+[^\\/]+[\\/]+)[0-9a-f]{8}\b/g, "$1<id>");
     return v.replace(/(localhost|127\.0\.0\.1):\d+/g, "$1:PORT").replace(/(?!00000000)[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, "<uuid>").replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, "<time>");
   }
@@ -112,7 +113,7 @@ for (const g of groups) {
     const [fa, fb] = sides.map((s) => filesIn(s.data).filter((f) => !skip.test(f)).map((f) => [plain(s, f, []), path.join(s.data, f)]));
     // (Several files can have the same name once their ids are made equal: those are compared as a set, in order.)
     const group = (list, i) => { const m = new Map(); for (const [k, f] of list) { if (/\.(key|png|jpe?g|webp|bin|gz)$/i.test(k)) continue; (m.get(k) || m.set(k, []).get(k)).push(JSON.stringify(plain(sides[i], parsed(fs.readFileSync(f, "utf8")), c0))); } for (const l of m.values()) l.sort(); return m; };
-    const c0 = ["id", "ms", "at", "since"];
+    const c0 = ["id", "ms", "at", "since", "key", "port"];
     const [ma, mb] = [group(fa, 0), group(fb, 1)];
     for (const k of new Set([...ma.keys(), ...mb.keys()])) {
       const [x, y] = [ma, mb].map((m) => (m.has(k) ? m.get(k).map((t) => JSON.parse(t)) : "(no such file)"));

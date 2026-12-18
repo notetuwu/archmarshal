@@ -88,11 +88,8 @@ pub async fn app_routes(req: &Rc<Req>) -> Handled {
         }
         let looked = crate::apps::manifest_of(&at, true).await;
         let local = re!(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$").is_match(&at);
+        // (No manifest is null, as manifestOf says it.)
         let mut v = json!({ "url": at, "manifest": looked.manifest.as_deref() });
-        if looked.manifest.is_none() {
-            // (undefined in the TypeScript: left out.)
-            v.as_object_mut().map(|m| m.remove("manifest"));
-        }
         v["problem"] = looked.problem.into();
         v["local"] = local.into();
         return json(200, &v);

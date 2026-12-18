@@ -67,8 +67,8 @@ pub async fn start(s: &'static Server, root: PathBuf, socket: Socket) {
     let Some(how) = start_of(s, Some(&root)) else {
         return page.gone(&if s.kit.is_none() {
             format!("{} isn't on the PATH.", s.cmd.unwrap_or_default())
-        } else if old_kit(s).is_some() {
-            format!("The {} language server {NO_NODE}", s.name)
+        } else if let Some(o) = old_kit(s) {
+            format!("{} {NO_NODE} Or install {} in Settings, which needs no Node.js.", o.pkg, s.name)
         } else {
             format!("The {} language server isn't installed.", s.name)
         });

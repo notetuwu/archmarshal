@@ -33,7 +33,7 @@ pub fn on_path(name: &str, exts: Option<&[&str]>) -> Option<String> {
 pub fn node() -> Option<Node> {
     on_path("node", Some(if WIN { &[".exe"] } else { &[""] })).map(|cmd| Node { cmd, env: vec![] })
 }
-/// What's said when Node is wanted and there's none.
+/// What's said when a kit of old wants Node and there's none.
 pub const NO_NODE: &str =
     "needs Node.js, which isn't on this computer. Install Node.js from nodejs.org, then try again.";
 

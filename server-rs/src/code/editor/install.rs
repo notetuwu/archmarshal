@@ -87,14 +87,27 @@ pub async fn install_kit(k: &'static str) -> Res {
     }
     FAILED.with_borrow_mut(|f| f.remove(k));
     let job = shared(async move {
-        if let Err(e) = fetch_kit(kit(k), NPM, PYPI).await {
-            FAILED.with_borrow_mut(|f| f.insert(k, format!("It couldn't be installed: {}", e.message)));
+        match fetch_kit(kit(k), NPM, PYPI).await {
+            Ok(_) => forget_old(k).await,
+            Err(e) => {
+                FAILED.with_borrow_mut(|f| f.insert(k, format!("It couldn't be installed: {}", e.message)));
+            }
         }
         INSTALLING.with_borrow_mut(|i| i.remove(k));
     });
     INSTALLING.with_borrow_mut(|i| i.insert(k, job.clone()));
     job.await;
     Ok(())
+}
+/// What npm installed before for the servers a kit now serves goes (and so does the Prettier it installed).
+async fn forget_old(k: &str) {
+    for o in SERVERS.iter().filter(|s| s.kit == Some(k)).filter_map(|s| s.old.as_ref()) {
+        stop_kit(o.kit);
+        let _ = remove_dir(&kit_dir(o.kit)).await;
+    }
+    if k == "biome" {
+        let _ = std::fs::remove_dir_all(crate::store::data().join("prettier"));
+    }
 }
 pub fn failed(k: &str) -> Option<String> {
     FAILED.with_borrow(|f| f.get(k).cloned())

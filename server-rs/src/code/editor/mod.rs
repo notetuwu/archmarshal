@@ -40,6 +40,6 @@ mod tests_real;
 mod unpack;
 
 pub use connect::lsp_upgrade;
-pub use find::{NO_NODE, Node, absolute, node, on_path};
+pub use find::{absolute, on_path};
 pub use handle::handle_editor;
 pub use running::end_all;

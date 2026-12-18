@@ -193,11 +193,15 @@ fn funnel_setup() {
     });
 }
 
+// (Resumed, the share server starts as it does for the person: the real locked program, ARCHMARSHAL_EXE.)
 #[test]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn funnel_pauses_until_resumed_over_a_restart_too_and_stops_for_good() {
     let _turn = crate::store::testing::fake_ts_turn();
     task::run(async {
         let k = Kit::start(false).await;
+        let exe = std::env::var("ARCHMARSHAL_EXE").expect("ARCHMARSHAL_EXE: a built archmarshal.exe");
+        crate::locked::TEST_EXE.set(Some(exe.into()));
         crate::share::server::set_public_base("");
         let ts = k.data_file("fake-ts-pause.json");
         std::fs::write(
@@ -226,7 +230,7 @@ fn funnel_pauses_until_resumed_over_a_restart_too_and_stops_for_good() {
                 }
                 sleep(50).await;
             }
-            assert_eq!(funnel_state().setup.map(|s| s.step), Some(Step::Done));
+            assert_eq!(funnel_state().setup.map(|s| (s.step, s.error)), Some((Step::Done, None)));
         };
         set_up().await;
         std::fs::create_dir_all(k.at("sub")).unwrap();

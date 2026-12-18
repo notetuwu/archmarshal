@@ -96,3 +96,69 @@ fn the_locks_hold() {
         drop(listener);
     });
 }
+
+/// The locks Windows reports on a running process, read from outside: its token's integrity (the RID: 0x1000 low,
+/// 0x2000 medium), whether it's in an AppContainer, restricted, in a job, and its mitigations' flags.
+#[cfg(windows)]
+fn locks_of(pid: u32) -> Value {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::*;
+    use windows::Win32::System::JobObjects::IsProcessInJob;
+    use windows::Win32::System::Threading::*;
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).unwrap();
+        let mut t = HANDLE::default();
+        OpenProcessToken(p, TOKEN_QUERY, &mut t).unwrap();
+        let mut buf = [0u8; 256];
+        let mut n = 0u32;
+        let mut info = |class| {
+            GetTokenInformation(t, class, Some(buf.as_mut_ptr().cast()), buf.len() as u32, &mut n).unwrap();
+            buf
+        };
+        let container = u32::from_ne_bytes(info(TokenIsAppContainer)[..4].try_into().unwrap());
+        let restricted = u32::from_ne_bytes(info(TokenIsRestricted)[..4].try_into().unwrap());
+        let label = info(TokenIntegrityLevel);
+        let sid = (*label.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+        let rid = *GetSidSubAuthority(sid, u32::from(*GetSidSubAuthorityCount(sid)) - 1);
+        let mut in_job = windows::core::BOOL(0);
+        IsProcessInJob(p, None, &mut in_job).unwrap();
+        let policy = |which| {
+            let mut f = 0u32;
+            GetProcessMitigationPolicy(p, which, (&raw mut f).cast(), 4).map_or(u32::MAX, |()| f)
+        };
+        let v = json!({
+            "integrity": rid, "appContainer": container == 1, "restricted": restricted == 1, "inJob": in_job.as_bool(),
+            "noChildren": policy(ProcessChildProcessPolicy) & 1, "noDynamicCode": policy(ProcessDynamicCodePolicy) & 1,
+            "noExtensionPoints": policy(ProcessExtensionPointDisablePolicy) & 1,
+            "microsoftSignedOnly": policy(ProcessSignaturePolicy) & 1,
+        });
+        let _ = CloseHandle(t);
+        let _ = CloseHandle(p);
+        v
+    }
+}
+
+/// The real locked program (`archmarshal --locked guest`, as Archmarshal starts it for the share server) runs under the
+/// locks the probe above found holding: the same start_as, and Windows reports them on it.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs ARCHMARSHAL_EXE"]
+fn the_real_guest_program_runs_locked() {
+    task::run(async {
+        let exe = std::env::var("ARCHMARSHAL_EXE").expect("ARCHMARSHAL_EXE: a built archmarshal.exe");
+        TEST_EXE.set(Some(exe.into()));
+        let p = start_locked(Program::Guest, LockOpts { memory: 512 }).await.unwrap();
+        sleep(300).await;
+        assert!(p.running(), "it runs, waiting on its pipes");
+        let v = locks_of(p.pid);
+        eprintln!("guest: {v}");
+        let want = json!({
+            "integrity": 0x1000, "appContainer": true, "restricted": true, "inJob": true, "noChildren": 1,
+            "noDynamicCode": 1, "noExtensionPoints": 1, "microsoftSignedOnly": 1,
+        });
+        assert_eq!(v, want);
+        assert_eq!(locks_of(std::process::id())["integrity"], 0x2000, "and Archmarshal itself not (medium)");
+        p.kill();
+        p.ended().await;
+    });
+}

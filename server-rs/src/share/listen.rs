@@ -1,6 +1,7 @@
 // The share server's HTTP itself, in the front's process: each connection Archmarshal hands over (over the pipes:
 // wire/), with what holds for every answer and the limits on connections. What it answers is guest/'s. (Archmarshal
 // listens on 127.0.0.1 only and passes the bytes on: front.rs.)
+use super::guest::checks::read_rest;
 use super::guest::handle::handle_share_request;
 use super::guest::link::Link;
 use super::guest::send::Ctx;
@@ -118,9 +119,16 @@ async fn respond(
                         c2.cut.abort("long");
                     }
                 });
-                let (gone, conn2, client2) = (req.gone.clone(), conn.clone(), client.clone());
+                let (gone, conn2, client2, req2) = (req.gone.clone(), conn.clone(), client.clone(), req.clone());
                 go(async move {
                     gone.wait().await;
+                    // (Answered before its body was all here, a refusal: a second to read the answer — what still
+                    // comes meanwhile is read and dropped, as Node does —, then the connection is cut. It counts as
+                    // theirs until then.)
+                    if has_body && !read_rest(&req2).await {
+                        conn2.cut.abort("refused");
+                    }
+                    drop(req2);
                     conn2.busy.set(conn2.busy.get() - 1);
                     conn2.moved.set(js::now());
                     one_less(&client2);

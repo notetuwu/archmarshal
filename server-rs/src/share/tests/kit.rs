@@ -132,6 +132,11 @@ impl Kit {
         let json = serde_json::from_str(&text).unwrap_or(Value::Null);
         Got { status, text, bytes, json, headers }
     }
+    /// A GET's text, or None when nothing answers (a front falling over).
+    pub async fn try_text(&self, url: &str, cookie_: &str) -> Option<String> {
+        let r = self.http.get(format!("http://127.0.0.1:{}{url}", self.port)).header("cookie", cookie_);
+        r.send().await.ok()?.text().await.ok()
+    }
     pub async fn get(&self, url: &str, cookie_: &str) -> Got {
         self.call("GET", url, cookie(cookie_)).await
     }

@@ -13,7 +13,7 @@ fn ovr(rel: &str, email: &str, role: &str) {
 }
 
 #[test]
-#[ignore = "needs drive, and ARCHMARSHAL_EXE"]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn a_guest_through_the_real_processes() {
     task::run(async {
         let k = Kit::start(true).await;
@@ -60,7 +60,7 @@ fn a_guest_through_the_real_processes() {
 }
 
 #[test]
-#[ignore = "needs drive, and ARCHMARSHAL_EXE"]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn the_front_falls_over_and_is_back_on_the_same_port_a_half_upload_leaving_nothing() {
     task::run(async {
         let k = Kit::start(true).await;
@@ -83,7 +83,7 @@ fn the_front_falls_over_and_is_back_on_the_same_port_a_half_upload_leaving_nothi
         crate::share::front::front_now().unwrap().kill();
         let mut back = false;
         for _ in 0..300 {
-            if k.get(&g.at("file", "a.txt"), &g.cookie).await.text == "a" {
+            if k.try_text(&g.at("file", "a.txt"), &g.cookie).await.as_deref() == Some("a") {
                 back = true;
                 break;
             }
@@ -97,7 +97,7 @@ fn the_front_falls_over_and_is_back_on_the_same_port_a_half_upload_leaving_nothi
 }
 
 #[test]
-#[ignore = "needs drive, and ARCHMARSHAL_EXE"]
+#[ignore = "needs ARCHMARSHAL_EXE"]
 fn another_folder_shared_while_a_download_runs_is_read_at_once_and_the_download_goes_on() {
     task::run(async {
         let k = Kit::start(true).await;

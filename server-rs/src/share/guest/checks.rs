@@ -54,3 +54,18 @@ pub async fn read_json(req: &Req, max: usize) -> Res<Value> {
         .map_err(|e| if e.message == "Too large" { no(400, "That's too much to ask with.") } else { e })?;
     Ok(serde_json::from_slice(&b).unwrap_or_else(|_| json!({})))
 }
+/// What's left of the body read and dropped, for at most a second: whether it all came (listen.rs, a request answered
+/// before its body was all here).
+pub async fn read_rest(req: &Req) -> bool {
+    let mut rest = req.stream();
+    let all = async {
+        loop {
+            match futures_util::StreamExt::next(&mut rest).await {
+                Some(Ok(_)) => {}
+                Some(Err(_)) => break false,
+                None => break true,
+            }
+        }
+    };
+    matches!(tokio::time::timeout(std::time::Duration::from_secs(1), all).await, Ok(true))
+}

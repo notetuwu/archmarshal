@@ -137,9 +137,11 @@ fn the_guests_drive() {
 
         // Serves the owner's look and no file outside the built page.
         crate::share::page::set_theme_source(Rc::new(|| {
-            super::kit::theme_with(
-                json!({ "scheme": "dark", "brand": "Lena's", "tagline": "t", "wallpaper": { "dark": "/api/wallpaper/dark.png", "light": "" } }),
-            )
+            let mut t = crate::shared::theme::Theme::default();
+            t.scheme = crate::shared::protocol::Scheme::Dark;
+            (t.brand, t.tagline) = ("Lena's".into(), "t".into());
+            t.wallpaper.dark = "/api/wallpaper/dark.png".into();
+            Some(t)
         }));
         let out = k.get("/api/theme", "").await.json["theme"].clone();
         let inside = k.get("/api/theme", &c).await.json["theme"].clone();

@@ -9222,11 +9222,14 @@ dialog.dialog.pj-changes {
   max-height: none;
   overflow: visible;
 }
+/* (With a background picture the sidebar is see-through, so the headers that stay while the list scrolls under them
+ * blur what passes behind, as the kit's floating parts do: the rows don't show through sharp.) */
 .side-scroll .nav.group {
   position: sticky;
   top: 0;
   z-index: 1;
   background: var(--sidebar);
+  backdrop-filter: var(--glass, none);
 }
 .shell.narrow .side-scroll {
   display: none;

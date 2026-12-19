@@ -15,6 +15,9 @@
 // Archmarshal's own tools (own/tools: its projects) are listed for every code chat too, and asked of the person in
 // the step of their call when they change something.
 //
+// A model on this computer is asked through here too (pass.rs: /mcp/<token>/model/…), so its old thinking can be left
+// out of what it reads again at every step.
+//
 // The parts: tokens.rs (a token per run), tools.rs, browser_tools.rs and more_tools.rs (what's listed), call.rs and own_calls.rs
 // (what a call does), handle.rs (the JSON-RPC line), common.rs (what they share).
 mod browser_tools;
@@ -23,6 +26,7 @@ mod common;
 mod handle;
 mod more_tools;
 mod own_calls;
+mod pass;
 #[cfg(test)]
 mod tests;
 mod tokens;

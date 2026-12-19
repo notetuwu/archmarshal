@@ -50,9 +50,19 @@ pub async fn brief(shown: &Shown, a: &Value, stop: &Signal) -> Res<String> {
 }
 
 impl Shown {
+    /// What unbriefed() found before the call that just ended, to be said now.
+    pub fn brief_now(&self) -> Option<String> {
+        self.s.borrow_mut().late.take()
+    }
     /// Before a call: the first big new file that a person will see starts something new. Without a brief that was
-    /// looked at it's refused, once, with what to do first; and once more without a list of its parts.
+    /// looked at, the model is told once (after the call: brief_now) what comes first; and once without a list of
+    /// its parts. The answer: what it will be told.
     pub fn unbriefed(&self, tool: &str, input: &Value) -> Option<String> {
+        let say = self.unbriefed_words(tool, input);
+        self.s.borrow_mut().late = say.clone();
+        say
+    }
+    fn unbriefed_words(&self, tool: &str, input: &Value) -> Option<String> {
         let file = input["file_path"].as_str().unwrap_or("");
         let big = input["content"].as_str().is_some_and(|c| c.lines().count() >= BUILT);
         if tool != "Write" || !big || self.found.is_none() || std::path::Path::new(file).exists() {
@@ -60,16 +70,13 @@ impl Shown {
         }
         sort_of(file, &self.folder)?;
         let mut s = self.s.borrow_mut();
-        if s.made >= BUILT {
-            return None;
-        }
         // (Briefed, and no list of its parts yet: a build without one is written in one go and then only polished.)
         if s.briefed && !s.listed && !std::mem::replace(&mut s.list_asked, true) {
-            return Some("Not written yet: first put the parts on your to-do list (TodoWrite), one item each: the base that runs, then every part your brief and the master named, in the order to build them, and at the end using it as the user would and browser_review. Then write the base, look at it, and build the parts one at a time, marking each done when you have seen it work.".into());
+            return Some("(From the app, not from the user.) That file is written. Before the next one, put the parts on your to-do list (TodoWrite), one item each: the base that runs, then every part your brief and the master named, in the order to build them, and at the end using it as the user would and browser_review. Then get the base running, look at it, and build the parts one at a time, marking each done when you have seen it work.".into());
         }
-        if s.briefed || std::mem::replace(&mut s.brief_asked, true) {
+        if s.briefed || s.made >= BUILT || std::mem::replace(&mut s.brief_asked, true) {
             return None;
         }
-        Some("Not written yet: this starts something new, and its brief comes first. Write the brief (who uses it and where, the main thing they do, what they'd miss on the second day, what makes it feel finished, what you leave out), call build_brief with it, put what comes back on your to-do list (TodoWrite), then build: a base that runs first, in several files rather than one huge one.".into())
+        Some("(From the app, not from the user.) That file is written, but it starts something new, and its brief should have come first. Before you write more: write the brief (who uses it and where, the main thing they do, what they'd miss on the second day, what makes it feel finished, what you leave out), call build_brief with it, and put what comes back on your to-do list (TodoWrite). Then set right in this file what the brief changes, get it running, and build the rest one part at a time.".into())
     }
 }

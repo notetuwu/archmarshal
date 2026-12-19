@@ -21,6 +21,10 @@ pub async fn handle_mcp(req: &Rc<Req>) -> Handled {
     let Some(rest) = req.path().strip_prefix("/mcp/") else { return Ok(None) };
     let token = rest.split('/').next().unwrap_or("");
     let Some(t) = TOKENS.with_borrow(|all| all.get(token).cloned()) else { return Ok(None) };
+    // (What the harness asks a model on this computer: passed on to its server, pass.rs.)
+    if let Some(rest) = rest.strip_prefix(token).and_then(|r| r.strip_prefix("/model/")) {
+        return super::pass::pass(&t, req, rest).await;
+    }
     // (No stream of the server's own, and no session to end.)
     match req.method() {
         "GET" => return Ok(Some(whole(405, &[("allow", "POST")], ""))),

@@ -23,6 +23,8 @@ pub struct Token {
     pub research: RefCell<Option<AskWeb>>,
     /// The person's message, when the run's model is on this computer: it's given fewer tools (more_tools.rs).
     pub lean: Option<String>,
+    /// Where that model's server is: the harness asks it through here (pass.rs).
+    pub model_at: Option<String>,
 }
 
 /// A tool's answer that says it couldn't (the model reads it and goes on).

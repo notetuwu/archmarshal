@@ -45,6 +45,7 @@ fn the_line() {
             apart: None,
             research: RefCell::new(None),
             lean: None,
+            model_at: None,
         });
         TOKENS.with_borrow_mut(|all| all.insert("tok".into(), t));
         let at = format!("{url}/mcp/tok");
@@ -88,6 +89,7 @@ fn a_call_as_a_stream() {
             apart: None,
             research: RefCell::new(None),
             lean: None,
+            model_at: None,
         });
         TOKENS.with_borrow_mut(|all| all.insert("tok2".into(), t));
         let call =
@@ -119,4 +121,47 @@ fn own_tools_for_a_local_model() {
     assert!(names("switch the model to the bigger one").contains(&"model_switch".to_string()));
     assert!(names("open the settings for voice").iter().any(|n| n == "go_to"));
     assert!(names("run the tests").iter().all(|n| n.starts_with("tests_")));
+}
+
+/// The thinking of long ago is left out of what a model on this computer is asked: whole messages from the start, a
+/// step at a time, so the beginning reads the same for a long while; the latest stays.
+#[test]
+fn old_thinking_is_left_out() {
+    let said = |n: usize| json!({ "role": "assistant", "content": [{ "type": "thinking", "thinking": "x".repeat(n) }, { "type": "text", "text": "ok" }] });
+    let kept = |b: &Value| -> Vec<usize> {
+        let all = b["messages"].as_array().unwrap().iter();
+        all.map(|m| m["content"].as_array().map_or(0, |c| c.iter().filter(|x| x["type"] == "thinking").count()))
+            .collect()
+    };
+    let user = json!({ "role": "user", "content": "go" });
+    // (Little of it: all stays.)
+    let mut few = json!({ "messages": [user, said(30_000), said(30_000), said(30_000)] });
+    assert_eq!(super::pass::lighten(&mut few), 0);
+    // (More: the earliest go, never more than the step; a long one that would overshoot it stays.)
+    let mut more = json!({ "messages": [user, said(30_000), said(30_000), said(30_000), said(30_000)] });
+    assert_eq!(super::pass::lighten(&mut more), 30_000);
+    assert_eq!(kept(&more), [0, 0, 1, 1, 1]);
+    let mut plan = json!({ "messages": [user, said(30_000), said(78_000), said(20_000)] });
+    assert_eq!(super::pass::lighten(&mut plan), 30_000);
+    assert_eq!(kept(&plan), [0, 0, 1, 1]);
+    // (The same messages go while the conversation grows a little: what stands before is the same.)
+    let mut grown = json!({ "messages": [user, said(30_000), said(30_000), said(30_000), said(30_000), said(20_000)] });
+    assert_eq!(super::pass::lighten(&mut grown), 30_000);
+    assert_eq!(more["messages"][1], grown["messages"][1]);
+    assert_eq!(more["messages"][1]["content"], json!([{ "type": "text", "text": "ok" }]));
+}
+
+/// The same for old pictures of the page: the earliest go a step at a time, with a word in their place.
+#[test]
+fn old_pictures_are_left_out() {
+    let shot =
+        || json!({ "role": "user", "content": [{ "type": "text", "text": "a" }, { "type": "image", "source": {} }] });
+    let count = |b: &Value| js::json(b).matches("\"image\"").count();
+    let mut few = json!({ "messages": (0..11).map(|_| shot()).collect::<Vec<_>>() });
+    assert_eq!(super::pass::fewer_pictures(&mut few), 0);
+    let mut many = json!({ "messages": (0..14).map(|_| shot()).collect::<Vec<_>>() });
+    assert_eq!(super::pass::fewer_pictures(&mut many), 6);
+    assert_eq!(count(&many), 8);
+    assert!(js::text(&many["messages"][0]["content"][1]["text"]).contains("isn't kept"));
+    assert_eq!(many["messages"][6]["content"][1]["type"], "image");
 }

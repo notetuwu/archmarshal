@@ -93,9 +93,12 @@ pub fn hook(t: &Rc<Turn>, ev: &Value) {
         }
         w.showing(shown.pending());
     }
-    // (Something new is begun without a brief: first that.)
-    let brief = t.shown.as_ref().filter(|_| event == "PreToolUse" && !settled);
-    let brief = brief.and_then(|s| s.unbriefed(&tool, &i["tool_input"]));
+    // (Something new is begun without a brief or a list of its parts: said once its file is written. Refusing the
+    // file threw away the minutes it took to write, and it stayed in the conversation all the same.)
+    if let Some(s) = t.shown.as_ref().filter(|_| event == "PreToolUse" && !settled) {
+        s.unbriefed(&tool, &i["tool_input"]);
+    }
+    let brief = t.shown.as_ref().filter(|_| event == "PostToolUse" && !settled).and_then(|s| s.brief_now());
     // (Many steps into something new: to wrap up. One call a message for a while: to queue them.)
     let ended = matches!(event.as_str(), "PostToolUse" | "PostToolUseFailure");
     if let Some(s) = t.shown.as_ref().filter(|_| event == "PreToolUse") {
@@ -103,9 +106,8 @@ pub fn hook(t: &Rc<Turn>, ev: &Value) {
     }
     let queue = t.shown.as_ref().filter(|_| ended).and_then(|s| s.call_ended());
     let wrap = t.shown.as_ref().filter(|_| event == "PostToolUse" && !settled).and_then(|s| s.wrap_up());
-    let wrap = wrap.or(queue.filter(|_| !settled));
+    let wrap = brief.or(wrap).or(queue.filter(|_| !settled));
     let told = match (&t.watch, event.as_str()) {
-        _ if brief.is_some() => None,
         (Some(w), "PreToolUse") if !settled => w.before(&tool, &i["tool_input"], Some(&who)),
         (Some(w), "PostToolUse" | "PostToolUseFailure") if !settled => {
             w.after(&tool, &i["tool_input"], event == "PostToolUseFailure", Some(&who))
@@ -117,7 +119,6 @@ pub fn hook(t: &Rc<Turn>, ev: &Value) {
         .then(|| plan_look(t, &tool, &i["tool_input"]));
     let decide = |decision: &str, reason: &str| json!({ "hookSpecificOutput": { "hookEventName": event, "permissionDecision": decision, "permissionDecisionReason": reason } });
     let answer = match (&told, &look) {
-        _ if brief.is_some() => decide("deny", brief.as_deref().unwrap_or("")),
         (Some(n), _) if event == "PreToolUse" && n.deny => decide("deny", &n.say),
         (_, Some(Some(no))) => decide("deny", no),
         (_, Some(None)) => decide("allow", "Plan mode: it only reads."),

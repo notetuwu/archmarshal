@@ -24,7 +24,7 @@ pub struct Launched {
 /// Starts the harness. `on_picture`: a picture the chat's browser took, for a model that isn't given it with the
 /// tool's answer. An error: it couldn't be started.
 pub fn launch(r: &CodeRun, bin: &str, resume: Option<&str>, on_picture: Rc<dyn Fn(NamedPicture)>) -> Res<Launched> {
-    let (env, model_args) = point_at(&r.found);
+    let (mut env, model_args) = point_at(&r.found);
     let how = how_of(&r.found.provider).ok_or_else(|| fail!("This model can't drive Claude Code."))?;
     let first = matches!(how, How::Plan | How::Anthropic);
     let local = matches!(how, How::Strata | How::Ollama);
@@ -39,7 +39,13 @@ pub fn launch(r: &CodeRun, bin: &str, resume: Option<&str>, on_picture: Rc<dyn F
     // queued just before the tool answers so that it arrives with the answer.)
     let chat = r.chat.borrow();
     let lean = (local && chat.r#loop.is_none()).then(|| r.text.clone());
-    let mcp = mcp_for(&chat.id, r.research.clone(), if first { None } else { Some(on_picture) }, lean);
+    // (A model on this computer is asked through Archmarshal, which leaves its thinking of long ago out: mcp/pass.rs.)
+    let model_at = env.get("ANTHROPIC_BASE_URL").filter(|_| local).cloned();
+    let apart = if first { None } else { Some(on_picture) };
+    let mcp = mcp_for(&chat.id, r.research.clone(), apart, lean, model_at.clone());
+    if let (Some(m), Some(_)) = (&mcp, &model_at) {
+        env.insert("ANTHROPIC_BASE_URL".into(), format!("{}/model", m.url));
+    }
     // A project's other folders are the harness's too, and what's kept from the model is refused by its own rules.
     let scope = scope_of(&chat, &r.folder);
     let deny = deny_settings(&scope);

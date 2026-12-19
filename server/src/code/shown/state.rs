@@ -50,6 +50,8 @@ pub(super) struct Inner {
     pub(super) open: Vec<String>,
     pub(super) listed: bool,
     pub(super) list_asked: bool,
+    /// What it's told after the call under way (brief.rs).
+    pub(super) late: Option<String>,
     pub(super) hinted: bool,
     /// Its brief was looked at (brief.rs).
     pub(super) briefed: bool,

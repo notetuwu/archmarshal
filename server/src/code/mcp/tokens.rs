@@ -25,6 +25,7 @@ pub fn mcp_for(
     research: Option<AskWeb>,
     apart: Option<Rc<dyn Fn(NamedPicture)>>,
     lean: Option<String>,
+    model_at: Option<String>,
 ) -> Option<McpAddress> {
     crate::store::read_chat(chat_id)?;
     let port = crate::share::api_port();
@@ -33,7 +34,7 @@ pub fn mcp_for(
     }
     let token: String = js::random(24).iter().map(|b| format!("{b:02x}")).collect();
     let research = RefCell::new(research);
-    let t = Rc::new(Token { chat_id: chat_id.into(), stop: Signal::new(), apart, research, lean });
+    let t = Rc::new(Token { chat_id: chat_id.into(), stop: Signal::new(), apart, research, lean, model_at });
     TOKENS.with_borrow_mut(|all| all.insert(token.clone(), t.clone()));
     Some(McpAddress {
         url: format!("http://127.0.0.1:{port}/mcp/{token}"),

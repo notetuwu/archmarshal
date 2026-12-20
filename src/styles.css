@@ -10894,9 +10894,13 @@ button.cs-thumb.loop-stepshot img {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-top: 1px solid var(--line);
-  /* (No surface of its own: the drawer sits on the page's ground like the chat does, so the picture behind the
-     portal shows through it as it does everywhere else, instead of a dark block over it.) */
+  border-top: 1px solid var(--line-strong);
+  /* (A band of its own over the page, as what floats over it is: with a picture behind, the picture is frosted
+     (--glass) and the drawer keeps a faint tint of the field's quiet ground, so it reads as a layer under the page
+     instead of blending into it; without a picture the tint and the edge do the same. The terminal's own background
+     stays left out, so this ground is what shows through the text.) */
+  background: color-mix(in srgb, var(--field) 70%, transparent);
+  backdrop-filter: var(--glass, none);
 }
 .term-drawer.closed {
   display: none;

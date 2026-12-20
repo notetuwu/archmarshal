@@ -28,6 +28,10 @@ pub(super) const AFTER_CHANGE: u32 = 6;
 /// The same while it has to show its change on the page (code/shown): opening it and clicking there takes its calls.
 pub(super) const WHILE_SHOWING: u32 = 30;
 /// Nudges before it's told to answer without more tools; calls refused after that before the turn is stopped.
+/// A nudge is forgotten once this many calls went by without another: three of them spread over two hundred calls
+/// aren't going round in circles. (Seen on 2026-12-20: a turn of 226 calls on six faults, told three times to read
+/// what it had found, was ended by two searches in a folder that wasn't there.)
+pub(super) const FORGOTTEN: u32 = 30;
 pub(super) const NUDGES: u32 = 3;
 pub(super) const REFUSED: u32 = 2;
 
@@ -46,6 +50,10 @@ pub(super) struct Inner {
     pub(super) by: HashMap<String, State>,
     pub(super) nudges: u32,
     pub(super) refused: u32,
+    /// Calls so far; the nudges there were when one was last given or forgotten, and at which call that was.
+    pub(super) calls: u32,
+    pub(super) counted: u32,
+    pub(super) nudged_at: u32,
     /// A change is still to be shown on the page; and there was one this turn (a second look is no detour either).
     pub(super) showing: bool,
     pub(super) showed: bool,
@@ -53,6 +61,16 @@ pub(super) struct Inner {
     pub(super) held: HashSet<Detour>,
 }
 impl Inner {
+    /// A call went by: a nudge of long ago is forgotten.
+    pub(super) fn passes(&mut self) {
+        self.calls += 1;
+        if self.nudges != self.counted {
+            (self.counted, self.nudged_at) = (self.nudges, self.calls);
+        } else if self.nudges > 0 && self.calls - self.nudged_at >= FORGOTTEN {
+            self.nudges -= 1;
+            (self.counted, self.nudged_at) = (self.nudges, self.calls);
+        }
+    }
     /// A nudge given: counted, and past the last one it's told to stop using tools.
     pub(super) fn nudge(&mut self, n: Nudge) -> Nudge {
         self.nudges += 1;

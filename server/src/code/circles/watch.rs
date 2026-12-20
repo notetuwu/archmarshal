@@ -77,6 +77,7 @@ impl Circles {
         let kind = kind_of(tool, input);
         let mut guard = self.inner.borrow_mut();
         let i = &mut *guard;
+        i.passes();
         let nudges = i.nudges;
         let most = if i.showing { WHILE_SHOWING } else { AFTER_CHANGE };
         let s = i.by.entry(who.to_string()).or_default();
@@ -112,8 +113,11 @@ impl Circles {
             s.failed = if s.failed_tool == what { s.failed + 1 } else { 1 };
             s.failed_tool = what;
             // (And the same tool or program failing again with other calls between: browser_open, a look, browser_open.)
+            // (Not a file that isn't there or a search in a folder that isn't: in a long turn a few of those are only
+            // wrong guesses, and reading and searching do work here.)
             let head = head_of(tool, input);
-            let n = s.fails.get(&head).copied().unwrap_or(0) + 1;
+            let look = matches!(kind, Kind::Read | Kind::Search);
+            let n = if look { 0 } else { s.fails.get(&head).copied().unwrap_or(0) + 1 };
             s.fails.insert(head.clone(), n);
             let name = if shell {
                 format!("\"{}\"", head.split('\n').nth(1).unwrap_or(""))

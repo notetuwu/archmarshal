@@ -163,3 +163,27 @@ fn calls_read() {
     assert_eq!(detour_of("Bash", &json!({ "command": "npx vite" })), Some(Detour::Serve));
     assert_eq!(detour_of("Bash", &json!({ "command": "yarn" })), Some(Detour::Install));
 }
+
+/// A long turn: nudges of long ago are forgotten, and a file or folder that isn't there is only a wrong guess. (Seen
+/// on 2026-12-20: 226 calls on six faults, ended by two searches in a folder that wasn't there.)
+#[test]
+fn a_long_turn_isnt_ended_for_little() {
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let grep =
+        |n: usize, fails: bool, note| -> Call { ("Grep", json!({ "pattern": leak(format!("p{n}")) }), fails, note) };
+    let read =
+        |n: usize, fails: bool| -> Call { ("Read", json!({ "file_path": leak(format!("f{n}.ts")) }), fails, None) };
+    let mut calls = vec![];
+    for round in 0..3 {
+        calls.extend((0..5).map(|n| grep(round * 10 + n, false, None)));
+        calls.push(grep(round * 10 + 5, false, Some("6 searches in a row")));
+        calls.extend((0..31).map(|n| read(round * 100 + n, false)));
+    }
+    // (Three files that aren't there, with other calls between: no word. Two failed searches in a row: to look first,
+    // not to stop.)
+    for n in 0..3 {
+        calls.extend([read(900 + n, true), read(950 + n, false)]);
+    }
+    calls.extend([grep(990, true, None), grep(991, true, Some("Failed twice in a row"))]);
+    assert_eq!(run("long", "fix these six things", calls, true), 0);
+}

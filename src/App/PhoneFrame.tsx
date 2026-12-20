@@ -1,5 +1,6 @@
 // A phone: its own page (phone/Phone.tsx), with the same chat, Mail and Settings as the frame on a computer.
-import type { SettingsView } from "../../shared/types";
+import { useEffect, useState } from "react";
+import type { Chat, SettingsView } from "../../shared/types";
 import { api } from "../api";
 import { PhoneShell } from "../phone/Phone";
 import { Projects } from "../projects/runs";
@@ -11,6 +12,26 @@ import type { Frame } from "./useFrame";
 
 export function PhoneFrame({ f, settings }: { f: Frame; settings: SettingsView }) {
   const { mail, phoneTab, projects } = f;
+  // (The circle in the top bar shows the model this chat is answered by — the one its last answer says — not the one
+  // picked for new chats: a chat keeps its own model.)
+  const [own, setOwn] = useState<string | undefined>();
+  useEffect(() => {
+    const id = f.chat.chatId;
+    if (!id) {
+      setOwn(undefined);
+      return;
+    }
+    let over = false;
+    api<Chat>(`/api/chats/${id}`)
+      .then((c) => {
+        if (!over) setOwn(c.messages.filter((m) => m.model).pop()?.model);
+      })
+      .catch(() => {});
+    return () => {
+      over = true;
+    };
+  }, [f.chat.chatId]);
+  const shown = f.models.models.find((m) => m.id === (own || f.activeModel));
   return (
     <Projects.Provider value={projects.pj}>
       <Wall theme={settings.theme} />
@@ -36,7 +57,7 @@ export function PhoneFrame({ f, settings }: { f: Frame; settings: SettingsView }
         }}
         chat={<MainChat f={f} settings={settings} hidden={false} />}
         overlay={<SettingsDialog f={f} settings={settings} />}
-        model={f.models.models.find((m) => m.id === f.activeModel)}
+        model={shown}
         ring={f.ring}
         hasMail={mail.hasMail}
         mailUnread={mail.mailUnread}

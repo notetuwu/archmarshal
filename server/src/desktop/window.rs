@@ -89,11 +89,24 @@ pub fn open_window() {
 fn read_prefs() -> Option<Value> {
     serde_json::from_slice(&std::fs::read(prefs_file()).ok()?).ok()
 }
-fn mini_menu_off(prefs: &Value) -> bool {
-    prefs.pointer("/edge_quick_search/show_mini_menu") == Some(&Value::Bool(false))
+/// What of Edge's own is switched off in the window, by its group and name in the profile: the mini menu over selected
+/// text (copy and search, which popped up on every double-click), and Copilot's writing help (a blue dot beside the
+/// text box, with a microphone and a pencil). Edge draws both over the page, so no style of ours reaches them.
+const OFF: [(&str, &str); 2] = [("edge_quick_search", "show_mini_menu"), ("edge", "compose_inline_enabled")];
+
+fn all_off(prefs: &Value) -> bool {
+    OFF.iter().all(|(group, name)| prefs.get(group).and_then(|g| g.get(name)) == Some(&Value::Bool(false)))
 }
-/// The window's own profile, set before it starts: no mini menu over selected text (Edge's bar with copy and search,
-/// which popped up on every double-click). An Edge that runs keeps its own copy and writes over this one.
+/// Switches them off in a profile's settings, the others left as they are.
+fn switch_off(prefs: &mut Value) {
+    let Some(o) = prefs.as_object_mut() else { return };
+    for (group, name) in OFF {
+        let mut g = o.get(group).and_then(Value::as_object).cloned().unwrap_or_default();
+        g.insert(name.into(), false.into());
+        o.insert(group.into(), g.into());
+    }
+}
+/// The window's own profile, set before it starts (OFF). An Edge that runs keeps its own copy and writes over this one.
 fn window_prefs() {
     let file = prefs_file();
     // (One that's there but can't be read is left alone: written over, the profile's other settings would be lost.)
@@ -105,13 +118,10 @@ fn window_prefs() {
     } else {
         Value::Object(Default::default())
     };
-    if mini_menu_off(&prefs) {
+    if all_off(&prefs) {
         return;
     }
-    let Some(o) = prefs.as_object_mut() else { return };
-    let mut quick = o.get("edge_quick_search").and_then(Value::as_object).cloned().unwrap_or_default();
-    quick.insert("show_mini_menu".into(), false.into());
-    o.insert("edge_quick_search".into(), quick.into());
+    switch_off(&mut prefs);
     if let Some(d) = file.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -125,7 +135,7 @@ pub async fn renew_window() {
         return;
     }
     match read_prefs() {
-        Some(p) if !mini_menu_off(&p) => {}
+        Some(p) if !all_off(&p) => {}
         _ => return,
     }
     match crate::browser_open::try_close_own_window(&files::text(profile())).await {
@@ -150,4 +160,18 @@ pub async fn open_in_browser(url: &str) -> Res {
     c.process_group(0);
     c.spawn()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_off_and_keeps_the_rest() {
+        let mut p = serde_json::json!({ "edge": { "other": 1 }, "edge_quick_search": { "show_mini_menu": false } });
+        assert!(!all_off(&p), "a profile from before the blue dot was switched off is set again");
+        switch_off(&mut p);
+        assert!(all_off(&p));
+        assert_eq!(p["edge"]["other"], 1);
+    }
 }

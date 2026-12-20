@@ -11,6 +11,8 @@ export function useFolderSwitch({
   texts,
   now,
   ed,
+  setEditors,
+  editorsP,
   diffSeen,
   folder,
   want,
@@ -44,7 +46,12 @@ export function useFolderSwitch({
 
   // ---- Another folder: everything starts over, with the tabs it had last time ----
   useEffect(() => {
+    // (The editor goes away with the folder: its views are destroyed and made again when a file opens, and a view
+    // left on a hidden, sizeless holder would leave the place it draws in blank — the page seems locked.)
     for (const k of Object.keys(now.current.docs)) ed.current?.drop(k);
+    setEditors(null);
+    editorsP.current = null;
+    ed.current = null;
     texts.current.clear();
     diffSeen.current.clear();
     want.current = null;

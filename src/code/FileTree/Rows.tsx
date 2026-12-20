@@ -68,7 +68,7 @@ export function TopNotes({ tree, making }: { tree: Tree; making: Making | null }
       )}
       {!top?.entries && !top?.error && (
         <div className="cs-note">
-          <LoaderCircle className="spin" />
+          <LoaderCircle className="cs-ico spin" />
           <span>{t("fileTree.loading")}</span>
         </div>
       )}

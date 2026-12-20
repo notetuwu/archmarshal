@@ -15,14 +15,14 @@ export const atPassword = (t: XTerm) => {
 };
 
 /** The look from the theme's variables, so the terminal follows the theme (and its size follows the settings). The
- *  solid variables, not --panel: xterm can't parse the color-mix a wallpaper makes the surface, and a terminal wants
- *  a whole background under its text whatever the picture behind the portal is doing. */
+ *  background is left out on purpose: the drawer's own ground shows through, so a terminal doesn't bring its own
+ *  panel (or a black bar where the lines don't reach) under the page's. */
 export function themeFromVars(): ITheme {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string, or: string) => css.getPropertyValue(name).trim() || or;
   const panel = v("--panel-solid", "") || v("--panel", "#1e1e23");
   return {
-    background: panel,
+    background: "transparent",
     foreground: v("--ink", "#e8e6e1"),
     cursor: v("--accent", "#7aa2f7"),
     cursorAccent: panel,

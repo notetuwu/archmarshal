@@ -85,15 +85,26 @@ export function useChatEffects(c: C1, late: Late) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [fitBox]);
-  // The log follows the answer as it grows, unless they scrolled up to read.
-  useLayoutEffect(() => {
-    const el = log.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
-  /** Keeps the end in sight as an answer grows by itself (drawn as it's said), when the person was at the end. */
+  /** Jumps the log to its end, marking the jump as the log's own (so onScroll doesn't read it as their scrolling up).
+   *  (content-visibility on the messages above can still change scrollHeight after the jump, so it's kept at the end
+   *  over the next frames.) */
   const toEnd = useCallback(() => {
     const el = log.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stick.current) return;
+    el.scrollTop = el.scrollHeight;
+    el.dataset.archSelf = String(el.scrollTop);
+    let n = 4;
+    const hold = () => {
+      if (!stick.current || --n < 0) return;
+      el.scrollTop = el.scrollHeight;
+      el.dataset.archSelf = String(el.scrollTop);
+      requestAnimationFrame(hold);
+    };
+    requestAnimationFrame(hold);
   }, []);
+  // The log follows the answer as it grows, unless they scrolled up to read.
+  useLayoutEffect(() => {
+    if (log.current) toEnd();
+  }, [messages, toEnd]);
   return { inSightNow, said, toolsOnce, fitBox, toEnd };
 }

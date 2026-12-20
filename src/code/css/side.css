@@ -97,6 +97,10 @@
   color: var(--accent);
   font-size: 13px;
 }
+.cs-working > .lucide {
+  width: 14px;
+  height: 14px;
+}
 /* While the harness works, a light runs along the strip's foot. */
 .cs.busy .cs-side-strip::after {
   content: "";

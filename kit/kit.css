@@ -81,6 +81,9 @@ body {
   color: var(--ink);
   font: var(--font-size)/1.5 var(--font);
   -webkit-font-smoothing: antialiased;
+  /* (iOS Safari rescales the text when the screen turns; the page lays itself out for its size, so it keeps its own.) */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 a {
   color: var(--accent);

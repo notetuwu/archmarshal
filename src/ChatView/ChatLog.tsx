@@ -41,7 +41,10 @@ export function ChatLog({ c }: { c: ChatCtx }) {
             ref={log}
             onScroll={(e) => {
               const el = e.currentTarget;
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+              // (What the log itself does — jumping to the end as an answer grows — doesn't count as their scrolling.)
+              const self = Number(el.dataset.archSelf);
+              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 || el.scrollTop === self;
+              el.dataset.archSelf = "";
             }}
           >
             <div className="chat-col">

@@ -50,6 +50,9 @@ pub(super) struct Inner {
     pub(super) open: Vec<String>,
     pub(super) listed: bool,
     pub(super) list_asked: bool,
+    /// Edits since the list was last written, and how often it was told to update it (ticked.rs).
+    pub(super) edits: u32,
+    pub(super) pokes: u32,
     /// What it's told after the call under way (brief.rs).
     pub(super) late: Option<String>,
     pub(super) hinted: bool,
@@ -126,7 +129,7 @@ impl Shown {
             let all = input["todos"].as_array().cloned().unwrap_or_default();
             let open = all.iter().filter(|t| t["status"] != "completed");
             s.open = open.map(|t| t["content"].as_str().unwrap_or("").to_string()).collect();
-            s.listed = true;
+            (s.listed, s.edits) = (true, 0);
         } else if tool == "mcp__archmarshal__browser_open" {
             (s.opened, s.tried) = (true, true);
         } else if input["run_in_background"] == Value::Bool(true) {
@@ -144,6 +147,7 @@ impl Shown {
             read(file).replacen(&text(&input["new_string"]), &text(&input["old_string"]), 1)
         };
         let mut s = self.s.borrow_mut();
+        s.edits += 1;
         (s.opened, s.confirmed, s.since, s.looked) = (false, false, 0, false);
         s.looks.clear();
         // (The last one changed stands last; its first text stays.)

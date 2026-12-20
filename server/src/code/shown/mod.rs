@@ -11,7 +11,8 @@
 // The parts: state.rs (what a turn's watcher keeps, and what it hears of the calls), files.rs (which files can be
 // seen on a page), words.rs (the words and styles a change brought), claim.rs (whether a claim is about the change),
 // confirm.rs (the tool), gate.rs (sent back at the end of the turn), brief.rs, build.rs and review.rs (something
-// new that is made: its brief looked at by a master of the craft, the thing looked at and reviewed with fresh eyes).
+// new that is made: its brief looked at by a master of the craft, the thing looked at and reviewed with fresh eyes),
+// ticked.rs (the to-do list kept honest: ticks owed after edits without an update).
 mod brief;
 mod build;
 mod claim;
@@ -25,6 +26,7 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_new;
+mod ticked;
 mod words;
 
 pub use brief::{brief, brief_tool};

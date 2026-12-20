@@ -5317,6 +5317,10 @@ svg.cs-start-ico {
   height: 28px;
   color: var(--accent);
 }
+.cs-rail-busy > .lucide {
+  width: 15px;
+  height: 15px;
+}
 .cs.peek {
   padding-left: 44px;
 }
@@ -10890,8 +10894,9 @@ button.cs-thumb.loop-stepshot img {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--panel);
   border-top: 1px solid var(--line);
+  /* (No surface of its own: the drawer sits on the page's ground like the chat does, so the picture behind the
+     portal shows through it as it does everywhere else, instead of a dark block over it.) */
 }
 .term-drawer.closed {
   display: none;
@@ -11022,6 +11027,15 @@ button.cs-thumb.loop-stepshot img {
 }
 .term-holder .xterm {
   height: 100%;
+}
+/* (The terminal's own background is left out — the drawer's ground shows through; useTermSession.ts marks the holder
+   while one is open.) */
+.term-holder.term-see,
+.term-holder.term-see .xterm-viewport,
+.term-holder.term-see .xterm-scrollable-element,
+.term-holder.term-see .xterm-screen,
+.term-holder.term-see .xterm-rows {
+  background: transparent !important;
 }
 /* What the connection is doing, said over the terminal instead of leaving a blank pane. */
 .term-net {
@@ -12583,6 +12597,13 @@ button.hp-node:focus-visible {
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
+  /* (iOS Safari keeps a hidden element's backdrop-filter over what's under it: the bar slid away but its blur and
+     clicks stayed on the page's top — Mail's fields under it. Gone from the layout once it's hidden.) */
+  visibility: hidden;
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.85, 0.25, 1),
+    opacity 0.3s,
+    visibility 0s 0.3s;
 }
 .ph-body .chat-log,
 .ph-body .welcome,
@@ -15009,6 +15030,9 @@ dialog.dialog.dv-share {
   max-height: none;
   border-radius: 0;
   z-index: 9;
+  /* (iOS Safari leaves a band under the page, as it does for the chat's foot; the compose keeps its own room at the
+     bottom so the fields don't sit under it.) */
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .ph-count {
   margin-left: auto;

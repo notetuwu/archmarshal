@@ -105,8 +105,10 @@ pub fn hook(t: &Rc<Turn>, ev: &Value) {
         s.call_begins(&tool);
     }
     let queue = t.shown.as_ref().filter(|_| ended).and_then(|s| s.call_ended());
+    // (The list of its parts is kept honest: ticks owed after edits without an update — shown/ticked.rs.)
+    let tick = t.shown.as_ref().filter(|_| event == "PostToolUse" && !settled).and_then(|s| s.tick_now());
     let wrap = t.shown.as_ref().filter(|_| event == "PostToolUse" && !settled).and_then(|s| s.wrap_up());
-    let wrap = brief.or(wrap).or(queue.filter(|_| !settled));
+    let wrap = brief.or(tick).or(wrap).or(queue.filter(|_| !settled));
     let told = match (&t.watch, event.as_str()) {
         (Some(w), "PreToolUse") if !settled => w.before(&tool, &i["tool_input"], Some(&who)),
         (Some(w), "PostToolUse" | "PostToolUseFailure") if !settled => {

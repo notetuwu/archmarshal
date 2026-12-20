@@ -112,3 +112,68 @@ fn calls_one_by_one_are_queued() {
     }
     forget("queue", &s);
 }
+
+/// A list written once and never updated through edits: told to keep it honest, twice at most; updating it starts
+/// over. (A turn that builds is sent back with its open parts at the end instead.)
+#[test]
+fn the_list_is_kept_honest() {
+    let (_d, root) = folder(&[]);
+    let s = watch("ticked", &root, "fix these six bugs", None);
+    // (An edit that flips what index.html says, whichever way it says it now.)
+    let flip = || {
+        let at = format!("{root}/index.html");
+        let (from, to) = if std::fs::read_to_string(&at).unwrap().contains("Welcome") {
+            ("Welcome", "Hello")
+        } else {
+            ("Hello", "Welcome")
+        };
+        edit(&s, &root, "index.html", from, to);
+    };
+    let todo = |done: bool| json!({ "todos": [{ "content": "Fix one", "status": if done { "completed" } else { "pending" } }] });
+    // (No list yet: an edit counts for nothing.)
+    flip();
+    assert_eq!(s.tick_now(), None);
+    s.after("TodoWrite", &todo(false), &Value::Null);
+    // (Eight edits from the list: told. Writing the list counts the edits from there.)
+    for _ in 0..7 {
+        flip();
+    }
+    assert_eq!(s.tick_now(), None);
+    flip();
+    let said = s.tick_now().unwrap();
+    assert!(said.contains("to-do list") && said.contains("1 on it is still open"), "{said}");
+    // (Not again until eight more, and then once more at most.)
+    for _ in 0..7 {
+        flip();
+    }
+    assert_eq!(s.tick_now(), None);
+    flip();
+    assert!(s.tick_now().unwrap().contains("still open"));
+    for _ in 0..16 {
+        flip();
+    }
+    assert_eq!(s.tick_now(), None, "not a third time");
+    // (Updating it: the open parts are gone, and the edits count from there.)
+    s.after("TodoWrite", &todo(true), &Value::Null);
+    for _ in 0..20 {
+        flip();
+    }
+    assert_eq!(s.tick_now(), None);
+    forget("ticked", &s);
+    // (While building: the turn is sent back at its end with what's open; no poke in between.)
+    let s = watch("building", &root, "make me an app", None);
+    let text = "<p>line</p>\n".repeat(90);
+    std::fs::write(format!("{root}/app.html"), &text).unwrap();
+    s.after(
+        "Write",
+        &json!({ "file_path": format!("{root}/app.html"), "content": text }),
+        &json!({ "type": "create", "originalFile": null }),
+    );
+    s.after("TodoWrite", &todo(false), &Value::Null);
+    assert!(s.built());
+    for _ in 0..16 {
+        edit(&s, &root, "app.html", "<p>line</p>", "<p>lined</p>");
+    }
+    assert_eq!(s.tick_now(), None);
+    forget("building", &s);
+}

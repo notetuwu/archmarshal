@@ -88,6 +88,9 @@ export function useTermSession(id: string, holder: RefObject<HTMLDivElement | nu
       t.open(el);
       f.fit();
       size.current = { cols: t.cols, rows: t.rows };
+      // (xterm's own stylesheet paints the whole holder with the theme's background; left out, the drawer's ground
+      // shows through instead, and no band of its own is left under the lines.)
+      el.classList.add("term-see");
 
       wireKeys(t, live);
       wireLinks(t, el, setHint);
@@ -135,6 +138,7 @@ export function useTermSession(id: string, holder: RefObject<HTMLDivElement | nu
       term.current?.dispose();
       term.current = null;
       fit.current = null;
+      el.classList.remove("term-see");
     };
   }, [id]);
 

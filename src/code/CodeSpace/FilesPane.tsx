@@ -34,6 +34,7 @@ export function FilesPane({ c, folder }: { c: Core; folder: string }) {
     setIndexed,
     index,
     extras,
+    inMain,
     mainOpen,
     setMainOpen,
     changes,
@@ -49,7 +50,7 @@ export function FilesPane({ c, folder }: { c: Core; folder: string }) {
     <FileTree
       root={folder}
       tree={tree}
-      active={activeTab?.at || activeTab?.web ? null : active}
+      active={activeTab?.at || activeTab?.web ? null : active && inMain(active) ? active : null}
       live={live}
       git={gitMap}
       gitDirs={gitDirs}

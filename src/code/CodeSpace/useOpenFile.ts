@@ -30,6 +30,7 @@ export function useOpenFile({
         diff?: boolean;
         auto?: boolean;
         focus?: boolean;
+        ro?: boolean;
         at?: Tab["at"];
         web?: Tab["web"];
         group?: string;
@@ -60,7 +61,7 @@ export function useOpenFile({
         }
         if (ds[path]?.state === "error") loadDoc(had);
       } else {
-        const tab: Tab = { path, preview: !o.pin, diff: o.diff, at: o.at, web: o.web };
+        const tab: Tab = { path, preview: !o.pin, diff: o.diff, ro: o.ro, at: o.at, web: o.web };
         const back = focusedOf(s)?.active ?? null;
         setSpace((x) =>
           tabsOf(x).some((t) => t.path === path)

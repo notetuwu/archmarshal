@@ -49,10 +49,13 @@ export function useFollow({
   const openN = open?.n;
   useEffect(() => {
     if (!open || !folder) return;
-    const path = pathOf(open.file, open.root);
-    if (!path) return; // (outside the folder, like the harness's own plan file: not this place's to show)
+    // (A file in none of the folders gets a folder of its own made for it, and stays read only: it isn't the folder's
+    // to keep. What follow opens is left strict: the harness's own plan file stays out of the editor.)
+    const path = pathOf(open.file, open.root, true);
+    if (!path) return;
+    const ro = !pathOf(open.file, open.root);
     took();
-    openFile(path, { pin: true, line: open.line, diff: open.diff });
+    openFile(path, { pin: true, line: open.line, diff: open.diff, ro });
   }, [openN]); // eslint-disable-line react-hooks/exhaustive-deps
   const liveAt = activity?.live && folder ? pathOf(activity.file, activity.root) : null;
   const doing = activity ? t(DOING[activity.kind] || "codeSpace.doing.other") : "";

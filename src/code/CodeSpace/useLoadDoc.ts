@@ -54,10 +54,18 @@ export function useLoadDoc({ setSpace, now, setDocs, where, texts, getEditors }:
           }));
         }
         texts.current.set(path, f.text);
-        const lang = e.set(path, f.text);
+        const lang = e.set(path, f.text, tab.ro ? { readOnly: true } : {});
         setDocs((d) => ({
           ...d,
-          [path]: { ...NEW_DOC, state: "ready", mtime: f.mtime, size: f.size, head: f.head, lang },
+          [path]: {
+            ...NEW_DOC,
+            state: "ready",
+            mtime: f.mtime,
+            size: f.size,
+            head: f.head,
+            lang,
+            ...(tab.ro ? { readOnly: true } : {}),
+          },
         }));
       } catch (e) {
         if (now.current.folder !== root) return;

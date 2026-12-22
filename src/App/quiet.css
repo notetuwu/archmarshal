@@ -1,4 +1,4 @@
-/* The quiet look (Settings → Theme → Layout, with the project's own side bar): grey instead of the accent for what's
+/* The quiet look (Settings → Theme → Layout): grey instead of the accent for what's
    chosen, rows and buttons without frames, one plain surface for the message box, and thinner lines. The accent is
    left for what needs the person. The message box and the messages are in quiet-chat.css. */
 :root[data-look="quiet"] {

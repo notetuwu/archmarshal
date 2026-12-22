@@ -7,7 +7,7 @@ import { post } from "../../api";
 import { AskDock, type View } from "./AskDock";
 
 /** The step that asks a question right now (`step`, or none): what's picked, and where the answers go.
- *  `dock` is appended to the end of the conversation (the chat scrolls to it); `submit()` is what Send and Enter do
+ *  `dock` goes at the top of the message box, which grows to hold it; `submit()` is what Send and Enter do
  *  while a question is open (true: it was taken as the answer, so no new message is sent); `open`: a question is
  *  waiting. */
 export function useStepsAsk({

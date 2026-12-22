@@ -4,19 +4,6 @@ use super::types::*;
 pub(super) fn layout() -> Vec<SettingDef> {
     vec![
         SettingDef {
-            id: "theme.layout.side",
-            title: "Side bar in a project",
-            place: "Theme → Layout",
-            index: "Layout",
-            at: SettingWhere::Server,
-            path: Some("theme.layout.side"),
-            kind: SettingKind::Choice,
-            choices: words(&[("fixed", "Always the same"), ("project", "The project's own")]),
-            risk: Risk::Archmarshal,
-            about: "Always the same: the left bar never changes. The project's own: in a project it shows that project's chats, files and tools.".into(),
-            ..Default::default()
-        },
-        SettingDef {
             id: "theme.layout.opens",
             title: "What a project opens with",
             place: "Theme → Layout",
@@ -26,7 +13,7 @@ pub(super) fn layout() -> Vec<SettingDef> {
             kind: SettingKind::Choice,
             choices: words(&[("chat", "Chat"), ("both", "Chat and code"), ("code", "Code"), ("last", "As I left it")]),
             risk: Risk::Archmarshal,
-            about: "With the project's own side bar: what a project shows when it's opened.".into(),
+            about: "What a project shows when it's opened.".into(),
             ..Default::default()
         },
         SettingDef {
@@ -52,7 +39,7 @@ pub(super) fn layout() -> Vec<SettingDef> {
             kind: SettingKind::Choice,
             choices: words(&[("all", "All, as icons"), ("named", "Main ones, with a name")]),
             risk: Risk::Archmarshal,
-            about: "With the project's own side bar: all tabs as icons, or the main ones with the chosen one's name and the rest in a menu.".into(),
+            about: "In a project: all tabs as icons, or the main ones with the chosen one's name and the rest in a menu.".into(),
             ..Default::default()
         },
         SettingDef {
@@ -64,7 +51,7 @@ pub(super) fn layout() -> Vec<SettingDef> {
             path: Some("theme.layout.chatTabs"),
             kind: SettingKind::Bool,
             risk: Risk::Archmarshal,
-            about: "With the project's own side bar: whether the open chats are tabs above the chat too.".into(),
+            about: "In a project: whether the open chats are tabs above the chat too.".into(),
             ..Default::default()
         },
         SettingDef {
@@ -77,7 +64,7 @@ pub(super) fn layout() -> Vec<SettingDef> {
             kind: SettingKind::Choice,
             choices: words(&[("quiet", "Quiet"), ("colour", "Colourful")]),
             risk: Risk::Archmarshal,
-            about: "With the project's own side bar. Quiet: what's chosen is grey and buttons have no frames. Colourful: they use the accent colour.".into(),
+            about: "Quiet: what's chosen is grey and buttons have no frames. Colourful: they use the accent colour.".into(),
             ..Default::default()
         },
         SettingDef {
@@ -92,7 +79,7 @@ pub(super) fn layout() -> Vec<SettingDef> {
             max: Some(100.0),
             unit: Some("%"),
             risk: Risk::Archmarshal,
-            about: "With the project's own side bar and a background picture: how strongly the picture is blurred and darkened, like frosted glass. 0 is off.".into(),
+            about: "With a background picture: how strongly the picture is blurred and darkened, like frosted glass. 0 is off.".into(),
             ..Default::default()
         },
         SettingDef {

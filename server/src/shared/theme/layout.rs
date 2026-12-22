@@ -4,9 +4,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 str_enum! {
-    pub enum SideBar { Fixed = "fixed", Project = "project" }
-}
-str_enum! {
     pub enum ProjectOpens { Chat = "chat", Both = "both", Code = "code", Last = "last" }
 }
 str_enum! {
@@ -25,9 +22,7 @@ str_enum! {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
-    /// The left bar: always the same one, or the project's own while the person is in it.
-    pub side: SideBar,
-    /// With the project's own bar: what a project shows when it's opened.
+    /// What a project shows when it's opened.
     pub opens: ProjectOpens,
     /// The side the chat is on beside the code.
     pub chat_side: ChatSide,
@@ -48,7 +43,6 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Layout {
         Layout {
-            side: SideBar::Fixed,
             opens: ProjectOpens::Chat,
             chat_side: ChatSide::Right,
             tabs: SideTabs::All,
@@ -69,7 +63,6 @@ pub fn clean_layout(l: Option<&Value>) -> Layout {
     let word = |k: &str| get(k).and_then(Value::as_str);
     let flag = |k: &str, or: bool| get(k).and_then(Value::as_bool).unwrap_or(or);
     Layout {
-        side: word("side").and_then(SideBar::parse).unwrap_or(d.side),
         opens: word("opens").and_then(ProjectOpens::parse).unwrap_or(d.opens),
         chat_side: word("chatSide").and_then(ChatSide::parse).unwrap_or(d.chat_side),
         tabs: word("tabs").and_then(SideTabs::parse).unwrap_or(d.tabs),
@@ -87,10 +80,11 @@ pub fn clean_layout(l: Option<&Value>) -> Layout {
     }
 }
 
+// (What was kept of the left bar that stayed the same in a project ("side") is left out.)
 #[test]
 fn a_layout_is_made_whole() {
-    let l = clean_layout(Some(&serde_json::json!({ "side": "project", "opens": "x", "caret": false, "frost": "no" })));
-    assert_eq!(l, Layout { side: SideBar::Project, caret: false, ..Layout::default() });
+    let l = clean_layout(Some(&serde_json::json!({ "side": "fixed", "opens": "x", "caret": false, "frost": "no" })));
+    assert_eq!(l, Layout { caret: false, ..Layout::default() });
     assert_eq!(clean_layout(None), Layout::default());
     let frost = |v: serde_json::Value| clean_layout(Some(&serde_json::json!({ "frost": v }))).frost;
     assert_eq!([frost(false.into()), frost(true.into()), frost(70.into()), frost(900.into())], [0, 40, 70, 100]);

@@ -1,5 +1,5 @@
-// The message box (.cp-box): what's attached, what the chat is about, code mode's row, the text field, the tools
-// and Send. The same box in a new chat, in the conversation and beside something else.
+// The message box (.cp-box): a question that waits, what's attached, what the chat is about, code mode's
+// row, the text field, the tools and Send. The same box in a new chat, in the conversation and beside something else.
 import { Trans, useTranslation } from "react-i18next";
 import { Telescope, X } from "lucide-react";
 import { AppIcon } from "../icons";
@@ -43,6 +43,8 @@ export function Composer({ c }: { c: ChatCtx }) {
       }}
     >
       {slash.menu}
+      {/* A question that waits for an answer: the box grows upwards to hold it. */}
+      {code.ask.dock}
       {cant !== null && code.loop && <LoopCant why={cant} onClose={() => setCant(null)} />}
       <UsageBanner model={model} after={answered} />
       <StrataStart model={model} />

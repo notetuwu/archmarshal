@@ -26,8 +26,9 @@
     translate: 18px 0;
   }
 }
-/* (The left bar comes back from its own side.) */
-.shell:not(.inside):has(.cs.bar-out) > .side > * {
+/* (The left bar comes back from its own side. A class on the frame says so, not :has(): with that, every change on the
+   page, each key typed too, made the browser look over all of a long chat again.) */
+.shell.bar-back:not(.inside) > .side > * {
   animation: ins-out 0.22s var(--ease-out);
 }
 @keyframes ins-out {
@@ -87,24 +88,19 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-@container ins-chat (max-width: 520px) {
-  .pj-head-split {
-    display: none;
-  }
-}
 .pj.no-tabs .pj-tiles:not(.many) .cs-tabbar {
   display: none;
 }
 /* (Over a picture the numbers lie on the editor's veil, not on a second one; a long line scrolled under them is blurred
    away.) */
-:root:has(.wall) .cs.inside .cs-host .cm-editor:not(.ct-surface) .cm-gutters {
+.shell.walled .cs.inside .cs-host .cm-editor:not(.ct-surface) .cm-gutters {
   background: none;
   backdrop-filter: blur(14px);
 }
 @media (prefers-reduced-motion: reduce) {
   .cs.inside > .cs-side > *,
   .cs.inside > .cs-rail > *,
-  .shell:not(.inside):has(.cs.bar-out) > .side > * {
+  .shell.bar-back:not(.inside) > .side > * {
     animation: none;
   }
 }

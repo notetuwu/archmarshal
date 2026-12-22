@@ -28,10 +28,11 @@ function dress(box: HTMLTextAreaElement, copy: HTMLElement) {
 }
 
 /** Where the cursor stands in the field's text: from the field's top left, before scrolling. */
-function measure(box: HTMLTextAreaElement, copy: HTMLElement, mark: HTMLElement) {
-  // (The rest of the word stands behind it, so a word that wraps does so in the copy too.)
-  const rest = /^\S*/.exec(box.value.slice(box.selectionStart))![0];
-  copy.replaceChildren(box.value.slice(0, box.selectionStart), mark, rest);
+function measure(box: HTMLTextAreaElement, before: Text, mark: HTMLElement, after: Text) {
+  // (The rest of the word stands behind it, so a word that wraps does so in the copy too. Only the texts change, no
+  // element comes or goes: that would have the browser work out the styles around it again with every key.)
+  before.data = box.value.slice(0, box.selectionStart);
+  after.data = /^\S*/.exec(box.value.slice(box.selectionStart))![0];
   return { x: mark.offsetLeft, y: mark.offsetTop, h: mark.offsetHeight };
 }
 
@@ -44,6 +45,7 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
     const caret = document.createElement("i"),
       copy = document.createElement("div"),
       mark = document.createElement("span"),
+      [before, after] = [new Text(), new Text()],
       // Where the text begins, seen from the box.
       from = { x: 0, y: 0 };
     const glide = caretGlide((x, y) => {
@@ -55,6 +57,7 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
     copy.setAttribute("aria-hidden", "true");
     copy.style.cssText =
       "position:absolute;top:0;left:0;height:0;overflow:hidden;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;pointer-events:none;contain:layout style paint";
+    copy.append(before, mark, after);
     host.append(copy, caret);
     let composing = false,
       still = 0,
@@ -82,7 +85,7 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
         dress(el, copy);
       }
       worn = true;
-      const at = measure(el, copy, mark),
+      const at = measure(el, before, mark, after),
         top = at.y - el.scrollTop,
         was = !!caret.hidden;
       // (Scrolled out of the field: nothing to draw.)

@@ -5,9 +5,7 @@
 export type ProjectShows = "chat" | "both" | "code";
 
 export interface Layout {
-  /** The left bar: always the same one ("fixed"), or the project's own while you're in it ("project"). */
-  side: "fixed" | "project";
-  /** With the project's own bar: what a project shows when it's opened ("last": as it was left). */
+  /** What a project shows when it's opened ("last": as it was left). */
   opens: ProjectShows | "last";
   /** Beside the code, in a project and in a chat in code mode: the side the chat is on. */
   chatSide: "right" | "left";
@@ -37,7 +35,6 @@ const frostOf = (v: unknown) =>
       : DEFAULT_FROST;
 
 export const DEFAULT_LAYOUT: Layout = {
-  side: "fixed",
   opens: "chat",
   chatSide: "right",
   tabs: "all",
@@ -57,7 +54,6 @@ export function cleanLayout(l: Partial<Layout> | undefined): Layout {
   const d = DEFAULT_LAYOUT,
     g: Partial<Layout> = l && typeof l === "object" ? l : {};
   return {
-    side: oneOf(g.side, ["fixed", "project"] as const, d.side),
     opens: oneOf(g.opens, ["chat", "both", "code", "last"] as const, d.opens),
     chatSide: oneOf(g.chatSide, ["right", "left"] as const, d.chatSide),
     tabs: oneOf(g.tabs, ["named", "all"] as const, d.tabs),

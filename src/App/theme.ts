@@ -10,8 +10,8 @@ export function applyTheme(t: Theme) {
   // How an answer's words come in and whether the text cursor glides (css and ChatView/words.ts read these).
   root.dataset.words = t.layout.words;
   root.dataset.caret = t.layout.caret ? "smooth" : "";
-  // Grey for what's chosen, with the project's own side bar (quiet.css).
-  root.dataset.look = t.layout.side === "project" ? t.layout.look : "";
+  // Grey for what's chosen (quiet.css).
+  root.dataset.look = t.layout.look;
   // The page wears the solid background: with a picture behind the portal the surfaces are translucent, and something
   // has to be behind them (the picture layer is under everything, above this).
   root.style.background = vars["--bg-solid"];

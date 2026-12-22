@@ -28,7 +28,7 @@ export function useInside(f: Frame) {
     [],
   );
   const was = useRef(false);
-  const inside = layout.side === "project" && view.kind === "project" && !!projects.shownProject && !out;
+  const inside = view.kind === "project" && !!projects.shownProject && !out;
   const on = inside && (was.current || ready.includes(projects.shownProject!.id));
   useEffect(() => {
     was.current = on;
@@ -52,6 +52,6 @@ export function useInside(f: Frame) {
     [layout, out, pj.runs, pj.byChat, chats, terms.termOpen], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // (Both bars are as wide, so nothing beside them moves when one takes the other's place.)
-  const width = layout.side === "project" ? `${kept.get("code-side-w", 250) + 1}px` : undefined;
+  const width = `${kept.get("code-side-w", 250) + 1}px`;
   return { value, on, width };
 }

@@ -1,4 +1,4 @@
-// What a project's page shows, with the project's own side bar: its chats, the chats beside the code, or only the
+// What a project's page shows: its chats, the chats beside the code, or only the
 // code. Opening the project shows what Settings says (Theme → Layout), or what it was left with.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Layout, ProjectShows } from "../../../shared/theme";

@@ -1,5 +1,5 @@
-// The conversation: the messages (theirs, the loop's round marks, the answers), the question that waits at its end,
-// the foot with the message box, and the artifact panel beside it.
+// The conversation: the messages (theirs, the loop's round marks, the answers), the foot with the message box,
+// and the artifact panel beside it.
 import "./chatlog.css";
 import "./chat-words.css";
 import { useTranslation } from "react-i18next";
@@ -59,8 +59,6 @@ export function ChatLog({ c }: { c: ChatCtx }) {
                   onGrow={toEnd}
                 />
               ))}
-              {/* A question that waits for an answer is part of the conversation, at its end: the chat scrolls to it. */}
-              {code.ask.dock}
             </div>
           </div>
           <div className="chat-foot">

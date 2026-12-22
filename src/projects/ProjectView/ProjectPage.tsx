@@ -23,7 +23,7 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
   const pageHead = (
     <PageHead
       project={project}
-      inside={p.ownBar ? { shows: p.shows, setShows: p.setShows, named: p.frame.out } : undefined}
+      inside={{ shows: p.shows, setShows: p.setShows, named: p.frame.out }}
       space={space}
       setSpace={setSpace}
       tests={p.tests}
@@ -50,8 +50,7 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
     />
   );
   return (
-    <div className={`pj${p.ownBar && !p.frame.layout.chatTabs ? " no-tabs" : ""}`} hidden={props.hidden} ref={p.pjEl}>
-      {!p.ownBar && pageHead}
+    <div className={`pj${!p.frame.layout.chatTabs ? " no-tabs" : ""}`} hidden={props.hidden} ref={p.pjEl}>
       <div className="steps-space pj-space">
         <CodeSpace
           folder={folder}
@@ -64,22 +63,18 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
           folders={folders}
           hide={hide}
           office={p.office}
-          inside={
-            p.ownBar
-              ? insideTab({
-                  ...p,
-                  project,
-                  front: at === HOME ? "" : chatOf(at),
-                  atHome: at === HOME,
-                  head: pageHead,
-                  goHome: tiles.goHome,
-                  add: () => tiles.add(),
-                  openChat: goTo,
-                  rename: list.renameChat,
-                  remove: p.deleteOne,
-                })
-              : undefined
-          }
+          inside={insideTab({
+            ...p,
+            project,
+            front: at === HOME ? "" : chatOf(at),
+            atHome: at === HOME,
+            head: pageHead,
+            goHome: tiles.goHome,
+            add: () => tiles.add(),
+            openChat: goTo,
+            rename: list.renameChat,
+            remove: p.deleteOne,
+          })}
         >
           <ChatTiles ctx={p.ctx} />
         </CodeSpace>

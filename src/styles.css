@@ -7787,18 +7787,21 @@ html[data-scheme="light"] {
   text-overflow: ellipsis;
 }
 
-/* ---- A question that waits for an answer: appended to the end of the conversation, a card like the trail's ---- */
+/* ---- A question that waits for an answer: at the top of the message box, which grows upwards to hold it. It has no
+   frame of its own; a hairline parts it from the text field. ---- */
 .cp-ask {
   box-sizing: border-box;
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 6px;
+  margin-left: -4px;
+  padding: 2px 0 8px;
   max-height: min(46vh, 380px);
   overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--field);
+  border-bottom: 1px solid var(--line);
   cursor: default;
+}
+[data-look="quiet"] .cp-ask {
+  margin-left: -8px;
 }
 .cp-ask.moving {
   box-sizing: border-box;
@@ -7811,8 +7814,8 @@ html[data-scheme="light"] {
 .cp-ask-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 0;
+  gap: 12px;
+  padding: 0 6px 0 8px;
 }
 .cp-ask-head .cp-ask-q {
   flex: 1;
@@ -7843,13 +7846,9 @@ html[data-scheme="light"] {
   flex: none;
   font-size: 0.84em;
 }
-/* The answers are one list, a hairline between them. */
 .cp-ask-list {
   display: grid;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
+  gap: 1px;
 }
 .cp-opt {
   all: unset;
@@ -7857,16 +7856,14 @@ html[data-scheme="light"] {
   display: flex;
   align-items: center;
   gap: 11px;
-  min-height: 42px;
-  padding: 8px 12px 8px 10px;
+  min-height: 38px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 10px;
   color: var(--ink);
   font-size: 0.93em;
   line-height: 1.4;
   cursor: pointer;
   transition: background-color 0.12s;
-}
-.cp-opt + .cp-opt {
-  border-top: 1px solid var(--line);
 }
 .cp-opt:hover {
   background: var(--hover);
@@ -7958,16 +7955,8 @@ html[data-scheme="light"] {
 .cp-opt:focus-visible > .lucide {
   opacity: 1;
 }
-.cp-ask-foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cp-ask-foot .hint {
-  flex: 1;
-}
 .cp-ask .steps-note {
-  padding: 0;
+  padding: 0 8px;
   font-size: 0.88em;
 }
 /* In the trail, a question that was asked and what was answered. */

@@ -1267,11 +1267,6 @@
     "reset": "Reset to default",
     "layout": {
       "title": "Layout",
-      "side": "Side bar in a project",
-      "fixed": "Always the same",
-      "project": "The project's own",
-      "fixedHint": "The left bar never changes. A project's files and chats are beside it.",
-      "projectHint": "In a project the left bar shows that project's chats, files and tools. An arrow leads back.",
       "chatSide": "Chat beside the code",
       "left": "Left",
       "right": "Right",

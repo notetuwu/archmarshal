@@ -5,6 +5,7 @@ How Archmarshal's code is laid out and the rules that keep it easy to work on by
 ## The rules in short
 
 - **At most 200 lines per file.** That holds for every `.ts`, `.tsx`, `.css` and `.mjs` file in `src/`, `shared/`, `kit/parts/` and `scripts/`, and every `.rs` file in `server/src/`. Two kinds of files may be longer: tests (`tests/`, and the server's `tests.rs` files), and files that hold nothing but data (a table of colours, scopes, snippets or pixel art, such as `src/code/ext/codeTheme/data.ts`). `kit/kit.css` is built from its parts (see The kit) and doesn't count either.
+- **No `:has()` on what holds the page.** A rule like `.shell:has(.x) > .y` or `:root:has(.x)` makes the browser look over everything in it whenever anything changes: in a long chat each key typed took over 20 ms. Put a class on the frame instead (`bar-back`, `walled`). `:has()` on something small (a tab, a field) is fine.
 - **One concern per file.** Types, state, one component, one group of routes, helpers. Split by meaning, not by counting lines.
 - **Formatted.** The page, `shared/` and the scripts by Prettier: run `npm run format` (or `npx prettier --write <files>`) before committing; `npm run format:check` says what isn't. The settings are in `.prettierrc.json`: width 120, double quotes, semicolons, trailing commas. The server by `cargo fmt` (settings in `server/rustfmt.toml`, width 120 too).
 - **Every file starts with a comment** of a line or two saying what it holds and what it's for. A folder's overview is at the top of its `index.ts` (in the server: its `mod.rs`).

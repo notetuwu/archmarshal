@@ -1,5 +1,5 @@
-// How the question box of code mode moves: it grows to hold a question and shrinks again, and the chat scrolls to
-// its end where the question is appended.
+// How the message box moves for a question of code mode: it grows upwards to hold it and shrinks again. (The chat keeps
+// its end in view by itself while the room for it changes: ChatView/useFollowEnd.ts.)
 
 /** How the box grows to hold a question and shrinks again: quick to start, settling gently. */
 export const EASE = "cubic-bezier(.2, .8, .2, 1)",
@@ -24,15 +24,5 @@ export function resize(dock: HTMLElement, opening: boolean) {
     duration: opening ? OPEN : CLOSE,
     easing: EASE,
     fill: opening ? "none" : "forwards",
-  });
-}
-
-/** Brings the end of the conversation — where the question is appended — into view, however far up it was read. */
-export function toEnd(el: HTMLElement) {
-  const log = el.closest<HTMLElement>(".chat-log");
-  if (!log) return;
-  log.scrollTo({
-    top: log.scrollHeight,
-    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
   });
 }

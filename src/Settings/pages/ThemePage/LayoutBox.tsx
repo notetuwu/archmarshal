@@ -1,4 +1,4 @@
-// The layout and the motion (Settings → Theme): which bar a project has and what it opens with, and how answers and the
+// The layout and the motion (Settings → Theme): what a project opens with, how it looks, and how answers and the
 // text cursor move. They're the person's, not the preset's: changing them leaves the preset chosen.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,22 +48,11 @@ export function LayoutBox({ theme, onChange }: { theme: Theme; onChange: (t: The
   const l = theme.layout,
     [played, setPlayed] = useState(0);
   const set = (patch: Partial<Layout>) => onChange({ ...theme, layout: { ...l, ...patch } });
-  const own = l.side === "project",
-    picture = theme.scheme === "dark" ? theme.wallpaper.dark : theme.wallpaper.light;
+  const picture = theme.scheme === "dark" ? theme.wallpaper.dark : theme.wallpaper.light;
   return (
     <>
       <h2>{t("theme.layout.title")}</h2>
       <div className="box">
-        <Seg
-          name={t("theme.layout.side")}
-          now={l.side}
-          options={[
-            ["fixed", t("theme.layout.fixed")],
-            ["project", t("theme.layout.project")],
-          ]}
-          set={(side) => set({ side })}
-        />
-        <span className="muted">{t(own ? "theme.layout.projectHint" : "theme.layout.fixedHint")}</span>
         <Seg
           name={t("theme.layout.chatSide")}
           now={l.chatSide}
@@ -73,62 +62,56 @@ export function LayoutBox({ theme, onChange }: { theme: Theme; onChange: (t: The
           ]}
           set={(chatSide) => set({ chatSide })}
         />
-        {own && (
-          <>
-            <Seg
-              name={t("theme.layout.opens")}
-              now={l.opens}
-              options={[
-                ["chat", t("theme.layout.chat")],
-                ["both", t("theme.layout.both")],
-                ["code", t("theme.layout.code")],
-                ["last", t("theme.layout.last")],
-              ]}
-              set={(opens) => set({ opens })}
+        <Seg
+          name={t("theme.layout.opens")}
+          now={l.opens}
+          options={[
+            ["chat", t("theme.layout.chat")],
+            ["both", t("theme.layout.both")],
+            ["code", t("theme.layout.code")],
+            ["last", t("theme.layout.last")],
+          ]}
+          set={(opens) => set({ opens })}
+        />
+        <Seg
+          name={t("theme.layout.tabs")}
+          now={l.tabs}
+          options={[
+            ["all", t("theme.layout.tabsAll")],
+            ["named", t("theme.layout.tabsNamed")],
+          ]}
+          set={(tabs) => set({ tabs })}
+        />
+        <Seg
+          name={t("theme.layout.look")}
+          now={l.look}
+          options={[
+            ["quiet", t("theme.layout.quiet")],
+            ["colour", t("theme.layout.colour")],
+          ]}
+          set={(look) => set({ look })}
+        />
+        <Tick on={l.chatTabs} set={(chatTabs) => set({ chatTabs })}>
+          {t("theme.layout.chatTabs")}
+        </Tick>
+        <label className="set-row">
+          <span>
+            {t("theme.layout.frost")}
+            {!picture && <span className="muted"> {t("theme.layout.frostNone")}</span>}
+          </span>
+          <div className="range">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={l.frost}
+              disabled={!picture}
+              onChange={(e) => set({ frost: Number(e.target.value) })}
             />
-            <Seg
-              name={t("theme.layout.tabs")}
-              now={l.tabs}
-              options={[
-                ["all", t("theme.layout.tabsAll")],
-                ["named", t("theme.layout.tabsNamed")],
-              ]}
-              set={(tabs) => set({ tabs })}
-            />
-            <Seg
-              name={t("theme.layout.look")}
-              now={l.look}
-              options={[
-                ["quiet", t("theme.layout.quiet")],
-                ["colour", t("theme.layout.colour")],
-              ]}
-              set={(look) => set({ look })}
-            />
-            <Tick on={l.chatTabs} set={(chatTabs) => set({ chatTabs })}>
-              {t("theme.layout.chatTabs")}
-            </Tick>
-            <label className="set-row">
-              <span>
-                {t("theme.layout.frost")}
-                {!picture && <span className="muted"> {t("theme.layout.frostNone")}</span>}
-              </span>
-              <div className="range">
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={l.frost}
-                  disabled={!picture}
-                  onChange={(e) => set({ frost: Number(e.target.value) })}
-                />
-                <output>
-                  {l.frost ? formatNumber(l.frost / 100, { style: "percent" }) : t("theme.layout.frostOff")}
-                </output>
-              </div>
-            </label>
-          </>
-        )}
+            <output>{l.frost ? formatNumber(l.frost / 100, { style: "percent" }) : t("theme.layout.frostOff")}</output>
+          </div>
+        </label>
         <Tick on={l.topBar} set={(topBar) => set({ topBar })}>
           {t("theme.layout.topBar")} <span className="muted">{t("theme.layout.topBarHint")}</span>
         </Tick>

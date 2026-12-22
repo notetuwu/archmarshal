@@ -31,11 +31,10 @@ import { useTiles } from "./useTiles";
 export function usePage(props: Props & { layout: ProjectLayout }) {
   const { project, models, model, show, onChatsChanged, layout } = props;
   const { t } = useTranslation("projects");
-  // With the project's own side bar the page may show only the code: its chats are out of sight then.
-  const frame = useContext(InsideProject),
-    ownBar = frame.layout.side === "project";
+  // The page may show only the code: its chats are out of sight then.
+  const frame = useContext(InsideProject);
   const { shows, setShows } = useShows(project.id, frame.layout.opens, props.hidden);
-  const hidden = props.hidden || (ownBar && shows === "code");
+  const hidden = props.hidden || shows === "code";
   const { said, refresh, loops, runs, working } = useRuns();
   const chats = project.chats,
     byId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
@@ -153,7 +152,6 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
   });
   return {
     frame,
-    ownBar,
     shows,
     setShows,
     hidden,

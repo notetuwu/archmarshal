@@ -3,22 +3,6 @@ import type { SettingDef } from "./types";
 
 export const LAYOUT: SettingDef[] = [
   {
-    id: "theme.layout.side",
-    title: "Side bar in a project",
-    place: "Theme → Layout",
-    index: "Layout",
-    where: "server",
-    path: "theme.layout.side",
-    kind: "choice",
-    choices: [
-      ["fixed", "Always the same"],
-      ["project", "The project's own"],
-    ],
-    risk: "changes Archmarshal",
-    about:
-      "Always the same: the left bar never changes. The project's own: in a project it shows that project's chats, files and tools.",
-  },
-  {
     id: "theme.layout.opens",
     title: "What a project opens with",
     place: "Theme → Layout",
@@ -33,7 +17,7 @@ export const LAYOUT: SettingDef[] = [
       ["last", "As I left it"],
     ],
     risk: "changes Archmarshal",
-    about: "With the project's own side bar: what a project shows when it's opened.",
+    about: "What a project shows when it's opened.",
   },
   {
     id: "theme.layout.chatSide",
@@ -63,8 +47,7 @@ export const LAYOUT: SettingDef[] = [
       ["named", "Main ones, with a name"],
     ],
     risk: "changes Archmarshal",
-    about:
-      "With the project's own side bar: all tabs as icons, or the main ones with the chosen one's name and the rest in a menu.",
+    about: "In a project: all tabs as icons, or the main ones with the chosen one's name and the rest in a menu.",
   },
   {
     id: "theme.layout.chatTabs",
@@ -75,7 +58,7 @@ export const LAYOUT: SettingDef[] = [
     path: "theme.layout.chatTabs",
     kind: "bool",
     risk: "changes Archmarshal",
-    about: "With the project's own side bar: whether the open chats are tabs above the chat too.",
+    about: "In a project: whether the open chats are tabs above the chat too.",
   },
   {
     id: "theme.layout.look",
@@ -90,8 +73,7 @@ export const LAYOUT: SettingDef[] = [
       ["colour", "Colourful"],
     ],
     risk: "changes Archmarshal",
-    about:
-      "With the project's own side bar. Quiet: what's chosen is grey and buttons have no frames. Colourful: they use the accent colour.",
+    about: "Quiet: what's chosen is grey and buttons have no frames. Colourful: they use the accent colour.",
   },
   {
     id: "theme.layout.frost",
@@ -105,8 +87,7 @@ export const LAYOUT: SettingDef[] = [
     max: 100,
     unit: "%",
     risk: "changes Archmarshal",
-    about:
-      "With the project's own side bar and a background picture: how strongly the picture is blurred and darkened, like frosted glass. 0 is off.",
+    about: "With a background picture: how strongly the picture is blurred and darkened, like frosted glass. 0 is off.",
   },
   {
     id: "theme.layout.words",

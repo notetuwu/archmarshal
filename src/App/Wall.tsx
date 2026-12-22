@@ -5,12 +5,16 @@ import { WALL_POS_CSS, type Theme } from "../../shared/theme";
 const FROST = 90,
   DARKER = 0.3;
 
+const wallOf = (theme: Theme) => (theme.scheme === "dark" ? theme.wallpaper.dark : theme.wallpaper.light) || "";
+/** Whether there's a picture behind the page (the frame's class `walled`). */
+export const hasWall = (theme: Theme) => !!wallOf(theme);
+
 export function Wall({ theme }: { theme: Theme }) {
   const wp = theme.wallpaper,
-    wallUrl = (theme.scheme === "dark" ? wp.dark : wp.light) || "";
+    wallUrl = wallOf(theme);
   if (!wallUrl) return null;
-  // (Frosted, with the project's own side bar: the picture is a soft glow of its colours behind the page, a little darker so text stays easy to read.)
-  const frost = theme.layout.side === "project" ? theme.layout.frost / 100 : 0,
+  // (Frosted: the picture is a soft glow of its colours behind the page, a little darker so text stays easy to read.)
+  const frost = theme.layout.frost / 100,
     blur = Math.max(Math.round(FROST * frost), wp.blur);
   return (
     <div

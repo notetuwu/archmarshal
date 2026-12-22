@@ -22,7 +22,7 @@ import { FramePage } from "./FramePage";
 import { FrameSidebar } from "./FrameSidebar";
 import { PhoneFrame } from "./PhoneFrame";
 import { TopBar } from "./TopBar";
-import { Wall } from "./Wall";
+import { hasWall, Wall } from "./Wall";
 
 /** Where the person is, in a word: the project, the chat or the app shown. */
 function placeOf(f: Frame, brand: string) {
@@ -62,7 +62,7 @@ export function App() {
         terminal={shows(settings.side, "terminals")}
       />
       <div
-        className={`shell${f.layout.folded ? " narrow" : ""}${f.layout.folding ? " folding" : ""}${inside.on ? " inside" : ""}`}
+        className={`shell${f.layout.folded ? " narrow" : ""}${f.layout.folding ? " folding" : ""}${inside.on ? " inside" : ""}${inside.value.out ? " bar-back" : ""}${hasWall(settings.theme) ? " walled" : ""}`}
         style={{ "--side-w": inside.width } as CSSProperties}
       >
         <FrameSidebar f={f} settings={settings} />

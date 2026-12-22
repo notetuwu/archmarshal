@@ -45,9 +45,7 @@ export function ProjectView(props: Props) {
   if (!layout)
     return (
       <div className="pj pj-wait" hidden={props.hidden}>
-        {frame.layout.side === "project" && !frame.out && (
-          <div className="pj-wait-side" style={{ width: kept.get("code-side-w", 250) }} />
-        )}
+        {!frame.out && <div className="pj-wait-side" style={{ width: kept.get("code-side-w", 250) }} />}
         <div className="empty frame-wait">
           <LoaderCircle className="spin" /> {t("page.opening")}
         </div>

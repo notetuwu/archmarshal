@@ -1,9 +1,10 @@
 // The message box's text cursor, drawn by the page so it glides to its next place (Settings → Theme → Motion). Where it
 // goes is measured on a copy of the field's text that nobody sees. While text is selected, or put together by an input
 // method, the browser's own cursor shows. A key brings several events (the text, the selection, the field's size):
-// it's drawn once for them, just before the page is painted, and how long it glides follows the typing (caretPace.ts).
+// it's drawn once for them, just before the page is painted. How it moves is in caretGlide.ts; it glides within the
+// text, so when the text scrolls or the box moves, it goes along at once.
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { caretPace } from "../caretPace";
+import { caretGlide } from "../caretGlide";
 
 const COPIED = [
   "fontFamily",
@@ -45,7 +46,11 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
     const caret = document.createElement("i"),
       copy = document.createElement("div"),
       mark = document.createElement("span"),
-      pace = caretPace();
+      // Where the text begins, seen from the box.
+      from = { x: 0, y: 0 };
+    const glide = caretGlide((x, y) => {
+      caret.style.transform = `translate(${from.x + x}px, ${from.y + y}px)`;
+    });
     mark.textContent = "\u200b";
     caret.className = "caret-glide";
     caret.hidden = true;
@@ -58,6 +63,10 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
       frame = 0,
       worn = false,
       place = "";
+    const hide = () => {
+      glide.stop();
+      caret.hidden = true;
+    };
     const paint = () => {
       frame = 0;
       const on =
@@ -67,24 +76,23 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
         !el.readOnly &&
         el.selectionStart === el.selectionEnd;
       el.classList.toggle("caret-own", on);
-      if (!on) return void (caret.hidden = true);
+      if (!on) return hide();
       if (!worn) dress(el, copy);
       worn = true;
       const at = measure(el, copy, mark),
         top = at.y - el.scrollTop,
-        was = caret.hidden;
+        was = !!caret.hidden;
       // (Scrolled out of the field: nothing to draw.)
-      if (top < -at.h / 2 || top > el.clientHeight - at.h / 2) return void (caret.hidden = true);
-      const to = `translate(${el.offsetLeft + at.x}px, ${el.offsetTop + top + at.h * 0.05}px)`;
-      // (Where it already is, or is gliding to: left alone, or the glide would start over.)
+      if (top < -at.h / 2 || top > el.clientHeight - at.h / 2) return hide();
+      const to = [at.x, at.y, el.offsetLeft, el.offsetTop - el.scrollTop].join();
       if (!was && to === place) return;
       place = to;
       caret.style.height = `${Math.round(at.h * 0.9)}px`;
-      // (It comes to where it's first seen without a glide.)
-      const ms = pace();
-      caret.style.transitionDuration = `${was ? 0 : ms}ms`;
       caret.hidden = false;
-      caret.style.transform = to;
+      from.x = el.offsetLeft;
+      from.y = el.offsetTop - el.scrollTop + at.h * 0.05;
+      // (It comes to where it's first seen without a glide.)
+      glide.to(at.x, at.y, was);
       caret.classList.remove("still");
       clearTimeout(still);
       still = window.setTimeout(() => caret.classList.add("still"), 60);
@@ -120,6 +128,7 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
       sized.disconnect();
       clearTimeout(still);
       cancelAnimationFrame(frame);
+      glide.stop();
       document.removeEventListener("selectionchange", draw);
       for (const e of ["blur", "scroll", "input"]) el.removeEventListener(e, draw);
       el.removeEventListener("focus", anew);

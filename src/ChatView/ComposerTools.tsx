@@ -1,7 +1,7 @@
 // The row of tools under the message box: attach, voice, conversation mode, the model and its thinking, the
 // context ring, the helpers' pill, improving what's typed, what the chat does, and Send.
 import { useTranslation } from "react-i18next";
-import { Paperclip, TriangleAlert } from "lucide-react";
+import { Paperclip, SquareSlash, TriangleAlert } from "lucide-react";
 import { ContextRing } from "../ContextRing";
 import { HelpersPill } from "../code/Helpers";
 import { ModelMenu } from "../ModelMenu";
@@ -14,7 +14,7 @@ import { SendButton } from "./SendButton";
 export function ComposerTools({ c }: { c: ChatCtx }) {
   const { t } = useTranslation("chat");
   const { phone, attach, talk, voice, side, models, model, onModel, onOpenSettings, picked, code, ring } = c;
-  const { busy, squeezing, ringOpen, setRingOpen, squeeze, helpers, title, text, sharp } = c;
+  const { busy, squeezing, ringOpen, setRingOpen, squeeze, helpers, title, text, sharp, slash, box } = c;
   return (
     <div className="cp-tools">
       {phone ? (
@@ -33,6 +33,22 @@ export function ComposerTools({ c }: { c: ChatCtx }) {
             }}
           />
         </label>
+      )}
+      {!side && !phone && (
+        <button
+          type="button"
+          className={`cp-tool cp-slash${slash.open ? " open" : ""}`}
+          title={t("slash.tip")}
+          aria-expanded={slash.open}
+          disabled={!!voice.preview || sharp.busy}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            slash.toggle();
+            box.current?.focus();
+          }}
+        >
+          <SquareSlash />
+        </button>
       )}
       {talk.mic || voice.button}
       {!side && talk.button}

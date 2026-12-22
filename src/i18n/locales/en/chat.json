@@ -81,6 +81,7 @@
     "group": "Chat",
     "yours": "Yours",
     "aria": "Commands",
+    "tip": "Commands (/)",
     "keys": "Enter to select · Esc to close",
     "compact": "Summarize the conversation to free up context",
     "compactHint": "[what to keep]",

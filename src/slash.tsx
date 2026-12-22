@@ -1,5 +1,5 @@
 // Commands in the message box, as Claude Code has them: "/" at the start of a message lists them, typing narrows the
-// list, Enter or Tab takes one. The chat's own (/compact, /context, /clear, /model, /usage…) are done here; in code
+// list, Enter or Tab takes one. The box's "/" button opens the same list, beside a message begun too. The chat's own (/compact, /context, /clear, /model, /usage…) are done here; in code
 // mode the harness's own (/init, /code-review, a skill or command of the person's or the folder's) are listed after
 // them and sent to it as the message.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
@@ -25,13 +25,15 @@ interface Args {
 
 export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
   const { t } = useTranslation("chat");
-  const typed = NAME.exec(text)?.[1];
+  /** Opened with the button while something else is written: the whole list, until that changes. */
+  const [asked, setAsked] = useState(false);
+  const typed = asked ? "" : NAME.exec(text)?.[1];
   const [theirs, setTheirs] = useState<HarnessCommand[]>([]);
   const [at, setAt] = useState(0);
   /** Closed with Escape: stays closed until the text is no longer this. */
   const [closed, setClosed] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  const slashed = text.startsWith("/");
+  const slashed = asked || text.startsWith("/");
   // (Asked only once somebody types a "/": the harness is started to say what it has.)
   useEffect(() => {
     if (!slashed || !folder || !model) {
@@ -76,14 +78,26 @@ export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
     ];
   }, [all, typed]);
   const open = typed !== undefined && closed !== text && found.length > 0;
+  useEffect(() => setAt(0), [typed]);
+  useEffect(() => setAsked(false), [text]);
   useEffect(() => {
-    setAt(0);
-  }, [typed]);
+    if (!asked) return;
+    const away = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.(".cp-box")) setAsked(false);
+    };
+    addEventListener("pointerdown", away);
+    return () => removeEventListener("pointerdown", away);
+  }, [asked]);
   useEffect(() => {
     if (open) list.current?.querySelector(".menu-item.at")?.scrollIntoView({ block: "nearest" });
   }, [open, at]);
 
   const take = (c: SlashCommand) => {
+    // (What's written stays: the chat's own is done beside it, the harness's gets it as what it's about.)
+    if (asked) {
+      setAsked(false);
+      return c.run ? c.run("") : setText(`/${c.name} ${text.trim()}`);
+    }
     if (c.hint) return setText(`/${c.name} `);
     setText("");
     if (c.run) c.run("");
@@ -130,6 +144,17 @@ export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
 
   return {
     menu,
+    open,
+    /** The button: opens the list, or closes it. */
+    toggle: () => {
+      if (asked) setAsked(false);
+      else if (open) text === "/" ? setText("") : setClosed(text);
+      else if (text.trim() && !NAME.test(text)) setAsked(true);
+      else {
+        setClosed("");
+        if (!text.trim()) setText("/");
+      }
+    },
     /** The message box's keys while the list is open. True: taken. */
     keys: (e: ReactKeyboardEvent): boolean => {
       if (!open || e.nativeEvent.isComposing) return false;
@@ -146,7 +171,8 @@ export function useSlash({ text, setText, own, folder, model, onSend }: Args) {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        setClosed(text);
+        if (asked) setAsked(false);
+        else setClosed(text);
         return true;
       }
       return false;

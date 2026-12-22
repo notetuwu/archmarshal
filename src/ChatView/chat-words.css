@@ -31,8 +31,6 @@
   background: var(--accent);
   pointer-events: none;
   will-change: transform;
-  /* (How long is set as it moves: caretPace.ts.) */
-  transition: transform 0.09s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 .caret-glide[hidden] {
   display: none;
@@ -45,18 +43,9 @@
     opacity: 0;
   }
 }
-:root[data-caret="smooth"] .cm-editor .cm-cursor {
-  transition:
-    left var(--caret-ms, 80ms) ease-out,
-    top var(--caret-ms, 80ms) ease-out;
-}
 @media (prefers-reduced-motion: reduce) {
   .md .word,
   :root[data-words="rise"] .md .word {
     animation: none;
-  }
-  .caret-glide,
-  :root[data-caret="smooth"] .cm-editor .cm-cursor {
-    transition: none;
   }
 }

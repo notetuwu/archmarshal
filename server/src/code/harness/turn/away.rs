@@ -5,11 +5,12 @@
 use super::super::common::{CUT, cut, short};
 use super::super::describe::{Tense, describe};
 use super::super::step_text::{report_of, result_text};
+use super::done::{still_going, tell_automations};
 use super::state::Turn;
 use super::steps::input_of;
 use super::talk::{edit, show, step};
 use crate::base::*;
-use crate::shared::code::StepStatus;
+use crate::shared::code::{StepKind, StepStatus};
 use crate::shared::types::{ChatEvent, Part};
 
 /// The result of a helper's call that only says it was started: its step goes on. False: any other result.
@@ -29,6 +30,10 @@ pub fn sent_away(t: &Turn, id: &str, text: &str, extra: &Value) -> bool {
 pub fn came_back(t: &Turn, ev: &Value) {
     let id = ev["tool_use_id"].as_str().unwrap_or("");
     if !t.s.borrow_mut().away.remove(id) {
+        // (A command that ran in the background, and worked: its step says only that it was sent there.)
+        if ev["status"] == "completed" {
+            in_background(t, id);
+        }
         return;
     }
     let input = input_of(t, id);
@@ -51,6 +56,13 @@ pub fn came_back(t: &Turn, ev: &Value) {
     });
     show(t, id);
     (t.r.save)();
+}
+
+/// A command that went on in the background is through: what starts after it does.
+fn in_background(t: &Turn, id: &str) {
+    if let Some(s) = step(t, id).filter(|s| s.kind == StepKind::Run && still_going(s)) {
+        tell_automations(t, &s, "");
+    }
 }
 
 /// The harness summed the session up (compact_boundary). What it kept of it comes next, as a message of the person's.

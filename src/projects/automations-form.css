@@ -1,0 +1,99 @@
+/* The form an automation is written in (automations/AutomationForm.tsx). */
+.pj-auto-form {
+  display: grid;
+  gap: 16px;
+}
+.pj-auto-part {
+  display: grid;
+  gap: 8px;
+}
+.pj-auto-label {
+  color: var(--muted);
+  font-size: 0.86em;
+  font-weight: 500;
+}
+.pj-auto-form input:not([type="checkbox"]) {
+  height: var(--control-h);
+}
+.pj-auto-code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.93em;
+}
+textarea.pj-auto-code {
+  display: block;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.pj-auto-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pj-auto-start > input {
+  flex: 1 1 220px;
+  width: auto;
+}
+.pj-auto-start > input[type="time"] {
+  flex: none;
+}
+.pj-auto-minutes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pj-auto-minutes input {
+  width: 90px;
+}
+.pj-auto-pick {
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 500;
+}
+.pj-auto-pick .lucide {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+/* (A popover, over the dialog: where it opens is set as it opens.) */
+.menu.pj-auto-menu {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  min-width: 190px;
+  margin: 0;
+}
+.pj-auto-step {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.pj-auto-step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pj-auto-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pj-auto-path {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+.pj-auto-path .field {
+  flex: 1;
+}
+.pj-auto-add {
+  justify-self: start;
+}
+@media (max-width: 560px) {
+  .pj-auto-two {
+    grid-template-columns: 1fr;
+  }
+}

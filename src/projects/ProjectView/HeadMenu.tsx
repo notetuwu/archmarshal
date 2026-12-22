@@ -1,8 +1,8 @@
-// The project's menu in the head of its page (…): its folders (another added, one taken away), its tests' settings,
+// The project's menu in the head of its page (…): its folders (another added, one taken away), its tests' settings, its automations,
 // and which files are kept from the model.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Ellipsis, FlaskConical, Folder, FolderPlus, Lock, X, type LucideIcon } from "lucide-react";
+import { Ellipsis, FlaskConical, Folder, FolderPlus, Lock, Workflow, X, type LucideIcon } from "lucide-react";
 import type { Project } from "../../../shared/projects";
 import { folderName } from "../../code/files";
 import { useAway } from "../useAway";
@@ -13,6 +13,7 @@ export function HeadMenu({
   onAddFolder,
   onDropFolder,
   onTests,
+  onAutomations,
   onKept,
   splits,
 }: {
@@ -23,6 +24,7 @@ export function HeadMenu({
   onAddFolder: () => void;
   onDropFolder: (path: string) => void;
   onTests: () => void;
+  onAutomations: () => void;
   onKept: () => void;
   /** Splitting the chat's tile, when the head has no buttons for it. */
   splits: { edge: string; icon: LucideIcon; name: string; does: () => void }[];
@@ -103,6 +105,18 @@ export function HeadMenu({
           >
             <FlaskConical />
             <span className="grow">{t("head.tests")}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            onClick={() => {
+              setMenu(false);
+              onAutomations();
+            }}
+          >
+            <Workflow />
+            <span className="grow">{t("head.automations")}</span>
           </button>
           <button
             type="button"

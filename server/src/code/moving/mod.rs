@@ -14,7 +14,7 @@
 //
 // The parts: common.rs (limits, plain words for errors, copying and moving on the disk), paths.rs (staying in the
 // folder), copy.rs (taken names, copying), hold.rs (moving, out of the way and back), upload.rs (files dropped in).
-mod common;
+pub(crate) mod common;
 mod copy;
 mod hold;
 mod paths;

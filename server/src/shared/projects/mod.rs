@@ -1,5 +1,6 @@
 // Projects (the Projects section of the left bar): a folder with several chats that can work at the same time, each
 // with its own model, and that can message each other and start one another. Kept in data/projects/.
+use crate::shared::automations::Automation;
 use crate::shared::code::CodeAllow;
 use crate::shared::office::ProjectOffice;
 use crate::shared::tests::ProjectTests;
@@ -48,6 +49,9 @@ pub struct Project {
     /// The project's tests. Set only from the project's page, never by a model's tool or an app.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub tests: Option<ProjectTests>,
+    /// What runs by itself in it. Set only from the project's page, or from a chat's proposal the person said yes to.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub automations: Option<Vec<Automation>>,
     /// The project's office: its rooms, their looks, who sits where. Unset: one open office.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub office: Option<ProjectOffice>,

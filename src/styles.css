@@ -7843,49 +7843,51 @@ html[data-scheme="light"] {
   flex: none;
   font-size: 0.84em;
 }
+/* The answers are one list, a hairline between them. */
 .cp-ask-list {
   display: grid;
-  gap: 4px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
 }
 .cp-opt {
   all: unset;
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 7px 10px 7px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
+  gap: 11px;
+  min-height: 42px;
+  padding: 8px 12px 8px 10px;
   color: var(--ink);
   font-size: 0.93em;
   line-height: 1.4;
   cursor: pointer;
-  transition:
-    border-color 0.12s,
-    background-color 0.12s;
+  transition: background-color 0.12s;
 }
-.cp-opt:hover,
-.cp-opt:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+.cp-opt + .cp-opt {
+  border-top: 1px solid var(--line);
+}
+.cp-opt:hover {
   background: var(--hover);
 }
 .cp-opt:focus-visible {
-  box-shadow: 0 0 0 2px var(--focus);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 .cp-opt.on {
-  border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* One answer: its number. */
 .cp-opt-n {
   flex: none;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--radius);
+  border-radius: 999px;
   background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--muted);
   font-size: 0.82em;
   font-weight: 700;
@@ -7893,7 +7895,41 @@ html[data-scheme="light"] {
 }
 .cp-opt.on .cp-opt-n {
   background: var(--accent);
+  box-shadow: none;
   color: var(--accent-ink);
+}
+/* Several: a tick box, as the kit draws one. */
+.cp-opt-box {
+  flex: none;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0 3px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--field);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.cp-opt-box::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--accent-ink);
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+  transform: scale(0);
+  transition: transform 0.14s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.cp-opt.on .cp-opt-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.cp-opt.on .cp-opt-box::before {
+  transform: scale(1);
 }
 .cp-opt-text {
   flex: 1;
@@ -7909,23 +7945,26 @@ html[data-scheme="light"] {
   color: var(--muted);
   font-size: 0.9em;
 }
+/* A click on one of these answers at once: the arrow says so. */
 .cp-opt > .lucide {
   flex: none;
   width: 15px;
   height: 15px;
-  color: var(--accent);
-  visibility: hidden;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s;
 }
-.cp-opt.on > .lucide {
-  visibility: visible;
+.cp-opt:hover > .lucide,
+.cp-opt:focus-visible > .lucide {
+  opacity: 1;
 }
-.cp-opt.other {
-  border-style: dashed;
-  background: none;
+.cp-ask-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-.cp-opt.other.on {
-  border-style: solid;
-  background: var(--accent-soft);
+.cp-ask-foot .hint {
+  flex: 1;
 }
 .cp-ask .steps-note {
   padding: 0;

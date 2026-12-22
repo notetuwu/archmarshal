@@ -22,6 +22,7 @@ pub fn all_tools() -> Rc<Vec<Rc<OwnTool>>> {
     all.extend(crate::own::projects::tools());
     all.extend(crate::own::chats::tools());
     all.extend(crate::own::git::tools());
+    all.extend(crate::own::automations::tools());
     all.extend(crate::own::models::tools());
     all.extend(crate::own::settings::tools());
     all.extend(crate::own::apps::tools());

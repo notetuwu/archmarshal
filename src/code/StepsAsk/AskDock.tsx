@@ -1,7 +1,8 @@
 // The question's rows, appended to the end of the conversation: one question of the step, its answers to pick from
-// (by click, arrow keys or number), "Other", and Skip. It grows in and shrinks away.
+// (by click, arrow keys or number), "Other", and Skip. One answer: numbered rows, a click answers. Several: tick boxes,
+// and a button that goes on with what's ticked. It grows in and shrinks away.
 import { useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 import type { CodeQuestion } from "../../../shared/code";
 import { EASE, resize, still, toEnd } from "./ask-motion";
@@ -13,6 +14,8 @@ export interface View {
   at: number;
   total: number;
   chosen: string[];
+  /** How many answers there are so far (their own words count as one). */
+  count: number;
   other: boolean;
   note: string;
   pick: (i: number) => void;
@@ -86,14 +89,19 @@ export function AskDock({ view }: { view: View | null }) {
       aria-checked={on}
       onClick={() => pick(i)}
     >
-      <span className="cp-opt-n">{i + 1}</span>
+      {q.multi ? <span className="cp-opt-box" /> : <span className="cp-opt-n">{i + 1}</span>}
       <span className="cp-opt-text">{text}</span>
-      <Check />
+      {!q.multi && !last && <ArrowRight />}
+    </button>
+  );
+  const skip = (
+    <button type="button" className="link-btn cp-ask-skip" title={t("stepsAsk.skipTip")} onClick={shown.skip}>
+      {t("stepsAsk.skip")}
     </button>
   );
   return (
     <div
-      className="cp-ask"
+      className={`cp-ask${q.multi ? " multi" : ""}`}
       ref={dock}
       onKeyDown={(e) => {
         const rows = [...e.currentTarget.querySelectorAll<HTMLElement>(".cp-opt")],
@@ -107,8 +115,8 @@ export function AskDock({ view }: { view: View | null }) {
           rows[num]?.focus();
           pick(num);
         }
-        // Enter on a row picks it (the button does that itself); with several ticked, it sends them.
-        else if (e.key === "Enter" && q.multi && chosen.length) {
+        // Enter on a row picks it (the button does that itself); with something ticked, it goes on with that.
+        else if (e.key === "Enter" && q.multi && at >= 0 && shown.count) {
           e.preventDefault();
           shown.send();
         }
@@ -119,12 +127,9 @@ export function AskDock({ view }: { view: View | null }) {
           <span className="cp-ask-at">{t("stepsAsk.progress", { at: shown.at + 1, count: shown.total })}</span>
         )}
         <b className="cp-ask-q">{q.q}</b>
-        <span className="hint">{q.multi ? t("stepsAsk.pickAny") : t("stepsAsk.pickOne")}</span>
-        <button type="button" className="link-btn cp-ask-skip" title={t("stepsAsk.skipTip")} onClick={shown.skip}>
-          {t("stepsAsk.skip")}
-        </button>
+        {!q.multi && skip}
       </div>
-      <div className="cp-ask-list" role="group" aria-label={q.q}>
+      <div className="cp-ask-list" role={q.multi ? "group" : "radiogroup"} aria-label={q.q}>
         {q.options.map((o, i) =>
           row(
             i,
@@ -142,6 +147,17 @@ export function AskDock({ view }: { view: View | null }) {
           true,
         )}
       </div>
+      {q.multi && (
+        <div className="cp-ask-foot">
+          <span className="hint" aria-live="polite">
+            {shown.count ? t("stepsAsk.picked", { count: shown.count }) : t("stepsAsk.pickAny")}
+          </span>
+          {skip}
+          <button type="button" className="btn small primary" disabled={!shown.count} onClick={shown.send}>
+            {shown.at + 1 < shown.total ? t("stepsAsk.next") : t("stepsAsk.send")}
+          </button>
+        </div>
+      )}
       {shown.note && <div className="steps-note">{shown.note}</div>}
     </div>
   );

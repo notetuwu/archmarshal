@@ -6,6 +6,7 @@ pub mod macros;
 pub mod num;
 
 pub mod activity;
+pub mod automations;
 pub mod code;
 pub mod drive;
 pub mod drive_share;

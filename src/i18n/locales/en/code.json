@@ -595,8 +595,11 @@
   "stepsAsk": {
     "progress_one": "{{at}} of {{count}}",
     "progress_other": "{{at}} of {{count}}",
-    "pickAny": "Pick any",
-    "pickOne": "Pick one",
+    "pickAny": "Pick as many as you like",
+    "picked_one": "{{count}} picked",
+    "picked_other": "{{count}} picked",
+    "next": "Next",
+    "send": "Send",
     "skip": "Skip",
     "skipTip": "Continue without answering",
     "other": "Other <hint>Type your own answer</hint>",

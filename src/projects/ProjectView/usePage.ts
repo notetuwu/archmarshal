@@ -1,5 +1,6 @@
 // A project's page, its state put together from the use*.ts files beside it: the tiles and their tabs, the chats and
 // what each is doing, the project as the server keeps it, what's in sight, and the parts the page hands down.
+import { useAutomations } from "../automations";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProjectLayout } from "../../../shared/projects";
@@ -61,6 +62,7 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
   const [testing, setTesting] = useState(false);
   const pjEl = useRef<HTMLDivElement>(null);
   const showTests = useTestsCommand(pjEl, project.id, tests);
+  const automations = useAutomations(pjEl);
   const { able, modelOf, pick } = useChatModels({
     projectId: project.id,
     models,
@@ -179,6 +181,7 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
     setTesting,
     pjEl,
     showTests,
+    automations,
     modelOf,
     pick,
     at,

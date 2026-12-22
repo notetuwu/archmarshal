@@ -18,7 +18,7 @@
 // page, so they aren't here.
 mod branch;
 mod commit;
-mod common;
+pub(crate) mod common;
 mod history;
 mod read;
 mod remote;

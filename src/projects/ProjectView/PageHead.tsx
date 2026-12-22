@@ -1,5 +1,5 @@
 // The head of a project's page: the project's name (a click goes to its Overview), the chat in front (ChatSwitch.tsx),
-// splitting its tile right or down, the tests' button, and the project's menu (HeadMenu.tsx).
+// splitting its tile right or down, the tests' and the automations' buttons, and the project's menu (HeadMenu.tsx).
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Columns2, House, Rows2 } from "lucide-react";
@@ -7,6 +7,7 @@ import type { ProjectSummary } from "../../../shared/projects";
 import type { ProjectShows } from "../../../shared/theme";
 import type { ProjectTests } from "../../../shared/tests";
 import { canSplit, focusedOf, moveTab, type Space } from "../../code/space";
+import { AutomationsButton } from "../automations";
 import { TestsButton } from "../tests";
 import { ChatSwitch } from "./ChatSwitch";
 import { HeadMenu } from "./HeadMenu";
@@ -76,6 +77,7 @@ export function PageHead({
           </button>
         ))}
       {tests && <TestsButton project={project.id} tests={tests} show={showTests} onSettings={onTests} />}
+      <AutomationsButton project={project.id} onOpen={menu.onAutomations} />
       <HeadMenu folder={project.folder} onTests={onTests} {...menu} splits={inside && canTile ? splits : []} />
       {/* (Last, so it stays under the pointer whichever part of the page the head stands over.) */}
       {inside && <ShowSwitch shows={inside.shows} setShows={inside.setShows} />}

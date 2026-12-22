@@ -44,6 +44,7 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
         folders,
         onAddFolder: detail.addFolder,
         onDropFolder: detail.dropFolder,
+        onAutomations: () => p.automations.setOpen(true),
         onKept: () => p.setKeeping(true),
       }}
     />
@@ -110,6 +111,8 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
       {p.closed && <ClosedToast closed={p.closed} onDelete={p.deleteClosed} onKeep={p.keep} />}
       <Dialogs
         detail={detail}
+        project={project}
+        automations={p.automations}
         testing={p.testing}
         setTesting={p.setTesting}
         keeping={p.keeping}

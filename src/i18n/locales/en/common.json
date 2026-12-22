@@ -260,6 +260,7 @@
     "project": {
       "goToChat": "Go to chat…",
       "tests": "Run tests",
+      "automations": "Open automations",
       "shows": "Switch between chat and code",
       "last": "Go to the last project",
       "overview": "Show overview"

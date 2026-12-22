@@ -13,11 +13,14 @@ import { PickerList } from "./PickerList";
 export function FolderPicker({
   start,
   recent,
+  words,
   onPick,
   onClose,
 }: {
   /** Where it opens (the folder in use), if anywhere. */ start?: string | null;
   recent: string[];
+  /** Its title (also the button's), when the folder isn't one a chat works in. */
+  words?: string;
   onPick: (folder: string) => void;
   onClose: () => void;
 }) {
@@ -35,8 +38,8 @@ export function FolderPicker({
     >
       <div className="dp-head">
         <div>
-          <h3>{t("folderPicker.title")}</h3>
-          <p>{t("folderPicker.lead")}</p>
+          <h3>{words || t("folderPicker.title")}</h3>
+          {!words && <p>{t("folderPicker.lead")}</p>}
         </div>
         <button
           type="button"
@@ -77,7 +80,7 @@ export function FolderPicker({
             {t("common:actions.cancel")}
           </button>
           <button type="button" className="btn primary" disabled={!target} onClick={choose}>
-            <Check /> {t("folderPicker.open")}
+            <Check /> {words || t("folderPicker.open")}
           </button>
         </span>
       </div>

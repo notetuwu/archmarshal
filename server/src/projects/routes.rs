@@ -6,6 +6,7 @@ use super::merge::{discard, merge};
 use super::store::{all_projects, need};
 use super::summary::{runs_now, summary};
 use super::worktrees::diff;
+use crate::automations::handle_automations;
 use crate::base::{Handled, Map, Rc, Req, Value, js, reply::reply};
 use crate::code::tests_run::handle_tests;
 use crate::office::suggest_rooms;
@@ -74,6 +75,10 @@ async fn routes(req: &Rc<Req>) -> Handled {
     if sub == "tests" {
         let p = need(id)?;
         return handle_tests(req, &p, &parts[2..]).await;
+    }
+    if sub == "automations" {
+        need(id)?;
+        return handle_automations(req, id, &parts[2..], from_page(req)).await;
     }
     if sub == "office" {
         if parts.len() != 3 || chat_id != "suggest" || method != "POST" {

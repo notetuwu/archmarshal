@@ -18,7 +18,7 @@
 //
 // The parts: common.rs, inside.rs (staying inside), places.rs, recent.rs, tree.rs, files.rs and bin.rs (changing the
 // tree), git.rs and history.rs, watch.rs and told.rs, preview.rs and mime.rs.
-mod bin;
+pub(crate) mod bin;
 pub(crate) mod common;
 mod files;
 mod git;

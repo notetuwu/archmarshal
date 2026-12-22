@@ -1,0 +1,164 @@
+/* A project's automations (automations/): the head's button, the dialog's list, and the form one is written in. */
+.pj-auto-btn.warn .lucide {
+  color: var(--warn);
+}
+.pj-autos p {
+  margin: 0;
+}
+.pj-autos .pj-autos-say {
+  font-size: 0.93em;
+}
+.pj-autos-tip,
+.pj-auto-hint {
+  font-size: 0.84em;
+}
+/* None yet: a few to start from. */
+.pj-autos-ready,
+.pj-autos-list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.pj-autos-ready > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pj-autos-ready > button:hover {
+  background: var(--hover);
+}
+.pj-autos-ready > button + button,
+.pj-auto + .pj-auto {
+  border-top: 1px solid var(--line);
+}
+.pj-autos-ready .lucide {
+  flex: none;
+  color: var(--muted);
+}
+.pj-autos-ready small {
+  display: block;
+  color: var(--muted);
+}
+
+/* The list. */
+.pj-auto {
+  padding: 8px 8px 8px 12px;
+}
+.pj-auto-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.pj-auto-what {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px 0 12px;
+}
+.pj-auto-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pj-auto.off .pj-auto-name {
+  color: var(--muted);
+}
+.pj-auto-what small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  color: var(--muted);
+}
+.pj-auto-what small > span {
+  overflow-wrap: anywhere;
+}
+.pj-auto-ran {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pj-auto-ran:hover {
+  color: var(--ink);
+}
+.pj-auto-ran.warn,
+.pj-auto-note {
+  color: var(--warn);
+}
+.pj-auto-ran .lucide {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.pj-auto-ran.open .lucide-chevron-right {
+  rotate: 90deg;
+}
+.pj-auto-note {
+  padding: 2px 0 2px 40px;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+.pj-auto > .steps-card {
+  margin: 8px 4px 4px 40px;
+}
+.pj-auto-switch {
+  flex: none;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.pj-auto-switch > i {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: background 0.15s;
+}
+.pj-auto-switch > i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--panel);
+  transition: translate 0.15s;
+}
+.pj-auto-switch.on > i {
+  background: var(--accent);
+}
+.pj-auto-switch.on > i::after {
+  translate: 12px 0;
+  background: var(--accent-ink);
+}
+.pj-auto-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

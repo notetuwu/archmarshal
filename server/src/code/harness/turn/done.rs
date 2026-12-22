@@ -131,6 +131,29 @@ pub fn done(t: &Rc<Turn>, block: &Value, extra: &Value) {
     }
     show(t, &id);
     (r.save)();
+    worked(t, &id);
+}
+
+/// A command that worked: the project's automations that start after it do. (One still running in the background when
+/// its call was answered: once it's through, away.rs.)
+pub fn worked(t: &Turn, id: &str) {
+    let Some(s) = super::talk::step(t, id) else { return };
+    if s.kind != StepKind::Run || s.status != StepStatus::Done {
+        return;
+    }
+    if !still_going(&s) {
+        tell_automations(t, &s, s.output.as_deref().unwrap_or(""));
+    }
+}
+/// The command's call was answered with that it goes on in the background.
+pub fn still_going(s: &CodeStep) -> bool {
+    re!(r"^\s*Command\b[^\n]*\bbackground\b").is_match(s.output.as_deref().unwrap_or(""))
+}
+pub fn tell_automations(t: &Turn, s: &CodeStep, out: &str) {
+    let project = t.r.chat.borrow().project.clone();
+    if let (Some(command), Some(project)) = (&s.command, project) {
+        crate::automations::command_done(&project, &t.r.folder, command, out);
+    }
 }
 
 /// What the harness itself says of a step: where a read began, where an edit landed.

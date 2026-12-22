@@ -88,6 +88,8 @@ pub async fn serve(prod: bool) {
             }
         });
     });
+    // The projects' automations: watching what they watch, and the clock.
+    crate::automations::start_automations();
     // Newer versions of the apps that came from a drive.
     crate::apps::start_looking();
     // SearXNG set up here: have Docker and it running by the time an app searches.

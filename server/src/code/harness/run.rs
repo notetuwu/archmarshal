@@ -91,6 +91,7 @@ pub async fn run_code(r: CodeRun) -> Res {
     let out = turn(&r, picked_up).await;
     record(&r, from.get(), false);
     crate::code::tests_run::after_turn(&r.chat.borrow(), &r.folder, &r.parts.borrow(), &r.signal);
+    crate::automations::after_turn(&r.chat.borrow(), &r.folder, &r.parts.borrow(), &r.signal);
     out
 }
 

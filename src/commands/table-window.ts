@@ -125,6 +125,13 @@ export const WINDOW_COMMANDS: CommandRaw[] = [
     when: "global",
   },
   {
+    id: "project.automations",
+    titleKey: "commands.project.automations",
+    categoryKey: "commandCategories.project",
+    also: "script hook schedule trigger after build task",
+    when: "global",
+  },
+  {
     id: "app.reload",
     titleKey: "commands.app.reload",
     categoryKey: "commandCategories.apps",

@@ -27,6 +27,7 @@ export const MENUS: TopMenu[] = [
       "code.browser",
       "project.shows",
       "project.tests",
+      "project.automations",
     ],
   },
   { name: "chat", on: ["chat", "search"], items: ["chat.new", "chat.talk"] },

@@ -6,6 +6,7 @@ use crate::shared::types::Made;
 
 pub mod apps;
 pub mod ask;
+pub mod automations;
 pub mod chats;
 pub mod git;
 #[cfg(test)]

@@ -13,6 +13,7 @@
 //   POST   /api/projects/:id/chats/:chatId/discard       the worktree and its work go
 //   GET    /api/projects/:id/view   PUT (ProjectLayout)  how the person left the project's page
 //   /api/projects/:id/tests…                             the project's tests (code/tests_run, shared/tests)
+//   /api/projects/:id/automations…                       what runs by itself in it (automations, shared/automations)
 //   POST   /api/projects/:id/office/suggest {model}      rooms for its office, as a model would divide it (office)
 //
 // Git is only ever run in the project's folder and in data/worktrees, and nothing outside those is changed.
@@ -39,4 +40,4 @@ pub use delete::delete_chat_fully;
 pub use edit::{chat_to_project, make_project, project_list, rename_project};
 pub use git::{Git, git, who};
 pub use routes::handle_projects;
-pub use store::read_project;
+pub use store::{read_project, write_project};

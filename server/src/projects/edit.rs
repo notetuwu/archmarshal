@@ -166,6 +166,7 @@ pub fn patch(id: &str, b: &Value, page: bool) -> Res<Project> {
 /// The project goes; its chats stay as ordinary chats, working where they did.
 pub fn remove(id: &str) -> Res<Value> {
     let p = need(id)?;
+    crate::automations::project_gone(&p.id);
     for chat_id in &p.chats {
         let Some(mut c) = read_chat(chat_id) else { continue };
         if c.project.as_deref() != Some(p.id.as_str()) {

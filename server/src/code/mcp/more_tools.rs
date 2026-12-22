@@ -56,6 +56,10 @@ const ABOUT: &[(&str, &str)] = &[
     (r"^tests_", r"\btests?\b"),
     (r"^changes_review", r"\breview"),
     (
+        r"^automations?_",
+        r"\bautomat|\b(after|on|with) (each|every|a|the) (build|turn|command|change)\b|\b(every|each) (day|hour|night|morning|\d+ minutes)\b|\bwhenever\b",
+    ),
+    (
         r"^go_to",
         r"\b(go to|take me|bring me)\b|\b(open|show me)\b.{0,30}\b(settings?|chat|project|mail|search|terminal)\b",
     ),

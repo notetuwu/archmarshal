@@ -26,5 +26,5 @@ pub use chat_tools::{
 };
 pub use end::end_all_shells;
 pub use routes::handle_term;
-pub use shells::{TermShell, apart};
+pub use shells::{TermShell, apart, shells};
 pub use socket::term_upgrade;

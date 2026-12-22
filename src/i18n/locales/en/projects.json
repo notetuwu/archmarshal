@@ -52,6 +52,7 @@
     "removeFolderTip": "Remove folder from project. Files are kept.",
     "addFolder": "Add folder…",
     "tests": "Tests…",
+    "automations": "Automations…",
     "private": "Private files…",
     "showAria": "What the project shows",
     "showChat": "Chat",
@@ -258,6 +259,113 @@
       "times_other": "times",
       "limit": "Time limit",
       "minutes": "{{count}} min"
+    }
+  },
+  "automations": {
+    "title": "Automations",
+    "new": "New automation",
+    "change": "Edit automation",
+    "add": "New automation",
+    "ask": "You can also ask a chat to write one.",
+    "empty": "An automation does something on its own, like moving a folder after each build.",
+    "ready": {
+      "build": "Copy the build",
+      "buildNote": "After each build, to another folder",
+      "backup": "Back up the project",
+      "backupNote": "Every day, as a zip file",
+      "script": "Run a script",
+      "scriptNote": "When a chat has changed files"
+    },
+    "deleted": "Deleted “{{name}}”.",
+    "run": "Run now",
+    "editTip": "Edit automation",
+    "switchOn": "Turn on",
+    "switchOff": "Turn off",
+    "showOutput": "Show output",
+    "hideOutput": "Hide output",
+    "output": "Output",
+    "button": {
+      "running": "Automation running",
+      "failed": "“{{name}}” failed"
+    },
+    "starts": {
+      "command": "After {{command}}",
+      "files": "When {{path}} changes",
+      "turn": "When a chat has changed files",
+      "daily": "Every day at {{at}}",
+      "every_one": "Every minute",
+      "every_other": "Every {{count}} minutes",
+      "hand": "Only by hand"
+    },
+    "names": {
+      "copy": "Copy {{from}} to {{to}}",
+      "move": "Move {{from}} to {{to}}",
+      "zip": "Zip {{from}}",
+      "delete": "Delete {{path}}",
+      "script": "Run a script",
+      "none": "Automation"
+    },
+    "ran": {
+      "running": "Running",
+      "done": "Done · {{ago}}",
+      "failed": "Failed · {{ago}}",
+      "stopped": "Stopped · {{ago}}",
+      "timeout": "Timed out · {{ago}}"
+    },
+    "kinds": {
+      "command": "After a command",
+      "files": "When files change",
+      "turn": "When a chat finishes",
+      "daily": "Every day",
+      "every": "At an interval",
+      "hand": "Only by hand"
+    },
+    "hints": {
+      "command": "Starts when a chat runs this command in the project folder and it succeeds. For builds you run yourself, pick “When files change”.",
+      "files": "Starts a few seconds after the last change, whoever made it.",
+      "turn": "Starts when a chat has changed files in the project folder. Chats in a separate copy don't count.",
+      "daily": "Runs only while Archmarshal is open.",
+      "every": "Runs only while Archmarshal is open.",
+      "hand": "Starts only when you press Run."
+    },
+    "does": {
+      "copy": "Copy",
+      "move": "Move",
+      "zip": "Zip",
+      "delete": "Delete",
+      "run": "Run a command",
+      "script": "Run a script"
+    },
+    "stepHints": {
+      "copy": "Replaces an item with the same name. Use dist/* for only what's inside.",
+      "move": "Replaces an item with the same name. Use dist/* for only what's inside.",
+      "zip": "{date} and {time} in the file name are filled in. Skips node_modules.",
+      "delete": "Moves it to the Recycle Bin on Windows.",
+      "run": "Runs in the project folder.",
+      "script": "Runs in the project folder and stops at the first error."
+    },
+    "form": {
+      "name": "Name",
+      "start": "Starts",
+      "steps": "Steps",
+      "step": "Step {{n}}",
+      "addStep": "Add step",
+      "does": "Action",
+      "lang": "Language",
+      "from": "Item",
+      "to": "Into folder",
+      "zipTo": "Zip file",
+      "path": "Item",
+      "watch": "File or folder",
+      "command": "Command",
+      "script": "Script",
+      "time": "Time",
+      "minutes": "minutes",
+      "pickFolder": "Browse",
+      "choose": "Choose folder",
+      "up": "Move up",
+      "down": "Move down",
+      "asYou": "Runs without asking, with your permissions."
     }
   },
   "queue": {

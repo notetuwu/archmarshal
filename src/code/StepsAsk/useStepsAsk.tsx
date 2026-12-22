@@ -103,6 +103,7 @@ export function useStepsAsk({
         at,
         total: qs.length,
         chosen,
+        count: chosen.length + (typed ? 1 : 0),
         other,
         note,
         pick,

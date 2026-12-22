@@ -120,6 +120,7 @@ fn own_tools_for_a_local_model() {
     assert!(names("start a worker chat for the css").contains(&"chat_start".to_string()));
     assert!(names("switch the model to the bigger one").contains(&"model_switch".to_string()));
     assert!(names("open the settings for voice").iter().any(|n| n == "go_to"));
+    assert!(names("copy dist to my server after each build").contains(&"automation_write".to_string()));
     assert!(names("run the tests").iter().all(|n| n.starts_with("tests_")));
 }
 

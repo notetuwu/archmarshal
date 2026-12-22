@@ -47,13 +47,13 @@ fn every_entry_of_settings_search_is_accounted_for() {
     for s in settings() {
         assert!(index.contains(&s.index), "{} belongs under an entry of Settings' search: {}", s.id, s.index);
     }
-    assert_eq!(browser_ids().len(), 20, "{}", browser_ids().join(","));
+    assert_eq!(browser_ids().len(), 21, "{}", browser_ids().join(","));
 }
 
 #[test]
 fn the_table_as_typescript_has_it() {
     let ids: Vec<&str> = settings().iter().map(|s| s.id).collect();
-    assert_eq!(ids.len(), 61);
+    assert_eq!(ids.len(), 62);
     assert_eq!(&ids[..2], ["ollama.autostart", "strata.autostart"]);
     assert_eq!(ids[ids.len() - 1], "updates.auto");
     let manner = settings().iter().find(|s| s.id == "talk.manner").map(|s| s.about.as_str()).unwrap_or("");

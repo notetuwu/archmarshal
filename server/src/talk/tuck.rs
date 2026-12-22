@@ -17,6 +17,13 @@ const AT_HAND: &[&str] = &[
     "settings_read",
     "setting_change",
     "change_confirm",
+    // (The desktop's: a conversation is often had while working in another program, and these must be quick.)
+    "desktop_read",
+    "desktop_act",
+    "desktop_open",
+    "desktop_point",
+    "desktop_windows",
+    "desktop_window",
 ];
 /// An app whose tools' descriptions are longer than this (in characters) has them in the list.
 const BIG_APP: usize = 8000;

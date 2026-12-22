@@ -63,6 +63,9 @@ fn stopped_while_a_tool_runs() {
         let ev = h.events(&id).await;
         assert_eq!(kinds(ev.last().map(std::slice::from_ref).unwrap_or_default()), ["done"]);
         until("idle", || state(&id)["state"] == "idle").await;
+        // (The island over the screen knows it's over; it once said "Compacting" for good after a stop.)
+        #[cfg(windows)]
+        crate::uia::overlay::change(|s| assert!(s.chat.as_deref() != Some(&id) || !s.busy));
         let c = json_of(&chat(&id));
         let part = &c["messages"][1]["parts"][0];
         assert_eq!((&part["status"], &part["note"]), (&json!("error"), &json!("Cancelled")));

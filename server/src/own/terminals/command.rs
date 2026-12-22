@@ -1,4 +1,5 @@
 // Running a command in a terminal (terminal_run) and reading what one printed (terminal_read).
+use super::deletes::deletes;
 use super::helpers::{MOST_OUT, MOST_WAIT, plain, str, text, tmpdir};
 use super::judge::{auto_runs, judged, reads_only};
 use super::pick::{Shell, folder_or, folder_pick, kept_of, kind_of, session, shell_of, shell_pick, where_of};
@@ -67,10 +68,13 @@ async fn run_run(a: Args, ctx: OwnContext) -> Res<Answer> {
         // The chat's mode, SSH too: Bypass runs it unasked; Auto only what code mode's reading finds only reads (where
         // an open terminal is by now isn't known, and paths on another computer can't be judged here, so nothing that
         // changes anything passes); Ask first asks.
-        let free = if reads_only(&command, shell_of(&s), if ssh { "" } else { &s.folder }) {
-            ChatAllow::Edits
+        // One that deletes something is always asked.
+        let free = if deletes(&command) {
+            None
+        } else if reads_only(&command, shell_of(&s), if ssh { "" } else { &s.folder }) {
+            Some(ChatAllow::Edits)
         } else {
-            ChatAllow::All
+            Some(ChatAllow::All)
         };
         // (An SSH session's own judging of paths means nothing on the other computer: only what's refused counts there.)
         let ask = question(&head, &command, if ssh { "" } else { &why });
@@ -85,7 +89,7 @@ async fn run_run(a: Args, ctx: OwnContext) -> Res<Answer> {
             let r = run_in(&now, &command, seconds, ctx.signal.as_ref(), Some(&ctx.chat_id)).await?;
             Ok(answer(&now, &command, &r, seconds))
         });
-        p.free = Some(free);
+        p.free = free;
         return Ok(p.into());
     }
     // (A code chat has its own shell: here only a terminal the user named.)
@@ -98,7 +102,12 @@ async fn run_run(a: Args, ctx: OwnContext) -> Res<Answer> {
     let sh = shell_pick(a.get("shell"))?;
     let kind: Shell = kind_of(&sh.id);
     let (command, why) = judged(a.get("command"), kind, &folder)?;
-    let free = if auto_runs(&command, kind, &folder, &ctx.chat_id) { ChatAllow::Edits } else { ChatAllow::All };
+    // (One that deletes something is always asked, in Bypass too.)
+    let free = if deletes(&command) {
+        None
+    } else {
+        Some(if auto_runs(&command, kind, &folder, &ctx.chat_id) { ChatAllow::Edits } else { ChatAllow::All })
+    };
     let head = if free_own(&ctx.chat_id, &sh.id).is_some() {
         format!("Run this command in {folder}, in the {} terminal this chat uses?", sh.label)
     } else {
@@ -117,7 +126,7 @@ async fn run_run(a: Args, ctx: OwnContext) -> Res<Answer> {
         let r = run_in(&s, &command, seconds, ctx.signal.as_ref(), Some(&ctx.chat_id)).await?;
         Ok(answer(&s, &command, &r, seconds))
     });
-    p.free = Some(free);
+    p.free = free;
     Ok(p.into())
 }
 

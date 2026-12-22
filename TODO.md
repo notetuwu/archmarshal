@@ -19,6 +19,30 @@ already decided; what isn't decided is said too, so it's asked before it's built
   in the wrong spot"), tell the chat or conversation mode where it really is (an address, a landmark, "next to the
   station") and it's moved there, with the ways to and from it worked out again.
 
+## Bugs to fix (noted 2026-12-21)
+
+- [ ] **Chat scrolling jumps** (seen in a Quartermaster chat with its to-do bullet list working): scrolling up lands at the
+  bottom, scrolling up again lands at the top and sticks there, then up again jumps to the bottom. The scroll position
+  must stay where the person puts it.
+- [ ] **Sending with voice dictation on doesn't stop it**: with text in the input and dictation running, send sends the
+  typed and dictated text but the dictation keeps listening. Sending should stop it.
+- [ ] **Dictation stops silently**: during a long dictation it ended by itself with no sign (no sound, no notice), so the
+  person kept talking to nothing. It should say so (and ideally restart or offer to).
+- [ ] **One-pixel gap under the folder tree** at the top of the project view is still there.
+- [ ] **Add-terminal menu**: only three shells are offered; add more (WSL, at least, and any others found on the machine).
+- [ ] **Add-terminal popup has no blur** (--glass frosting): check every popup/menu/dialog for it, not just this one.
+- [ ] **Helpers don't show correctly**: the Quartermaster chat was told to use helpers and started one, but the view
+  doesn't show it working; the helper was marked done at once, and it looks as if the top chat itself is doing the
+  work. Check that a helper's start, progress and finish show in the chat, that it really runs on its own, and that
+  "done" means done.
+- [ ] **Keep going should work in an already started chat**: today it only starts from a new chat of a project (in a
+  separate copy), and the mode isn't visible in the chat input. Make it usable in a chat that's already going (it exists:
+  `src/loop/`, `server/src/loops/`, `src/ChatView/startLoop.ts`); how it handles the chat's existing history and folder
+  (the separate copy) isn't decided, so ask before building.
+- [ ] **Mobile version**: look it over for the same problems.
+- [ ] **Qwen's performance in the Quartermaster app** is bad: investigate (see "Testing local-model quality" notes: capture
+  the real request through a proxy first).
+
 ## Known rough edges
 
 - An empty answer (the model only thought, then stopped) should say so instead of ending silently.

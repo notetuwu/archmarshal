@@ -109,6 +109,8 @@ fn said_of(m: &ModelMessage) -> String {
 /// result); false when there's nothing older than that.
 pub async fn compact_chat(chat: &ChatRef, found: &Found, signal: &Signal, keep: Option<i64>) -> Res<bool> {
     let keep = keep.unwrap_or(2).max(1) as usize;
+    // (Said on the island over the screen, while Archmarshal isn't in front.)
+    crate::uia::overlay::status(&chat.borrow().id, "Compacting the conversation");
     let (cut, content) = {
         let c = chat.borrow();
         let from = c.summarized.unwrap_or(0).max(0) as usize;

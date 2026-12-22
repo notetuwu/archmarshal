@@ -20,6 +20,8 @@ export interface TalkPrefs {
   tidy: boolean;
   /** The model thinks before it answers (off: it's told not to, and what it thinks is left out of the chat). */
   think: boolean;
+  /** What it replies to: everything, what needs a reply, or hardly anything (server/src/talk/turn.rs). */
+  replies: Replies;
   /** How long a pause sends what was said. */
   wait: Wait;
   /** How much of the conversation the model keeps in mind, in thousands of tokens (0: as much as any chat). */
@@ -45,6 +47,13 @@ export const WAITS: [Wait, string, string, number][] = [
   ["normal", "talkSettings.waitOptions.normal", "talkSettings.waitOptions.normalHint", 1],
   ["patient", "talkSettings.waitOptions.patient", "talkSettings.waitOptions.patientHint", 2],
 ];
+export type Replies = "always" | "needed" | "rarely";
+/** How often it replies: its name and what it means. */
+export const REPLIES: [Replies, string, string][] = [
+  ["always", "talkSettings.replyOptions.always", "talkSettings.replyOptions.alwaysHint"],
+  ["needed", "talkSettings.replyOptions.needed", "talkSettings.replyOptions.neededHint"],
+  ["rarely", "talkSettings.replyOptions.rarely", "talkSettings.replyOptions.rarelyHint"],
+];
 const clean = (v: Partial<TalkPrefs> | null): TalkPrefs => {
   const own = cleanOwn(v?.own),
     m = typeof v?.manner === "string" ? v.manner : "";
@@ -57,6 +66,7 @@ const clean = (v: Partial<TalkPrefs> | null): TalkPrefs => {
     think: v?.think !== false,
     keeps: KEEPS.includes(v?.keeps as number) ? v!.keeps! : 16,
     wait: WAITS.some((w) => w[0] === v?.wait) ? v!.wait! : "normal",
+    replies: REPLIES.some((r) => r[0] === v?.replies) ? v!.replies! : "needed",
     manner,
     address: typeof v?.address === "string" ? v.address.slice(0, ADDRESS_MOST) : "",
     own,

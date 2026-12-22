@@ -134,6 +134,7 @@ pub async fn ask_openai(a: Ask) -> Res<Answer> {
     }
     let mut out = Answer::default();
     let mut calls: BTreeMap<u64, Slot> = BTreeMap::new();
+    let mut hold = super::leaked::Hold::default();
     let mut said = lines(res);
     while let Some(line) = a.signal.race(said.next()).await? {
         let line = line?;
@@ -154,7 +155,11 @@ pub async fn ask_openai(a: Ask) -> Res<Answer> {
         }
         if let Some(Value::String(c)) = delta.get("content").filter(|c| js::truthy(c)) {
             out.text.push_str(c);
-            (a.on_text)(c);
+            // (A tool call written into the text is held back, and taken for a call below: leaked.rs.)
+            let shown = hold.next(&out.text);
+            if !shown.is_empty() {
+                (a.on_text)(shown);
+            }
         }
         for c in delta.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
             let slot = calls.entry(c.get("index").and_then(Value::as_u64).unwrap_or(0)).or_default();
@@ -175,6 +180,9 @@ pub async fn ask_openai(a: Ask) -> Res<Answer> {
         let args = serde_json::from_str::<Value>(text).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
         let id = if c.id.is_empty() { js::uuid()[..8].to_string() } else { c.id };
         out.tool_calls.push(ToolCall { id, name: c.name, args });
+    }
+    if out.tool_calls.is_empty() && out.text.contains("<tool_call>") && !a.tools.is_empty() {
+        (out.text, out.tool_calls) = super::leaked::calls(&out.text);
     }
     Ok(out)
 }

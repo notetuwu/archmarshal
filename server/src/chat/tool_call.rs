@@ -64,13 +64,16 @@ pub async fn run_tool_call(t: &Turn, mut call: ToolCall) -> Res<Option<Vec<Pictu
         status: ToolStatus::Running,
         ..ToolPart::default()
     };
+    // (What it does now, on the island over the screen while Archmarshal isn't in front.)
+    crate::uia::overlay::status(&t.chat.borrow().id, &part.label);
     // In conversation mode the person hears a word before any tool runs: the model's own sentence before it, else
     // one made from the tool ("Opening Finance."), which the page says (voice/Talk.tsx).
     let spoke = parts.borrow().iter().rev().find(|p| p.kind() != "thinking").is_some_and(|p| match p {
         Part::Text { text } => !js::trim(text).is_empty(),
         _ => false,
     });
-    if t.talk.is_some()
+    // (Not when the person wants only what needs saying: the island and the step show what it does.)
+    if t.talk.as_ref().is_some_and(|x| !x.may_be_quiet())
         && let Some(tool) = &tool
         && !spoke
     {

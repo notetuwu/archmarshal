@@ -14,6 +14,7 @@
 // read here); a second way to run commands for a code chat, which has its own shell (so "code" runs commands only in a
 // terminal of the drawer it names, one the user told it to work in, an SSH one say).
 mod command;
+mod deletes;
 mod helpers;
 mod judge;
 mod list;

@@ -85,6 +85,11 @@ pub async fn service_routes(req: &Rc<Req>) -> Handled {
         crate::talk::talk_logged(&req.json().await?);
         return json(200, &serde_json::json!({ "ok": true }));
     }
+    // (The conversation's state, for the island over the screen: listening, muted, speaking.)
+    if method == "POST" && p == "/api/overlay/talk" {
+        crate::uia::overlay::talk_said(&req.json().await?);
+        return json(200, &json!({ "ok": true }));
+    }
     if p == "/api/talk/warm" && method == "POST" {
         return json(200, &json!({ "did": crate::chat::read_ahead(&req.json().await?).await? }));
     }

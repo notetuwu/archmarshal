@@ -7,6 +7,7 @@ mod collate;
 #[cfg(test)]
 pub mod fake;
 mod http;
+mod leaked;
 mod list;
 mod models;
 mod ollama;

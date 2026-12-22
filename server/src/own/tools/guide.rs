@@ -1,6 +1,7 @@
 // For a plain chat's and the conductor's system prompt: when to use Archmarshal's own tools.
 use crate::own::Kind;
 use crate::own::{apps, chats, git, screen, skills, terminals, websearch};
+use crate::uia;
 
 /// For a plain chat's and the conductor's system prompt: when to use them.
 pub fn own_guide(kind: Kind) -> String {
@@ -12,6 +13,9 @@ pub fn own_guide(kind: Kind) -> String {
     ];
     if kind != Kind::Code {
         rest.push(screen::screen_guide());
+        if uia::ready() {
+            rest.push(uia::desktop_guide());
+        }
     }
     let base = format!(
         "Archmarshal itself: its projects (a folder with chats that work in it). List them and where new ones would go (projects_list), make one on a new or existing folder (project_make), rename one (project_rename), list a project's chats (project_chats). When the user speaks of \"my code folder\" or the like, it's where their projects already sit: look with projects_list first. {} {} Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start). Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that. {}",

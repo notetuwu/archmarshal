@@ -44,6 +44,7 @@ export function useTurn(
       talk: {
         work: model,
         think: p.think,
+        replies: p.replies,
         ...(p.keeps ? { most: p.keeps * 1000 } : {}),
         ...(n ? { news: n.taskId } : {}),
         ...(m ? { manner: m } : {}),

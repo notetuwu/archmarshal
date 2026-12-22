@@ -47,6 +47,13 @@ pub async fn work(t: &Turn, text: String, inbox: Option<Rc<Inbox>>) -> Res {
             ),
         });
     }
+    // (One summed up in the background after the last turn, ready or nearly: waited for and taken, not made again.)
+    if req.code.is_none() && super::later::take(chat).await {
+        let text = chat.borrow().summary.clone().unwrap_or_default();
+        t.parts.borrow_mut().push(Part::Summary { text: text.clone() });
+        (t.send)(ChatEvent::Summary { text });
+        (t.save)();
+    }
     for keep in [2, 1] {
         let using = context_use(&chat.borrow(), &found.provider, t.talk.as_ref().and_then(|t| t.most), Some(base));
         if using.used <= using.budget {
@@ -110,6 +117,13 @@ pub async fn work(t: &Turn, text: String, inbox: Option<Rc<Inbox>>) -> Res {
     } else if req.research {
         run_research(research(req.text.clone(), None)).await.map(|_| ())
     } else {
-        run_rounds(t).await
+        let done = run_rounds(t).await;
+        let id = t.chat.borrow().id.clone();
+        // (Getting full: summed up now, while the person reads, not when they send the next message. Conversation
+        // mode does its own, ahead.rs.)
+        if req.talk.is_none() {
+            super::later::after_turn(&id, found, base);
+        }
+        done
     }
 }

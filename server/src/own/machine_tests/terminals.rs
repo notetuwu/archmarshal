@@ -263,15 +263,17 @@ async fn modes(work: &str, id: &str) {
     ] {
         assert!(!auto_runs(cmd, Shell::Ps, &home, id), "Auto asks: {cmd}");
     }
-    assert!(!asks_in(Some(ChatAllow::All), risky.clone(), Kind::Chat, true, run).await, "Bypass: that runs");
+    let change = format!("echo a > \"{}\"", std::env::temp_dir().join("archmarshal-bypass.txt").display());
+    assert!(!asks_in(Some(ChatAllow::All), change, Kind::Chat, true, run).await, "Bypass: a change runs");
+    assert!(
+        asks_in(Some(ChatAllow::All), risky.clone(), Kind::Chat, true, run).await,
+        "Bypass: one that deletes is still asked"
+    );
     assert!(
         !asks_in(Some(ChatAllow::Edits), echo(), Kind::Talk, true, run).await,
         "by voice, Auto runs a harmless one"
     );
-    assert!(
-        asks_in(Some(ChatAllow::All), risky, Kind::Talk, true, run).await,
-        "by voice, Bypass still asks a risky one"
-    );
+    assert!(asks_in(Some(ChatAllow::All), risky, Kind::Talk, true, run).await, "by voice too");
     assert!(asks_in(Some(ChatAllow::All), echo(), Kind::Chat, false, run).await, "not the person's turn: asked");
     assert!(asks_in(Some(ChatAllow::All), String::new(), Kind::Chat, true, "terminal_keep").await, "keeping is asked");
 }

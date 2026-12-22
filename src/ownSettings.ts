@@ -39,6 +39,7 @@ export function browserSettings(): Record<string, unknown> {
       .join("; "),
     "talk.tidy": talkPrefs().tidy,
     "talk.wait": talkPrefs().wait,
+    "talk.replies": talkPrefs().replies,
     "editor.save": save?.mode === "delay" || save?.mode === "leave" ? save.mode : "off",
     "editor.saveDelay": Math.max(200, Math.min(60000, Number(save?.delay) || 1000)) / 1000,
     "editor.formatOnSave": save?.format === true,
@@ -102,6 +103,9 @@ export function settingFromChat(ev: Extract<ChatEvent, { type: "setting" }>, onM
       break;
     case "talk.wait":
       if (v === "quick" || v === "normal" || v === "patient") setTalkPrefs({ wait: v });
+      break;
+    case "talk.replies":
+      if (v === "always" || v === "needed" || v === "rarely") setTalkPrefs({ replies: v });
       break;
     case "editor.save":
       if (v === "off" || v === "delay" || v === "leave") setAutoSave({ mode: v });

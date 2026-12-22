@@ -16,17 +16,19 @@ export function usePublish(
     talkerName,
     stopAll,
     setMuted,
+    end,
   }: {
     on: boolean;
     chatId: string | null;
     talkerName: string;
     stopAll: () => void;
     setMuted: (f: (m: boolean) => boolean) => void;
+    end: () => void;
   },
 ) {
   const pubKey = JSON.stringify(pub);
-  const actsNow = useRef({ stopAll, setMuted });
-  actsNow.current = { stopAll, setMuted };
+  const actsNow = useRef({ stopAll, setMuted, end });
+  actsNow.current = { stopAll, setMuted, end };
   useEffect(() => {
     if (pub) {
       island.shown = pub;
@@ -34,11 +36,14 @@ export function usePublish(
       island.ended = null;
       acts.stop = () => actsNow.current.stopAll();
       acts.mute = () => actsNow.current.setMuted((m) => !m);
+      acts.end = () => actsNow.current.end();
       changed();
+      tellOverlay(pub);
     } else if (island.shownBy === me) {
       island.shown = null;
       island.shownBy = null;
       changed();
+      tellOverlay(null);
     }
   }, [pubKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Its chat's view goes (a new chat or another chat took its place and it couldn't be kept, its tab was closed, it was
@@ -65,4 +70,16 @@ export function usePublish(
     },
     [],
   ); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** The island over the screen (server/src/uia/overlay) shows the conversation too while Archmarshal isn't in front. */
+function tellOverlay(c: Conversation | null) {
+  const body = c
+    ? { chatId: c.chatId, kind: c.kind, words: c.words, muted: c.muted, always: c.always, replying: c.replying }
+    : { off: true };
+  void fetch("/api/overlay/talk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});
 }

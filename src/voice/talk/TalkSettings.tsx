@@ -7,7 +7,7 @@ import type { ModelList } from "../../../shared/types";
 import { api } from "../../api";
 import { ModelPick } from "../../code/settings/ModelPick";
 import { MannerSettings } from "./MannerSettings";
-import { KEEPS, setTalkPrefs, useTalkPrefs, WAITS } from "./prefs";
+import { KEEPS, REPLIES, setTalkPrefs, useTalkPrefs, WAITS } from "./prefs";
 
 /** Settings → Conversation mode. */
 export function TalkSettings({ onNote }: { onNote: (note: string) => void }) {
@@ -109,6 +109,29 @@ export function TalkSettings({ onNote }: { onNote: (note: string) => void }) {
             {t(WAITS.find((w) => w[0] === p.wait)?.[2] || "talkSettings.waitOptions.normalHint")}
           </span>
         )}
+        <div className="ai-set-rows">
+          <div className="ai-set-row">
+            <span>{t("talkSettings.replies")}</span>
+            <div className="seg" role="group" aria-label={t("talkSettings.replies")}>
+              {REPLIES.map(([r, n, about]) => (
+                <button
+                  type="button"
+                  key={r}
+                  className={p.replies === r ? "on" : ""}
+                  aria-pressed={p.replies === r}
+                  title={t(about)}
+                  onClick={() => {
+                    setTalkPrefs({ replies: r });
+                    onNote(t("common:actions.saved"));
+                  }}
+                >
+                  {t(n)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <span className="muted small">{t(REPLIES.find((r) => r[0] === p.replies)![2])}</span>
         <label className="check">
           <input
             type="checkbox"

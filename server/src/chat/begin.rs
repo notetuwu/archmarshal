@@ -48,6 +48,7 @@ pub fn mark_news(req: &mut TurnRequest) -> Option<TalkTurn> {
             work: t.work.clone(),
             news: None,
             manner: t.manner.clone(),
+            replies: t.replies,
             think: (t.think == Some(false)).then_some(false),
             most: t.most.filter(|m| *m != 0),
             just: (t.just == Some(true)).then_some(true),

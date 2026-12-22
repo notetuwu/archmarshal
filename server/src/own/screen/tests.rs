@@ -57,7 +57,7 @@ fn when_looking_is_asked() {
         assert!(!asks(ChatAllow::Edits, true, Kind::Chat).await, "Auto, a model here: not asked");
         assert!(asks(ChatAllow::Edits, false, Kind::Chat).await, "Auto, a model elsewhere: asked");
         assert!(!asks(ChatAllow::All, false, Kind::Chat).await, "Bypass: not asked");
-        assert!(asks(ChatAllow::All, false, Kind::Talk).await, "by voice, a model elsewhere: asked");
+        assert!(!asks(ChatAllow::All, false, Kind::Talk).await, "by voice, Bypass is Bypass too");
     });
 }
 

@@ -29,6 +29,7 @@ pub fn all_tools() -> Rc<Vec<Rc<OwnTool>>> {
     all.extend(crate::own::websearch::tools());
     all.extend(crate::own::skills::tools());
     all.extend(crate::own::screen::tools());
+    all.extend(crate::uia::tools());
     all.push(confirm());
     let all = Rc::new(all.into_iter().map(Rc::new).collect::<Vec<_>>());
     TOOLS.set(Some(all.clone()));
@@ -39,7 +40,12 @@ pub fn all_tools() -> Rc<Vec<Rc<OwnTool>>> {
 pub fn own_tools(kind: Kind) -> Vec<Rc<OwnTool>> {
     all_tools()
         .iter()
-        .filter(|t| t.kinds.contains(&kind) && (t.name != "screen_look" || crate::own::screen::camera().ready()))
+        .filter(|t| {
+            t.kinds.contains(&kind)
+                && (t.name != "screen_look" || crate::own::screen::camera().ready())
+                // (The desktop tools are Windows' UI Automation; elsewhere they aren't offered at all.)
+                && (!t.name.starts_with("desktop_") || crate::uia::ready())
+        })
         .cloned()
         .collect()
 }
@@ -69,7 +75,8 @@ pub async fn ask_first(name: &str, args: Args, ctx: OwnContext, run: Run, ask: O
     };
     // (The chat's mode, for the terminals and looking at the screen: they alone say `free`. A code chat's is the
     // harness's own (Edit automatically counts as Auto, Bypass as Bypass; Plan and Keep going never run one unasked).
-    // Never in a turn that isn't the person's own. By voice Bypass counts as Auto: words can be misheard.)
+    // Never in a turn that isn't the person's own. By voice too, as the person set it: they chose Bypass to be left
+    // alone, and asking aloud every time made conversation mode useless for working the desktop.)
     let allow = if !ctx.by_person {
         None
     } else if ctx.kind == Kind::Code {
@@ -78,8 +85,6 @@ pub async fn ask_first(name: &str, args: Args, ctx: OwnContext, run: Run, ask: O
             Some(CodeAllow::All) => Some(ChatAllow::All),
             _ => None,
         }
-    } else if ctx.kind == Kind::Talk && ctx.allow == Some(ChatAllow::All) {
-        Some(ChatAllow::Edits)
     } else {
         ctx.allow
     };

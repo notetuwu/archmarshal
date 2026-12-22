@@ -93,6 +93,15 @@
       "patient": "Patient",
       "patientHint": "Sends after about two seconds."
     },
+    "replies": "Replies",
+    "replyOptions": {
+      "always": "Always",
+      "alwaysHint": "Answers everything you say.",
+      "needed": "When needed",
+      "neededHint": "Stays quiet after things you can see for yourself, like a moved window.",
+      "rarely": "Rarely",
+      "rarelyHint": "Speaks only to answer a question, ask for your OK, or say something failed."
+    },
     "tidy": "Remove filler words",
     "think": "Let it think before answering",
     "thinkHint": "Off, it answers sooner and its thinking is left out of the chat. A server that can't switch it off keeps thinking, but it isn't shown.",

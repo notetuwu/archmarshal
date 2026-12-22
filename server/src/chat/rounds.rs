@@ -25,6 +25,14 @@ fn screens(chat: &Chat) -> usize {
 }
 
 pub async fn run_rounds(t: &Turn) -> Res {
+    let id = t.chat.borrow().id.clone();
+    // (A turn of the person's own is written out in the speech bubble when Archmarshal isn't in front; one another
+    // chat or a task started only clears what's there of it.)
+    if crate::runs::turn_by_person(&id) {
+        crate::uia::overlay::begin(&id);
+    } else {
+        crate::uia::overlay::leave(&id);
+    }
     let mut sent = Sent::default();
     let mut fresh = false;
     let mut defs: Rc<Vec<ToolDef>> = Rc::new(tool_defs(&t.tools.borrow()));

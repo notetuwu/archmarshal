@@ -2058,6 +2058,331 @@
    "risk": "changes the computer"
   },
   {
+   "name": "desktop_read",
+   "label": [
+    "Read a window",
+    "Reading a window",
+    "Read a window"
+   ],
+   "about": null,
+   "aboutLabel": "Reading a window",
+   "saying": null,
+   "description": "Reads what's in a window on the person's desktop as text — its buttons, fields, tabs and labels with their numbers — without a picture. Use it to see what's on screen before acting (desktop_act), or to answer what's in an app. The answer lists the window's controls, each with its number: [3] button \"OK\". Pass window: the title (or part of it) to read a named window; without it, the window in front. A second read of the same window carries only what changed since the last one. all: true shows controls out of sight too; full: true shows the whole tree instead of the diff. Archmarshal asks the user itself when it must: just call it, don't ask first. When a window shows nothing as text (a game, a drawing canvas, a remote desktop), use a picture of the screen instead (screen_look).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "window": {
+      "type": "string",
+      "description": "The window's title, or part of it. Left out: the window in front."
+     },
+     "all": {
+      "type": "boolean",
+      "description": "true: controls out of sight too (a collapsed panel's), in case you need them."
+     },
+     "places": {
+      "type": "boolean",
+      "description": "true: the whole tree with each control's place and size in pixels (@x,y WxH), for dragging and arranging."
+     },
+     "full": {
+      "type": "boolean",
+      "description": "true: the whole tree, not only what changed since the last read of this window."
+     }
+    }
+   },
+   "kinds": [
+    "chat",
+    "talk"
+   ],
+   "risk": "changes the computer"
+  },
+  {
+   "name": "desktop_act",
+   "label": [
+    "Act in a window",
+    "Acting in a window",
+    "Acted in a window"
+   ],
+   "about": null,
+   "aboutLabel": "Acting in a window",
+   "saying": "Doing that in the window",
+   "description": "Acts in the window this chat last read (desktop_read): a chain of actions in one call, each pointing at a control by its number from that read. Each action is {node, do}: do is click, double (double-click), right (right-click), drag (to: the control to drop it on, or dx and dy: pixels right and down), move (the mouse there), draw (strokes: see below), toggle, set (with text: the value), type (with text: what to type, replacing the field's), key (with key: a key or keys like \"ctrl+shift+tab\"; no node) or scroll (with amount: lines, 1 down). An action can say what must be true after it — then: a control that must be there, then_gone: one that must be gone, then_value: what the control must say — and the chain stops at the first action that doesn't work or whose expectation doesn't hold. For what shows nothing as text (a drawing canvas, a map), act at a spot: x and y in pixels (click, double, right, move, and drag to to_x, to_y), and draw holds the mouse down along strokes, a list of lines each a list of [x, y] points, drawn straight from point to point (a curve or circle: many points along it, one every few degrees). With node, the spot is in that control, 0, 0 its top left (the canvas: a big area of the read, which says its size as @x,y WxH): use that for drawing, so nothing lands beside it; without node, in the window. Take the places from desktop_read, never from a picture of the screen, which is scaled. In Paint pick the tool and colour by their controls first, then draw with node set to the canvas. When asked to draw in a program, draw in it this way: never make an image with a script instead unless asked. Example: [{\"node\": 5, \"do\": \"type\", \"text\": \"Lamp\", \"then_value\": \"Lamp\"}, {\"node\": 8, \"do\": \"click\", \"then\": 9}]. To clear a text field, type into it by its node (that replaces what's there): never ctrl+a and delete, which delete files when the keyboard is somewhere else; a step that would delete something isn't done unless it says deletes: true. Ctrl+Alt+S (or the chat's Stop) ends a chain at any moment; between actions the window is read again, so you get only what changed. Archmarshal asks the user itself when it must (before the first action in a program, unless the chat is in Bypass): just call it, don't ask first.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "actions": {
+      "type": "array",
+      "description": "The actions, in order. At most 20.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "node": {
+         "type": "number",
+         "description": "The control's number from the last desktop_read (all but \"key\" need it)."
+        },
+        "do": {
+         "type": "string",
+         "description": "click, double, right, drag, move, draw, toggle, set, type, key or scroll."
+        },
+        "text": {
+         "type": "string",
+         "description": "For set and type: the value, or what to type."
+        },
+        "key": {
+         "type": "string",
+         "description": "For key: a key or keys, like \"escape\" or \"ctrl+shift+tab\"."
+        },
+        "amount": {
+         "type": "number",
+         "description": "For scroll: lines (1 down, -1 up)."
+        },
+        "to": {
+         "type": "number",
+         "description": "For drag: the number of the control to drop it on."
+        },
+        "x": {
+         "type": "number",
+         "description": "A spot, pixels from the left of node (the canvas), or of the window without node."
+        },
+        "y": {
+         "type": "number",
+         "description": "And from its top."
+        },
+        "to_x": {
+         "type": "number",
+         "description": "For drag at a spot: where it ends."
+        },
+        "to_y": {
+         "type": "number",
+         "description": "The same, from the top."
+        },
+        "strokes": {
+         "type": "array",
+         "description": "For draw: lines, each a list of [x, y] points from the top left of node (the canvas): [[[100, 200], [300, 200], [300, 400]]].",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           }
+          }
+         }
+        },
+        "dx": {
+         "type": "number",
+         "description": "For drag: pixels to the right. For double and right: from the control's middle."
+        },
+        "dy": {
+         "type": "number",
+         "description": "The same, downwards."
+        },
+        "deletes": {
+         "type": "boolean",
+         "description": "true only when the person asked, in their own words, for something to be deleted, removed or moved, and this step does it. They are asked first."
+        },
+        "then": {
+         "type": "number",
+         "description": "A control's number that must be there after this action, or the chain stops."
+        },
+        "then_gone": {
+         "type": "number",
+         "description": "A control's number that must be gone after this action, or the chain stops."
+        },
+        "then_value": {
+         "type": "string",
+         "description": "What this control must say after the action, or the chain stops."
+        }
+       },
+       "required": [
+        "do"
+       ]
+      }
+     }
+    },
+    "required": [
+     "actions"
+    ]
+   },
+   "kinds": [
+    "chat",
+    "talk"
+   ],
+   "risk": "changes the computer"
+  },
+  {
+   "name": "desktop_windows",
+   "label": [
+    "List the windows",
+    "Listing the windows",
+    "Listed the windows"
+   ],
+   "about": null,
+   "aboutLabel": "Listing the windows",
+   "saying": null,
+   "description": "Lists the windows open on the person's desktop (their titles and programs), the ones on top first. Use it to find the window to read (desktop_read) when the person doesn't name it. Example: {}.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   },
+   "kinds": [
+    "chat",
+    "talk"
+   ],
+   "risk": "changes the computer"
+  },
+  {
+   "name": "desktop_open",
+   "label": [
+    "Open something",
+    "Opening something",
+    "Opened something"
+   ],
+   "about": "  Some\napp  value  ",
+   "aboutLabel": "Opening something: Some app value",
+   "saying": null,
+   "description": "Opens something on the person's desktop: url (a web page, in a new tab of their own browser), search (a web search there, by its words), or app (a program of the Start menu, by its name: \"Obsidian\", \"Settings\"). Give one of them. Then read the window (desktop_read) and work it (desktop_act). Example: {\"search\": \"weather tomorrow\"}. Archmarshal asks the user itself when it must: just call it, don't ask first.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "A web address, http:// or https://."
+     },
+     "search": {
+      "type": "string",
+      "description": "Words to search the web for."
+     },
+     "app": {
+      "type": "string",
+      "description": "A program's name, as the Start menu shows it."
+     }
+    }
+   },
+   "kinds": [
+    "chat",
+    "talk"
+   ],
+   "risk": "changes the computer"
+  },
+  {
+   "name": "desktop_point",
+   "label": [
+    "Show on the screen",
+    "Showing on the screen",
+    "Showed on the screen"
+   ],
+   "about": null,
+   "aboutLabel": "Showing on the screen",
+   "saying": null,
+   "description": "Shows the person something on their own screen: a speech bubble near it, with a line that grows out of the bubble to the control and an outline round it. Use it when they ask where something is, or to be walked through doing something themselves (it never clicks; desktop_act does). Read the window first (desktop_read). steps: in order, each with text (one short sentence for the bubble: \"Press Display.\") and node (the control's number from that read), or name (its words) for a control that only appears after an earlier step. By default it's a walkthrough: each step is marked, and the next comes by itself once the person did it; the answer comes when they're through, or when a control can't be found, with what changed, so you can go on from there. wait: false only points: all of them at once, numbered, and the answer comes right away; then a step may also be a drawing of your own (draw). Example: {\"steps\": [{\"node\": 12, \"text\": \"Press Display.\"}, {\"name\": \"Night light\", \"text\": \"Switch this on.\"}]}. Archmarshal asks the user itself when it must: just call it, don't ask first.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "steps": {
+      "type": "array",
+      "description": "The steps, in order. At most 12.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "description": "What the bubble says: one short sentence."
+        },
+        "node": {
+         "type": "number",
+         "description": "The control's number from the last desktop_read."
+        },
+        "how": {
+         "type": "string",
+         "enum": [
+          "point",
+          "arrow",
+          "underline",
+          "cross"
+         ],
+         "description": "How it's marked: point (a line from the bubble and an outline round it, the usual), arrow (the line alone), underline (words), cross (not this one)."
+        },
+        "draw": {
+         "type": "array",
+         "description": "With wait: false, instead of node: strokes of your own, each a list of [x, y] points in pixels from the window's top left, as desktop_read with places: true gives them. A smooth line goes through them. Example: [[[40, 200], [120, 180], [220, 210]]].",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           }
+          }
+         }
+        },
+        "name": {
+         "type": "string",
+         "description": "Instead of node: words of the control, when it isn't there yet."
+        }
+       }
+      }
+     },
+     "wait": {
+      "type": "boolean",
+      "description": "false: only point, don't wait for the person to do it."
+     }
+    },
+    "required": [
+     "steps"
+    ]
+   },
+   "kinds": [
+    "chat",
+    "talk"
+   ],
+   "risk": "changes the computer"
+  },
+  {
+   "name": "desktop_window",
+   "label": [
+    "Arrange a window",
+    "Arranging a window",
+    "Arranged a window"
+   ],
+   "about": "",
+   "aboutLabel": "Arranging a window",
+   "saying": null,
+   "description": "Does something to a whole window on the person's desktop: do is close (as its X: it may still ask to save), minimise, maximise, restore, front (bring it forward), or move (with screen: 1 is the main screen, 2 the next). window: its title or part of it (desktop_windows lists them). Example: {\"window\": \"Task Manager\", \"do\": \"move\", \"screen\": 1}. Archmarshal asks the user itself when it must: just call it, don't ask first.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "window": {
+      "type": "string",
+      "description": "The window's title, or part of it."
+     },
+     "do": {
+      "type": "string",
+      "enum": [
+       "close",
+       "minimise",
+       "maximise",
+       "restore",
+       "front",
+       "move"
+      ]
+     },
+     "screen": {
+      "type": "number",
+      "description": "For move: which screen, 1 the main one."
+     }
+    },
+    "required": [
+     "window",
+     "do"
+    ]
+   },
+   "kinds": [
+    "chat",
+    "talk"
+   ],
+   "risk": "changes the computer"
+  },
+  {
    "name": "change_confirm",
    "label": [
     "Pass on the user's answer",
@@ -2087,9 +2412,9 @@
   }
  ],
  "guides": {
-  "chat": "Archmarshal itself: its projects (a folder with chats that work in it). List them and where new ones would go (projects_list), make one on a new or existing folder (project_make), rename one (project_rename), list a project's chats (project_chats). When the user speaks of \"my code folder\" or the like, it's where their projects already sit: look with projects_list first. Its chats: find them (chats_list: by words, project, what they're doing), read one (chat_read), send one a message (chat_send), stop one (chat_stop), rename one (chat_rename), put a chat in code mode into the project on its folder (chat_to_project), start one (chat_start: a plain chat, or in a project). When the user asks to be taken somewhere (a chat, a project, an app, Mail, Search, Settings, the terminal, a new chat), go_to takes them there; only then, never on your own. A project's tests: their command and last results (tests_status), running them now (tests_run, which answers with the result) and stopping them (tests_stop). The test command is the user's alone: they set it in the project's menu → Tests; never offer to set it. A review of the changes not committed yet by a model (changes_review). A project's source control: what changed (git_status), a file's diff (git_diff), the history (git_log), a commit (git_commit_show); staging (git_stage, git_unstage), committing (git_commit, with a message like the recent ones), making or switching a branch (git_branch_make, git_switch), pulling and pushing (git_pull, git_push) and stashing (git_stash, git_stash_pop). Throwing changes away, resetting, deleting branches or rewriting history aren't yours to do: the user does those in the Source control tab. Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start). Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that. Its apps: see them, what they offer and how they're started (apps_list); start, stop or restart one (app_start, app_stop, app_restart); add one from the catalog or by its address (app_add); remove one (app_remove). What an app may use (models, Gmail, Drive) is only the user's to change, in Settings → Apps. Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, for anything a command can do, like a curl, or opening a page in the user's browser with Start-Process 'https://…'; never say you can't run commands; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them. Its web search engine (SearXNG in Docker): how it stands (search_engine_status), start, set up or stop it (search_engine_start, search_engine_setup, search_engine_stop). Its skills: see them (skills_list), read one (skill_show), switch one on or off (skill_switch), browse the public directory (skills_browse) and add one from it (skill_add: the user reads its text in the question), or draft one (skill_write: the user reads all of it, or what changes, in the question, and it's kept only on their yes). Write or change a skill only through skill_write, never by writing its files, and tell the user what it's for. Never write a skill's text into a message to be copied, nor change one from the directory. The user's screen, in any app: look at it and at what they point at with the mouse (screen_look) when they ask about something on it, or about \"this\" or \"that\" without saying what. Never say you can't see their screen without trying it. A change is asked of the user in the chat before it's done; after it, say in a sentence what was made and that the card in the chat opens it (don't open it for them).",
+  "chat": "Archmarshal itself: its projects (a folder with chats that work in it). List them and where new ones would go (projects_list), make one on a new or existing folder (project_make), rename one (project_rename), list a project's chats (project_chats). When the user speaks of \"my code folder\" or the like, it's where their projects already sit: look with projects_list first. Its chats: find them (chats_list: by words, project, what they're doing), read one (chat_read), send one a message (chat_send), stop one (chat_stop), rename one (chat_rename), put a chat in code mode into the project on its folder (chat_to_project), start one (chat_start: a plain chat, or in a project). When the user asks to be taken somewhere (a chat, a project, an app, Mail, Search, Settings, the terminal, a new chat), go_to takes them there; only then, never on your own. A project's tests: their command and last results (tests_status), running them now (tests_run, which answers with the result) and stopping them (tests_stop). The test command is the user's alone: they set it in the project's menu → Tests; never offer to set it. A review of the changes not committed yet by a model (changes_review). A project's source control: what changed (git_status), a file's diff (git_diff), the history (git_log), a commit (git_commit_show); staging (git_stage, git_unstage), committing (git_commit, with a message like the recent ones), making or switching a branch (git_branch_make, git_switch), pulling and pushing (git_pull, git_push) and stashing (git_stash, git_stash_pop). Throwing changes away, resetting, deleting branches or rewriting history aren't yours to do: the user does those in the Source control tab. Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start). Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that. Its apps: see them, what they offer and how they're started (apps_list); start, stop or restart one (app_start, app_stop, app_restart); add one from the catalog or by its address (app_add); remove one (app_remove). What an app may use (models, Gmail, Drive) is only the user's to change, in Settings → Apps. Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, for anything a command can do, like a curl, or opening a page in the user's browser with Start-Process 'https://…'; never say you can't run commands; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them. Its web search engine (SearXNG in Docker): how it stands (search_engine_status), start, set up or stop it (search_engine_start, search_engine_setup, search_engine_stop). Its skills: see them (skills_list), read one (skill_show), switch one on or off (skill_switch), browse the public directory (skills_browse) and add one from it (skill_add: the user reads its text in the question), or draft one (skill_write: the user reads all of it, or what changes, in the question, and it's kept only on their yes). Write or change a skill only through skill_write, never by writing its files, and tell the user what it's for. Never write a skill's text into a message to be copied, nor change one from the directory. The user's screen, in any app: look at it and at what they point at with the mouse (screen_look) when they ask about something on it, or about \"this\" or \"that\" without saying what. Never say you can't see their screen without trying it. The person's desktop (Windows): read what's in a window as text (desktop_read) — numbered controls, no picture — and act in it (desktop_act) with a chain of actions per call (click, type, toggle, set, key, scroll), each able to say what must be true after it (then, then_gone, then_value); the chain stops at the first action that fails or whose expectation doesn't hold. desktop_windows lists the open windows; desktop_open opens a web page, a web search or a program of the Start menu (use it, not a terminal command, to open anything); desktop_window closes, minimises, maximises or moves a window to another screen. In a browser: desktop_open for a page or a search (a new tab), click links by number, and keys for the rest (ctrl+t a new tab, ctrl+w closes it, ctrl+tab the next, alt+left back, ctrl+l the address). When the person asks where something is or how to do something themselves, show them (desktop_point: a bubble with a line to it on their screen, the next step coming by itself when they did one) instead of doing it or only describing it. What you write also stands in a small speech bubble on their screen while Archmarshal isn't in front, so keep it to a sentence or two. To draw in a program (Paint, a whiteboard), draw in it with desktop_act's draw, in the canvas's own pixels (node: the canvas), not an image made by a script. When something fails twice the same way, don't try a third: say in one sentence what's in the way and ask. To arrange things on a canvas (a mind map in Obsidian): desktop_read with places: true, double to make a card, type, and drag by dx, dy; a button that closes or deletes is clicked only when the person asked for that. A read after the first of one window carries only what changed. The first action in each program is asked of the person, in every mode; Ctrl+Alt+S stops a chain at any moment. When a window shows nothing as text (a game, a drawing canvas, a remote desktop), fall back to a picture of the screen (screen_look): that costs the model about two seconds, the text almost nothing. The answer to an action already says what changed. A change is asked of the user in the chat before it's done; after it, say in a sentence what was made and that the card in the chat opens it (don't open it for them).",
   "code": "Archmarshal itself: its projects (a folder with chats that work in it). List them and where new ones would go (projects_list), make one on a new or existing folder (project_make), rename one (project_rename), list a project's chats (project_chats). When the user speaks of \"my code folder\" or the like, it's where their projects already sit: look with projects_list first. Its chats: find them (chats_list: by words, project, what they're doing), read one (chat_read), send one a message (chat_send), stop one (chat_stop), rename one (chat_rename), put a chat in code mode into the project on its folder (chat_to_project), start one (chat_start: a plain chat, or in a project). When the user asks to be taken somewhere (a chat, a project, an app, Mail, Search, Settings, the terminal, a new chat), go_to takes them there; only then, never on your own. A project's tests: their command and last results (tests_status), running them now (tests_run, which answers with the result) and stopping them (tests_stop). The test command is the user's alone: they set it in the project's menu → Tests; never offer to set it. A review of the changes not committed yet by a model (changes_review). Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start). Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that. Its apps: see them, what they offer and how they're started (apps_list); start, stop or restart one (app_start, app_stop, app_restart); add one from the catalog or by its address (app_add); remove one (app_remove). What an app may use (models, Gmail, Drive) is only the user's to change, in Settings → Apps. Its terminals: see the drawer's and the left bar's (terminals_list), open one for the user (terminal_open), keep a shell in a folder in the left bar (terminal_keep). Run commands with your own shell tool, not in these; only when the user tells you to work in one of them (an SSH terminal to a server, say) run commands there with terminal_run (terminal: its name or id) and read it with terminal_read. Its web search engine (SearXNG in Docker): how it stands (search_engine_status), start, set up or stop it (search_engine_start, search_engine_setup, search_engine_stop). Its skills: see them (skills_list), read one (skill_show), switch one on or off (skill_switch), browse the public directory (skills_browse) and add one from it (skill_add: the user reads its text in the question), or draft one (skill_write: the user reads all of it, or what changes, in the question, and it's kept only on their yes). Write or change a skill only through skill_write, never by writing its files, and tell the user what it's for. Never write a skill's text into a message to be copied, nor change one from the directory. A change is asked of the user in the chat before it's done; after it, say in a sentence what was made and that the card in the chat opens it (don't open it for them).",
-  "talk": "Archmarshal itself: its projects (a folder with chats that work in it). List them and where new ones would go (projects_list), make one on a new or existing folder (project_make), rename one (project_rename), list a project's chats (project_chats). When the user speaks of \"my code folder\" or the like, it's where their projects already sit: look with projects_list first. Its chats: find them (chats_list: by words, project, what they're doing), read one (chat_read), send one a message (chat_send), stop one (chat_stop), rename one (chat_rename), put a chat in code mode into the project on its folder (chat_to_project). Your tasks are the chats you started (chats_list with mine; chat_read, chat_send and chat_stop work on them without asking). When the user asks to be taken somewhere (a chat, a project, an app, Mail, Search, Settings, the terminal, a new chat), go_to takes them there; only then, never on your own. A project's tests: their command and last results (tests_status), running them now (tests_run, which answers with the result) and stopping them (tests_stop). The test command is the user's alone: they set it in the project's menu → Tests; never offer to set it. A review of the changes not committed yet by a model (changes_review). A project's source control: what changed (git_status), a file's diff (git_diff), the history (git_log), a commit (git_commit_show); staging (git_stage, git_unstage), committing (git_commit, with a message like the recent ones), making or switching a branch (git_branch_make, git_switch), pulling and pushing (git_pull, git_push) and stashing (git_stash, git_stash_pop). Throwing changes away, resetting, deleting branches or rewriting history aren't yours to do: the user does those in the Source control tab. Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start). Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that. Its apps: see them, what they offer and how they're started (apps_list); start, stop or restart one (app_start, app_stop, app_restart); add one from the catalog or by its address (app_add); remove one (app_remove). What an app may use (models, Gmail, Drive) is only the user's to change, in Settings → Apps. Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, for anything a command can do, like a curl, or opening a page in the user's browser with Start-Process 'https://…'; never say you can't run commands; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them. Its web search engine (SearXNG in Docker): how it stands (search_engine_status), start, set up or stop it (search_engine_start, search_engine_setup, search_engine_stop). Its skills: see them (skills_list), read one (skill_show), switch one on or off (skill_switch), browse the public directory (skills_browse); adding or writing one is done in a chat or Settings → Skills, where its text can be read first. Never write a skill's text into a message to be copied, nor change one from the directory. The user's screen, in any app: look at it and at what they point at with the mouse (screen_look) when they ask about something on it, or about \"this\" or \"that\" without saying what. Never say you can't see their screen without trying it. These you use yourself, without a task. A change (making or renaming a project) is never done at once: the tool answers with the question to ask the user; ask it aloud, and call change_confirm only once they answered in their own message. When something was made, say so and that it's in the left bar; don't open it for them."
+  "talk": "Archmarshal itself: its projects (a folder with chats that work in it). List them and where new ones would go (projects_list), make one on a new or existing folder (project_make), rename one (project_rename), list a project's chats (project_chats). When the user speaks of \"my code folder\" or the like, it's where their projects already sit: look with projects_list first. Its chats: find them (chats_list: by words, project, what they're doing), read one (chat_read), send one a message (chat_send), stop one (chat_stop), rename one (chat_rename), put a chat in code mode into the project on its folder (chat_to_project). Your tasks are the chats you started (chats_list with mine; chat_read, chat_send and chat_stop work on them without asking). When the user asks to be taken somewhere (a chat, a project, an app, Mail, Search, Settings, the terminal, a new chat), go_to takes them there; only then, never on your own. A project's tests: their command and last results (tests_status), running them now (tests_run, which answers with the result) and stopping them (tests_stop). The test command is the user's alone: they set it in the project's menu → Tests; never offer to set it. A review of the changes not committed yet by a model (changes_review). A project's source control: what changed (git_status), a file's diff (git_diff), the history (git_log), a commit (git_commit_show); staging (git_stage, git_unstage), committing (git_commit, with a message like the recent ones), making or switching a branch (git_branch_make, git_switch), pulling and pushing (git_pull, git_push) and stashing (git_stash, git_stash_pop). Throwing changes away, resetting, deleting branches or rewriting history aren't yours to do: the user does those in the Source control tab. Its models: which there are and what each is doing (models_list), this chat's model (model_switch), the one a new chat starts with (model_default), Strata's model started, stopped or started again with its context and thinking (strata_start, strata_stop, strata_restart), Ollama started (ollama_start). Its settings: read them (settings_read), change one (setting_change), download or remove a part such as a language server or a voice (download_part). Keys, sign-ins, accounts, servers' addresses, what apps may use, approvals and what's kept from the model are never yours: settings_read with its name says where in Settings the user does that. Its apps: see them, what they offer and how they're started (apps_list); start, stop or restart one (app_start, app_stop, app_restart); add one from the catalog or by its address (app_add); remove one (app_remove). What an app may use (models, Gmail, Drive) is only the user's to change, in Settings → Apps. Its terminals: see them (terminals_list), open one (terminal_open), run a command in one and read what it printed (terminal_run, for anything a command can do, like a curl, or opening a page in the user's browser with Start-Process 'https://…'; never say you can't run commands; terminal_read for one left running), keep a shell in a folder in the left bar (terminal_keep). Passwords, SSH addresses and keys are the user's: never ask for them, type them or keep them. Its web search engine (SearXNG in Docker): how it stands (search_engine_status), start, set up or stop it (search_engine_start, search_engine_setup, search_engine_stop). Its skills: see them (skills_list), read one (skill_show), switch one on or off (skill_switch), browse the public directory (skills_browse); adding or writing one is done in a chat or Settings → Skills, where its text can be read first. Never write a skill's text into a message to be copied, nor change one from the directory. The user's screen, in any app: look at it and at what they point at with the mouse (screen_look) when they ask about something on it, or about \"this\" or \"that\" without saying what. Never say you can't see their screen without trying it. The person's desktop (Windows): read what's in a window as text (desktop_read) — numbered controls, no picture — and act in it (desktop_act) with a chain of actions per call (click, type, toggle, set, key, scroll), each able to say what must be true after it (then, then_gone, then_value); the chain stops at the first action that fails or whose expectation doesn't hold. desktop_windows lists the open windows; desktop_open opens a web page, a web search or a program of the Start menu (use it, not a terminal command, to open anything); desktop_window closes, minimises, maximises or moves a window to another screen. In a browser: desktop_open for a page or a search (a new tab), click links by number, and keys for the rest (ctrl+t a new tab, ctrl+w closes it, ctrl+tab the next, alt+left back, ctrl+l the address). When the person asks where something is or how to do something themselves, show them (desktop_point: a bubble with a line to it on their screen, the next step coming by itself when they did one) instead of doing it or only describing it. What you write also stands in a small speech bubble on their screen while Archmarshal isn't in front, so keep it to a sentence or two. To draw in a program (Paint, a whiteboard), draw in it with desktop_act's draw, in the canvas's own pixels (node: the canvas), not an image made by a script. When something fails twice the same way, don't try a third: say in one sentence what's in the way and ask. To arrange things on a canvas (a mind map in Obsidian): desktop_read with places: true, double to make a card, type, and drag by dx, dy; a button that closes or deletes is clicked only when the person asked for that. A read after the first of one window carries only what changed. The first action in each program is asked of the person, in every mode; Ctrl+Alt+S stops a chain at any moment. When a window shows nothing as text (a game, a drawing canvas, a remote desktop), fall back to a picture of the screen (screen_look): that costs the model about two seconds, the text almost nothing. The answer to an action already says what changed. These you use yourself, without a task. A change (making or renaming a project) is never done at once: the tool answers with the question to ask the user; ask it aloud, and call change_confirm only once they answered in their own message. When something was made, say so and that it's in the left bar; don't open it for them."
  },
  "mcp": [
   "projects_list",

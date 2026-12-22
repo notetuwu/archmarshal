@@ -166,7 +166,7 @@ export function useTalk(props: TalkProps) {
           replying: speaking || busy,
         }
       : null;
-  usePublish(me, pub, { on, chatId, talkerName: nameOf(talker), stopAll, setMuted });
+  usePublish(me, pub, { on, chatId, talkerName: nameOf(talker), stopAll, setMuted, end: () => toggle(false) });
   return {
     on,
     by: models.models.find((m) => m.id === talker),

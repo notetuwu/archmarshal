@@ -123,6 +123,8 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
     let work = AssertUnwindSafe(work(&t, text, inbox)).catch_unwind();
     // (Stopped: it ends at once, keeping what was written. Code mode's harness stops itself, closing what it ran.)
     let done = if t.req.code.is_some() { Ok(work.await) } else { t.signal.race(work).await };
+    // (Here, however it ended: a stopped turn's work is dropped where it stood, and never gets to say it's over.)
+    crate::uia::overlay::finish(&t.chat.borrow().id);
     let done = match done {
         Ok(Ok(r)) => r,
         Ok(Err(p)) => {

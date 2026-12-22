@@ -54,6 +54,8 @@ export function useActivity() {
       if (ev.type === "clear") drop(key(ev));
       // (What the chat's mail tools ask Mail to do comes the same way: src/mailDesk.ts.)
       if (ev.type === "mail-desk" && ev.cmd) window.dispatchEvent(new CustomEvent("mail-desk", { detail: ev.cmd }));
+      // (And what the island over the screen asks of the conversation: src/voice/talk/store.ts.)
+      if (ev.type === "overlay-act" && ev.act) window.dispatchEvent(new CustomEvent("overlay-act", { detail: ev.act }));
     };
     return () => src.close();
   }, [put, drop]);

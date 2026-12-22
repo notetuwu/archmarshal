@@ -59,3 +59,42 @@ fn a_long_chat_is_summed_up_first() {
         assert_eq!(h.fake.count(), 3);
     });
 }
+
+#[test]
+fn a_filling_chat_is_summed_up_while_the_person_reads() {
+    task::run(async {
+        let h = here().await;
+        // (Ollama with 10k: room for 5k tokens. Seven long exchanges are about 4.2k: past 70%, not over.)
+        crate::store::write_settings(&json!({ "ai": { "numCtx": 10000 } })).unwrap();
+        let mut c = crate::store::new_chat();
+        for i in 0..7 {
+            let (q, a) = (format!("question {i} {}", "x".repeat(900)), format!("answer {i} {}", "y".repeat(900)));
+            c.messages.push(ChatMessage { role: Role::User, text: Some(q.clone()), ..ChatMessage::default() });
+            let parts = vec![Part::Text { text: a.clone() }];
+            c.messages.push(ChatMessage { role: Role::Assistant, parts: Some(parts), ..ChatMessage::default() });
+            c.history.push(ModelMessage { role: ModelRole::User, content: q, ..ModelMessage::default() });
+            c.history.push(ModelMessage { role: ModelRole::Assistant, content: a, ..ModelMessage::default() });
+        }
+        crate::store::write_chat(&c).unwrap();
+        h.fake.then(vec![Text("Seven.")]).then(vec![Text("They asked seven questions.")]);
+        let id = h.start(json!({ "chatId": c.id, "text": "how many?", "model": "ollama::m", "tools": false })).await;
+        assert_eq!(kinds(&h.events(&id).await), ["chat", "text", "done"], "no waiting for a summary in the turn");
+        // Summed up after it, by itself.
+        for _ in 0..50 {
+            if chat(&id).summary.is_some() {
+                break;
+            }
+            sleep(50).await;
+        }
+        let c = chat(&id);
+        assert_eq!(c.summary.as_deref(), Some("They asked seven questions."));
+        assert_eq!(c.summarized, Some(12), "all but the last two exchanges");
+        // The next turn starts from it, without summing up again.
+        h.fake.then(vec![Text("Yes.")]);
+        h.start(json!({ "chatId": id, "text": "sure?", "model": "ollama::m", "tools": false })).await;
+        assert_eq!(kinds(&h.events(&id).await), ["chat", "text", "done"]);
+        let system = h.fake.asked(2)["messages"][0]["content"].as_str().unwrap().to_string();
+        assert!(system.ends_with("They asked seven questions."), "{}", js::cut(&system, 80));
+        assert_eq!(h.fake.count(), 3);
+    });
+}

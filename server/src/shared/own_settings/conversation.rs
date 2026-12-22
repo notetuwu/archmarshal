@@ -115,5 +115,17 @@ pub(super) fn conversation() -> Vec<SettingDef> {
             about: "How long a pause sends what the user said in conversation mode: Quick (about half a second after a sentence), Normal (about a second), Patient (about two, for thinking aloud). When it answers before they've finished, make it more patient.".into(),
             ..Default::default()
         },
+        SettingDef {
+            id: "talk.replies",
+            title: "Replies",
+            place: "Conversation mode",
+            index: "Conversation mode",
+            at: SettingWhere::Browser,
+            kind: SettingKind::Choice,
+            choices: words(&[("always", "Always"), ("needed", "When needed"), ("rarely", "Rarely")]),
+            risk: Risk::Archmarshal,
+            about: "What conversation mode replies to: everything the user says; only what needs a reply (it doesn't say \"Done\" for something they can see); or rarely (only a question, an OK it needs, something that failed).".into(),
+            ..Default::default()
+        },
     ]
 }

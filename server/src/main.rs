@@ -53,6 +53,11 @@ mod subscriptions;
 mod suggest;
 mod talk;
 mod term;
+#[cfg(windows)]
+mod uia;
+#[cfg(not(windows))]
+#[path = "uia/none.rs"]
+mod uia;
 mod update;
 mod usage;
 mod voice;

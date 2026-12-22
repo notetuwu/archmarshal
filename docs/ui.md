@@ -2,18 +2,18 @@
 
 This is the one guide for the interface of Archmarshal and of every app made for it (the trip planner, the finance app, Quartermaster, whatever comes next). Read it before you add a view, a page or a component. Its purpose is that a new app looks and behaves like the ones that exist, instead of arriving with its own layout and its own chat box.
 
-**The shared look is one file: [`kit/kit.css`](../kit/kit.css).** It holds the variables, the form controls and buttons, the small parts, the frame of an app's page, dialogs, toasts, the chat with its message box, and the cards. Archmarshal imports it at the top of its own [`src/styles.css`](../src/styles.css), which holds only what Archmarshal alone has (its sidebar, Mail, Settings).
+**The shared look is one file for an app to copy: [`kit/kit.css`](../kit/kit.css), which is built from the parts in [`kit/parts/`](../kit/parts) (`01-variables.css` … `16-motion.css`) by `npm run kit`.** It holds the variables, the form controls and buttons, the small parts, the frame of an app's page, dialogs, toasts, the chat with its message box, and the cards. Archmarshal imports it at the top of its own [`src/styles.css`](../src/styles.css), which holds only what Archmarshal alone has (its sidebar, Mail, Settings).
 
 An app is its own repository and must run on its own, so it carries a copy:
 
 1. Copy `kit/kit.css` **whole and unchanged** into the app as `src/kit.css`.
 2. Import it before the app's own stylesheet.
 3. Put only what is the app's own in that stylesheet (a board, a chart, a map).
-4. Never edit the copy. To change something shared, change `kit/kit.css` here and copy the file again into every app.
+4. Never edit the copy, and never edit `kit/kit.css` itself: it is generated. To change something shared, edit the right file in `kit/parts/` here, run `npm run kit`, and copy the built `kit/kit.css` again into every app.
 
 The markup that goes with the classes is in Archmarshal's components in [`src/`](../src), named below. Copy their structure with the same class names. Do not rebuild a component from a description of it, and do not rename its classes.
 
-If something you need isn't in the kit, look for the nearest thing in it first. If you really do add a new shared part, add it to `kit/kit.css` and to this guide in the same change.
+If something you need isn't in the kit, look for the nearest thing in it first. If you really do add a new shared part, add it to the matching file in `kit/parts/` (then `npm run kit`) and to this guide in the same change.
 
 ## The rules in short
 
@@ -27,6 +27,23 @@ If something you need isn't in the kit, look for the nearest thing in it first. 
 8. **Text sizes are in `em`**, so the person's font size setting reaches everything.
 9. **Cards in any chat are the protocol's `Card`**, drawn the way Archmarshal draws it.
 10. **An app works on its own**, and inside Archmarshal it follows the theme and drops its own brand.
+
+## How it should behave
+
+The rules above say what the parts are. These say how they behave. They apply to every screen of every app, new or old; where one is broken, fix it everywhere, not only on the screen someone pointed at.
+
+1. **Text in a list is text, not a field.** A name in a row is plain text until the person asks to change it (double-click, or a pencil that shows on hover). One click selects or opens the row and never puts the cursor in a box. Fields are for dialogs and for rows the person is adding right now.
+2. **Hover is a small change.** Under the pointer a control gets a slightly different background and nothing else: its colour, border, size and position stay. Pressed, selected and focused look different from hover, and none of them makes something disappear.
+3. **Every state of a control looks like the same control.** Normal, hover, pressed, selected, focused and disabled are one design in six moods, not six designs.
+4. **Buttons are as wide as their label.** A button never stretches across a whole pane or leaves a block of empty space beside it. The add button of a list goes after the last row, small, at the left, on every screen with such a list.
+5. **Adding must not move or steal anything.** The add control stays where it is while the list grows. After adding, the new row is shown and the add control is ready for the next one. Focus goes where the person would type next, never into a box they didn't ask for.
+6. **Nothing is removed by touching something else.** Leaving a field, opening a menu or clicking in the same row never deletes or discards what was typed. Removing is an explicit button, and it offers undo.
+7. **Anything in a list can be put in order, and the order is honest.** If a list can be sorted, every level of it sorts (the groups and what is inside them). Anything the person can reorder has a visible way to do it. The sort menu names what it does in plain words ("Name", "Most first", "Newest"), and the one chosen is the one shown.
+8. **Structure comes from the person's data, not from how they name things.** Never ask someone to put a hierarchy into a name ("floor 1 kitchen cabinet 3"). Give them groups, nesting or tags, and let them rearrange and rename afterwards.
+9. **Labels are ordinary words.** "Name", "Place", "Notes", "Sort"; never internal terms. Every control has a visible label or a tooltip: a dropdown with no label is a bug.
+10. **Not having a value is quiet.** "None", "No place" and empty states are muted, not warning colours. Warning colours are for what really needs attention.
+11. **Room to breathe.** Fields and rows have enough padding that text and outlines are never cut off, and sizes come from the kit's variables. The same kind of thing is the same height everywhere.
+12. **Empty and long states look intended.** A page with nothing yet says what it is for and offers the one next step. A long page doesn't leave a pane of dead space under the last row.
 
 ## The theme variables
 
@@ -663,6 +680,7 @@ How texts are worded (lengths, tooltips, errors, the fixed word list) is [writin
 - [ ] The app's own stylesheet has no colours, fonts or fixed corner radii of its own (data colours excepted), and reuses no class name of the kit for something else.
 - [ ] The page is `.app`: places down the left, Ask and Settings at the bottom of that bar.
 - [ ] The window never scrolls; each pane does.
+- [ ] Every rule in "How it should behave" holds, checked in the browser with real-looking data (several groups, several items each), not only by type-checking.
 - [ ] Its chat, if it has one, is the small form, with the kit's class names.
 - [ ] Its cards are `Card`s drawn as `src/cards.tsx` draws them.
 - [ ] Every icon for a thing in the icon table is the one the table names.

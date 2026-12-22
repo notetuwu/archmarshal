@@ -2,6 +2,7 @@
 use super::Turn;
 use super::ahead::ahead_is_reading;
 use super::prompt::{LOADING_AFTER_MS, talk_level};
+use super::quiet::Quiet;
 use super::trail::Trail;
 use crate::ai::{Answer, Ask, ToolDef, ask_model};
 use crate::base::*;
@@ -37,6 +38,8 @@ pub async fn strata_news(ms: u64) -> Option<Value> {
 pub async fn ask_round(t: &Turn, messages: Rc<Vec<ModelMessage>>, defs: Rc<Vec<ToolDef>>) -> Res<Answer> {
     let found = t.found.clone();
     let chat_id = t.chat.borrow().id.clone();
+    let desktop_level = crate::uia::take_effort(&chat_id);
+    crate::uia::overlay::round(&chat_id);
     // (Strata says what it is at: reading the conversation in is the slow part, and it has one reader for everything.)
     let trail = Rc::new(Trail {
         found: found.clone(),
@@ -95,15 +98,25 @@ pub async fn ask_round(t: &Turn, messages: Rc<Vec<ModelMessage>>, defs: Rc<Vec<T
         (tr.save)();
     });
     trail.timer.replace(Some(timer));
+    // (A conversation that needn't answer everything: what's not worth saying is held back, quiet.rs.)
+    let quiet = Rc::new(RefCell::new(Quiet::new(t.talk.as_ref(), &messages)));
     let (on_text, on_thinking) = {
-        let (tr, grow) = (trail.clone(), t.grow.clone());
+        let (tr, grow, chat) = (trail.clone(), t.grow.clone(), t.chat.borrow().id.clone());
+        let quiet = quiet.clone();
         let text: crate::ai::OnText = Rc::new(move |d: &str| {
             tr.loaded();
+            let d = &quiet.borrow_mut().next(d);
+            if d.is_empty() {
+                return;
+            }
             grow(Flow::Text, d);
+            // (Also in the speech bubble on the screen, when this turn works on the desktop.)
+            crate::uia::overlay::write(&chat, d);
         });
-        let (tr, grow, no_think) = (trail.clone(), t.grow.clone(), t.no_think);
+        let (tr, grow, no_think, chat) = (trail.clone(), t.grow.clone(), t.no_think, t.chat.borrow().id.clone());
         let thinking: crate::ai::OnText = Rc::new(move |d: &str| {
             tr.loaded();
+            crate::uia::overlay::status(&chat, "Thinking");
             if !no_think {
                 grow(Flow::Thinking, d);
             }
@@ -119,10 +132,25 @@ pub async fn ask_round(t: &Turn, messages: Rc<Vec<ModelMessage>>, defs: Rc<Vec<T
         on_text,
         on_thinking,
         no_think: t.no_think,
-        level: talk_level(t.talk.as_ref()),
+        // (The desktop tools' routine steps ask for little or no thinking; a step that failed or surprised leaves
+        // it to the settings — uia/state.rs. The conversation's own choice wins when there is one.)
+        level: talk_level(t.talk.as_ref()).or(desktop_level),
         most: None,
     };
-    let got = ask_model(ask).await;
+    let say = ask.on_text.clone();
+    let mut got = ask_model(ask).await;
+    if let Ok(a) = &mut got {
+        let (rest, kept) = quiet.borrow_mut().end(!a.tool_calls.is_empty());
+        if !rest.is_empty() {
+            quiet.replace(Quiet::new(None, &[]));
+            say(&rest);
+        }
+        // (Nothing at all said or done: an answer that's empty on purpose, not one that never came.)
+        if rest.is_empty() && kept.is_some() && t.parts.borrow().iter().all(|p| p.kind() == "thinking") {
+            (t.grow)(Flow::Text, "");
+        }
+        a.text = kept.unwrap_or(std::mem::take(&mut a.text));
+    }
     trail.ok.set(got.is_ok());
     drop(trail);
     got

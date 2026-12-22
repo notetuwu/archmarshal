@@ -30,7 +30,7 @@ pub use log::talk_logged;
 pub use system::talk_system;
 pub use tasks::{ask_words, asking_of, news_of, tasks_now};
 pub use tuck::tuck;
-pub use turn::{TalkTurn, talk_of};
+pub use turn::{QUIET, Replies, TalkTurn, talk_of};
 
 /// /api/talk/… None: not one of them.
 pub async fn handle_talk(req: &Rc<Req>) -> Handled {

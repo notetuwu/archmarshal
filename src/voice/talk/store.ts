@@ -31,7 +31,14 @@ export const useVersion = () =>
     () => version,
   );
 /** What the holder does when the island's buttons are pressed. */
-export const acts = { stop: () => {}, mute: () => {} };
+export const acts = { stop: () => {}, mute: () => {}, end: () => {} };
+// (The island over the screen, while Archmarshal isn't in front, presses the same buttons: its presses come with the
+// activity events, src/Activity.tsx.)
+if (typeof window !== "undefined")
+  window.addEventListener("overlay-act", (e) => {
+    const act = (e as CustomEvent<string>).detail;
+    if (act === "stop" || act === "mute" || act === "end") acts[act]();
+  });
 /** The microphone's level, for the island's meter. */
 export const levelFans = new Set<(v: number) => void>();
 export const onTalkLevel = (f: (v: number) => void) => {

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Check, Ellipsis, LoaderCircle, PanelLeftClose, Settings, Terminal } from "lucide-react";
 import { ownWindow } from "../../App/TopBar/host";
 import { ProjectIcon } from "../../projects/ProjectIcon";
+import { ProjectName, ProjectRow } from "../../projects/Switch";
 import { useAway } from "../../projects/useAway";
 import type { InsideSpace } from "./common";
 import type { Core } from "./core";
@@ -68,7 +69,7 @@ export function InsideHead({ c, inside }: { c: Core; inside: InsideSpace }) {
       <div className="ins-top">
         <BackOut inside={inside} />
         {(inside.look.icon || inside.look.color) && <ProjectIcon p={inside.look} open className="ins-icon" />}
-        <b title={inside.folder}>{inside.name}</b>
+        <ProjectName id={inside.id} name={inside.name} folder={inside.folder} />
         {busy && (
           <span className="cs-working" title={t("codeSpace.workingTip")}>
             <LoaderCircle className="spin" />
@@ -78,6 +79,7 @@ export function InsideHead({ c, inside }: { c: Core; inside: InsideSpace }) {
           <PanelLeftClose />
         </button>
       </div>
+      <ProjectRow id={inside.id} />
       <div
         className={`ins-tabs${named ? (chosen ? " five" : "") : " all"}`}
         role="tablist"

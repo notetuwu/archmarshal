@@ -74,6 +74,14 @@ export const CODE_COMMANDS: CommandRaw[] = [
     keys: ["Ctrl+E"],
   },
   {
+    id: "code.browser",
+    titleKey: "commands.code.browser",
+    categoryKey: "commandCategories.files",
+    also: "web page site localhost dev server npm preview simple browser",
+    when: "code",
+    keys: ["Alt+B"],
+  },
+  {
     id: "code.breadcrumbs",
     titleKey: "commands.code.breadcrumbs",
     categoryKey: "commandCategories.view",

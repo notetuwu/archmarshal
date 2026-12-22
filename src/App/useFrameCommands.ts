@@ -4,6 +4,7 @@ import { askWindow, ownWindow } from "./TopBar/host";
 import { api, post } from "../api";
 import { useCommands } from "../commands";
 import { goBack, goForward, setVisit } from "../backForward";
+import { projectBefore } from "../projects/openOnes";
 import type { AppInfo } from "../../shared/types";
 import type { SettingsAt } from "../Settings";
 import type { useAppFrames } from "./useAppFrames";
@@ -44,11 +45,15 @@ export function useFrameCommands({
     return true;
   }, phone);
   const app = view.kind === "app" ? apps.find((a) => a.id === view.id) : undefined;
+  const last = projectBefore(view.kind === "project" ? view.id : "", (id) =>
+    projects.pj.projects.some((p) => p.id === id),
+  );
   useCommands(null, {
     "window.reload": () => location.reload(),
     "window.inspect": ownWindow ? () => askWindow("inspect") : undefined,
     "code.back": goBack,
     "code.forward": goForward,
+    "project.last": last ? () => projects.openProject(last) : undefined,
     "view.sidebar": toggleNarrow,
     "view.leftBar": toggleNarrow,
     "view.terminal": toggleTerm,

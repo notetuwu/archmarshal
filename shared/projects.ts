@@ -35,6 +35,8 @@ export interface Project {
    *  colour (#rrggbb). Unset: a plain folder. */
   icon?: string;
   color?: string;
+  /** It stands first in the lists. */
+  pinned?: boolean;
 }
 
 /** What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases
@@ -102,6 +104,8 @@ export interface ProjectSummary {
   /** Its icon and colour (Project). */
   icon?: string;
   color?: string;
+  /** It stands first in the lists. */
+  pinned?: boolean;
   /** The project's other folders (Project.folders), when it has any. */
   folders?: { path: string; name?: string }[];
   chats: {

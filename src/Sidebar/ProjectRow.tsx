@@ -1,10 +1,10 @@
 // One project in the left bar, as a line: its name, and at the right whether one of its chats works or waits (else
 // how many chats it has); its menu ("…") under the pointer. Double-click or F2 renames it in place.
 import { useTranslation } from "react-i18next";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Pin } from "lucide-react";
 import type { ChatRun, ProjectSummary } from "../../shared/projects";
 import { ProjectIcon } from "../projects/ProjectIcon";
-import { RunMark } from "../projects/parts";
+import { RunMark, stateOfAll } from "../projects/parts";
 
 interface Props {
   p: ProjectSummary;
@@ -31,13 +31,7 @@ export function ProjectRow({
   onMenu,
 }: Props) {
   const { t } = useTranslation("common");
-  const state = p.chats.some((c) => stateOf(c.id) === "waiting")
-    ? "waiting"
-    : p.chats.some((c) => stateOf(c.id) === "working")
-      ? "working"
-      : p.chats.some((c) => stateOf(c.id) === "error")
-        ? "error"
-        : "idle";
+  const state = stateOfAll(p, stateOf);
   const says =
     state === "waiting"
       ? t("sidebar.projectWaiting")
@@ -84,6 +78,7 @@ export function ProjectRow({
     >
       <ProjectIcon p={p} open={here} className="pj-folder" />
       <span className="grow">{p.name}</span>
+      {p.pinned && <Pin className="pj-pin" aria-label={t("sidebar.pinned")} />}
       <span className="row-time">
         {state === "idle" ? (
           <span title={t("sidebar.chatCount", { count: p.chats.length })}>{p.chats.length || ""}</span>

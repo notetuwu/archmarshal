@@ -67,6 +67,7 @@
     "chatCount_one": "{{count}} chat",
     "chatCount_other": "{{count}} chats",
     "projectMenuTip": "Project options",
+    "pinned": "Pinned",
     "removeProject": "Remove project",
     "removeProjectTip": "Chats and files are kept.",
     "chats": "Chats",
@@ -260,6 +261,7 @@
       "goToChat": "Go to chat…",
       "tests": "Run tests",
       "shows": "Switch between chat and code",
+      "last": "Go to the last project",
       "overview": "Show overview"
     },
     "settings": {
@@ -283,6 +285,7 @@
     },
     "code": {
       "goToFile": "Go to file…",
+      "browser": "Open browser tab",
       "back": "Go back",
       "forward": "Go forward",
       "breadcrumbs": "Toggle breadcrumbs",
@@ -457,6 +460,8 @@
     "editMessage": "Edit message",
     "copyAnswer": "Copy the whole answer",
     "appIcon": "Change icon…",
+    "pin": "Pin to the top",
+    "unpin": "Unpin",
     "projectIcon": "Icon and colour…",
     "sideParts": "What the side bar shows…"
   },

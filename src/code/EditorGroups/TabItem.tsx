@@ -1,7 +1,7 @@
 // One tab of a group: its icon and name (with its folder when another tab has the same name), what the chat is doing
 // there, and its close button. It's dragged to move it, middle-clicked to close it, right-clicked for its menu.
 import { useTranslation } from "react-i18next";
-import { AppWindow, GitCommitHorizontal, X } from "lucide-react";
+import { AppWindow, Globe, GitCommitHorizontal, X } from "lucide-react";
 import { baseName, dirName, fileKind } from "../files";
 import type { Tab } from "../space";
 import { DRAG, isTab, nameOf, type EditorCtx } from "./types";
@@ -44,15 +44,17 @@ export function TabItem({
       aria-selected={tb.path === active}
       draggable
       title={
-        tb.web
-          ? t("editorGroups.tab.webTip", { path: tb.web.path })
-          : tb.at
-            ? [tb.at.file, t("editorGroups.tab.commitTip", { commit: tb.at.short }), tb.at.subject]
-                .filter(Boolean)
-                .join("\n")
-            : tb.preview
-              ? `${tb.path}\n${t("editorGroups.tab.previewTip")}`
-              : tb.path
+        tb.web?.site
+          ? tb.web.path || nameOf(tb)
+          : tb.web
+            ? t("editorGroups.tab.webTip", { path: tb.web.path })
+            : tb.at
+              ? [tb.at.file, t("editorGroups.tab.commitTip", { commit: tb.at.short }), tb.at.subject]
+                  .filter(Boolean)
+                  .join("\n")
+              : tb.preview
+                ? `${tb.path}\n${t("editorGroups.tab.previewTip")}`
+                : tb.path
       }
       className={`cs-tab${tb.path === active ? " on" : ""}${tb.preview ? " preview" : ""}${d?.dirty ? " dirty" : ""}${isLive ? " live" : ""}${d?.gone ? " gone" : ""}${mark ? ` git-${mark}` : ""}${before === i ? " drop-before" : ""}${dragging === tb.path ? " dragged" : ""}`}
       onDragStart={(e) => {
@@ -95,7 +97,9 @@ export function TabItem({
         }
       }}
     >
-      {tb.web ? (
+      {tb.web?.site ? (
+        <Globe className="cs-ico" />
+      ) : tb.web ? (
         <AppWindow className="cs-ico t-fn" />
       ) : tb.at ? (
         <GitCommitHorizontal className="cs-ico" />
@@ -103,7 +107,7 @@ export function TabItem({
         <Icon className={`cs-ico${tint ? ` t-${tint}` : ""}`} />
       )}
       <span className="cs-tab-name">{nameOf(tb)}</span>
-      {tb.web ? (
+      {tb.web?.site ? null : tb.web ? (
         <small>{t("editorGroups.tab.web")}</small>
       ) : tb.at ? (
         <small>{tb.at.short}</small>

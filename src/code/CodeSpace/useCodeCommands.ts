@@ -13,6 +13,7 @@ import { giveFiles } from "../../finder/files";
 import { fileSource, goToFile as goToFileOf } from "./goToFile";
 import type { WithCtx } from "./stages";
 import { useShowSide } from "./useShowSide";
+import { useSiteLinks } from "./useSiteLinks";
 
 export function useCodeCommands(c: WithCtx) {
   const {
@@ -62,6 +63,7 @@ export function useCodeCommands(c: WithCtx) {
       }),
     [],
   );
+  useSiteLinks(c);
   const source = useRef(fileSource(c));
   /** The tab beside the chosen one in the pane the person is in. */
   const stepTab = (by: number) => {
@@ -90,6 +92,7 @@ export function useCodeCommands(c: WithCtx) {
   useEffect(commandsChanged, [fileShown]);
   useCommands(rootEl, {
     "code.goToFile": has(goToFile),
+    "code.browser": has(() => c.openSite()),
     "code.breadcrumbs": has(() => setCrumbsShown(!crumbsShown())),
     "code.save": withFile((p) => save(p)),
     "code.autoSave": has(() => {

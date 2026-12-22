@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import { fmtSize } from "../files";
-import { ImageView, MarkdownSide, SvgSide, WebView } from "../Previews";
+import { ImageView, MarkdownSide, SiteView, SvgSide, WebView } from "../Previews";
 import type { Doc, Edge, Group, Tab, Target } from "../space";
 import { isTab, nameOf, type EditorCtx } from "./types";
 import type { useSideSplit } from "./useSideSplit";
@@ -71,15 +71,19 @@ export function GroupBody({
         .filter((t) => t.web)
         .map((t) => (
           <div key={t.path} className="cs-web-wrap" hidden={t.path !== active}>
-            <WebView
-              root={ctx.at(t.web!.path).root}
-              path={ctx.at(t.web!.path).rel}
-              n={ctx.siteN}
-              onPath={(p0) => {
-                const p = ctx.at(t.web!.path).prefix + p0;
-                ctx.webAt(t.path, p);
-              }}
-            />
+            {t.web!.site ? (
+              <SiteView url={t.web!.path} onUrl={(u) => ctx.webAt(t.path, u)} />
+            ) : (
+              <WebView
+                root={ctx.at(t.web!.path).root}
+                path={ctx.at(t.web!.path).rel}
+                n={ctx.siteN}
+                onPath={(p0) => {
+                  const p = ctx.at(t.web!.path).prefix + p0;
+                  ctx.webAt(t.path, p);
+                }}
+              />
+            )}
           </div>
         ))}
       {doc?.state === "loading" && (

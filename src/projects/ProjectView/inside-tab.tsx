@@ -57,6 +57,7 @@ export function insideTab({
     if (shows === "code") setShows("both");
   };
   return {
+    id: project.id,
     name: project.name,
     look: { icon: project.icon, color: project.color },
     folder: project.folder,

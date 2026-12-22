@@ -9,6 +9,7 @@ export function editorCtx({
   siteN,
   where,
   openWeb,
+  openSite,
   setSpace,
   patch,
   now,
@@ -47,9 +48,10 @@ export function editorCtx({
     webAt: (key, path) =>
       setSpace((s) =>
         tabsOf(s).some((t) => t.path === key && t.web && t.web.path !== path)
-          ? mapTabs(s, (t) => (t.path === key ? { ...t, web: { path } } : t))
+          ? mapTabs(s, (t) => (t.path === key ? { ...t, web: { ...t.web, path } } : t))
           : s,
       ),
+    openSite,
     sized: (path, w, h) => {
       const d = now.current.docs[path]?.dims;
       if (!d || d.w !== w || d.h !== h) patch(path, { dims: { w, h } });

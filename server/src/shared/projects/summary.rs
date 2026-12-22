@@ -93,6 +93,8 @@ pub struct ProjectSummary {
     pub icon: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub color: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub folders: Option<Vec<ProjectFolder>>,
     pub chats: Vec<ProjectChat>,

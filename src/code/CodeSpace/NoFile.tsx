@@ -1,7 +1,7 @@
 // The code's place with no file open (only in a project's own side bar, where the code can show without one): the
 // files opened lately, and the way to find another.
 import { useTranslation } from "react-i18next";
-import { FileCode2, Search } from "lucide-react";
+import { FileCode2, Globe, Search } from "lucide-react";
 import { baseName, dirName, kept } from "../files";
 import type { Core } from "./core";
 
@@ -14,6 +14,9 @@ export function NoFile({ c }: { c: Core }) {
       <b>{t("inside.noFile")}</b>
       <button type="button" className="btn" onClick={c.goToFile}>
         <Search /> {t("inside.findFile")}
+      </button>
+      <button type="button" className="btn" onClick={() => c.openSite()}>
+        <Globe /> {t("site.open")}
       </button>
       {recent.length > 0 && (
         <div className="cs-recent">

@@ -2,6 +2,7 @@
 import type { RefObject } from "react";
 import type { Editors } from "../cm";
 import { baseName } from "../files";
+import { siteName } from "../sites";
 import type { Doc, Space, Tab, Target } from "../space";
 import type { CursorStore } from "../cursorPos";
 
@@ -17,6 +18,8 @@ export interface EditorCtx {
   togglePreview: (path: string) => void;
   /** A page's preview went to another page; a picture said how big it is. */
   webAt: (key: string, path: string) => void;
+  /** A new browser tab, in the pane the person is in (at an address, or where one can be typed). */
+  openSite: (url?: string) => void;
   sized: (path: string, w: number, h: number) => void;
   space: Space;
   docs: Record<string, Doc>;
@@ -52,5 +55,5 @@ export interface EditorCtx {
 export const DRAG = "application/x-codespace-tab";
 /** Whether what's dragged is one of the tabs. */
 export const isTab = (e: React.DragEvent) => e.dataTransfer.types.includes(DRAG);
-/** The name a tab shows: a page's, a commit's file's, or the file's own. */
-export const nameOf = (t: Tab) => baseName(t.web?.path || t.at?.file || t.path);
+/** The name a tab shows: a browser tab's site, a page's, a commit's file's, or the file's own. */
+export const nameOf = (t: Tab) => (t.web?.site ? siteName(t.web.path) : baseName(t.web?.path || t.at?.file || t.path));

@@ -1,6 +1,7 @@
 // What a terminal takes before its shell (Term.tsx): the keys the page handles (copy, paste, find, split) and web
 // addresses to Ctrl+click.
 import type { Terminal as XTerm, ILink } from "@xterm/xterm";
+import { openSiteHere } from "../code/sites";
 import { URL_RE } from "./look";
 
 /** What the terminal's own handlers call (read when they're used, so they're always the latest). */
@@ -43,7 +44,8 @@ export function wireKeys(t: XTerm, live: { current: Live }) {
   });
 }
 
-/** Links: Ctrl+click opens a web address in the browser; hovering says so (`hint`: where the pointer is, or null). */
+/** Links: Ctrl+click opens a web address in the browser (a dev server's on this computer: in a browser tab of the
+ *  project in front); hovering says so (`hint`: where the pointer is, or null). */
 export function wireLinks(t: XTerm, el: HTMLElement, hint: (at: { x: number; y: number } | null) => void) {
   t.registerLinkProvider({
     provideLinks: (y, done) => {
@@ -56,7 +58,7 @@ export function wireLinks(t: XTerm, el: HTMLElement, hint: (at: { x: number; y: 
           range: { start: { x, y }, end: { x: x + m[0].length - 1, y } },
           decorations: { underline: true, pointerCursor: true },
           activate: (ev, url) => {
-            if (ev.ctrlKey || ev.metaKey) window.open(url, "_blank", "noopener,noreferrer");
+            if ((ev.ctrlKey || ev.metaKey) && !openSiteHere(url)) window.open(url, "_blank", "noopener,noreferrer");
           },
           hover: (ev) => {
             const r = el.getBoundingClientRect();

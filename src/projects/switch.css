@@ -1,0 +1,136 @@
+/* Between projects, in the head of a project's own side bar (Switch.tsx): the name that opens a menu of all, and the
+   ones opened lately as small squares, a tiny mark at the top right of those where a chat
+   works, has finished, waits or failed. */
+.ins-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ins-name:is(:hover, .open) {
+  background: var(--hover);
+}
+.ins-name b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.05em;
+  letter-spacing: -0.01em;
+}
+.ins-name .lucide {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.pj-row-menu {
+  width: 240px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.pj-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+}
+.pj-row button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8em;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pj-row button:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.pj-row button.on {
+  border-color: color-mix(in srgb, currentColor 65%, transparent);
+}
+.pj-row button.on > span {
+  color: var(--ink);
+}
+.pj-row button > .lucide {
+  width: 16px;
+  height: 16px;
+}
+.pj-row i {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--sidebar-solid);
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+}
+.pj-row i .lucide {
+  width: 10px;
+  height: 10px;
+  stroke-width: 3.5;
+}
+.pj-row .working i {
+  background: var(--sidebar-solid);
+  color: var(--accent);
+}
+.pj-row .working i .lucide {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.pj-row .done i {
+  background: var(--ok);
+  color: var(--sidebar-solid);
+}
+.pj-row .waiting i {
+  background: var(--warn);
+  color: #1b1405;
+}
+.pj-row .error i {
+  background: var(--pj-error);
+}
+/* In the folded bar, one under the other. */
+.cs-rail .pj-row {
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+.cs-rail .pj-row button {
+  width: 28px;
+  height: 28px;
+}
+/* A pinned project's mark in the left bar. */
+.side .side-list .nav .pj-pin {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  opacity: 0.7;
+}

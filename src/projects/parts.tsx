@@ -39,6 +39,10 @@ export function RunMark({ run, unread }: { run?: ChatRun; unread?: boolean }) {
   );
 }
 
+/** What a project's chats are doing, as one: a chat that waits comes first, then one that works, then one that failed. */
+export const stateOfAll = (p: ProjectSummary, of: (chatId: string) => ChatRun["state"] | undefined) =>
+  (["waiting", "working", "error"] as const).find((s) => p.chats.some((c) => of(c.id) === s)) || "idle";
+
 type PChat = ProjectSummary["chats"][number];
 /** A project's chats sorted out: the ones the person started (`own`), and for each of those the chats it started to
  *  help it, and the ones those started (`of`). */

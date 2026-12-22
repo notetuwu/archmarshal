@@ -1,7 +1,8 @@
-// The side bar folded to a rail (by its button, Ctrl+B, or in a narrow room): a button to unfold it, Go to a file,
+// The side bar folded to a rail (by its button, Ctrl+B, or in a narrow room): a button to unfold it, the projects opened lately, Go to a file,
 // follow, and whether the harness works.
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftOpen, Search } from "lucide-react";
+import { ProjectRow } from "../../projects/Switch";
 import type { Core } from "./core";
 import { BackOut } from "./InsideHead";
 
@@ -31,6 +32,7 @@ export function Rail({ c }: { c: Core }) {
       <button type="button" className="icon-btn" title={t("codeSpace.expandTip")} onClick={() => setRailed(false)}>
         <PanelLeftOpen />
       </button>
+      {inside && <ProjectRow id={inside.id} />}
       <button
         type="button"
         className="icon-btn"

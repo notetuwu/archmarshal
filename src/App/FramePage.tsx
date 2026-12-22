@@ -61,27 +61,30 @@ export function FramePage({ f, settings }: { f: Frame; settings: SettingsView })
       {/* the chat talked with, out of sight */}
       {f.ai && <MainChat f={f} settings={settings} hidden={view.kind !== "chat" || !!start.waiting} />}
       {/* the chat, kept behind other views */}
-      {[pj.projects.find((p) => p.id === projects.parkedProject && p.id !== projectId), shownProject].map(
-        (p) =>
-          p &&
-          f.ai && (
-            <Suspense key={p.id} fallback={view.kind === "project" && p === shownProject ? openingProject : null}>
-              <ProjectView
-                onChatsChanged={f.refreshChats}
-                hidden={view.kind !== "project" || p !== shownProject}
-                project={p}
-                theme={settings.theme}
-                models={f.models}
-                model={f.startModel}
-                apps={apps}
-                show={p === shownProject ? projects.projectShow : null}
-                onOpenApp={frames.openApp}
-                onOpenSettings={(at) => f.openSettings(at?.place ? at : undefined)}
-                onAppChanged={frames.appChanged}
-              />
-            </Suspense>
-          ),
-      )}
+      {/* (Always in one order: a page that changed places would lose where it was scrolled to.) */}
+      {[...pj.projects.filter((p) => projects.behind.includes(p.id) && p.id !== projectId), shownProject]
+        .sort((a, b) => ((a?.id || "") < (b?.id || "") ? -1 : 1))
+        .map(
+          (p) =>
+            p &&
+            f.ai && (
+              <Suspense key={p.id} fallback={view.kind === "project" && p === shownProject ? openingProject : null}>
+                <ProjectView
+                  onChatsChanged={f.refreshChats}
+                  hidden={view.kind !== "project" || p !== shownProject}
+                  project={p}
+                  theme={settings.theme}
+                  models={f.models}
+                  model={f.startModel}
+                  apps={apps}
+                  show={p === shownProject ? projects.projectShow : null}
+                  onOpenApp={frames.openApp}
+                  onOpenSettings={(at) => f.openSettings(at?.place ? at : undefined)}
+                  onAppChanged={frames.appChanged}
+                />
+              </Suspense>
+            ),
+        )}
       {view.kind === "project" && !shownProject && openingProject}
       {projects.pickingFolder && (
         <FolderPicker

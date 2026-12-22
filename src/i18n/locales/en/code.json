@@ -1,4 +1,19 @@
 {
+  "site": {
+    "name": "Browser",
+    "open": "Open browser tab",
+    "address": "Address",
+    "placeholder": "Address or port, like localhost:5173",
+    "start": "Type an address above",
+    "running": "Running on this computer",
+    "none": "No dev server found",
+    "lookAgain": "Look again",
+    "opening": "Opening…",
+    "waiting": "Nothing answers at {{host}} yet. The page opens when the server is up.",
+    "notAnAddress": "“{{typed}}” isn't an address.",
+    "own": "That's Archmarshal itself.",
+    "elsewhere": "Pages on localhost open only on the computer Archmarshal runs on."
+  },
   "files": {
     "serverDown": "Can't reach the server. It may be restarting."
   },

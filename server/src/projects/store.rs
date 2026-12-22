@@ -56,7 +56,7 @@ pub fn all_projects() -> Vec<Project> {
     let mut names: Vec<String> = names.flatten().map(|n| n.file_name().to_string_lossy().into_owned()).collect();
     names.sort();
     let mut all: Vec<Project> = names.iter().filter_map(|n| read_project(n.strip_suffix(".json")?)).collect();
-    all.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    all.sort_by_key(|p| (!p.pinned, std::cmp::Reverse(p.created_at)));
     all
 }
 pub fn need(id: &str) -> Result<Project, Fail> {

@@ -1,5 +1,5 @@
 // What the tree, git and a page's preview do to the tabs: a file renamed or deleted, a commit's version of a file,
-// what changed in a file, and the folder's pages in a preview pane.
+// what changed in a file, the folder's pages in a preview pane, and browser tabs.
 import { useCallback } from "react";
 import type { GitCommit } from "../../../shared/code";
 import { baseName, friendly, getLog } from "../files";
@@ -99,6 +99,18 @@ export function useOpeners({
     },
     [openFile],
   );
-  return { renamed, deleted, openCommitFile, openChange, openWeb };
+  /** A browser tab, moved about as a file's is: a new one, or the one that is at that server already. */
+  const openSite = useCallback(
+    (url = "") => {
+      took();
+      const at = url && new URL(url).origin;
+      const had = at && tabsOf(now.current.space).find((t) => t.web?.site && t.web.path.startsWith(`${at}/`));
+      if (had && had.web!.path !== url)
+        setSpace((x) => mapTabs(x, (t) => (t.path === had.path ? { ...t, web: { path: url, site: true } } : t)));
+      openFile(had ? had.path : `web:site:${Date.now().toString(36)}`, { pin: true, web: { path: url, site: true } });
+    },
+    [openFile, took],
+  );
+  return { renamed, deleted, openCommitFile, openChange, openWeb, openSite };
 }
 export type OpenersPart = ReturnType<typeof useOpeners>;

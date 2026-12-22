@@ -30,11 +30,11 @@ export function StatusBar({ c }: { c: Core }) {
   const doc = active ? docs[active] : undefined;
   void lspN;
   const lspInfo = active && editors && doc?.state === "ready" && !doc.readOnly ? editors.lspInfo(active) : null;
-  const shownPath = activeTab?.web?.path || activeTab?.at?.file || active || "";
+  const shownPath = activeTab?.web ? activeTab.web.path : activeTab?.at?.file || active || "";
   return (
     <div className="cs-status">
       <span className="cs-status-path" title={shownPath}>
-        {shownPath.split("/").map((part, i, all) => (
+        {(activeTab?.web?.site ? [shownPath] : shownPath.split("/")).map((part, i, all) => (
           <span key={i}>
             {part}
             {i < all.length - 1 && <i>/</i>}
@@ -52,7 +52,7 @@ export function StatusBar({ c }: { c: Core }) {
           <span>{fmtSize(doc.size)}</span>
         </>
       )}
-      {doc?.state === "web" && <span>{t("codeSpace.status.preview")}</span>}
+      {doc?.state === "web" && !activeTab?.web?.site && <span>{t("codeSpace.status.preview")}</span>}
       {doc?.state === "ready" && (
         <>
           <CursorPos store={cursorAt} path={active} />

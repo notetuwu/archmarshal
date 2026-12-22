@@ -3,3 +3,4 @@
 // pages as a browser shows them, in a pane of their own with back, forward, reload and an address.
 export { ImageView, SvgSide, MarkdownSide } from "./Sides";
 export { WebView } from "./WebView";
+export { SiteView } from "./SiteView";

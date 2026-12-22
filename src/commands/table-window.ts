@@ -102,6 +102,14 @@ export const WINDOW_COMMANDS: CommandRaw[] = [
     keys: ["Alt+C"],
   },
   {
+    id: "project.last",
+    titleKey: "commands.project.last",
+    categoryKey: "commandCategories.project",
+    also: "switch project previous other multitask",
+    when: "global",
+    keys: ["Alt+P"],
+  },
+  {
     id: "project.overview",
     titleKey: "commands.project.overview",
     categoryKey: "commandCategories.project",

@@ -56,6 +56,9 @@ pub struct Project {
     pub icon: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub color: Option<String>,
+    /// It stands first in the lists.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub pinned: bool,
 }
 
 /// What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases

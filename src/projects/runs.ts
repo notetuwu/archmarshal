@@ -39,6 +39,12 @@ export const Projects = createContext<ProjectsValue>({
   refresh: () => {},
 });
 
+/** Pins the project to the top of the lists, or lets go of it. */
+export const pinProject = (p: ProjectSummary, refresh: () => void) =>
+  api(`/api/projects/${p.id}`, { method: "PATCH", body: JSON.stringify({ pinned: !p.pinned }) })
+    .catch(() => {})
+    .then(refresh);
+
 /** The projects and the runs, kept up to date: the server says when a chat's state changes, and the list is read again
  *  then (a chat may have been started by another). */
 export function useProjects(openChat: (chatId: string, project?: string) => void): ProjectsValue {

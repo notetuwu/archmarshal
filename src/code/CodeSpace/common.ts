@@ -43,6 +43,7 @@ export interface CodeSpaceProps {
 
 /** What a project's page gives when its side bar stands in the left bar's place (projects/ProjectView/inside-tab.tsx). */
 export interface InsideSpace {
+  id: string;
   name: string;
   /** The icon and colour the project was given. */
   look: { icon?: string; color?: string };

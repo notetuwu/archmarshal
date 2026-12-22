@@ -43,7 +43,15 @@ export function SidePanes({ c, folder }: { c: Core; folder: string }) {
           root={folder}
           git={git}
           gitN={gitN}
-          file={activeTab?.web ? activeTab.web.path : activeTab?.at ? activeTab.at.file : active}
+          file={
+            activeTab?.web
+              ? activeTab.web.site
+                ? null
+                : activeTab.web.path
+              : activeTab?.at
+                ? activeTab.at.file
+                : active
+          }
           onChange={openChange}
           onCommitFile={openCommitFile}
           onOpen={(p) => {

@@ -186,6 +186,8 @@ fn patch_checks() {
     let worn = patch(&p.id, &json!({ "icon": "rocket", "color": "#D64545" }), false).unwrap();
     assert_eq!((worn.icon.as_deref(), worn.color.as_deref()), (Some("rocket"), Some("#d64545")));
     assert_eq!(worn.updated_at, q.updated_at);
+    assert!(patch(&p.id, &json!({ "pinned": true }), false).unwrap().pinned);
+    assert_eq!(patch(&p.id, &json!({ "pinned": false }), false).unwrap().updated_at, q.updated_at);
     let bare = patch(&p.id, &json!({ "icon": "", "color": "" }), false).unwrap();
     assert_eq!((bare.icon, bare.color), (None, None));
     assert_eq!(patch(&p.id, &json!({ "tests": null }), false).err().unwrap().status, Some(403));

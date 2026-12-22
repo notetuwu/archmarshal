@@ -102,22 +102,15 @@
   gap: 1px;
   flex: none;
 }
+/* (In the row, not over it: the folder's name gives way, as in VS Code.) */
 .gt-f > .gt-acts {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 22px;
-  padding-left: 6px;
-  background: var(--hover);
+  margin: -2px 0;
 }
 .gt-f:hover > .gt-acts,
 .gt-f:focus-within > .gt-acts,
 .gt-ghead:hover > .gt-acts,
 .gt-ghead:focus-within > .gt-acts {
   display: flex;
-}
-.gt-f:focus-within:not(:hover) > .gt-acts {
-  background: var(--sidebar);
 }
 .gt-acts .icon-btn {
   width: 22px;

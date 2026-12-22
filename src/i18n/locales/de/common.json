@@ -17,6 +17,7 @@
     "chatCount_one": "{{count}} Chat",
     "chatCount_other": "{{count}} Chats",
     "projectMenuTip": "Projekt umbenennen oder entfernen",
+    "pinned": "Angeheftet",
     "removeProject": "Projekt entfernen",
     "removeProjectTip": "Chats und Dateien bleiben erhalten.",
     "chats": "Chats",

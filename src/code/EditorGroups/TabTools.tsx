@@ -1,6 +1,6 @@
 // The buttons at the right of a group's tabs: the preview, where it goes, what changed, find, and splitting.
 import { useTranslation } from "react-i18next";
-import { AppWindow, Columns2, FileDiff, PanelBottom, PanelRight, Rows2, Search } from "lucide-react";
+import { AppWindow, Columns2, FileDiff, Globe, PanelBottom, PanelRight, Rows2, Search } from "lucide-react";
 import type { Doc, Group, Tab } from "../space";
 import type { EditorCtx } from "./types";
 import type { useSideSplit } from "./useSideSplit";
@@ -33,6 +33,9 @@ export function TabTools({
   const { editors } = ctx;
   return (
     <div className="cs-tabtools">
+      <button type="button" className="icon-btn" title={t("site.open")} onClick={() => ctx.openSite()}>
+        <Globe />
+      </button>
       {kind && (
         <button
           type="button"

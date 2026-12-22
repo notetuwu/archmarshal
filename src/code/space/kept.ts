@@ -1,14 +1,21 @@
 // The layout as it's kept in the browser from one visit to the next, and read back (checked) from there.
-import type { Node, Space } from "./types";
+import type { Node, Space, Tab } from "./types";
 import { newId, pane, tidy } from "./tree";
 
 /** The layout as it's kept from one visit to the next: the tree, with each pane's files by path. */
 export type Kept = { tabs: string[]; active: string | null } | { dir: "row" | "column"; sizes: number[]; kids: Kept[] };
+/** A tab as it's kept: a file's path; a browser tab's key with its address behind a space. */
+const word = (t: Tab) => (t.web ? `${t.path} ${t.web.path}` : t.path);
+const tabOf = (w: string): Tab => {
+  const m = /^(web:site:\w+) (.*)$/.exec(w);
+  return m ? { path: m[1], web: { path: m[2], site: true } } : { path: w };
+};
 export const keptOf = (n: Node | null): Kept | null => {
   if (!n) return null;
   if (n.kind === "pane") {
-    const own = n.tabs.filter((t) => !t.at && !t.web).map((t) => t.path);
-    return own.length ? { tabs: own, active: own.includes(n.active || "") ? n.active : own[0] } : null;
+    const own = n.tabs.filter((t) => !t.at && (!t.web || t.web.site));
+    const front = own.find((t) => t.path === n.active) || own[0];
+    return front ? { tabs: own.map(word), active: word(front) } : null;
   }
   const kids: Kept[] = [],
     sizes: number[] = [];
@@ -31,10 +38,7 @@ export function fromKept(k: unknown, room = 20): Space {
       const paths = [...new Set(o.tabs.filter((p): p is string => typeof p === "string"))].slice(0, Math.max(0, left));
       left -= paths.length;
       return paths.length
-        ? pane(
-            paths.map((path) => ({ path })),
-            paths.includes(o.active as string) ? (o.active as string) : paths[0],
-          )
+        ? pane(paths.map(tabOf), tabOf(paths.includes(o.active as string) ? (o.active as string) : paths[0]).path)
         : null;
     }
     if (!Array.isArray(o.kids)) return null;

@@ -3,7 +3,7 @@
  *  `at`: not the file itself but how a commit left it (read-only, shown against how it was before; `path` is then a
  *  made-up key, and `at.file` the file); `side`: with what the text makes shown beside it (an SVG's picture, Markdown
  *  as it reads; unset: as is usual for the kind of file); `web`: not a file but the folder's pages as a browser would
- *  show them, at `web.path` (`path` is then a made-up key); `ro`: read only (a file in a folder of its own, made when
+ *  show them, at `web.path` (`path` is then a made-up key), or with `site` a browser tab at any address ("": none yet); `ro`: read only (a file in a folder of its own, made when
  *  a step named one: not the folder's to keep). */
 export interface Tab {
   path: string;
@@ -12,7 +12,7 @@ export interface Tab {
   side?: boolean;
   ro?: boolean;
   at?: { rev: string; short: string; file: string; subject?: string };
-  web?: { path: string };
+  web?: { path: string; site?: boolean };
 }
 export interface Group {
   kind: "pane";

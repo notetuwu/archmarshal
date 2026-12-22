@@ -140,7 +140,7 @@ pub fn patch(id: &str, b: &Value, page: bool) -> Res<Project> {
     if let Some(i) = b.get("instructions").and_then(Value::as_str) {
         p.instructions = (!js::trim(i).is_empty()).then(|| js::cut(i, 20_000).to_string());
     }
-    // Its icon and colour (empty: the plain folder again). They leave the project where it stands in the list.
+    // Its icon and colour (empty: the plain folder again), and whether it's pinned. They leave the project where it stands in the list.
     if let Some(i) = b.get("icon").and_then(Value::as_str) {
         if !re!(r"^(pic:[0-9a-f]{16}\.png|[a-z0-9-]{0,40})$").is_match(i) {
             return Err(bad(400, "That isn't an icon."));
@@ -153,7 +153,10 @@ pub fn patch(id: &str, b: &Value, page: bool) -> Res<Project> {
         }
         p.color = (!c.is_empty()).then(|| c.to_lowercase());
     }
-    if !b.as_object().is_some_and(|o| o.keys().all(|k| k == "icon" || k == "color")) {
+    if let Some(on) = b.get("pinned").and_then(Value::as_bool) {
+        p.pinned = on;
+    }
+    if !b.as_object().is_some_and(|o| o.keys().all(|k| k == "icon" || k == "color" || k == "pinned")) {
         p.updated_at = js::now();
     }
     write_project(&p);

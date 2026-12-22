@@ -57,6 +57,7 @@ pub fn summary(p: &Project, runs: &Runs) -> ProjectSummary {
         updated_at: p.updated_at,
         icon: p.icon.clone(),
         color: p.color.clone(),
+        pinned: p.pinned,
         folders: p.folders.clone().filter(|f| !f.is_empty()),
         chats,
     }

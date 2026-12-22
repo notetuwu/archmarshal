@@ -1,4 +1,15 @@
 {
+  "switch": {
+    "tip": "Go to another project",
+    "all": "Projects",
+    "recent": "Recent projects",
+    "waiting": "A chat is waiting for you",
+    "working": "A chat is working",
+    "error": "A chat ended with an error",
+    "done": "A chat has finished",
+    "lastTip": "{{key}} goes to the last one",
+    "takeOut": "Take out of this row"
+  },
   "page": {
     "opening": "Opening project…",
     "overview": "Overview",

@@ -15,6 +15,7 @@ import type { ProjectSummary } from "../../shared/projects";
 import type { ChatSummary } from "../../shared/types";
 import { askConfirm } from "../Ask";
 import { api, post } from "../api";
+import { projectLeft, projectOpened } from "../projects/openOnes";
 import { useProjects } from "../projects/runs";
 import { talkingChats } from "../voice/Talk";
 import type { View } from "./types";
@@ -37,8 +38,9 @@ export function useProjectSlots({
   freshChat: () => void;
 }) {
   const { t } = useTranslation("common");
-  // (A project with a chat in conversation mode is kept loaded, as the chat is: see useChatSlot.)
-  const [parkedProject, setParkedProject] = useState("");
+  // Loaded behind the one shown: the project shown before it, so going between two is at once and nothing typed or
+  // scrolled is lost; and one with a chat in conversation mode, as the chat is (see useChatSlot).
+  const [behind, setBehind] = useState<string[]>([]);
   // Projects: the one opened last stays loaded behind the other views, like the chat; a chat of it to bring to the
   // front, "new chat" asked for from the left bar, and the chat in front there (the left bar marks it).
   const [projectId, setProjectId] = useState("");
@@ -50,15 +52,13 @@ export function useProjectSlots({
   /** The open chat, when it works in a folder and isn't in a project: it can become one (the left bar offers it). */
   const [canBeProject, setCanBeProject] = useState("");
   const openProject = useCallback((id: string, chat?: string, file?: string, tab?: string) => {
-    // (The project shown so far has the chat the person talks with: it stays loaded behind, see `parked`.)
     const was = projectNow.current;
-    setParkedProject((p) =>
-      was && was !== id && [...talkingChats()].some((c) => byChatNow.current.get(c)?.project === was)
-        ? was
-        : p === id
-          ? ""
-          : p,
-    );
+    if (was !== id)
+      setBehind((all) => {
+        const talks = [...talkingChats()].map((c) => byChatNow.current.get(c)?.project);
+        return [was, ...all.filter((p) => p !== was && talks.includes(p))].filter((p) => p && p !== id);
+      });
+    projectOpened(id);
     setProjectId(id);
     if (chat || file || tab)
       setProjectShow((was) => ({
@@ -71,6 +71,16 @@ export function useProjectSlots({
     else setProjectShow((was) => (was && id !== projectNow.current ? null : was));
     setView({ kind: "project", id });
   }, []);
+  const shown = view.kind === "project" ? view.id : "";
+  useEffect(() => {
+    if (!shown) return;
+    const leave = () => projectLeft(shown);
+    addEventListener("pagehide", leave);
+    return () => {
+      removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [shown]);
   const pj = useProjects((chat, project) => {
     if (project) openProject(project, chat);
     else goRef.current({ kind: "chat", id: chat });
@@ -79,7 +89,9 @@ export function useProjectSlots({
   byChatNow.current = pj.byChat;
   // (The conversation ended: what was kept for it is let go.)
   useEffect(() => {
-    if (parkedProject && ![...talking].some((c) => pj.byChat.get(c)?.project === parkedProject)) setParkedProject("");
+    const talks = [...talking].map((c) => pj.byChat.get(c)?.project),
+      keep = behind.filter((p, i) => !i || talks.includes(p));
+    if (keep.length < behind.length) setBehind(keep);
   }); // (every render: `talking` is the same set, changed in place)
   // (A chat at work that the list doesn't have, nor a project: one another chat started, server/own/chats/.)
   const unlisted = Object.keys(pj.runs)
@@ -152,7 +164,7 @@ export function useProjectSlots({
     projectId,
     projectShow,
     shownProject,
-    parkedProject,
+    behind,
     canBeProject,
     setCanBeProject,
     openProject,

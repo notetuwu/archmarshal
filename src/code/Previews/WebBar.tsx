@@ -12,6 +12,7 @@ export function WebBar({
   shown,
   go,
   src,
+  site,
 }: {
   trail: { list: string[]; at: number };
   step: (by: number) => void;
@@ -22,6 +23,8 @@ export function WebBar({
   shown: string;
   go: (to: string) => void;
   src: string | undefined;
+  /** Any address (SiteView.tsx), not a page of the folder. */
+  site?: boolean;
 }) {
   const { t } = useTranslation("code");
   return (
@@ -50,7 +53,9 @@ export function WebBar({
       <input
         className="cs-web-at"
         spellCheck={false}
-        aria-label={t("previews.web.pathAria")}
+        aria-label={site ? t("site.address") : t("previews.web.pathAria")}
+        placeholder={site ? t("site.placeholder") : undefined}
+        autoFocus={site && !shown}
         value={typed ?? shown}
         onChange={(e) => setTyped(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}

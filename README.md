@@ -2,24 +2,28 @@
 
 One chat for your local apps. Archmarshal runs on your computer and puts your AI models, your apps and your work in one window. It shares one set of AI settings with every app, carries one theme into all of them, and lets the chat use the tools each app adds.
 
-![The chat](docs/screenshots/chat.png)
+**[Download for Windows, macOS or Linux](https://github.com/notetuwu/archmarshal/releases/latest)**
+
+![A project: its files, the code and the chat that changed it](docs/screenshots/project.webp)
 
 ## What it does
 
-- **One chat, any model.** Models on this computer (Ollama, Strata, LM Studio, llama.cpp and others are found by themselves), your Claude plan through Claude Code, or API keys for Gemini, Anthropic, OpenAI and OpenRouter.
-- **Apps inside it.** Apps such as the trip planner open in Archmarshal and use its models, keys and theme instead of their own. The chat can use their tools (Agent mode). How an app plugs in is in [docs/apps.md](docs/apps.md).
-- **Code mode.** A chat works in a folder on your computer through Claude Code: its files beside the chat, an editor, every step it takes, and an OK before it edits (or not, as you choose).
-- **Projects.** Several chats working in the same folder at the same time, each one in its own copy if you like, merged back when done.
-- **Deep research** on the web through a SearXNG search engine running on your computer.
+- **One chat, any model.** Your Claude plan through Claude Code, API keys for Gemini, Anthropic, OpenAI and OpenRouter, or models on this computer (Ollama, Strata, Basalt, LM Studio, llama.cpp and others).
+- **Projects.** Several chats work in the same folder at the same time, each in its own copy if you like. Pin the projects you use most and switch between them; a small mark shows which chats are busy, done or waiting for you.
+- **A code editor beside the chat.** Files, search, source control, problems and browser tabs for your dev server. You see every step the model takes, and choose what it may do without asking.
+- **A terminal** at the bottom of every page: your shells, WSL, and SSH to other computers.
+- **Apps inside it.** Apps such as the [trip planner](https://github.com/notetuwu/trip-planner) open in Archmarshal and use its models, keys and theme. The chat can use their tools. How an app plugs in is in [docs/apps.md](docs/apps.md).
+- **Drive.** Your own files, shared by link. A folder somebody shares with you becomes a drive of yours.
 - **Mail.** Gmail with the chat beside it, to sum up, sort and write.
-- **A terminal** at the bottom of every page: your shells, and SSH to other computers.
-- **Voice input**, turned into text on this computer.
-- **Your theme**: presets, colours picked from a picture, font, corners and spacing, carried into every app.
+- **Deep research** on the web through a SearXNG search engine running on your computer.
+- **Voice.** Dictate, or have a spoken conversation. Speech is turned into text on this computer.
+- **Your theme.** Presets, your own background picture and colours picked from it, font, corners and layout, carried into every app.
+- **No AI, if you like.** Switch chats, projects and models off and keep the apps, Drive and Mail.
 
 | | |
 |---|---|
-| ![Code mode](docs/screenshots/code.png) | ![The terminal](docs/screenshots/terminal.png) |
-| ![Local models](docs/screenshots/local-models.png) | ![The theme](docs/screenshots/theme.png) |
+| ![A chat](docs/screenshots/chat.webp) | ![Source control with a file's changes](docs/screenshots/changes.webp) |
+| ![The terminal under the code](docs/screenshots/terminal.webp) | ![The theme settings](docs/screenshots/theme.webp) |
 
 ## Install
 
@@ -52,3 +56,9 @@ npm run check    # the server: cargo fmt --check, cargo check, cargo test
 `npm run package` builds the installable app for the system it runs on (into `release/`): the program, and the built page beside it; on Windows also the installer when Inno Setup is installed. Releases are built by GitHub: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) and [the release workflow](.github/workflows/release.yml) builds Windows, macOS and Linux, and publishes each as soon as it is built, with the changes since the last version, taken from the commit messages.
 
 How the interface is built, for Archmarshal and its apps: [docs/ui.md](docs/ui.md). How the code is laid out and kept (files of at most 200 lines, Prettier and cargo fmt): [docs/code.md](docs/code.md).
+
+## Support
+
+If you like it, you can buy me a coffee.
+
+<a href="https://www.buymeacoffee.com/notetwo" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="32"></a>

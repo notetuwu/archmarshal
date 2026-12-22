@@ -81,7 +81,10 @@ pub async fn ask_round(t: &Turn, messages: Rc<Vec<ModelMessage>>, defs: Rc<Vec<T
     let w = Rc::downgrade(&trail);
     let timer = after(LOADING_AFTER_MS, move || {
         let Some(tr) = w.upgrade() else { return };
-        if tr.found.provider.place != ModelPlace::Network || tr.signal.aborted() {
+        // (Or Basalt while it reads its pack in, which takes as long.)
+        let slow = tr.found.provider.place == ModelPlace::Network
+            || (tr.found.provider.id == "basalt" && crate::basalt::basalt_starting());
+        if !slow || tr.signal.aborted() {
             return;
         }
         let part = ToolPart {

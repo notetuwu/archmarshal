@@ -16,9 +16,9 @@ interface Props {
   go: (to: SettingsAt) => void;
 }
 
-/** The servers found on this computer besides Ollama and Strata. */
+/** The servers found on this computer besides Ollama, Strata and Basalt. */
 export const otherLocal = (sources: Source[]) =>
-  sources.filter((s) => s.group === "local" && s.id !== "ollama" && s.id !== "strata");
+  sources.filter((s) => s.group === "local" && s.id !== "ollama" && s.id !== "strata" && s.id !== "basalt");
 
 export function LocalLinks({ sources, servers, findLocal, gamesOn, go }: Props) {
   const { t } = useTranslation("settings");
@@ -40,6 +40,12 @@ export function LocalLinks({ sources, servers, findLocal, gamesOn, go }: Props) 
           <b>Strata</b>
           <StrataLinkState />
           <small>{t("local.strata.about")}</small>
+          <ChevronRight />
+        </button>
+        <button className="set-link" onClick={() => go({ place: "local", local: "basalt" })}>
+          <b>Basalt</b>
+          <Status s={source("basalt")} />
+          <small>{t("local.basalt.about")}</small>
           <ChevronRight />
         </button>
         <button className="set-link" onClick={() => go({ place: "local", local: "other" })}>

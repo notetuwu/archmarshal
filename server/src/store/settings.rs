@@ -117,6 +117,13 @@ pub fn settings_view(s: &Settings) -> SettingsView {
             code_effort: a.code_effort,
             strata_idle: a.strata_idle,
             strata_rate: a.strata_rate,
+            basalt_url: a.basalt_url.clone(),
+            basalt_dir: a.basalt_dir.clone(),
+            basalt_packs: a.basalt_packs.clone(),
+            basalt_last: a.basalt_last.clone(),
+            basalt_ctx: a.basalt_ctx,
+            basalt_ram: a.basalt_ram,
+            basalt_idle: a.basalt_idle,
             auto_start: a.auto_start,
             find_local: a.find_local,
             servers: a

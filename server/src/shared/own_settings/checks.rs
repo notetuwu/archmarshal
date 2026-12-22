@@ -6,8 +6,20 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 /// What in Settings (by path) a table entry must never touch: keys, servers, addresses, accounts, mail, apps.
-const FORBIDDEN_PATHS: &[&str] =
-    &["ai.keys", "ai.servers", "ai.ollamaUrl", "ai.strataUrl", "ai.geminiProject", "ai.strataModel", "mail", "apps"];
+const FORBIDDEN_PATHS: &[&str] = &[
+    "ai.keys",
+    "ai.servers",
+    "ai.ollamaUrl",
+    "ai.strataUrl",
+    "ai.geminiProject",
+    "ai.strataModel",
+    "ai.basaltUrl",
+    "ai.basaltDir",
+    "ai.basaltPacks",
+    "ai.basaltLast",
+    "mail",
+    "apps",
+];
 
 /// What's wrong with the table (empty: nothing): an entry that reaches into what NEVER keeps, two with one id.
 pub fn table_problems(table: &[SettingDef]) -> Vec<String> {

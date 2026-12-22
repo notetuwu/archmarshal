@@ -127,4 +127,6 @@ pub struct AppEntry {
 pub struct AutoStart {
     pub ollama: bool,
     pub strata: bool,
+    #[serde(default)]
+    pub basalt: bool,
 }

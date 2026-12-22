@@ -30,7 +30,9 @@ fn real() -> Card {
         }),
         load: Rc::new(|m| {
             Box::pin(async move {
-                if m == "last" {
+                if let Some(pack) = m.strip_prefix("basalt::") {
+                    crate::basalt::basalt_ready(pack, None).await
+                } else if m == "last" {
                     crate::strata::ensure_strata().await;
                     Ok(())
                 } else {

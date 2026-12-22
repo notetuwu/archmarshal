@@ -91,7 +91,17 @@ export interface Settings {
     strataRate: number;
     /** Which of the two are started by themselves when they're installed and not running: with the portal (Ollama
      *  also when its settings are opened). Strata starts the model it ran last. */
-    autoStart: { ollama: boolean; strata: boolean };
+    autoStart: { ollama: boolean; strata: boolean; basalt: boolean };
+    /** Basalt: its address on this computer, the engine's folder ("": not set up), a model pack or a folder of packs,
+     *  the pack run last, the context it's started with in tokens, the RAM its experts may take in GiB (0: what it
+     *  picks), and the minutes unused after which its model is stopped (0: never). */
+    basaltUrl: string;
+    basaltDir: string;
+    basaltPacks: string;
+    basaltLast: string;
+    basaltCtx: number;
+    basaltRam: number;
+    basaltIdle: number;
     /** Also look for other local model servers on their usual ports (LM Studio, llama.cpp, Jan…). */
     findLocal: boolean;
     servers: Server[];

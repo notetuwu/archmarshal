@@ -8,6 +8,7 @@ mod activity;
 mod ai;
 mod app_share;
 mod apps;
+mod basalt;
 mod browser_open;
 mod chat;
 mod claude;

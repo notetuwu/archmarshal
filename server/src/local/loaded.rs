@@ -50,6 +50,8 @@ pub async fn loaded_local() -> Vec<Loaded> {
     let each = local.iter().map(|p| async move {
         let names: Vec<String> = if p.id == "strata" {
             crate::strata::strata_now().await
+        } else if p.id == "basalt" {
+            crate::basalt::basalt_now().await
         } else if p.kind == ProviderKind::Ollama {
             let ps = get_json(&format!("{}/api/ps", p.base_url)).await;
             let list = ps.as_ref().and_then(|p| p.get("models")).and_then(Value::as_array);
@@ -96,6 +98,9 @@ pub async fn in_use(l: &Loaded) -> String {
     if l.provider_id == "strata" {
         return crate::strata::strata_in_use().await;
     }
+    if l.provider_id == "basalt" {
+        return crate::basalt::basalt_in_use().await;
+    }
     let prefix = format!("{}::", l.provider_id);
     let busy = crate::runs::run_states().iter().any(|r| {
         matches!(r.state, RunState::Working | RunState::Waiting)
@@ -109,6 +114,9 @@ pub async fn unload(l: &Loaded) -> Res {
     LET_IN.with_borrow_mut(|x| x.shift_remove(&format!("{}::{}", l.provider_id, l.model)));
     if l.provider_id == "strata" {
         return crate::strata::stop_strata().await;
+    }
+    if l.provider_id == "basalt" {
+        return crate::basalt::stop_basalt().await;
     }
     let Some(p) = providers().into_iter().find(|x| x.id == l.provider_id && x.kind == ProviderKind::Ollama) else {
         return Err(busy(format!(

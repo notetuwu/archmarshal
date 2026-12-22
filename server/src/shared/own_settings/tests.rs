@@ -53,7 +53,7 @@ fn every_entry_of_settings_search_is_accounted_for() {
 #[test]
 fn the_table_as_typescript_has_it() {
     let ids: Vec<&str> = settings().iter().map(|s| s.id).collect();
-    assert_eq!(ids.len(), 62);
+    assert_eq!(ids.len(), 66);
     assert_eq!(&ids[..2], ["ollama.autostart", "strata.autostart"]);
     assert_eq!(ids[ids.len() - 1], "updates.auto");
     let manner = settings().iter().find(|s| s.id == "talk.manner").map(|s| s.about.as_str()).unwrap_or("");

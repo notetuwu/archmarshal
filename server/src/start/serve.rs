@@ -55,6 +55,7 @@ pub async fn serve(prod: bool) {
     crate::loops::take_up_soon();
     // A start of Strata's that's under way is taken up, and its model stopped once nobody has asked it for a while.
     crate::strata::start_strata();
+    crate::basalt::start_basalt();
     // The local model programs Settings says start by themselves (Ollama; Strata with the model it ran last).
     // (Not onto the card while a game runs: Strata's comes after it, games.)
     crate::games::start_games();
@@ -64,12 +65,20 @@ pub async fn serve(prod: bool) {
             if auto.ollama {
                 go(crate::ollama::ensure_ollama(false));
             }
-            if auto.strata {
+            if auto.strata || auto.basalt {
                 crate::games::first_look().await;
-                if crate::gamestate::card_held() {
+                if auto.strata && crate::gamestate::card_held() {
                     crate::games::after_game();
                 } else {
-                    go(crate::strata::ensure_strata());
+                    // (One after the other: only one of them is loaded, Strata's first when both are set.)
+                    go(async move {
+                        if auto.strata {
+                            crate::strata::ensure_strata().await;
+                        }
+                        if auto.basalt {
+                            crate::basalt::ensure_basalt().await;
+                        }
+                    });
                 }
             }
         });

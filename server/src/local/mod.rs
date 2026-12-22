@@ -13,7 +13,7 @@ mod tests;
 
 pub use apps::{chat_for_app, models_for_app, provider_at, ready_request};
 pub use loaded::{in_use, loaded_local, unload};
-pub use room::{ready_for_app, room_for, room_for_strata};
+pub use room::{ready_for_app, room_for, room_for_basalt, room_for_strata};
 
 /// A model that's loaded on this computer.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -75,6 +75,8 @@ async fn free() {
                 );
                 if l.provider_id == "strata" {
                     keep_back(&l.model);
+                } else if l.provider_id == "basalt" {
+                    keep_back(&format!("basalt::{}", l.model));
                 }
             }
             Err(e) => s(|s| s.wait = e.message.clone()),

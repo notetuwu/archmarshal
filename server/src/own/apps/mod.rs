@@ -15,6 +15,7 @@ mod remove;
 mod running;
 
 use super::Kind;
+pub use procs::listeners;
 pub use programs::{System, system};
 
 pub fn tools() -> Vec<super::tools::OwnTool> {

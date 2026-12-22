@@ -42,6 +42,13 @@ export const INDEX: { id: string; at: SettingsAt; title: string; label: string; 
     title: "Strata",
   },
   {
+    id: "basalt",
+    at: { place: "local", local: "basalt" },
+    label: "index.basalt.title",
+    words: "index.basalt.words",
+    title: "Basalt",
+  },
+  {
     id: "otherLocal",
     at: { place: "local", local: "other" },
     label: "index.otherLocal.title",

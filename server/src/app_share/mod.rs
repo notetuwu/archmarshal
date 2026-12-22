@@ -65,8 +65,13 @@ pub fn shared_ai(app: &AppEntry) -> Value {
     let mut local: Vec<[String; 2]> = vec![];
     if models {
         local.push(["Strata".into(), s.ai.strata_url.clone()]);
+        // (Only once it's set up: until then the port is whatever else's usual one.)
+        let basalt = if s.ai.basalt_dir.is_empty() { "" } else { s.ai.basalt_url.as_str() };
+        if !basalt.is_empty() {
+            local.push(["Basalt".into(), basalt.to_string()]);
+        }
         if s.ai.find_local {
-            for (_, name, base) in KNOWN_LOCAL.iter().filter(|(_, _, b)| *b != s.ai.strata_url) {
+            for (_, name, base) in KNOWN_LOCAL.iter().filter(|(_, _, b)| *b != s.ai.strata_url && *b != basalt) {
                 local.push([name.to_string(), base.to_string()]);
             }
         }

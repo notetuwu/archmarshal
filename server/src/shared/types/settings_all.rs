@@ -26,6 +26,18 @@ pub struct AiSettings {
     /// How fast Strata may download a model, in MB a second (0: as fast as it can).
     #[serde(serialize_with = "crate::shared::num::f")]
     pub strata_rate: f64,
+    /// Basalt's address on this computer.
+    pub basalt_url: String,
+    /// The engine's folder ("": Basalt isn't set up), and a model pack or a folder of packs.
+    pub basalt_dir: String,
+    pub basalt_packs: String,
+    /// The pack run last, by its name. It's the one started by itself.
+    pub basalt_last: String,
+    /// The context Basalt is started with, in tokens, and the RAM its experts may take, in GiB (0: what it picks).
+    pub basalt_ctx: i64,
+    pub basalt_ram: i64,
+    /// Basalt's model is stopped after this many minutes in which nobody asked it anything (0: never).
+    pub basalt_idle: i64,
     /// Which of the two are started by themselves when they're installed and not running.
     pub auto_start: AutoStart,
     /// Also look for other local model servers on their usual ports (LM Studio, llama.cpp, Jan…).
@@ -92,6 +104,13 @@ pub struct AiView {
     pub strata_idle: i64,
     #[serde(serialize_with = "crate::shared::num::f")]
     pub strata_rate: f64,
+    pub basalt_url: String,
+    pub basalt_dir: String,
+    pub basalt_packs: String,
+    pub basalt_last: String,
+    pub basalt_ctx: i64,
+    pub basalt_ram: i64,
+    pub basalt_idle: i64,
     pub auto_start: AutoStart,
     pub find_local: bool,
     pub servers: Vec<ServerView>,

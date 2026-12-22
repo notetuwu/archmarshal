@@ -64,8 +64,12 @@ pub fn context_use(chat: &Chat, provider: &Provider, most: Option<i64>, base: Op
     })
     .collect();
     // Ollama reads as much as Settings gives it; the services read far more, but long prompts cost money and time.
-    let window =
-        if provider.kind == ProviderKind::Ollama { (2000 + RESERVED).max(read_settings().ai.num_ctx) } else { 0 };
+    // Basalt reads what it was started with.
+    let window = match provider.kind {
+        ProviderKind::Ollama => (2000 + RESERVED).max(read_settings().ai.num_ctx),
+        _ if provider.id == "basalt" => (2000 + RESERVED).max(read_settings().ai.basalt_ctx),
+        _ => 0,
+    };
     let room = if window > 0 { 2000.max(window - RESERVED.max(base.unwrap_or(0) + 1500)) } else { 60_000 };
     ContextUse {
         used: parts.iter().map(|p| p.tokens).sum(),

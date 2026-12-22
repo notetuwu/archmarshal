@@ -20,7 +20,7 @@ export type Place =
   | "language"
   | "theme"
   | "updates";
-export type Local = "" | "ollama" | "strata" | "other" | "network" | "games";
+export type Local = "" | "ollama" | "strata" | "basalt" | "other" | "network" | "games";
 /** Where the window opens: a place, and inside Local models one of its pages. */
 export interface SettingsAt {
   place: Place;

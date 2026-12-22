@@ -48,6 +48,10 @@ pub async fn suggest_next(b: &Value, signal: Option<&Signal>) -> Res<String> {
     // by getting an answer from another model. (Seen on 2026-12-13: in conversation mode, with the chat's own model one
     // of Strata's and another model talking, every reply started Strata.)
     let strata = found.provider.id == "strata";
+    // (Nor is Basalt started for a suggestion.)
+    if found.provider.id == "basalt" && !crate::basalt::basalt_up().await {
+        return Ok(String::new());
+    }
     if strata && !strata_running().await {
         return Ok(String::new());
     }

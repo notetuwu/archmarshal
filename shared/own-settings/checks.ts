@@ -13,6 +13,7 @@ const FORBIDDEN_PATHS = [
   /^ai\.servers/,
   /^ai\.ollamaUrl/,
   /^ai\.strataUrl/,
+  /^ai\.basalt(Url|Dir|Packs|Last)/,
   /^ai\.geminiProject/,
   /^ai\.strataModel/,
   /^mail/,

@@ -35,6 +35,10 @@ pub async fn service_routes(req: &Rc<Req>) -> Handled {
     if under(p, "/api/strata") {
         return all(crate::strata::handle_strata(req).await);
     }
+    // Basalt (Settings → Local models): how it stands, starting a model pack, stopping it.
+    if under(p, "/api/basalt") {
+        return all(crate::basalt::handle_basalt(req).await);
+    }
     // Map data (Settings → Map data, maps): the downloads, the areas kept offline, and the tiles the maps read.
     if under(p, "/api/maps") {
         try_part!(crate::maps::handle_maps(req));

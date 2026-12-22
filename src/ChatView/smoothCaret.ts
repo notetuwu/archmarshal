@@ -41,8 +41,6 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
     const el = box.current,
       host = el?.parentElement;
     if (!el || !host) return;
-    // (Drawn in the box around the field, so it goes where the box goes: the terminal pushes it up, a message grows.)
-    if (getComputedStyle(host).position === "static") host.style.position = "relative";
     const caret = document.createElement("i"),
       copy = document.createElement("div"),
       mark = document.createElement("span"),
@@ -77,7 +75,12 @@ export function useSmoothCaret(box: RefObject<HTMLTextAreaElement | null>, text:
         el.selectionStart === el.selectionEnd;
       el.classList.toggle("caret-own", on);
       if (!on) return hide();
-      if (!worn) dress(el, copy);
+      if (!worn) {
+        // (Drawn in the box around the field, so it goes where the box goes: the terminal pushes it up, a message grows.
+        // Asked only now: a project's chat is made before it's on the page, where nothing has a style yet.)
+        if (getComputedStyle(host).position === "static") host.style.position = "relative";
+        dress(el, copy);
+      }
       worn = true;
       const at = measure(el, copy, mark),
         top = at.y - el.scrollTop,

@@ -11761,12 +11761,12 @@ button.cx-row:enabled:hover {
 }
 
 /* The commands of the message box (slash.tsx): "/" lists them above the text, and so does a button where there is room. */
-@container codechat (max-width: 460px) {
+@container codechat (max-width: 380px) {
   .cp-slash {
     display: none;
   }
 }
-@container plainchat (max-width: 460px) {
+@container plainchat (max-width: 380px) {
   .cp-slash {
     display: none;
   }

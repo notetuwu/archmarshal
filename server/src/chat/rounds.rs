@@ -120,7 +120,7 @@ pub async fn run_rounds(t: &Turn) -> Res {
         let calls: Vec<ToolCall> = answer
             .tool_calls
             .iter()
-            .map(|c| ToolCall { id: c.id.clone(), name: c.name.clone(), args: c.args.clone() })
+            .map(|c| ToolCall { id: c.id.clone(), name: c.name.clone(), args: c.args.clone(), extra: c.extra.clone() })
             .collect();
         t.chat.borrow_mut().history.push(ModelMessage {
             role: ModelRole::Assistant,

@@ -51,7 +51,7 @@ fn xml(body: &str) -> Option<ToolCall> {
         let v = serde_json::from_str::<Value>(raw).unwrap_or_else(|_| Value::String(raw.to_string()));
         args.insert(p[1].to_string(), v);
     }
-    Some(ToolCall { id: js::uuid()[..8].to_string(), name, args })
+    Some(ToolCall { id: js::uuid()[..8].to_string(), name, args, extra: None })
 }
 
 fn json_call(body: &str) -> Option<ToolCall> {
@@ -59,7 +59,7 @@ fn json_call(body: &str) -> Option<ToolCall> {
     let name = v.get("name")?.as_str()?.to_string();
     let args =
         v.get("arguments").or_else(|| v.get("parameters")).and_then(Value::as_object).cloned().unwrap_or_default();
-    Some(ToolCall { id: js::uuid()[..8].to_string(), name, args })
+    Some(ToolCall { id: js::uuid()[..8].to_string(), name, args, extra: None })
 }
 
 #[test]

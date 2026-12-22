@@ -68,6 +68,7 @@ fn the_conversation_as_one_text() {
         id: "1".into(),
         name: "read".into(),
         args: json!({ "path": "a" }).as_object().unwrap().clone(),
+        extra: None,
     }]);
     let mut t = msg(ModelRole::Tool, "text");
     t.tool_name = Some("read".into());

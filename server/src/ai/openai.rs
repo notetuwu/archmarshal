@@ -1,94 +1,14 @@
 // Asking a model through the OpenAI chat API (Strata, Basalt, other servers, services with a key): the answer streams in, with its thinking and the tool calls pieced together.
 use super::http::{auth, fail_with, fetch_err, lines};
-use super::ollama::{Tool, tools};
-use super::{Answer, Ask, ToolCall};
+use super::ollama::tools;
+use super::openai_body::{Body, message};
+use super::pieces::Pieces;
+use super::{Answer, Ask, gemini};
 use crate::base::*;
 use crate::shared::network::ModelPlace;
-use crate::shared::types::{CloudId, ModelMessage, ModelRole, StrataEffort};
+use crate::shared::types::{CloudId, StrataEffort};
 use futures_util::StreamExt;
-use serde::Serialize;
-use std::collections::BTreeMap;
 
-#[derive(Serialize)]
-struct Fun<'a> {
-    name: &'a str,
-    arguments: String,
-}
-#[derive(Serialize)]
-struct Call<'a> {
-    id: &'a str,
-    #[serde(rename = "type")]
-    kind: &'static str,
-    function: Fun<'a>,
-}
-#[derive(Serialize)]
-#[serde(untagged)]
-enum Content<'a> {
-    Text(Option<&'a str>),
-    Parts(Vec<Value>),
-}
-#[derive(Serialize)]
-struct Message<'a> {
-    role: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tool_call_id: Option<&'a str>,
-    content: Content<'a>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tool_calls: Option<Vec<Call<'a>>>,
-}
-fn message(m: &ModelMessage) -> Message<'_> {
-    let role = m.role.as_str();
-    let plain = Message { role, tool_call_id: None, content: Content::Text(Some(&m.content)), tool_calls: None };
-    match (m.tool_calls.as_deref(), m.images.as_deref()) {
-        (Some(calls), _) if m.role == ModelRole::Assistant && !calls.is_empty() => Message {
-            content: Content::Text(Some(m.content.as_str()).filter(|c| !c.is_empty())),
-            tool_calls: Some(
-                calls
-                    .iter()
-                    .map(|c| Call {
-                        id: &c.id,
-                        kind: "function",
-                        function: Fun { name: &c.name, arguments: js::json(&c.args) },
-                    })
-                    .collect(),
-            ),
-            ..plain
-        },
-        _ if m.role == ModelRole::Tool => Message { tool_call_id: m.tool_call_id.as_deref(), ..plain },
-        (_, Some(images)) if !images.is_empty() => {
-            let mut parts = vec![json!({ "type": "text", "text": m.content })];
-            for i in images {
-                let url = format!("data:{};base64,{}", i.kind, i.data);
-                parts.push(json!({ "type": "image_url", "image_url": { "url": url } }));
-            }
-            Message { content: Content::Parts(parts), ..plain }
-        }
-        _ => plain,
-    }
-}
-#[derive(Serialize)]
-struct Body<'a> {
-    model: &'a str,
-    messages: Vec<Message<'a>>,
-    stream: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tools: Option<Vec<Tool<'a>>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    temperature: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    max_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    chat_template_kwargs: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<StrataEffort>,
-}
-
-#[derive(Default)]
-struct Slot {
-    id: String,
-    name: String,
-    args: String,
-}
 pub async fn ask_openai(a: Ask) -> Res<Answer> {
     if a.provider.id != "basalt" {
         return ask_server(a).await;
@@ -98,6 +18,14 @@ pub async fn ask_openai(a: Ask) -> Res<Answer> {
     ask_server(a).await.map_err(|e| Fail { message: crate::basalt::plain_error(&e.message), ..e })
 }
 async fn ask_server(a: Ask) -> Res<Answer> {
+    let google = a.provider.cloud == Some(CloudId::Gemini);
+    match ask_once(&a, google, false).await {
+        // (Signatures Gemini doesn't take, another model's say: asked again without them.)
+        Err(e) if google && gemini::about_signature(&e.message) => ask_once(&a, google, true).await,
+        got => got,
+    }
+}
+async fn ask_once(a: &Ask, google: bool, unsigned: bool) -> Res<Answer> {
     let strata = a.provider.id == "strata";
     let basalt = a.provider.id == "basalt";
     let set = || crate::store::read_settings().ai.clone();
@@ -109,7 +37,11 @@ async fn ask_server(a: Ask) -> Res<Answer> {
     }
     let body = Body {
         model: &a.model,
-        messages: a.messages.iter().map(message).collect(),
+        messages: a
+            .messages
+            .iter()
+            .map(|m| message(m, |i, c| google.then(|| gemini::sent_back(i, c, unsigned)).flatten()))
+            .collect(),
         stream: true,
         tools: tools(&a.tools),
         // (Strata answers a request without sampling settings at the model card's temperature of 1.0, and its release
@@ -138,14 +70,14 @@ async fn ask_server(a: Ask) -> Res<Answer> {
     }
     let res = a.signal.race(r.send()).await?.map_err(fetch_err)?;
     // (A Gemini key's requests a day are limited per model, and Google doesn't say how many were made: counted here.)
-    if a.provider.cloud == Some(CloudId::Gemini) && res.status().is_success() {
+    if google && res.status().is_success() {
         crate::usage::count_gemini(&a.model);
     }
     if !res.status().is_success() {
         return Err(a.signal.race(fail_with(res)).await?);
     }
     let mut out = Answer::default();
-    let mut calls: BTreeMap<u64, Slot> = BTreeMap::new();
+    let mut calls = Pieces::default();
     let mut hold = super::leaked::Hold::default();
     let mut said = lines(res);
     while let Some(line) = a.signal.race(said.next()).await? {
@@ -173,26 +105,9 @@ async fn ask_server(a: Ask) -> Res<Answer> {
                 (a.on_text)(shown);
             }
         }
-        for c in delta.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
-            let slot = calls.entry(c.get("index").and_then(Value::as_u64).unwrap_or(0)).or_default();
-            if let Some(id) = c.get("id").filter(|x| js::truthy(x)) {
-                slot.id = js::text(id);
-            }
-            if let Some(n) = c.pointer("/function/name").filter(|x| js::truthy(x)) {
-                slot.name.push_str(&js::text(n));
-            }
-            if let Some(x) = c.pointer("/function/arguments").filter(|x| js::truthy(x)) {
-                slot.args.push_str(&js::text(x));
-            }
-        }
+        calls.add(&delta);
     }
-    for c in calls.into_values().filter(|c| !c.name.is_empty()) {
-        // (Arguments that can't be read are left empty: the tool says what's missing.)
-        let text = if c.args.is_empty() { "{}" } else { &c.args };
-        let args = serde_json::from_str::<Value>(text).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
-        let id = if c.id.is_empty() { js::uuid()[..8].to_string() } else { c.id };
-        out.tool_calls.push(ToolCall { id, name: c.name, args });
-    }
+    out.tool_calls = calls.done();
     if out.tool_calls.is_empty() && out.text.contains("<tool_call>") && !a.tools.is_empty() {
         (out.text, out.tool_calls) = super::leaked::calls(&out.text);
     }

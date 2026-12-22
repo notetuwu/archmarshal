@@ -145,7 +145,7 @@ pub async fn ask_ollama(a: Ask) -> Res<Answer> {
             let f = c.get("function");
             let Some(name) = f.and_then(|f| f.get("name")).filter(|n| js::truthy(n)) else { continue };
             let args = f.and_then(|f| f.get("arguments")).and_then(Value::as_object).cloned().unwrap_or_default();
-            out.tool_calls.push(ToolCall { id: js::uuid()[..8].to_string(), name: js::text(name), args });
+            out.tool_calls.push(ToolCall { id: js::uuid()[..8].to_string(), name: js::text(name), args, extra: None });
         }
         // It stopped because its context was full, before a word of the answer: it thought the room away (seen with a
         // skill's text in a 16,384-token context). Said, not shown as an empty answer.

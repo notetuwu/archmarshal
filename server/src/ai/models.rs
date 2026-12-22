@@ -163,7 +163,11 @@ pub async fn models_of(p: &Provider) -> Res<Vec<ModelInfo>> {
             newest_first(&mut all);
             all.truncate(40);
         }
-        Some(CloudId::Gemini) => all.retain(|m| re!(r"(?i)gemini").is_match(&id_of(m))),
+        Some(CloudId::Gemini) => {
+            let bare = |m: &Value| id_of(m).trim_start_matches("models/").to_string();
+            let shown = super::gemini::worth_showing(&all.iter().map(bare).collect::<Vec<_>>());
+            all.retain(|m| shown.contains(&bare(m)));
+        }
         _ => {}
     }
     Ok(all

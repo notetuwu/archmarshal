@@ -177,7 +177,7 @@ pub async fn ask_claude(a: Ask) -> Res<Answer> {
         let Some(name) = c.get("name").and_then(Value::as_str) else { continue };
         if a.tools.iter().any(|t| t.name == name) {
             let args = c.get("args").and_then(Value::as_object).cloned().unwrap_or_default();
-            tool_calls.push(ToolCall { id: js::uuid()[..8].to_string(), name: name.into(), args });
+            tool_calls.push(ToolCall { id: js::uuid()[..8].to_string(), name: name.into(), args, extra: None });
         }
     }
     let text = match said.all.find(OPEN) {

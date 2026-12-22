@@ -57,6 +57,9 @@ pub struct ToolCall {
     pub name: String,
     #[serde(default)]
     pub args: Map<String, Value>,
+    /// What the service gave with the call and wants back with it (Gemini's thought signature: ai/gemini.rs).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub extra: Option<Value>,
 }
 /// What the model is sent of the conversation, whichever provider answers.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

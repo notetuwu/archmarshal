@@ -6,12 +6,17 @@
 mod collate;
 #[cfg(test)]
 pub mod fake;
+mod gemini;
+#[cfg(test)]
+mod gemini_tests;
 mod http;
 mod leaked;
 mod list;
 mod models;
 mod ollama;
 mod openai;
+mod openai_body;
+mod pieces;
 mod providers;
 #[cfg(test)]
 mod tests;
@@ -38,6 +43,8 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub args: Map<String, Value>,
+    /// What the service gave with the call and wants back with it (Gemini's thought signature: ai/gemini.rs).
+    pub extra: Option<Value>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Answer {

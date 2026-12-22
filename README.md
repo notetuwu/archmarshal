@@ -49,6 +49,6 @@ npm start        # the built page and the release program, at http://localhost:8
 npm run check    # the server: cargo fmt --check, cargo check, cargo test
 ```
 
-`npm run package` builds the installable app for the system it runs on (into `release/`): the program, and the built page beside it; on Windows also the installer when Inno Setup is installed. Releases are built by GitHub: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) and [the release workflow](.github/workflows/release.yml) builds Windows, macOS and Linux, and publishes them with the changes since the last version, taken from the commit messages.
+`npm run package` builds the installable app for the system it runs on (into `release/`): the program, and the built page beside it; on Windows also the installer when Inno Setup is installed. Releases are built by GitHub: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) and [the release workflow](.github/workflows/release.yml) builds Windows, macOS and Linux, and publishes each as soon as it is built, with the changes since the last version, taken from the commit messages.
 
 How the interface is built, for Archmarshal and its apps: [docs/ui.md](docs/ui.md). How the code is laid out and kept (files of at most 200 lines, Prettier and cargo fmt): [docs/code.md](docs/code.md).

@@ -1,0 +1,2 @@
+# Scripts for bash keep their line endings on Windows too (the release workflow runs one there).
+*.sh text eol=lf

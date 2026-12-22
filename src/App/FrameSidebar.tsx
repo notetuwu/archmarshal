@@ -10,6 +10,8 @@ export function FrameSidebar({ f, settings }: { f: Frame; settings: SettingsView
   return (
     <Sidebar
       theme={settings.theme}
+      side={settings.side}
+      onUpdateApp={f.updateApp}
       view={view}
       settingsOpen={f.settingsAt?.place}
       onSettings={f.openSettings}
@@ -18,6 +20,8 @@ export function FrameSidebar({ f, settings }: { f: Frame; settings: SettingsView
       narrow={f.layout.folded}
       onNarrow={f.layout.toggleNarrow}
       onProjectChat={projects.openProject}
+      // (How it was left is asked for as the pointer comes, so it's there at the click.)
+      onNearProject={(id) => void import("../projects/keep").then((k) => k.knownLayout(id) || k.loadLayout(id))}
       onNewProject={projects.newProject}
       onDeleteProject={projects.deleteProject}
       canBeProject={projects.canBeProject}

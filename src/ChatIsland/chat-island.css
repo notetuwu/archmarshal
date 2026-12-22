@@ -1,0 +1,122 @@
+/* A chat's island and the conversation's (ChatIsland.tsx, TalkIsland.tsx), on island.css: their buttons at the end, and
+   the menu of every chat with news (NoticeMenu.tsx). */
+.ci-wrap {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-island {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.chat-island.leaving {
+  animation: island-out 0.2s ease-in forwards;
+  pointer-events: none;
+}
+.chat-island .island-main {
+  flex: 1;
+}
+.chat-island :is(.ci-x, .ci-more, .ti-task) {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.chat-island :is(.ci-x, .ci-more, .ti-task):hover,
+.chat-island .ci-more.on {
+  color: var(--ink);
+}
+.chat-island :is(.ci-x, .ci-more, .ti-task) .lucide {
+  width: 14px;
+  height: 14px;
+}
+.chat-island .ci-more {
+  gap: 3px;
+  width: auto;
+  padding: 0 8px;
+  border-radius: 14px;
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+}
+.chat-island .ci-more.on {
+  background: var(--hover);
+}
+.chat-island .ci-x.on,
+.chat-island .ti-task.error,
+.chat-island .ci-more.error > .lucide:first-child {
+  color: var(--warn);
+}
+.chat-island .ti-task.waiting,
+.chat-island .ci-more.ask > .lucide:first-child {
+  color: var(--accent);
+}
+.chat-island .ti-task.idle,
+.chat-island .ci-more.done > .lucide:first-child {
+  color: var(--ok);
+}
+/* The conversation's (conversation mode while its chat is out of sight). */
+.talk-island {
+  max-width: 520px;
+}
+.talk-island .cp-voice-meter {
+  height: 16px;
+  gap: 2px;
+}
+.talk-island .cp-voice-meter i {
+  width: 2px;
+}
+.talk-island.ended .island-main {
+  cursor: default;
+}
+.ti-tasks {
+  display: flex;
+  flex: none;
+}
+/* The menu of every chat with news. */
+.ci-menu {
+  left: 50%;
+  translate: -50% 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+}
+.ci-item .grow b {
+  font-weight: 550;
+}
+.ci-item .grow {
+  color: var(--muted);
+}
+.ci-item .grow b {
+  color: var(--ink);
+}
+.ci-item .grow small {
+  display: block;
+  font-size: 0.86em;
+}
+.ci-item > .lucide {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--accent);
+}
+.ci-item.done > .lucide {
+  color: var(--ok);
+}
+.ci-item.error > .lucide {
+  color: var(--warn);
+}
+.ci-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-island.leaving {
+    animation: none;
+  }
+}

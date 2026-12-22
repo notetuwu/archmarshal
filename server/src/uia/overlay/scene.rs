@@ -80,6 +80,7 @@ pub fn join(chat: &str) {
             radius: t.radius as f32 * 1.5,
             size: t.font_size as f32,
             brand: t.brand.clone(),
+            words: t.layout.words,
         };
     });
     window::start();

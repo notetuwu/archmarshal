@@ -12,6 +12,8 @@ export interface OfficeProps {
   office?: ProjectOffice;
   /** Finished since the person last looked at it. */
   isNew: (chat: PChat) => boolean;
+  /** When each chat was last in sight (ms), as far as it's known. */
+  seenAt: Record<string, number>;
   /** The model that suggests rooms (what the project's chats start with), and what it's called. */
   model: string;
   modelName: string;
@@ -33,7 +35,12 @@ export const STATES: Record<SeatState, string> = {
   idle: "office.state.idle",
 };
 /** The board's place among the rooms (no room of the person's has such an id). */
-export const BOARD = "#board";
+export const BOARD = "#board",
+  IDLE_BOARD = "#idle-board";
+/** A chat the person started moves to the idle board when it wasn't opened for this long and they've started this many
+ *  others since. (Time alone moves nobody: after a holiday everyone still sits where they did.) */
+export const UNOPENED = 3 * 24 * 3600_000,
+  STARTED_SINCE = 3;
 /** An idle chat keeps its desk this long; of older ones a room shows only as many as make up a small row. */
 export const RECENT = 14 * 24 * 3600_000,
   AT_LEAST = 4,

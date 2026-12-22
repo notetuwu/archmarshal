@@ -3,6 +3,7 @@
 import { Trans, useTranslation } from "react-i18next";
 import type { ChatRun } from "../../../shared/projects";
 import { RunMark } from "../parts";
+import { chatMenu } from "./ChatRow";
 import { agoWords, type standing } from "./helpers";
 import type { PChat } from "./types";
 
@@ -15,6 +16,8 @@ export function RecentCards({
   opened,
   inSight,
   onOpen,
+  onBeside,
+  del,
 }: {
   recent: PChat[];
   st: (c: PChat) => ReturnType<typeof standing>;
@@ -24,6 +27,8 @@ export function RecentCards({
   opened: Record<string, number>;
   inSight: Set<string>;
   onOpen: (chat: string) => void;
+  onBeside: (chat: string) => void;
+  del: (c: PChat) => void;
 }) {
   const { t } = useTranslation("projects");
   return (
@@ -37,6 +42,7 @@ export function RecentCards({
             type="button"
             className={`pj-ov-card ${s.kind}`}
             onClick={() => onOpen(c.id)}
+            onContextMenu={(e) => chatMenu(e, c, { onOpen, onBeside, del, runs })}
             title={c.title || t("page.newChat")}
           >
             <span className="pj-ov-card-top">

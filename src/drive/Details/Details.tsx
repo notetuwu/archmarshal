@@ -14,7 +14,6 @@ import { useTranslation } from "react-i18next";
 import type { DriveEntry } from "../../../shared/drive";
 import { useDrive } from "../context";
 import { FileGlyph } from "../FileGlyph";
-import { GUEST } from "../guest";
 import { PreviewCard } from "../Preview";
 import { AccessSection } from "./AccessSection";
 import { ActivityTab } from "./ActivityTab";
@@ -45,8 +44,9 @@ export function Details({
   onClose: () => void;
 }) {
   const { t } = useTranslation("drive");
-  const { toast } = useDrive();
-  const [tab, setTab] = useState<"details" | "activity">("details");
+  const { toast, theirs } = useDrive();
+  const [picked, setTab] = useState<"details" | "activity">("details");
+  const tab = theirs ? "details" : picked;
   const [below, setBelow] = useState(true); // a folder's activity: everything under it (false: the folder alone)
   const factsRef = useRef<HTMLElement>(null);
   const entry = info.entry;
@@ -62,7 +62,14 @@ export function Details({
     return () => cancelAnimationFrame(id);
   }, [scrollFacts]);
   const desc = useDescription(drive, rel, toast);
-  const { counts, bgEntry, acts, lastOpened, people, where } = useDetailsData(drive, info, isDir, below, version);
+  const { counts, bgEntry, acts, lastOpened, people, where } = useDetailsData(
+    drive,
+    info,
+    isDir,
+    below,
+    version,
+    theirs,
+  );
   const thing = info.entry || bgEntry; // the entry when there is one: its size and dates
 
   return (
@@ -81,7 +88,7 @@ export function Details({
           <X />
         </button>
       </div>
-      {!GUEST && (
+      {!theirs && (
         <div className="tabs dv-info-tabs" role="tablist">
           <button
             type="button"
@@ -115,8 +122,8 @@ export function Details({
             }}
           />
 
-          <DescriptionSection desc={desc} />
-          {!GUEST && <AccessSection people={people} onManage={() => onManage(rel, name, isDir)} />}
+          <DescriptionSection desc={desc} theirs={theirs} />
+          {!theirs && <AccessSection people={people} onManage={() => onManage(rel, name, isDir)} />}
           <FactsSection
             factsRef={factsRef}
             name={name}

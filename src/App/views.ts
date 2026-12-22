@@ -3,7 +3,8 @@
 import { lazy } from "react";
 
 export { ChatView } from "../ChatView";
-export const ProjectView = lazy(() => import("../projects/ProjectView").then((m) => ({ default: m.ProjectView })));
+export const loadProjectView = () => import("../projects/ProjectView");
+export const ProjectView = lazy(() => loadProjectView().then((m) => ({ default: m.ProjectView })));
 export const MailView = lazy(() => import("../mail").then((m) => ({ default: m.MailView })));
 export const DriveView = lazy(() => import("../drive/DriveView").then((m) => ({ default: m.DriveView })));
 export const SearchView = lazy(() => import("../SearchView").then((m) => ({ default: m.SearchView })));

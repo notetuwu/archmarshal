@@ -1,10 +1,12 @@
-// Drive's right-click menu: the code view's (FileTree.tsx, `.menu.cs-ctx`: short rows, an icon, the words, the key
-// at the right, rules between groups), on the page's body at the pointer and kept inside the window. Every row keeps
-// room for an icon, so the words line up whether it has one or not. An entry with a submenu opens it beside itself,
-// on the body too: inside a menu with the glass of a background picture, a fixed box would be placed by the menu.
+// A right-click menu from a list of entries that may have submenus (Drive's): short rows, an icon, the words, the key
+// at the right, rules between groups, at the pointer and kept inside the window. Every row keeps room for an icon, so
+// the words line up whether it has one or not. An entry with a submenu opens it beside itself, on the page's body too:
+// inside a menu with the glass of a background picture, a fixed box would be placed by the menu.
 import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTopLayer } from "./layer";
+import { PageItems } from "./PageItems";
 
 export interface CtxItem {
   id: string;
@@ -42,6 +44,7 @@ function MenuBox({
     linger = useRef<number | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [sub, setSub] = useState<{ i: number; x: number; y: number } | null>(null);
+  useTopLayer(el);
   useLayoutEffect(() => {
     const m = el.current!,
       w = m.offsetWidth,
@@ -61,7 +64,7 @@ function MenuBox({
   useEffect(() => {
     if (onEnter) return; // (a submenu: its parent listens)
     const away = (e: Event) => {
-      if (!(e.target instanceof Element && e.target.closest(".dv-ctx"))) onClose();
+      if (!(e.target instanceof Element && e.target.closest(".ctx-box"))) onClose();
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -99,11 +102,11 @@ function MenuBox({
       linger.current = null;
     }, LINGER);
   };
-  const lead = (it: CtxItem) => <span className="dv-ctx-ic">{it.mark ?? (it.icon ? <it.icon /> : null)}</span>;
+  const lead = (it: CtxItem) => <span className="ctx-ic">{it.mark ?? (it.icon ? <it.icon /> : null)}</span>;
   return (
     <div
       ref={el}
-      className="menu cs-ctx dv-ctx"
+      className="menu cs-ctx ctx-box"
       role="menu"
       style={pos ?? { left: 0, top: 0, visibility: "hidden" }}
       onPointerEnter={onEnter}
@@ -126,7 +129,7 @@ function MenuBox({
           >
             {lead(it)}
             <span className="grow">{it.label}</span>
-            <ChevronRight className="dv-ctx-sub" />
+            <ChevronRight className="ctx-sub" />
           </button>
         ) : (
           <button
@@ -143,10 +146,11 @@ function MenuBox({
             {lead(it)}
             <span className="grow">{it.label}</span>
             {it.keys && <span className="cap">{it.keys}</span>}
-            {it.tick && <Check className="dv-ctx-tick" />}
+            {it.tick && <Check className="ctx-tick" />}
           </button>
         ),
       )}
+      {!onEnter && <PageItems close={onClose} />}
       {sub &&
         items[sub.i]?.sub &&
         createPortal(

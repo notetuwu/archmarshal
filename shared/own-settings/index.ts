@@ -9,7 +9,7 @@
 // request for one is answered with where in Settings the person does it themselves. `tableProblems` says when an entry
 // of SETTINGS reaches into one of those (the test runs it, and the server refuses to offer a table that has any).
 //
-// The table is split by the parts of Settings (local-models.ts, chat.ts, voice.ts, conversation.ts, editor.ts,
+// The table is split by the parts of Settings (local-models.ts, basalt.ts, chat.ts, voice.ts, conversation.ts, editor.ts,
 // general.ts, look.ts) and gathered in settings.ts; never.ts and left-out.ts hold the rest, checks.ts the checks.
 export type { NeverDef, SettingDef, SettingKind, SettingWhere } from "./types";
 export { BROWSER_IDS, SETTINGS } from "./settings";

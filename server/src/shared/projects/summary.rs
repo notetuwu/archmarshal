@@ -65,6 +65,7 @@ pub struct HelperSeen {
 pub struct ProjectChat {
     pub id: String,
     pub title: String,
+    pub created_at: i64,
     pub updated_at: i64,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub model: Option<String>,
@@ -87,6 +88,11 @@ pub struct ProjectSummary {
     pub name: String,
     pub folder: String,
     pub updated_at: i64,
+    /// Its icon and colour.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub folders: Option<Vec<ProjectFolder>>,
     pub chats: Vec<ProjectChat>,

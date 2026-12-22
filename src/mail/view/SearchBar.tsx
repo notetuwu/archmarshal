@@ -2,6 +2,7 @@
 // phone also the way to the places and to the accounts.
 import { Inbox, Menu, Search, Sparkles, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { aiOn } from "../../side";
 import { Avatar } from "../../Avatar";
 import { MailSearchInput } from "../search/MailSearchInput";
 import type { Account, Label } from "../types";
@@ -66,17 +67,19 @@ export function SearchBar(props: Props) {
           <X />
         </button>
       )}
-      <button
-        type="button"
-        className={`mail-smart${smart ? " on" : ""}`}
-        title={smart ? t("search.smartOnTip") : t("search.smartOffTip")}
-        onClick={() => {
-          setSmart((on) => !on);
-          document.querySelector<HTMLInputElement>(".mail-search input")?.focus();
-        }}
-      >
-        <Sparkles /> {t("search.smart")}
-      </button>
+      {aiOn() && (
+        <button
+          type="button"
+          className={`mail-smart${smart ? " on" : ""}`}
+          title={smart ? t("search.smartOnTip") : t("search.smartOffTip")}
+          onClick={() => {
+            setSmart((on) => !on);
+            document.querySelector<HTMLInputElement>(".mail-search input")?.focus();
+          }}
+        >
+          <Sparkles /> {t("search.smart")}
+        </button>
+      )}
       {phone && accounts.length > 0 && (
         <button
           type="button"

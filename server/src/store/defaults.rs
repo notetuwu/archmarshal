@@ -31,6 +31,10 @@ pub fn defaults() -> Settings {
             basalt_last: String::new(),
             basalt_ctx: 131072,
             basalt_ram: 24,
+            basalt_vision: true,
+            basalt_effort: StrataEffort::High,
+            basalt_code_effort: StrataEffort::High,
+            basalt_think_limit: 0,
             basalt_idle: 0,
             auto_start: AutoStart { ollama: true, strata: false, basalt: false },
             find_local: true,
@@ -38,6 +42,7 @@ pub fn defaults() -> Settings {
             keys: Default::default(),
             default_model: String::new(),
             num_ctx: 16384,
+            claude_window: 0,
             local_helpers: 1,
             instructions: String::new(),
             gemini_project: String::new(),
@@ -49,6 +54,7 @@ pub fn defaults() -> Settings {
         theme: default_theme(),
         // (A new chat, as it always opened.)
         start: StartSettings { show: StartShow::New, project: String::new(), app: String::new() },
+        side: SideSettings::default(),
     }
 }
 pub fn default_apps() -> Vec<AppEntry> {

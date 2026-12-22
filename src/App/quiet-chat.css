@@ -1,0 +1,98 @@
+/* The quiet look in the chat (quiet.css): what the person wrote in a round grey bubble, the answer a little larger, and
+   the message box as one surface whose buttons have no frames. */
+[data-look="quiet"] .rc-msg.me {
+  padding: 10px 16px;
+  border-radius: 18px;
+}
+[data-look="quiet"] .rc-msg.ai .md {
+  font-size: 1.05em;
+  line-height: 1.65;
+}
+[data-look="quiet"] .cp-box {
+  padding: 12px 10px 10px 16px;
+  gap: 8px;
+  background: color-mix(in srgb, var(--panel-solid) 86%, transparent);
+  border-color: var(--line);
+  border-radius: 20px;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.26);
+}
+[data-look="quiet"] .cp-box:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.26);
+}
+[data-look="quiet"][data-scheme="light"] .cp-box,
+[data-look="quiet"][data-scheme="light"] .cp-box:focus-within {
+  box-shadow: 0 6px 24px rgb(20 18 15 / 0.08);
+}
+[data-look="quiet"] .cp-tools {
+  margin-left: -8px;
+}
+[data-look="quiet"] :is(.cp-group, .cp-mode) {
+  border-color: transparent;
+}
+[data-look="quiet"] .cp-group > * + *::before {
+  display: none;
+}
+[data-look="quiet"] .cp-tools :is(.cp-tool, .cp-mode, .cp-pick, .model-btn) {
+  color: var(--muted);
+  font-weight: 500;
+}
+[data-look="quiet"] .cp-tools :is(.cp-tool, .cp-mode, .cp-pick, .model-btn):is(:hover, .open) {
+  color: var(--ink);
+}
+[data-look="quiet"] .cp-tools .lucide {
+  stroke-width: 1.75;
+}
+/* (What runs everything unasked still stands out.) */
+[data-look="quiet"] .cp-tools .steps-mode[data-mode="all"],
+[data-look="quiet"] .cp-tools .steps-mode[data-mode="all"] .lucide {
+  color: var(--warn);
+}
+[data-look="quiet"] .rc-send {
+  border-radius: 50%;
+}
+/* (A limit nearly used up: a quiet line across the box's top, only its mark in colour.) */
+[data-look="quiet"] .cp-usage {
+  align-items: center;
+  margin: -12px -10px 4px -16px;
+  padding: 8px 12px 8px 16px;
+  border-radius: 19px 19px 0 0;
+  background: color-mix(in srgb, var(--usage, var(--warn)) 6%, transparent);
+  color: var(--muted);
+  border-bottom-color: var(--line);
+}
+[data-look="quiet"] .cp-usage.out {
+  --usage: #e5484d;
+}
+[data-look="quiet"] .cp-usage > svg {
+  margin-top: 0;
+  color: var(--usage, var(--warn));
+}
+[data-look="quiet"] .cp-usage a {
+  color: var(--ink);
+  text-decoration: none;
+}
+[data-look="quiet"] .cp-usage a:hover {
+  text-decoration: underline;
+}
+[data-look="quiet"] .steps-row {
+  margin-left: -8px;
+}
+[data-look="quiet"] .steps-folder:not(.none) {
+  background: none;
+  color: var(--muted);
+}
+[data-look="quiet"] .steps-folder:not(.none) .lucide {
+  color: var(--muted);
+}
+[data-look="quiet"] .steps-folder b {
+  font-weight: 500;
+}
+[data-look="quiet"] .steps-folder.can:hover,
+[data-look="quiet"] .steps-folder.open {
+  background: var(--hover);
+  color: var(--ink);
+}
+[data-look="quiet"] .cp-file.ref.auto {
+  border-color: transparent;
+}

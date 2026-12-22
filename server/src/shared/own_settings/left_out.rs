@@ -39,5 +39,19 @@ pub(super) const LEFT_OUT: &[LeftOut] = &[
         place: "Keyboard shortcuts",
         why: "the keys are the person's to change; the commands and their keys live only in the page",
     },
-    LeftOut { index: "Claude Code", place: "Online models", why: "nothing to set; its sign-in is NEVER" },
+    LeftOut {
+        index: "Claude Code",
+        place: "Online models",
+        why: "its context size is a setting of its own; its sign-in is NEVER",
+    },
+    LeftOut {
+        index: "Use AI",
+        place: "Features",
+        why: "it would switch off the chat that's asked; the person's own to decide",
+    },
+    LeftOut {
+        index: "What the side bar shows",
+        place: "Features",
+        why: "a list of parts ticked in place, not one value",
+    },
 ];

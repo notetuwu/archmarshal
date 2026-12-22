@@ -26,6 +26,9 @@ export interface Shared {
    *  (the folder's listing says so, Files/). */
   canUpload: boolean;
   setCanUpload: (v: boolean) => void;
+  /** What's on screen is somebody else's: this page is a guest's (guest.ts), or the drive is one shared with this
+   *  person (DriveInfo.shared). What only an owner has leaves itself out. */
+  theirs: boolean;
 }
 export const DriveCtx = createContext<Shared>(null!);
 export const useDrive = () => useContext(DriveCtx);

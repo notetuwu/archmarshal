@@ -4,8 +4,11 @@
 // open for a while and no chat is working (one that is still working is waited for). Whether a page is open is told by
 // the page itself (its connection to /api/runs/watch), not by the browser's process: Edge and Chrome hand a new window
 // over to a process of their own, and the one started here ends at once.
+// On Windows the window is one of our own when it can be (own/).
 // Parts: window.rs (the window and the default browser), routes.rs; here the version, the note for a second start,
 // quitting and stopping.
+#[cfg(windows)]
+pub mod own;
 mod routes;
 mod window;
 
@@ -16,7 +19,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 pub use routes::handle_desktop;
-pub use window::{open_in_browser, open_window};
+pub use window::{close_for_installer, open_in_browser, open_window};
 
 /// Started as the installed app (start sets it before anything else runs).
 static PACKAGED: LazyLock<bool> = LazyLock::new(|| std::env::var("ARCHMARSHAL_PACKAGED").as_deref() == Ok("1"));

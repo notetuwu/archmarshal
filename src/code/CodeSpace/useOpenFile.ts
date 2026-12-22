@@ -71,6 +71,9 @@ export function useOpenFile({
         loadDoc(tab, o.auto ? { auto: back } : {});
       }
       setPeek(false);
+      // (A file the person opens shows, where only the chat did; one that follow opens waits behind it.)
+      const { inside } = now.current;
+      if (!o.auto && inside?.shows === "chat") inside.setShows("both");
     },
     [loadDoc],
   );
@@ -86,6 +89,9 @@ export function useOpenFile({
       )
         return;
       dropTab(path);
+      // (The last file closed: the chat has the room again.)
+      const { inside, tabs } = now.current;
+      if (inside?.shows === "both" && tabs.every((t) => t.path === path)) inside.setShows("chat");
     },
     [dropTab],
   );

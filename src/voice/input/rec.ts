@@ -3,10 +3,11 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import type { Events } from "../../sharedEvents";
 
-/** A recording ends by itself after this long. */
+/** A recording is this long at most (the server takes up to ten minutes): a longer dictation goes on in a next one. */
 export const MOST_SECONDS = 300;
-/** How often what was recorded is sent. */
-export const SEND_EVERY = 250;
+/** How often what was recorded is sent, and after how many refused in a row it's given up (about three seconds). */
+export const SEND_EVERY = 250,
+  MOST_LOST = 12;
 
 /** "wrapping": stopped before any text was there (a word or two, or the model still being fetched): the text comes in a moment. */
 export type State = "idle" | "asking" | "recording" | "wrapping";
@@ -26,6 +27,7 @@ export interface Rec {
   text: string;
   down: (chunks: Float32Array[]) => Int16Array;
   sending: Promise<unknown>;
+  /** How many pieces in a row the server didn't take. */ lost: number;
   events?: Events;
 }
 /** Where in the box the text goes: the selection when the recording began. */
@@ -35,6 +37,10 @@ export interface VoiceAt {
 }
 
 export const api = (path: string, init?: RequestInit) => fetch(`/api/voice${path}`, init);
+
+/** How a recording ends: "stop": its text is there at once, and put right when the server has heard the end; "send":
+ *  its text comes once, whole, to be sent; "renew": as "stop", and the dictation goes on in a next recording. */
+export type StopHow = "stop" | "send" | "renew";
 
 /** What useVoice (Voice.tsx) hands its parts: its refs, its setters, and what the person gave it (`give`). */
 export interface VoiceCtx {
@@ -51,7 +57,7 @@ export interface VoiceCtx {
     whole?: boolean;
     onLevel?: (level: number) => void;
   }>;
-  stopRef: MutableRefObject<() => void>;
+  stopRef: MutableRefObject<(how?: StopHow) => void>;
   to: (s: State) => void;
   setPreview: Dispatch<SetStateAction<string | null>>;
   setSecs: Dispatch<SetStateAction<number>>;
@@ -73,5 +79,8 @@ export const send = (r: Rec) => {
           body: pcm.buffer as ArrayBuffer,
         }),
       )
-      .catch(() => {});
+      .then(
+        (x) => void (r.lost = x.ok ? 0 : r.lost + 1),
+        () => void r.lost++,
+      );
 };

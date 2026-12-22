@@ -4,11 +4,18 @@
 import { useEffect, useState } from "react";
 import type { DriveActivityEvent, DriveEntry } from "../../../shared/drive";
 import { activityGet, listFolder, shareCovering, type ShareView } from "../api";
-import { GUEST } from "../guest";
 import type { DetailsInfo } from "./types";
 
-/** `below`: a folder's activity covers everything under it (false: the folder alone). */
-export function useDetailsData(drive: string, info: DetailsInfo, isDir: boolean, below: boolean, version: number) {
+/** `below`: a folder's activity covers everything under it (false: the folder alone); `theirs`: somebody else's
+ *  (context.ts), whose shares aren't this person's to see. */
+export function useDetailsData(
+  drive: string,
+  info: DetailsInfo,
+  isDir: boolean,
+  below: boolean,
+  version: number,
+  theirs: boolean,
+) {
   const rel = info.rel;
   const name = info.entry?.name || info.name;
   const where = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
@@ -20,7 +27,7 @@ export function useDetailsData(drive: string, info: DetailsInfo, isDir: boolean,
 
   // Who has access (the shares of it and of the folders above that reach it; one removed here doesn't count).
   useEffect(() => {
-    if (GUEST) return;
+    if (theirs) return;
     let live = true;
     setPeople(null);
     shareCovering(drive, rel).then(
@@ -34,7 +41,7 @@ export function useDetailsData(drive: string, info: DetailsInfo, isDir: boolean,
     return () => {
       live = false;
     };
-  }, [drive, rel, version]);
+  }, [drive, rel, version, theirs]);
 
   // The activity and when the thing was last opened (the folder's list follows the scope switch).
   useEffect(() => {

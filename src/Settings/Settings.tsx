@@ -83,9 +83,12 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
           <div className="set-body" ref={body}>
             {place === "local" && !local && (
               <LocalLinks
-                sources={models.sources}
+                models={models}
                 servers={settings.ai.servers}
-                findLocal={ai.findLocal}
+                ai={ai}
+                change={change}
+                strataModel={settings.ai.strataModel.split("/")[1] || ""}
+                basaltModel={settings.ai.basaltLast}
                 gamesOn={settings.games.on}
                 go={go}
               />
@@ -103,7 +106,8 @@ export function Settings({ at, settings, models, apps, onSaved, onModels, onRest
             {place === "cloud" && (
               <CloudPage
                 settings={settings}
-                sources={models.sources}
+                saving={saving}
+                models={models}
                 send={send}
                 keys={keys}
                 setKeys={setKeys}

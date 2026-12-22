@@ -129,7 +129,7 @@
   "applink": {
     "menu": "Copy link for apps…",
     "title": "Link for apps: “{{name}}”",
-    "lead": "A program such as the trip planner reads this folder through this link. Make one, then paste it there.",
+    "lead": "A program such as the trip planner reads this folder through this link, and another Archmarshal shows it as a drive. Make one, then paste it there.",
     "guestLead": "A program such as the trip planner gets into this folder through this link and sees the plans in it. Make one, then paste it there.",
     "password": "Whoever has the link gets this access, like a password. You can revoke it at any time.",
     "label": "What it's for",

@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { DriveEntry } from "../../../shared/drive";
 import { fmtSize, fmtWhen, typeName } from "../api";
-import { GUEST } from "../guest";
+import { useDrive } from "../context";
 
 /** `thing`: the entry with its size and dates (null while the folder on screen's is read); `counts`: a folder's. */
 export function FactsSection({
@@ -25,6 +25,7 @@ export function FactsSection({
   lastOpened: number;
 }) {
   const { t } = useTranslation("drive");
+  const { theirs } = useDrive();
   const facts: [string, React.ReactNode][] = [
     [t("props.type"), typeName(thing || { name, dir: isDir, kind: "folder" })],
     ...(isDir
@@ -43,15 +44,15 @@ export function FactsSection({
           [t("props.size"), thing ? fmtSize(thing.size) : "…"],
           [t("info.storage"), thing ? fmtSize(thing.size) : "…"],
         ] as [string, string][])),
-    [t("info.location"), where || (GUEST ? t("guest.shareTop") : t("info.driveTop"))],
-    ...(GUEST ? [] : [[t("info.owner"), t("info.ownerYou")] as [string, string]]),
+    [t("info.location"), where || (theirs ? t("guest.shareTop") : t("info.driveTop"))],
+    ...(theirs ? [] : [[t("info.owner"), t("info.ownerYou")] as [string, string]]),
     ...(thing
       ? ([
           [t("props.modified"), fmtWhen(thing.mtime)],
           [t("props.created"), fmtWhen(thing.ctime)],
         ] as [string, string][])
       : []),
-    ...(GUEST ? [] : [[t("info.lastOpened"), lastOpened ? fmtWhen(lastOpened) : t("info.never")] as [string, string]]),
+    ...(theirs ? [] : [[t("info.lastOpened"), lastOpened ? fmtWhen(lastOpened) : t("info.never")] as [string, string]]),
   ];
   return (
     <section className="dv-info-sec" ref={factsRef}>

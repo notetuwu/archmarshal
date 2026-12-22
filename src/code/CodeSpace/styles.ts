@@ -1,5 +1,10 @@
 // The styles of the code view's parts, each beside the part it belongs to (after styles.css, so they have the say).
 import "../css/side.css";
+import "../css/inside.css";
+import "../css/inside-chats.css";
+import "../css/inside-page.css";
+import "../css/inside-tabs.css";
+import "../css/inside-top.css";
 import "../css/tree.css";
 import "../css/git.css";
 import "../css/git-commit.css";

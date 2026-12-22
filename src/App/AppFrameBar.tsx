@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { ExternalLink, LoaderCircle, Play, RefreshCw, RotateCw, TriangleAlert } from "lucide-react";
 import type { AppInfo, SettingsView } from "../../shared/types";
+import { AppUpdate } from "../AppUpdate";
 import type { Frame } from "./useFrame";
 
 export function AppFrameBar({ f, settings, shownApp }: { f: Frame; settings: SettingsView; shownApp: AppInfo }) {
@@ -32,6 +33,7 @@ export function AppFrameBar({ f, settings, shownApp }: { f: Frame; settings: Set
         )}
         <span className="fill" />
         {restartNote && <span className="muted">{restartNote}</span>}
+        <AppUpdate a={shownApp} onUpdate={f.updateApp} words />
         {!shownApp.running && settings.apps.some((e) => e.url === shownApp.url && e.start) && (
           <button
             className="link-btn"

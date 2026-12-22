@@ -55,10 +55,10 @@ fn write_server(s: &SettingDef, v: &Value) -> Res {
         let mut t = serde_json::to_value(&now.theme)?;
         if s.id == "theme.preset" {
             let id = js::text(v);
-            // (A preset is only the look: the name, the tagline and the picture behind stay the person's.)
+            // (A preset is only the look: the name, the tagline, the picture behind and the layout stay the person's.)
             if let Some(p) = preset(&id) {
                 let mut look = serde_json::to_value(p.theme())?;
-                for keep in ["brand", "tagline", "wallpaper"] {
+                for keep in ["brand", "tagline", "wallpaper", "layout"] {
                     look[keep] = t[keep].take();
                 }
                 t = look;
@@ -80,14 +80,19 @@ fn write_server(s: &SettingDef, v: &Value) -> Res {
             }
             // (As the Theme page does: a look changed by hand is no preset any more; the name and the picture aren't
             // the look.)
-            if !re!(r"^theme\.(brand|tagline|wallpaper)").is_match(path) {
+            if !re!(r"^theme\.(brand|tagline|wallpaper|layout)").is_match(path) {
                 t["preset"] = Value::String(String::new());
             }
         }
         write_settings(&json!({ "theme": t }))?;
     } else if path == "ai.autoStart.ollama" || path == "ai.autoStart.strata" || path == "ai.autoStart.basalt" {
         let mut a = serde_json::to_value(&now.ai.auto_start)?;
-        a[path.split('.').nth(2).unwrap_or("")] = v.clone();
+        let which = path.split('.').nth(2).unwrap_or("");
+        a[which] = v.clone();
+        // (Strata or Basalt, not both: the one asked for now takes the other's place.)
+        if v == &json!(true) && which != "ollama" {
+            a[if which == "strata" { "basalt" } else { "strata" }] = json!(false);
+        }
         write_settings(&json!({ "ai": { "autoStart": a } }))?;
     } else {
         let mut ai = Map::new();

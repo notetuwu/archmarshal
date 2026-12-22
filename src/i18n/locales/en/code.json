@@ -5,6 +5,7 @@
   "codeSpace": {
     "withKey": "{{tip}} ({{key}})",
     "side": {
+      "chats": "Chats",
       "files": "Files",
       "search": "Search",
       "git": "Source control",
@@ -142,7 +143,9 @@
       "saving": "Saving…",
       "unsaved": "Unsaved",
       "saved": "Saved"
-    }
+    },
+    "hideTab": "Hide {{name}}",
+    "lastTab": "One tab has to stay"
   },
   "fileTree": {
     "title": "Files",
@@ -245,7 +248,8 @@
       "paste": "Paste “{{name}}”",
       "copyPath": "Copy path",
       "copyRelativePath": "Copy relative path",
-      "reveal": "Show in file manager"
+      "reveal": "Show in file manager",
+      "refreshFiles": "Look at the files again"
     },
     "found": {
       "aria": "Search results",
@@ -709,5 +713,12 @@
       "done_other": "Renamed in {{count}} places.",
       "error": "Couldn't rename. {{error}}"
     }
+  },
+  "inside": {
+    "back": "All chats and projects",
+    "backCalling": "All chats and projects\nNeeds you: {{chat}}",
+    "more": "More tools",
+    "noFile": "No file open",
+    "findFile": "Find a file"
   }
 }

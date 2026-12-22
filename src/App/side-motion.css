@@ -1,0 +1,41 @@
+/* The side bars' movements: folding to icons and back (the left bar, and a code view's to its rail) glides, and going into
+   a project changes only what's in the bar: both are as wide (App/useInside.ts), and the place is held while a project's
+   page is fetched. */
+.shell.folding {
+  transition: grid-template-columns 0.2s var(--ease-out);
+}
+.shell.folding > .side {
+  overflow: hidden;
+}
+.cs.sliding > .cs-rail {
+  overflow: hidden;
+  animation: rail-in 0.2s var(--ease-out);
+}
+.cs.sliding > .cs-side {
+  overflow: hidden;
+  animation: side-in 0.2s var(--ease-out);
+}
+@keyframes rail-in {
+  from {
+    width: var(--cs-side);
+  }
+}
+@keyframes side-in {
+  from {
+    width: 44px;
+  }
+}
+.pj-wait {
+  flex-direction: row;
+}
+.pj-wait-side {
+  flex: none;
+  background: var(--sidebar);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell.folding,
+  .cs.sliding > :is(.cs-rail, .cs-side) {
+    transition: none;
+    animation: none;
+  }
+}

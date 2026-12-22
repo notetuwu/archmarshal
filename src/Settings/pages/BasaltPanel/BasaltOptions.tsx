@@ -1,12 +1,11 @@
-// Basalt's settings: where the engine and the packs are, starting with Archmarshal, context, RAM cap, how long the
-// model stays loaded, its address, and the engine's own check of the setup.
+// Basalt's settings: where the engine and the packs are, the model's settings
+// (BasaltModelOptions.tsx), the RAM cap, how long it stays loaded, its address, and the check of the setup.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { post } from "../../../api";
 import type { AiDraft, Change } from "../../useAiSaving";
-import { kTokens } from "../StrataPanel";
+import { BasaltModelOptions } from "./BasaltModelOptions";
 
-const CONTEXTS = [32768, 65536, 131072, 262144];
 const RAM_CAPS = [16, 24, 32, 48, 0];
 
 export function BasaltOptions({ ai, change }: { ai: AiDraft; change: Change }) {
@@ -34,25 +33,7 @@ export function BasaltOptions({ ai, change }: { ai: AiDraft; change: Change }) {
           spellCheck={false}
         />
       </label>
-      <div className="set-row" title={t("local.basalt.autoStartHint")}>
-        <span>{t("local.basalt.autoStart")}</span>
-        <input
-          type="checkbox"
-          aria-label={t("local.basalt.autoStart")}
-          checked={ai.autoStart.basalt}
-          onChange={(e) => change({ autoStart: { ...ai.autoStart, basalt: e.target.checked } })}
-        />
-      </div>
-      <div className="set-row">
-        <span title={t("local.basalt.contextTip")}>{t("local.basalt.context")}</span>
-        <div className="seg">
-          {CONTEXTS.map((n) => (
-            <button key={n} className={ai.basaltCtx === n ? "on" : ""} onClick={() => change({ basaltCtx: n })}>
-              {kTokens(n)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <BasaltModelOptions ai={ai} change={change} />
       <div className="set-row">
         <span title={t("local.basalt.ramTip")}>{t("local.basalt.ram")}</span>
         <div className="seg">

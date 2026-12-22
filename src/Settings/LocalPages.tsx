@@ -25,7 +25,6 @@ interface Props {
 export function LocalPages({ local, saving, settings, models, onSaved, onModels }: Props) {
   const { t } = useTranslation("settings");
   const { ai, change, send, setNote } = saving;
-  const strataModel = settings.ai.strataModel ? settings.ai.strataModel.split("/")[1] : "";
   return (
     <>
       {local === "ollama" && (
@@ -55,13 +54,7 @@ export function LocalPages({ local, saving, settings, models, onSaved, onModels 
 
       {local === "strata" && (
         <StrataPanel onChanged={onModels} idle={ai.strataIdle}>
-          <StrataStartOptions
-            ai={ai}
-            change={change}
-            ownCtx={saving.ownCtx}
-            setOwnCtx={saving.setOwnCtx}
-            strataModel={strataModel}
-          />
+          <StrataStartOptions ai={ai} change={change} ownCtx={saving.ownCtx} setOwnCtx={saving.setOwnCtx} />
           <StrataKeepOptions ai={ai} change={change} ownRate={saving.ownRate} setOwnRate={saving.setOwnRate} />
         </StrataPanel>
       )}

@@ -53,8 +53,16 @@ fn browsers() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Opens the window (again): one of its own when there's a Chromium browser, else a tab of the default browser.
+/// Opens the window (again): our own (own/) where it can be shown, else a browser's.
 pub fn open_window() {
+    #[cfg(windows)]
+    if PORT.get() != 0 && super::own::wanted() {
+        return super::own::open(PORT.get(), profile(), browser_window);
+    }
+    browser_window();
+}
+/// One in app mode when there's a Chromium browser, else a tab of the default browser.
+fn browser_window() {
     let port = PORT.get();
     if port == 0 {
         return;
@@ -128,11 +136,20 @@ fn window_prefs() {
     let _ = std::fs::write(&file, crate::base::js::json(&prefs));
 }
 
+/// Before the installer replaces the program, the window of that program closes (renew_window opens it again).
+pub fn close_for_installer() {
+    #[cfg(windows)]
+    super::own::close_for_installer(PORT.get());
+}
 /// After an update the window that was open stays (it only loads the new page), so what's set when it starts never
 /// reached it: when its profile lacks that, it's closed and opened again, once.
 pub async fn renew_window() {
     if !cfg!(windows) {
         return;
+    }
+    #[cfg(windows)]
+    if super::own::old_one_closed(PORT.get()).await {
+        return open_window();
     }
     match read_prefs() {
         Some(p) if !all_off(&p) => {}

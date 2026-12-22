@@ -19,6 +19,7 @@ export function Presets({ theme, onChange }: { theme: Theme; onChange: (t: Theme
                 onChange({
                   ...p.theme,
                   wallpaper: theme.wallpaper,
+                  layout: theme.layout,
                   preset: id,
                   brand: theme.brand,
                   tagline: theme.tagline,

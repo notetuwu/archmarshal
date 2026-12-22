@@ -14,7 +14,7 @@ export const noAnswer = (m?: Shown) =>
   m.role === "assistant" &&
   !m.live &&
   (!!m.cut ||
-    !!m.error ||
+    (!!m.error && !(m.parts || []).some((p) => p.type === "text" || (isStep(p) && p.type !== "thinking"))) ||
     !(m.parts || []).some((p) => p.type === "text" || isStep(p)) ||
     (m.parts || []).some(
       (p) => isStep(p) && "note" in p && (p.note === "Stopped" || p.note === "Cancelled" || p.note === "Cut off"),

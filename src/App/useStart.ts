@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { AppInfo, SettingsView } from "../../shared/types";
 import { api } from "../api";
+import { trailMoved } from "../backForward";
+import { aiOn, aiPlace, noteAi } from "../side";
 import { opening, placeOf, type Opening } from "../start";
 import type { View } from "./types";
 
@@ -34,12 +36,15 @@ export function useStart({
   const instead = (o: Opening) => {
     setWaiting(null);
     goRef.current({ kind: "chat", id: null });
+    // (Its words are of a new chat, which there is none of without AI.)
+    if (!aiOn()) return;
     setStartNote(o);
     setTimeout(() => setStartNote(null), 9000);
   };
   const arrive = (o: Opening) => {
     const v = o.view;
     begun.current = true;
+    if (!aiOn() && aiPlace(v)) return goRef.current(v);
     if (v.kind === "project") {
       openProject(v.id);
       // (It shows "Opening the project…" until the list has it; one that's gone isn't waited for.)
@@ -102,6 +107,7 @@ export function useStart({
   // Somebody changes the address of an open tab (or follows a link to a place in it): it goes there.
   useEffect(() => {
     const on = () => {
+      if (trailMoved()) return;
       const v = placeOf(location.hash);
       if (v) arriveRef.current({ view: v, from: "address" });
     };
@@ -112,6 +118,7 @@ export function useStart({
   useEffect(() => {
     api<SettingsView>("/api/settings").then(
       (s) => {
+        noteAi(s.side?.ai !== false);
         setSettings(s);
         if (!begun.current) arriveRef.current(opening(s.start));
       },

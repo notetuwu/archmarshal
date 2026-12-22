@@ -49,6 +49,7 @@ export function officeTab({
         runs={runs}
         office={office}
         isNew={isNew}
+        seenAt={{ ...seenAt, ...Object.fromEntries(sight.map((id) => [id, Date.now()])) }}
         model={officeModel}
         modelName={models.models.find((m) => m.id === officeModel)?.name || officeModel}
         onSave={(o) => change({ office: o })}

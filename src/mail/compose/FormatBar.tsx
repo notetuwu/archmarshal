@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Bold, Eraser, Image, Italic, Link, List, ListOrdered, Sparkles, Underline } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { aiOn } from "../../side";
 import { askText } from "../../Ask";
 
 /** A formatting button: it acts without taking the focus from the text. */
@@ -76,15 +77,17 @@ export function FormatBar({ run, picture, aiOpen, setAiOpen }: Props) {
         <Eraser />
       </Tool>
       <span className="fill" />
-      <button
-        type="button"
-        className={`compose-ai-toggle${aiOpen ? " on" : ""}`}
-        aria-pressed={aiOpen}
-        title={aiOpen ? t("compose.aiHideTip") : t("compose.aiShowTip")}
-        onClick={() => setAiOpen((o) => !o)}
-      >
-        <Sparkles /> {t("compose.ai")}
-      </button>
+      {aiOn() && (
+        <button
+          type="button"
+          className={`compose-ai-toggle${aiOpen ? " on" : ""}`}
+          aria-pressed={aiOpen}
+          title={aiOpen ? t("compose.aiHideTip") : t("compose.aiShowTip")}
+          onClick={() => setAiOpen((o) => !o)}
+        >
+          <Sparkles /> {t("compose.ai")}
+        </button>
+      )}
     </div>
   );
 }

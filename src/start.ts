@@ -10,6 +10,7 @@
 import i18n from "i18next";
 import type { StartSettings } from "../shared/types";
 import type { View } from "./App";
+import { aiOn, aiPlace } from "./side";
 
 const TAB = "portal-tab-place",
   LAST = "portal-last-place";
@@ -67,20 +68,25 @@ export const hashOf = (v: View) =>
       ? `#${v.kind}/${encodeURIComponent(v.id)}`
       : `#${v.kind}`;
 
-/** What shows first, from the address, this tab, or the setting (see the top). */
+/** What shows first, from the address, this tab, or the setting (see the top). Without AI (side.ts) a place that is
+ *  only there with it counts as none; the new chat at the end then becomes the start app (App/useHome.ts). */
 export function opening(start: StartSettings): Opening {
-  const asked = placeOf(location.hash);
+  const there = (v: View | null) => (v && (aiOn() || !aiPlace(v)) ? v : null);
+  const asked = there(placeOf(location.hash));
   if (asked) return { view: asked, from: "address" };
-  const tab = read(() => sessionStorage, TAB);
+  const tab = there(read(() => sessionStorage, TAB));
   if (tab) return { view: tab, from: "tab" };
   if (start.show === "last") {
-    const last = read(() => localStorage, LAST);
+    const last = there(read(() => localStorage, LAST));
     if (last) return { view: last, from: "last" };
   }
-  if (start.show === "project" && start.project)
+  if (start.show === "project" && start.project && aiOn())
     return { view: { kind: "project", id: start.project }, from: "setting" };
-  if (start.show === "app" && start.app)
-    return { view: start.app === "mail" ? { kind: "mail" } : { kind: "app", id: start.app }, from: "setting" };
+  if ((start.show === "app" || !aiOn()) && start.app)
+    return {
+      view: start.app === "mail" || start.app === "drive" ? { kind: start.app } : { kind: "app", id: start.app },
+      from: "setting",
+    };
   return { view: { kind: "chat", id: null }, from: "setting" };
 }
 

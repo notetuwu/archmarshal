@@ -29,6 +29,9 @@ struct Info {
     examples: Vec<String>,
     restart: bool,
     grants: Grants,
+    /// A newer version in the drive it came from (apps/drive_apps).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    update: Option<crate::apps::AppUpdate>,
 }
 /// An app with a page gets the address it's shown at (its own proxy port).
 async fn info(a: LiveApp, host: &str) -> Res<Info> {
@@ -44,10 +47,11 @@ async fn info(a: LiveApp, host: &str) -> Res<Info> {
         launch: a.launch.map(|l| AppLaunch { cwd: l.cwd, command: l.command }),
         tools: tools.collect(),
         proxy,
+        update: crate::apps::update_of(&a.url),
+        icon: crate::store::read_settings().side.icons.get(&a.id).cloned().unwrap_or(a.icon),
         id: a.id,
         name: a.name,
         description: a.description,
-        icon: a.icon,
         url: a.url,
         built_in: a.built_in,
         enabled: a.enabled,
@@ -100,6 +104,10 @@ pub async fn app_routes(req: &Rc<Req>) -> Handled {
             Some(r) => Ok(Some(r)),
             None => error(404, "Not found"),
         };
+    }
+    // The apps kept in drives (archmarshal-app.json): installing and updating one.
+    if ["/api/apps/drive", "/api/apps/drive/install", "/api/apps/drive/update"].contains(&p) {
+        return crate::apps::handle_drive_apps(req).await;
     }
     // "Look for running apps": what answers as an app on this computer and isn't in the list yet.
     if p == "/api/apps/find" && method == "GET" {

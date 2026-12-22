@@ -41,7 +41,11 @@
     "removeFolderTip": "Remove folder from project. Files are kept.",
     "addFolder": "Add folder…",
     "tests": "Tests…",
-    "private": "Private files…"
+    "private": "Private files…",
+    "showAria": "What the project shows",
+    "showChat": "Chat",
+    "showBoth": "Chat and code",
+    "showCode": "Code"
   },
   "closed": {
     "question": "Closed “{{title}}”. Delete the chat too?",
@@ -447,7 +451,14 @@
   },
   "drawer": {
     "aria": "Terminals",
+    "panelAria": "Panel",
+    "partsAria": "Parts of the panel",
+    "terminal": "Terminal",
+    "saved": "Saved",
+    "savedRunning": "Running",
+    "saveNew": "Save a terminal…",
     "resizeTip": "Drag to resize. Double-click to reset.",
+    "pullTip": "Drag up to open the panel",
     "tabsAria": "Open terminals",
     "tabTip": "{{folder}}\nDouble-click to rename, drag to move, middle-click to close",
     "closeTip": "Close terminal",
@@ -455,10 +466,10 @@
     "saveTip": "Save to sidebar",
     "newTip": "New terminal",
     "noShells": "No shells found",
-    "collapseTip": "Collapse terminal (Ctrl+`)",
+    "collapseTip": "Close panel",
     "empty": "No terminal open.",
     "new": "New terminal",
-    "orSaved": "Or open a saved one from the sidebar.",
+    "orSaved": "Saved ones are in the + menu.",
     "renameAria": "Terminal name",
     "chatUsed": "A chat ran its last command here: “{{chat}}”",
     "chatBusy": "A chat is running a command here: “{{chat}}”",
@@ -513,6 +524,8 @@
     "started": "started {{when}}",
     "board": "Board",
     "boardLong": "Board of directors",
+    "idleBoard": "Idle board",
+    "idleBoardLong": "Idle board of directors",
     "sweatshop": "Sweatshop",
     "boardMember": "On the board",
     "subagent": "Subagent",
@@ -594,5 +607,10 @@
     "findPrev": "Previous match (Enter)",
     "findNext": "Next match (Shift+Enter)",
     "findClose": "Close (Escape)"
+  },
+  "inside": {
+    "showAll": "Show all {{count}}",
+    "started_one": "{{count}} started by a chat",
+    "started_other": "{{count}} started by chats"
   }
 }

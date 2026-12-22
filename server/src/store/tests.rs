@@ -142,6 +142,10 @@ fn settings_keep_their_format() {
             "basaltLast",
             "basaltCtx",
             "basaltRam",
+            "basaltVision",
+            "basaltEffort",
+            "basaltCodeEffort",
+            "basaltThinkLimit",
             "basaltIdle",
             "autoStart",
             "findLocal",
@@ -149,6 +153,7 @@ fn settings_keep_their_format() {
             "keys",
             "defaultModel",
             "numCtx",
+            "claudeWindow",
             "localHelpers",
             "instructions",
             "geminiProject"
@@ -156,4 +161,16 @@ fn settings_keep_their_format() {
     );
     assert!(text.contains("\n  \"ai\": {\n    \"ollamaUrl\""), "two spaces, as JSON.stringify(…, null, 2)");
     assert!(text.contains("\"strataRate\": 0,") && text.contains("\"fontSize\": 14,"), "whole numbers without .0");
+}
+
+#[test]
+fn one_model_at_startup_and_claude_s_context_in_bounds() {
+    let _data = testing::folder();
+    let s =
+        write_settings(&json!({ "ai": { "autoStart": { "strata": true, "basalt": true }, "claudeWindow": 1000000 } }))
+            .unwrap();
+    assert!(s.ai.auto_start.strata && !s.ai.auto_start.basalt);
+    assert_eq!(s.ai.claude_window, 1_000_000);
+    let s = write_settings(&json!({ "ai": { "claudeWindow": 5 } })).unwrap();
+    assert_eq!(s.ai.claude_window, 0);
 }

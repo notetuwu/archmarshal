@@ -101,6 +101,12 @@ export interface Settings {
     basaltLast: string;
     basaltCtx: number;
     basaltRam: number;
+    /** Whether it reads pictures, how long it thinks (in chats, in code mode; "off" isn't one of its levels) and the
+     *  most tokens one answer's thinking may take (0: no limit). */
+    basaltVision: boolean;
+    basaltEffort: StrataEffort;
+    basaltCodeEffort: StrataEffort;
+    basaltThinkLimit: number;
     basaltIdle: number;
     /** Also look for other local model servers on their usual ports (LM Studio, llama.cpp, Jan…). */
     findLocal: boolean;
@@ -113,6 +119,8 @@ export interface Settings {
     localHelpers: number;
     /** Context size asked of Ollama (tokens). */
     numCtx: number;
+    /** Claude Code's context (tokens): near it, it sums the session up (0: as Claude Code has it for the model). */
+    claudeWindow: number;
     /** Added to what the assistant is told about itself. */
     instructions: string;
     /** The Google Cloud project the Gemini key is in, for reading its exact limits ("": the sign-in ID's own project). */
@@ -130,6 +138,7 @@ export interface Settings {
   };
   theme: Theme;
   start: StartSettings;
+  side: SideSettings;
 }
 
 /** What shows when Archmarshal is opened on its bare address (Settings → Start page; src/start.ts): a new chat,
@@ -139,6 +148,18 @@ export interface StartSettings {
   show: "new" | "last" | "project" | "app";
   project: string;
   app: string;
+}
+
+/** A part of the left bar that can be hidden. */
+export type SidePart = "newChat" | "search" | "projects" | "chats" | "terminals" | "apps" | "games";
+/** What the person sees of Archmarshal: with `ai` off there are no chats, projects, models or voice anywhere, and no
+ *  model is started by itself. `hide`: the left bar's parts that aren't shown; `asked`: the first start's questions
+ *  were answered; `icons`: the icons picked for apps, by the app's id (a name of src/icons.tsx, or "pic:<file>"). */
+export interface SideSettings {
+  ai: boolean;
+  hide: SidePart[];
+  asked: boolean;
+  icons: Record<string, string>;
 }
 
 /** GET /api/google: the Google sign-in ID in use (not its secret), the connected Gmail accounts, a sign-in under way. */

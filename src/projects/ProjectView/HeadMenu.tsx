@@ -2,7 +2,7 @@
 // and which files are kept from the model.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Ellipsis, FlaskConical, Folder, FolderPlus, Lock, X } from "lucide-react";
+import { Ellipsis, FlaskConical, Folder, FolderPlus, Lock, X, type LucideIcon } from "lucide-react";
 import type { Project } from "../../../shared/projects";
 import { folderName } from "../../code/files";
 import { useAway } from "../useAway";
@@ -14,6 +14,7 @@ export function HeadMenu({
   onDropFolder,
   onTests,
   onKept,
+  splits,
 }: {
   /** The project's own folder. */
   folder: string;
@@ -23,6 +24,8 @@ export function HeadMenu({
   onDropFolder: (path: string) => void;
   onTests: () => void;
   onKept: () => void;
+  /** Splitting the chat's tile, when the head has no buttons for it. */
+  splits: { edge: string; icon: LucideIcon; name: string; does: () => void }[];
 }) {
   const { t } = useTranslation("projects");
   const [menu, setMenu] = useState(false),
@@ -41,6 +44,21 @@ export function HeadMenu({
       </button>
       {menu && (
         <div className="menu down pj-pop right" role="menu">
+          {splits.map((x) => (
+            <button
+              key={x.edge}
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onClick={() => {
+                setMenu(false);
+                x.does();
+              }}
+            >
+              <x.icon />
+              <span className="grow">{x.name}</span>
+            </button>
+          ))}
           <div className="menu-head">
             <span>{t("head.folders")}</span>
           </div>

@@ -1,4 +1,4 @@
-// Settings' places down the left of its window, in their groups (the data of its nav).
+// Settings' places down the left of its window, in their groups.
 import {
   AudioLines,
   BookOpen,
@@ -20,13 +20,14 @@ import {
   Share2,
   SlidersHorizontal,
   Smartphone,
+  ToggleRight,
 } from "lucide-react";
 import { LANGUAGES } from "../../shared/languages";
 import type { Place } from "./at";
 
 /** `name` stays English: it's what a turn tells the model of where the person is (appViews.ts). `label`, `about` and
  *  `group` are the keys of what the person reads. */
-export const PLACES: { group: string; id: Place; name: string; label: string; about: string; icon: typeof Cpu }[] = [
+const ALL: { group: string; id: Place; name: string; label: string; about: string; icon: typeof Cpu }[] = [
   {
     group: "groups.models",
     id: "local",
@@ -133,6 +134,14 @@ export const PLACES: { group: string; id: Place; name: string; label: string; ab
   },
   {
     group: "groups.general",
+    id: "parts",
+    name: "Features",
+    label: "places.parts.name",
+    about: "places.parts.about",
+    icon: ToggleRight,
+  },
+  {
+    group: "groups.general",
     id: "phone",
     name: "Phone",
     label: "places.phone.name",
@@ -188,9 +197,4 @@ export const PLACES: { group: string; id: Place; name: string; label: string; ab
     icon: RotateCw,
   },
 ];
-// (With one language there is nothing to pick: the place shows once a second one is translated, shared/languages.ts.)
-if (LANGUAGES.length < 2)
-  PLACES.splice(
-    PLACES.findIndex((p) => p.id === "language"),
-    1,
-  );
+export const PLACES = ALL.filter((p) => p.id !== "language" || LANGUAGES.length > 1); // (nothing to pick)

@@ -31,6 +31,10 @@ export interface Project {
   tests?: ProjectTests;
   /** The project's office: its rooms, their looks, who sits where (shared/office.ts). Unset: one open office. */
   office?: ProjectOffice;
+  /** What it wears in the lists: an icon's name (src/icons.tsx) or a picture ("pic:<file>", data/app-icons), and a
+   *  colour (#rrggbb). Unset: a plain folder. */
+  icon?: string;
+  color?: string;
 }
 
 /** What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases
@@ -95,11 +99,15 @@ export interface ProjectSummary {
   name: string;
   folder: string;
   updatedAt: number;
+  /** Its icon and colour (Project). */
+  icon?: string;
+  color?: string;
   /** The project's other folders (Project.folders), when it has any. */
   folders?: { path: string; name?: string }[];
   chats: {
     id: string;
     title: string;
+    createdAt: number;
     updatedAt: number;
     model?: string;
     place: ChatPlace;

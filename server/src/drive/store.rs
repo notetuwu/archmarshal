@@ -44,6 +44,7 @@ fn load() -> DriveState {
                 name: s(&d["name"]),
                 path: s(&d["path"]),
                 color: as_hex(&d["color"]),
+                shared: false,
             })
             .collect(),
         pinned: old["pinned"]

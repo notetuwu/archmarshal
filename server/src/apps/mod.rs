@@ -3,7 +3,8 @@
 // its manifest; its tools are then called over HTTP, with the portal's address and that app's own token on every
 // request (app_share).
 // Parts: manifests.rs (asking an app who it is), registry.rs (the list, calling a tool, restarting), launch.rs
-// (finding and starting apps), catalog.rs (installing from GitHub), drive.rs, web.rs, skills.rs with
+// (finding and starting apps), catalog.rs (installing from GitHub), drive_apps/ (installing
+// from a drive), drive.rs, web.rs, skills.rs with
 // skills_search.rs, and mail/.
 use crate::base::*;
 use crate::shared::protocol::*;
@@ -14,6 +15,7 @@ mod call;
 mod catalog;
 mod catalog_list;
 mod drive;
+mod drive_apps;
 mod find;
 mod launch;
 pub mod mail;
@@ -24,6 +26,7 @@ mod skills_search;
 mod web;
 
 pub use catalog::{catalog_entry, catalog_install, catalog_view, handle_catalog};
+pub use drive_apps::{AppUpdate, handle_drive_apps, removed as removed_app, start_looking, update_of};
 pub use find::find_apps;
 pub use launch::{start_app, start_apps_marked};
 pub use mail::mail_app;

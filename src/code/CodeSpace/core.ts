@@ -16,6 +16,7 @@ import { useGitMarks } from "./useGitMarks";
 import { useLoadDoc } from "./useLoadDoc";
 import { useNav } from "./useNav";
 import { useOpeners } from "./useOpeners";
+import { usePanelParts } from "./usePanelParts";
 import { useOpenFile } from "./useOpenFile";
 import { useSave } from "./useSave";
 import { useSideTabs } from "./useSideTabs";
@@ -24,7 +25,8 @@ import { useWidths } from "./useWidths";
 
 export function useCore(p: CodeSpaceProps) {
   const s = useCodeState(p);
-  const base = { ...s, ...useFolders(s), ...useWidths(s), ...useFiles(s), ...useSideTabs(p.office) };
+  const parts = { ...s, ...useFolders(s), ...useWidths(s), ...useFiles(s), ...useSideTabs(p.office, p.inside) };
+  const base = { ...parts, ...usePanelParts(parts) };
   const editors = { ...base, ...useEditors(base) };
   const withEditors = { ...editors, ...useLoadDoc(editors) };
   const withOpen = { ...withEditors, ...useOpenFile(withEditors) };

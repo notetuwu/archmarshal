@@ -147,7 +147,7 @@ pub fn default_model() -> OwnTool {
         description: "Sets the model a new chat starts with (Settings → Chat). The user is asked first. For the model of this chat, use model_switch.".into(),
         parameters: json!({
             "type": "object",
-            "properties": { "model": str("The model's name or id (models_list), or \"none\" for the first that can use tools.") },
+            "properties": { "model": str("The model's name or id (models_list), or \"none\" for the one used last.") },
             "required": ["model"],
         }),
         run: run(|a, ctx| {

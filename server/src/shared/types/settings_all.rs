@@ -1,5 +1,6 @@
 // The settings themselves (settings.json), and what the page is shown of them.
 use super::settings::*;
+use super::side::SideSettings;
 use crate::shared::theme::Theme;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,12 @@ pub struct AiSettings {
     /// The context Basalt is started with, in tokens, and the RAM its experts may take, in GiB (0: what it picks).
     pub basalt_ctx: i64,
     pub basalt_ram: i64,
+    /// Whether it reads pictures, its thinking in chats and in code mode (never off), and the most tokens one answer's
+    /// thinking may take (0: no limit).
+    pub basalt_vision: bool,
+    pub basalt_effort: StrataEffort,
+    pub basalt_code_effort: StrataEffort,
+    pub basalt_think_limit: i64,
     /// Basalt's model is stopped after this many minutes in which nobody asked it anything (0: never).
     pub basalt_idle: i64,
     /// Which of the two are started by themselves when they're installed and not running.
@@ -48,6 +55,8 @@ pub struct AiSettings {
     pub default_model: String,
     /// Context size asked of Ollama (tokens).
     pub num_ctx: i64,
+    /// Claude Code's context, in tokens: near it, it sums the session up (0: as Claude Code has it for the model).
+    pub claude_window: i64,
     /// How many helpers a model on this computer may have at work at once in code mode.
     pub local_helpers: i64,
     /// Added to what the assistant is told about itself.
@@ -89,6 +98,8 @@ pub struct Settings {
     pub mail: MailSettings,
     pub theme: Theme,
     pub start: StartSettings,
+    #[serde(default)]
+    pub side: SideSettings,
 }
 
 /// Settings.ai as the page sees it: servers without their keys, keys only as hints.
@@ -110,6 +121,10 @@ pub struct AiView {
     pub basalt_last: String,
     pub basalt_ctx: i64,
     pub basalt_ram: i64,
+    pub basalt_vision: bool,
+    pub basalt_effort: StrataEffort,
+    pub basalt_code_effort: StrataEffort,
+    pub basalt_think_limit: i64,
     pub basalt_idle: i64,
     pub auto_start: AutoStart,
     pub find_local: bool,
@@ -117,6 +132,8 @@ pub struct AiView {
     pub keys: BTreeMap<CloudId, KeyView>,
     pub default_model: String,
     pub num_ctx: i64,
+    /// Claude Code's context, in tokens: near it, it sums the session up (0: as Claude Code has it for the model).
+    pub claude_window: i64,
     pub local_helpers: i64,
     pub instructions: String,
     pub gemini_project: String,
@@ -129,6 +146,8 @@ pub struct SettingsView {
     pub mail: MailSettings,
     pub theme: Theme,
     pub start: StartSettings,
+    #[serde(default)]
+    pub side: SideSettings,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

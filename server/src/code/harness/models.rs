@@ -61,6 +61,13 @@ pub fn answer_room_of(provider: &Provider) -> Option<i64> {
 /// The harness's whole environment, by name.
 pub type Env = IndexMap<String, String>;
 
+/// How full a Claude model's context may get before the harness sums it up (Settings; 0: as the harness has it).
+fn claude_window(env: &mut Env, tokens: i64) {
+    if tokens > 0 {
+        env.insert("CLAUDE_CODE_AUTO_COMPACT_WINDOW".into(), tokens.to_string());
+    }
+}
+
 /// The environment and the arguments that point the harness at this model.
 pub fn point_at(found: &Found) -> (Env, Vec<String>) {
     let env = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
@@ -83,6 +90,7 @@ pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
         for k in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"] {
             env.shift_remove(k);
         }
+        claude_window(&mut env, ai.claude_window);
         let args = if !found.model.is_empty() && found.model != "default" {
             vec!["--model".into(), found.model.clone()]
         } else {
@@ -120,6 +128,7 @@ pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
     match how {
         Some(How::Anthropic) => {
             set(&mut env, &[("ANTHROPIC_API_KEY", &key)]);
+            claude_window(&mut env, ai.claude_window);
             return (env, vec!["--model".into(), found.model.clone()]);
         }
         Some(How::Openrouter) => {

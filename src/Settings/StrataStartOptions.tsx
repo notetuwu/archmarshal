@@ -1,4 +1,4 @@
-// Strata's settings on its page, first part: whether it starts with Archmarshal, its context and how long it thinks.
+// Strata's settings on its page, first part: its context and how long it thinks.
 import { useTranslation } from "react-i18next";
 import { ContextPlan, kTokens } from "./pages/StrataPanel";
 import { CTX_SIZES, type AiDraft, type Change } from "./useAiSaving";
@@ -8,29 +8,13 @@ interface Props {
   change: Change;
   ownCtx: string;
   setOwnCtx: (s: string) => void;
-  /** The model Strata starts with, by its name ("" when none is set). */
-  strataModel: string;
 }
 
-export function StrataStartOptions({ ai, change, ownCtx, setOwnCtx, strataModel }: Props) {
+export function StrataStartOptions({ ai, change, ownCtx, setOwnCtx }: Props) {
   const { t } = useTranslation("settings");
   return (
     <>
       {/* Each row: what it is (its explanation in the tooltip) and the choice. */}
-      <div
-        className="set-row"
-        title={
-          strataModel ? t("local.strata.autoStartModelHint", { model: strataModel }) : t("local.strata.autoStartHint")
-        }
-      >
-        <span>{t("local.strata.autoStart")}</span>
-        <input
-          type="checkbox"
-          aria-label={t("local.strata.autoStart")}
-          checked={ai.autoStart.strata}
-          onChange={(e) => change({ autoStart: { ...ai.autoStart, strata: e.target.checked } })}
-        />
-      </div>
       <div className="set-row">
         <span title={`${t("local.strata.contextTip")} ${t("local.strata.nextStart")}`}>
           {t("local.strata.context")}

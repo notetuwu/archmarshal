@@ -6,12 +6,12 @@ import type { ChatCtx } from "./useChat";
 
 export function SendButton({ c }: { c: ChatCtx }) {
   const { t } = useTranslation("chat");
-  const { code, busy, text, attached, viaRun, stopTurn, starting, refs, model, sharp } = c;
+  const { code, busy, text, attached, viaRun, stopTurn, starting, refs, model, sharp, dictating } = c;
   return code.answering && code.canAnswer ? (
     <button type="submit" className="rc-send" title={t("send.answerTip")}>
       <ArrowUp />
     </button>
-  ) : busy && (!(text.trim() || attached.length) || !viaRun.current || code.answering) ? (
+  ) : busy && (!(text.trim() || attached.length || dictating) || !viaRun.current || code.answering) ? (
     <button
       type="button"
       className="rc-send stop"
@@ -34,8 +34,8 @@ export function SendButton({ c }: { c: ChatCtx }) {
       className="rc-send"
       title={code.on && code.why ? code.why : code.loop ? t("send.startTip") : t("send.tip")}
       disabled={
-        (!text.trim() && !attached.length && !refs.pinned) ||
-        (code.loop && !text.trim()) ||
+        (!text.trim() && !attached.length && !refs.pinned && !dictating) ||
+        (code.loop && !text.trim() && !dictating) ||
         !model ||
         !code.ready ||
         sharp.busy

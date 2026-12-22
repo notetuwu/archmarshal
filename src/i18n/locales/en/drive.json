@@ -16,7 +16,8 @@
     "removeDrive": "Remove drive",
     "removed": "Drive removed. The folder stays on the disk.",
     "renameDrive": "Rename drive",
-    "renamed": "Renamed."
+    "renamed": "Renamed.",
+    "removedShared": "Drive removed here. Nothing changed on the other computer."
   },
   "bar": {
     "menuTip": "Drives and pinned folders",
@@ -219,7 +220,12 @@
     "addFolder": "Add folder",
     "added": "Drive added.",
     "about": "Deleted things go into a .trash folder inside their drive; nothing is deleted for good.",
-    "systemDisk": "{{disk}} can't be added whole: your system, programs and sign-ins are on it. Add single folders of it below."
+    "systemDisk": "{{disk}} can't be added whole: your system, programs and sign-ins are on it. Add single folders of it below.",
+    "link": "Link",
+    "addShared": "Add shared folder",
+    "adding": "Adding…",
+    "removeSharedTip": "Remove {{name}} here (nothing changes on the other computer)",
+    "linkAbout": "For a folder somebody shares with you from their Archmarshal. They make the link in their Drive: right-click the folder, “Copy link for apps…”."
   },
   "guest": {
     "shared": "Shared with you",

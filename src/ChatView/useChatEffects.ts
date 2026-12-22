@@ -1,5 +1,6 @@
 // What the chat does by itself as it's drawn: reading a saved chat, the keyboard into the box when it shows, what
-// it's about following what's asked of it, the box's height, and the log following the answer down.
+// it's about following what's asked of it, and the box's height. (The log following
+// the answer down: useFollowEnd.ts.)
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Chat, ContextUse } from "../../shared/types";
 import { api } from "../api";
@@ -9,7 +10,7 @@ import type { Late } from "./late";
 
 export function useChatEffects(c: C1, late: Late) {
   const { chatId, model, title, setMessages, setContext, setCodeContext, setFocus, setOfProject } = c;
-  const { setQuietChat, setLoaded, stop, hidden, box, ask, side, text, log, stick, messages } = c;
+  const { setQuietChat, setLoaded, stop, hidden, box, ask, side, text } = c;
   // Opened on a saved chat: its messages. (A new chat gets its id while its first answer streams; nothing to load.)
   useEffect(() => {
     if (chatId)
@@ -85,26 +86,5 @@ export function useChatEffects(c: C1, late: Late) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [fitBox]);
-  /** Jumps the log to its end, marking the jump as the log's own (so onScroll doesn't read it as their scrolling up).
-   *  (content-visibility on the messages above can still change scrollHeight after the jump, so it's kept at the end
-   *  over the next frames.) */
-  const toEnd = useCallback(() => {
-    const el = log.current;
-    if (!el || !stick.current) return;
-    el.scrollTop = el.scrollHeight;
-    el.dataset.archSelf = String(el.scrollTop);
-    let n = 4;
-    const hold = () => {
-      if (!stick.current || --n < 0) return;
-      el.scrollTop = el.scrollHeight;
-      el.dataset.archSelf = String(el.scrollTop);
-      requestAnimationFrame(hold);
-    };
-    requestAnimationFrame(hold);
-  }, []);
-  // The log follows the answer as it grows, unless they scrolled up to read.
-  useLayoutEffect(() => {
-    if (log.current) toEnd();
-  }, [messages, toEnd]);
-  return { inSightNow, said, toolsOnce, fitBox, toEnd };
+  return { inSightNow, said, toolsOnce, fitBox };
 }

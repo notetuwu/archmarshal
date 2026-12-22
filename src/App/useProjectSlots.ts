@@ -42,12 +42,14 @@ export function useProjectSlots({
   // Projects: the one opened last stays loaded behind the other views, like the chat; a chat of it to bring to the
   // front, "new chat" asked for from the left bar, and the chat in front there (the left bar marks it).
   const [projectId, setProjectId] = useState("");
-  const [projectShow, setProjectShow] = useState<{ chat?: string; file?: string; n: number } | null>(null);
+  const [projectShow, setProjectShow] = useState<{ chat?: string; file?: string; tab?: string; n: number } | null>(
+    null,
+  );
   const projectNow = useRef(projectId);
   projectNow.current = projectId;
   /** The open chat, when it works in a folder and isn't in a project: it can become one (the left bar offers it). */
   const [canBeProject, setCanBeProject] = useState("");
-  const openProject = useCallback((id: string, chat?: string, file?: string) => {
+  const openProject = useCallback((id: string, chat?: string, file?: string, tab?: string) => {
     // (The project shown so far has the chat the person talks with: it stays loaded behind, see `parked`.)
     const was = projectNow.current;
     setParkedProject((p) =>
@@ -58,8 +60,13 @@ export function useProjectSlots({
           : p,
     );
     setProjectId(id);
-    if (chat || file)
-      setProjectShow((was) => ({ ...(chat ? { chat } : {}), ...(file ? { file } : {}), n: (was?.n || 0) + 1 }));
+    if (chat || file || tab)
+      setProjectShow((was) => ({
+        ...(chat ? { chat } : {}),
+        ...(file ? { file } : {}),
+        ...(tab ? { tab } : {}),
+        n: (was?.n || 0) + 1,
+      }));
     // (Another project without a chat to show: one meant for the last one isn't shown in it.)
     else setProjectShow((was) => (was && id !== projectNow.current ? null : was));
     setView({ kind: "project", id });

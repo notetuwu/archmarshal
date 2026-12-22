@@ -1,10 +1,12 @@
 // Settings → Apps, one app of the list: its state and buttons in one line, and opened, what it may use, how it's
 // started and the tools it gives the chat.
 import { Trans, useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Play, RotateCw, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Play, RotateCw, Shapes, Trash2 } from "lucide-react";
 import type { AppEntry, AppInfo } from "../../../../shared/types";
 import { askConfirm } from "../../../Ask";
+import { pickIcon } from "../../../IconPick";
 import { AppIcon } from "../../../icons";
+import { aiOn } from "../../../side";
 import { StartFold } from "./StartFold";
 import { LOCAL_ADDRESS, PROBLEMS, WANTS } from "./words";
 
@@ -26,7 +28,7 @@ interface Props {
 
 export function AppCard({ a, entry, entries, brand, isOpen, onFold, restarting, start, restart, change, save }: Props) {
   const { t } = useTranslation("settings");
-  const shown = a.tools.filter((t) => !t.hidden);
+  const shown = aiOn() ? a.tools.filter((t) => !t.hidden) : [];
   const granted = entry ? (a.wants || []).filter((w) => entry.grants[w]).length : 0;
   return (
     <div className={`box app-card${isOpen ? " open" : ""}`}>
@@ -45,6 +47,9 @@ export function AppCard({ a, entry, entries, brand, isOpen, onFold, restarting, 
               : a.problem}
         </span>
         <span className="fill" />
+        <button className="icon-btn" title={t("common:contextMenu.appIcon")} onClick={() => pickIcon(a)}>
+          <Shapes />
+        </button>
         {a.builtIn ? (
           <span className="chip">{t("apps.builtIn")}</span>
         ) : (

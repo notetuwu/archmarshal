@@ -151,12 +151,12 @@
 .cs-edit {
   container: cs-edit / inline-size;
 }
-@container cs-edit (max-width: 620px) {
+@container cs-edit (max-width: 720px) {
   .cs-status-path > span:not(:last-child) {
     display: none;
   }
 }
-@container cs-edit (max-width: 500px) {
+@container cs-edit (max-width: 640px) {
   .cs-status > span:not([class]) {
     display: none;
   }

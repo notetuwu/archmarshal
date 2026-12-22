@@ -16,6 +16,8 @@ export interface DriveInfo {
   name: string;
   path: string;
   color: string;
+  /** On somebody else's computer, shared with this person (`path`: that computer's name). */
+  shared?: boolean;
 }
 /** A folder kept in the left bar for quick reach: its drive and the path inside it. */
 export interface DrivePin {

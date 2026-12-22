@@ -17,6 +17,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { aiOn } from "../../side";
 import { DARK } from "../places";
 import type { Full, Label, Msg } from "../types";
 import { LangMenu } from "./LangMenu";
@@ -127,23 +128,27 @@ export function ReadHead(props: Props) {
         >
           <ExternalLink />
         </a>
-        <i />
-        <button
-          className="mail-ai"
-          disabled={!model}
-          title={t("read.summarizeTip")}
-          onClick={() => askChat(t("side.hintSummary"))}
-        >
-          <Sparkles /> {t("read.summarize")}
-        </button>
-        <LangMenu tx={tx} current={current} model={model} told={told} />
-        <button
-          className={`mail-ai${chatting ? " on" : ""}`}
-          title={t("read.askTip")}
-          onClick={() => (chatting ? closeSide() : askChat())}
-        >
-          <MessageCircleQuestion /> {t("read.ask")}
-        </button>
+        {aiOn() && (
+          <>
+            <i />
+            <button
+              className="mail-ai"
+              disabled={!model}
+              title={t("read.summarizeTip")}
+              onClick={() => askChat(t("side.hintSummary"))}
+            >
+              <Sparkles /> {t("read.summarize")}
+            </button>
+            <LangMenu tx={tx} current={current} model={model} told={told} />
+            <button
+              className={`mail-ai${chatting ? " on" : ""}`}
+              title={t("read.askTip")}
+              onClick={() => (chatting ? closeSide() : askChat())}
+            >
+              <MessageCircleQuestion /> {t("read.ask")}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

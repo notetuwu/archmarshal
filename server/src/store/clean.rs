@@ -1,6 +1,7 @@
 // Settings as read from settings.json, made safe: every value checked, anything unknown or out of range replaced by
 // its default, and what older versions kept carried over.
 use super::clean_apps::{clean_apps, clean_programs};
+use super::clean_side::clean_side;
 use super::defaults::{STRATA_CTX_MAX, STRATA_CTX_MIN, defaults, round, str, url};
 use crate::base::js;
 use crate::shared::network::{ServerKind, base_for, loose_address};
@@ -121,12 +122,24 @@ pub fn clean(s: &Value) -> Settings {
                 n if (0.0..=1024.0).contains(&n) => round(n) as i64,
                 _ => d.ai.basalt_ram,
             },
+            basalt_vision: g("basaltVision").and_then(Value::as_bool).unwrap_or(d.ai.basalt_vision),
+            // (Mistral always thinks first: there's no "off".)
+            basalt_effort: match effort("basaltEffort") {
+                Some(StrataEffort::Off) => StrataEffort::Low,
+                e => e.unwrap_or(d.ai.basalt_effort),
+            },
+            basalt_code_effort: match effort("basaltCodeEffort") {
+                Some(StrataEffort::Off) => StrataEffort::Low,
+                e => e.unwrap_or(d.ai.basalt_code_effort),
+            },
+            basalt_think_limit: or0(round(number(g("basaltThinkLimit")))).clamp(0.0, 1_000_000.0) as i64,
             basalt_idle: or0(round(number(g("basaltIdle")))).clamp(0.0, 1440.0) as i64,
             // (Ollama was always started when it wasn't running, so that stays on until it's switched off.)
             auto_start: AutoStart {
                 ollama: auto.and_then(|a| a.get("ollama")) != Some(&Value::Bool(false)),
                 strata: is_true(auto.and_then(|a| a.get("strata"))),
-                basalt: is_true(auto.and_then(|a| a.get("basalt"))),
+                // (One model fits on the graphics card: with both set, Strata's is the one.)
+                basalt: is_true(auto.and_then(|a| a.get("basalt"))) && !is_true(auto.and_then(|a| a.get("strata"))),
             },
             find_local: g("findLocal") != Some(&Value::Bool(false)),
             servers,
@@ -136,6 +149,11 @@ pub fn clean(s: &Value) -> Settings {
                 round(num_ctx) as i64
             } else {
                 d.ai.num_ctx
+            },
+            // (Claude Code takes 100,000 to a million; anything else is its own choice.)
+            claude_window: match number(g("claudeWindow")) {
+                n if (100_000.0..=1_000_000.0).contains(&n) => round(n) as i64,
+                _ => 0,
             },
             local_helpers: if (1.0..=8.0).contains(&helpers) { round(helpers) as i64 } else { d.ai.local_helpers },
             instructions: str(g("instructions"), 4000),
@@ -159,6 +177,7 @@ pub fn clean(s: &Value) -> Settings {
             project: if re!(r"^[\w-]{6,40}$").is_match(&start_project) { start_project } else { String::new() },
             app: str(st.and_then(|x| x.get("app")), 300),
         },
+        side: clean_side(s.get("side"), s.get("ai").is_some() || s.get("apps").is_some()),
     }
 }
 /// `x || 0` for a number (NaN and 0 alike give 0).

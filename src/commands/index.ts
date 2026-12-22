@@ -14,7 +14,7 @@
 export type { When, CommandDef } from "./types";
 export { COMMANDS } from "./list";
 export { comboOf, normalize, label } from "./keys";
-export { useKeysVersion } from "./store";
+export { useKeysVersion, bump as commandsChanged } from "./store";
 export { keysOf, isChanged, setKeys, resetAllKeys, usedBy } from "./custom";
 export { setEditorCommands, setFindView, useCommands, available, run, recent } from "./handlers";
 export { onPending, setRecording } from "./listener";

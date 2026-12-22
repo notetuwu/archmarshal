@@ -3,6 +3,7 @@
 use super::super::context::context_of;
 use super::answers::{assistant, init, streamed};
 use super::ask::ask;
+use super::away::{came_back, summary_in, summed_up, tell_summary};
 use super::done::done;
 use super::hooks::hook;
 use super::life::{cut_off, end, recount};
@@ -47,6 +48,7 @@ pub fn line(t: &Rc<Turn>, text: &[u8]) {
             }
         }
         "system" if sub == "task_notification" => {
+            came_back(t, &ev);
             // (A job finished: the harness takes it up in a turn of its own, which is under way from here.)
             let mut s = t.s.borrow_mut();
             s.idle = false;
@@ -54,10 +56,17 @@ pub fn line(t: &Rc<Turn>, text: &[u8]) {
                 q.stop();
             }
         }
+        "system" if sub == "compact_boundary" => summed_up(t, &ev),
         "system" if sub == "init" => init(t, &ev),
-        "stream_event" => streamed(t, &ev),
+        "stream_event" => {
+            if !js::truthy(&ev["parent_tool_use_id"]) {
+                tell_summary(t, "");
+            }
+            streamed(t, &ev);
+        }
         "assistant" => assistant(t, &ev),
         "user" if js::truthy(&ev["isReplay"]) => {
+            summary_in(t, &ev);
             // The harness has given the model one of our messages: one the person sent meanwhile shows in the answer.
             let uuid = if js::truthy(&ev["uuid"]) { js::text(&ev["uuid"]) } else { String::new() };
             let (q, was_cut) = {
@@ -89,6 +98,7 @@ pub fn line(t: &Rc<Turn>, text: &[u8]) {
             }
         }
         "user" => {
+            summary_in(t, &ev);
             let blocks = ev["message"]["content"].as_array().map_or(&[][..], |a| &a[..]);
             let results: Vec<&Value> = blocks.iter().filter(|b| b["type"] == "tool_result").collect();
             let extra = if results.len() == 1 { &ev["tool_use_result"] } else { &Value::Null };
@@ -116,6 +126,7 @@ pub fn line(t: &Rc<Turn>, text: &[u8]) {
             }
         }
         "result" => {
+            tell_summary(t, "");
             let cut = {
                 let mut s = t.s.borrow_mut();
                 let mut res = ev;

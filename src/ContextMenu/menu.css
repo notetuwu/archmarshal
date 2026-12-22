@@ -1,0 +1,40 @@
+/* The right-click menus (index.ts): the kit's .menu.cs-ctx, in the browser's top layer so that a dialog never covers
+   one. (What the browser gives something there is put back to the kit's.) */
+.menu[popover] {
+  inset: auto;
+  margin: 0;
+  color: var(--ink);
+}
+.menu.cs-ctx.ctx-pop {
+  width: max-content;
+  min-width: 204px;
+  max-width: min(320px, calc(100vw - 12px));
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
+  outline: none;
+}
+.ctx-pop .menu-item {
+  flex: none;
+}
+.ctx-pop .menu-item > .lucide,
+.ctx-noico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.ctx-pop .menu-item .cap {
+  color: var(--muted);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.ctx-pop .menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+/* Over an app's page while a menu for it is open: a click there closes the menu. */
+.ctx-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}

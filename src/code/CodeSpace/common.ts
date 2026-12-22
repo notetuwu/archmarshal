@@ -2,6 +2,7 @@
 // its parts share: the side bar's and the chat's widths, what follow says the chat is doing, files that aren't text.
 import type { ReactNode } from "react";
 import type { CodeStep } from "../../../shared/code";
+import type { Layout, ProjectShows } from "../../../shared/theme";
 import type { Doc } from "../space";
 
 export interface CodeSpaceProps {
@@ -34,8 +35,35 @@ export interface CodeSpaceProps {
   hide?: string[];
   /** A project's office (projects/Office.tsx), a tab of the side bar: what it shows, and the count on its icon. */
   office?: { view: (shown: boolean) => ReactNode; badge: number };
+  /** The project's own side bar is on: the side bar here takes the left bar's place. */
+  inside?: InsideSpace;
   /** The chat. */
   children: ReactNode;
+}
+
+/** What a project's page gives when its side bar stands in the left bar's place (projects/ProjectView/inside-tab.tsx). */
+export interface InsideSpace {
+  name: string;
+  /** The icon and colour the project was given. */
+  look: { icon?: string; color?: string };
+  folder: string;
+  /** The left bar is there instead for now: the side bar here stays away. */
+  out: boolean;
+  goOut: () => void;
+  /** The title of a chat elsewhere that needs the person ("": none). */
+  calling: string;
+  termOpen: boolean;
+  onTerm: () => void;
+  onSettings: () => void;
+  tabs: Layout["tabs"];
+  /** Whether the chat, both or only the code shows. */
+  shows: ProjectShows;
+  setShows: (s: ProjectShows) => void;
+  /** The page's head: over the chat, or over the code when only that shows. */
+  head: ReactNode;
+  /** The chats' tab, and how many of them wait for the person. */
+  chats: ReactNode;
+  waiting: number;
 }
 
 export const SIDE_W = 250,

@@ -32,7 +32,7 @@ export function NoticeMenu({ list, names, go, onDismissAll }: Props) {
           >
             <I />
             <span className="grow">
-              <b>{w.title}</b> · {wordsOf(n).words}
+              <b>{w.title}</b> {wordsOf(n).words}
               {w.project && <small>{w.project}</small>}
             </span>
           </button>

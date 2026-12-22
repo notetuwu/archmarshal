@@ -2,14 +2,15 @@
 // pointer (rename, delete, and what the caller adds). Double-click or F2 renames it in place.
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Trash2 } from "lucide-react";
+import { FolderKanban, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import type { ChatRun } from "../../shared/projects";
 import { askConfirm } from "../Ask";
+import { openMenu } from "../ContextMenu";
 import { RunMark, shortAgo } from "../projects/parts";
 
 interface Props {
   c: { id: string; title: string; updatedAt: number };
-  o: { on: boolean; open: () => void; more?: ReactNode; inset?: boolean; acts?: ReactNode };
+  o: { on: boolean; open: () => void; more?: ReactNode; inset?: boolean; acts?: ReactNode; toProject?: () => void };
   run?: ChatRun;
   unread: boolean;
   naming: string;
@@ -21,6 +22,11 @@ interface Props {
 /** One chat, as a line. */
 export function ChatRow({ c, o, run, unread, naming, setNaming, onRenameChat, onDeleteChat }: Props) {
   const { t } = useTranslation("common");
+  const rename = () => setNaming(c.id);
+  const remove = async () => {
+    const ask = t("sidebar.deleteChatConfirm", { title: c.title });
+    if (await askConfirm({ ask, ok: t("actions.delete"), danger: true })) onDeleteChat(c.id);
+  };
   return naming === c.id ? (
     <input
       className="rename"
@@ -45,7 +51,16 @@ export function ChatRow({ c, o, run, unread, naming, setNaming, onRenameChat, on
       className={`nav row${o.on ? " on" : ""}${o.inset ? " inset" : ""}`}
       title={`${c.title || t("sidebar.newChat")}${run?.doing && run.state !== "idle" ? `\n${run.doing}` : ""}`}
       onClick={o.open}
-      onDoubleClick={() => setNaming(c.id)}
+      onDoubleClick={rename}
+      onContextMenu={(e) =>
+        openMenu(e, [
+          { icon: MessageSquare, label: t("contextMenu.open"), hint: "Enter", run: o.open },
+          { icon: Pencil, label: t("actions.rename"), hint: "F2", run: rename },
+          o.toProject && { icon: FolderKanban, label: t("contextMenu.makeProject"), run: o.toProject },
+          "-",
+          { icon: Trash2, label: t("actions.delete"), run: () => void remove() },
+        ])
+      }
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") o.open();
@@ -71,16 +86,9 @@ export function ChatRow({ c, o, run, unread, naming, setNaming, onRenameChat, on
         <button
           className="icon-btn"
           title={t("sidebar.deleteChatTip")}
-          onClick={async (e) => {
+          onClick={(e) => {
             e.stopPropagation();
-            if (
-              await askConfirm({
-                ask: t("sidebar.deleteChatConfirm", { title: c.title }),
-                ok: t("actions.delete"),
-                danger: true,
-              })
-            )
-              onDeleteChat(c.id);
+            void remove();
           }}
         >
           <Trash2 />

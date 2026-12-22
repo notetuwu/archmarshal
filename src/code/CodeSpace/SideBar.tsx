@@ -5,12 +5,13 @@ import { Folder, FolderOpen, GitBranch, TriangleAlert } from "lucide-react";
 import { baseName } from "../files";
 import type { Core } from "./core";
 import { FilesPane } from "./FilesPane";
+import { InsideFoot, InsideHead } from "./InsideHead";
 import { SideHead } from "./SideHead";
 import { SidePanes } from "./SidePanes";
 
 export function SideBar({ c }: { c: Core }) {
   const { t } = useTranslation("code");
-  const { folder, locked, setPicking, info, onFolder, git, changes, link } = c;
+  const { folder, locked, setPicking, info, onFolder, git, changes, link, inside } = c;
   return (
     <nav className="cs-side" aria-label={t("codeSpace.filesAria")}>
       {!folder ? (
@@ -40,7 +41,7 @@ export function SideBar({ c }: { c: Core }) {
         </div>
       ) : (
         <>
-          <SideHead c={c} folder={folder} />
+          {inside ? <InsideHead c={c} inside={inside} /> : <SideHead c={c} folder={folder} />}
           <FilesPane c={c} folder={folder} />
           <SidePanes c={c} folder={folder} />
           <div className="cs-side-foot">
@@ -65,6 +66,7 @@ export function SideBar({ c }: { c: Core }) {
                 <TriangleAlert /> {t("codeSpace.offline.label")}
               </span>
             )}
+            {inside && <InsideFoot inside={inside} />}
           </div>
         </>
       )}

@@ -6,13 +6,10 @@ use super::acts::Press;
 use super::canvas::Canvas;
 use super::place::Box4;
 use super::scene::Scene;
+use super::surface::{BRIGHT, SHADOW, SOFT, surface};
 
-const GROUND: u32 = 0xf21c_1c1f;
-const EDGE: u32 = 0x33ff_ffff;
-const SOFT: u32 = 0xff9a_9aa0;
-const BRIGHT: u32 = 0xffec_ecee;
 const BUTTON: u32 = 0xfff2_f2f2;
-const DARK: u32 = 0xff1c_1c1f;
+const DARK: u32 = 0xff1b_1a1c;
 
 pub struct Island {
     pub canvas: Canvas,
@@ -46,14 +43,9 @@ pub fn island(sc: &Scene, t: f32, s: f32) -> Option<Island> {
     let talk = sc.talk.as_ref();
     let (h, pad, bars_w) = ((44.0 * s).round(), 20.0 * s, if talk.is_some() { 64.0 * s } else { 0.0 });
     let w = (pad + text_w + 12.0 * s + bars_w + h - 6.0 * s).round();
-    let edge = (14.0 * s).round();
+    let edge = (SHADOW * s).round();
     let c = Canvas::new((w + edge * 2.0) as i32, (h + edge * 2.0) as i32)?;
-    for i in 1..edge as i32 {
-        let g = i as f32;
-        c.fill((edge - g, edge - g * 0.3, w + g * 2.0, h + g * 1.5), h / 2.0 + g, 0x0900_0000);
-    }
-    c.fill((edge, edge, w, h), h / 2.0, GROUND);
-    c.outline((edge + 0.5, edge + 0.5, w - 1.0, h - 1.0), h / 2.0, EDGE, 1.0);
+    surface(&c, (edge, edge, w, h), h / 2.0, s);
     let cy = edge + h / 2.0;
     let text_at = (edge + pad, cy - size * 0.72, text_w + 4.0, size * 1.6);
     c.text(&said, text_at, 0.0, size, false, if busy { BRIGHT } else { SOFT });

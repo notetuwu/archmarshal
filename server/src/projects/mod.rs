@@ -4,7 +4,8 @@
 //
 //   GET    /api/projects                   every project with its chats, as the left bar lists them
 //   GET    /api/projects/:id               one, with what it keeps
-//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?, folders?, hide?, office?}
+//   POST   /api/projects {folder, name?, fromChat?}      PATCH /api/projects/:id {name?, defaults?, instructions?, folders?, hide?, office?,
+//                                                               icon?, color?}
 //   DELETE /api/projects/:id               (its chats stay; worktrees are left as they are)
 //   POST   /api/projects/:id/chats {model?, allow?, place?, title?, text?}   a new chat; with `text` its first turn starts
 //   GET    /api/projects/:id/chats/:chatId/diff          what a worktree chat changed since it started

@@ -1,12 +1,13 @@
 // The widths of code mode's place: the side bar's and the chat's, dragged and kept; the side bar folded to a rail
 // (by its button, or in a narrow room, where it lies over the editor when asked for).
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { InsideProject } from "../../projects/inside";
 import { kept } from "../files";
 import { groupsOf } from "../space";
 import { CHAT_W, SIDE_W, clamp } from "./common";
 import type { CodeState } from "./state";
 
-export function useWidths({ rootEl, folder, editing, space }: CodeState) {
+export function useWidths({ rootEl, folder, editing, space, inside }: CodeState) {
   // ---- How it's laid out (remembered in the browser) ----
   const [sideW, setSideW] = useState(() => kept.get("code-side-w", SIDE_W));
   const [chatW, setChatW] = useState(() => kept.get("code-chat-w", CHAT_W));
@@ -23,10 +24,11 @@ export function useWidths({ rootEl, folder, editing, space }: CodeState) {
     setRootW(el.offsetWidth);
     return () => ro.disconnect();
   }, []);
+  const chatLeft = useContext(InsideProject).layout.chatSide === "left";
   const narrow = rootW < 760 && editing;
   const railed = !!folder && (narrow ? !peek : rail);
   /** The chat's width beside the editor: what was asked for, as far as the editor keeps room of its own. */
-  const sideShown = railed || narrow ? 45 : sideW + 1;
+  const sideShown = inside?.out ? 0 : railed || narrow ? 45 : sideW + 1;
   const chatShown = clamp(chatW, 280, rootW - sideShown - (groupsOf(space).length > 1 ? 560 : 400));
   const drag = (which: "side" | "chat") => (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -42,7 +44,7 @@ export function useWidths({ rootEl, folder, editing, space }: CodeState) {
       w =
         which === "side"
           ? clamp(w0 + ev.clientX - x0, 170, Math.min(520, total - 420))
-          : clamp(w0 - (ev.clientX - x0), 280, total - sideShown - 300);
+          : clamp(w0 + (ev.clientX - x0) * (chatLeft ? 1 : -1), 280, total - sideShown - 300);
       (which === "side" ? setSideW : setChatW)(w);
     };
     const up = () => {
@@ -65,13 +67,35 @@ export function useWidths({ rootEl, folder, editing, space }: CodeState) {
       kept.set("code-chat-w", CHAT_W);
     }
   };
+  /** The side bar is on its way to or from the rail: its width glides then, and only then. */
+  const [sliding, setSliding] = useState(0);
+  useEffect(() => {
+    if (!sliding) return;
+    const timer = setTimeout(() => setSliding(0), 260);
+    return () => clearTimeout(timer);
+  }, [sliding]);
   const setRailed = (on: boolean) => {
+    if (on !== railed) setSliding((n) => n + 1);
     if (narrow) setPeek(!on);
     else {
       setRail(on);
       kept.set("code-side-rail", on);
     }
   };
-  return { sideW, peek, setPeek, narrow, railed, chatShown, drag, resetW, setRailed };
+  return {
+    sliding: sliding > 0,
+    chatLeft,
+    rootW,
+    sideShown,
+    sideW,
+    peek,
+    setPeek,
+    narrow,
+    railed,
+    chatShown,
+    drag,
+    resetW,
+    setRailed,
+  };
 }
 export type WidthsPart = ReturnType<typeof useWidths>;

@@ -2,7 +2,7 @@
 // its name, with its keys beside it; the ones used lately first. The same box lists places to pick one of (the
 // references of a name, several definitions: `pick` in commands/). And the note at the bottom while a two-key
 // shortcut waits for its second key.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { keysOf, label, onPending, onPick, run, useCommands, useKeysVersion } from "./commands";
 import { matchCommands, matchPicks, type Req } from "./commandMatch";
@@ -143,20 +143,22 @@ export function CommandPalette() {
                 })}
               {open.kind === "pick" &&
                 picks.map((it, i) => (
-                  <button
-                    type="button"
-                    key={it.value ?? i}
-                    role="option"
-                    aria-selected={i === at}
-                    className={`menu-item${it.plain ? "" : " palette-pick"}${i === at ? " on" : ""}`}
-                    onMouseMove={() => setAt(i)}
-                    onClick={() => choose(i)}
-                  >
-                    {it.icon}
-                    <span className="grow">{it.label}</span>
-                    {it.description && <span className="palette-note">{it.description}</span>}
-                    {it.note && <span className="palette-note">{it.note}</span>}
-                  </button>
+                  <Fragment key={it.value ?? i}>
+                    {it.group && it.group !== picks[i - 1]?.group && <div className="menu-head">{it.group}</div>}
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={i === at}
+                      className={`menu-item${it.plain ? "" : " palette-pick"}${i === at ? " on" : ""}`}
+                      onMouseMove={() => setAt(i)}
+                      onClick={() => choose(i)}
+                    >
+                      {it.icon}
+                      <span className="grow">{it.label}</span>
+                      {it.description && <span className="palette-note">{it.description}</span>}
+                      {it.note && <span className="palette-note">{it.note}</span>}
+                    </button>
+                  </Fragment>
                 ))}
               {!count && (
                 <div className="menu-empty">

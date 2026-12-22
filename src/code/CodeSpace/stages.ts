@@ -6,6 +6,7 @@ import type { WidthsPart } from "./useWidths";
 import type { FoldersPart } from "./useFolders";
 import type { FilesPart } from "./useFiles";
 import type { SideTabsPart } from "./useSideTabs";
+import type { PanelPartsPart } from "./usePanelParts";
 import type { EditorsPart } from "./useEditors";
 import type { LoadDocPart } from "./useLoadDoc";
 import type { OpenFilePart } from "./useOpenFile";
@@ -17,7 +18,7 @@ import type { NavPart } from "./useNav";
 import type { FollowPart } from "./useFollow";
 import type { OpenersPart } from "./useOpeners";
 
-export type Base = CodeState & FoldersPart & WidthsPart & FilesPart & SideTabsPart;
+export type Base = CodeState & FoldersPart & WidthsPart & FilesPart & SideTabsPart & PanelPartsPart;
 export type WithEditors = Base & EditorsPart & LoadDocPart;
 export type WithOpen = WithEditors & OpenFilePart;
 export type WithSave = WithOpen & SavePart & DiskPart;

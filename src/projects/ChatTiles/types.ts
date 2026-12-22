@@ -13,6 +13,7 @@ export interface TilesCtx {
   fixed: (key: string) => boolean;
   /** Gives a tab's chat a new title; undefined for a tab whose chat can't be renamed (the Overview, a chat not made yet). */
   rename?: (key: string) => ((title: string) => void) | undefined;
+  /** Deletes a tab's chat, once the person said yes. */ remove: (key: string) => void;
   /** The element that holds what a tab shows. */
   host: (key: string) => HTMLElement;
   activate: (key: string) => void;

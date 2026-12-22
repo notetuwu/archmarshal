@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Search } from "lucide-react";
 import { i18n } from "../i18n";
-import type { Place, SettingsAt } from "./at";
+import { placeShown, type Place, type SettingsAt } from "./at";
 import { PLACES } from "./places";
 import { INDEX } from "./search-index";
 
@@ -23,6 +23,7 @@ export function SettingsNav({ find, setFind, place, brand, go }: Props) {
     if (!words.length) return null;
     const en = i18n.getFixedT("en", "settings");
     return INDEX.filter((x) => {
+      if (!placeShown(x.at.place)) return false;
       const place = PLACES.find((p) => p.id === x.at.place)!;
       const text =
         `${t(x.label)} ${t(x.words)} ${t(place.label)} ${en(x.label)} ${en(x.words)} ${en(place.label)}`.toLowerCase();
@@ -53,9 +54,9 @@ export function SettingsNav({ find, setFind, place, brand, go }: Props) {
           {!hits.length && <span className="set-none">{t("find.empty")}</span>}
         </>
       ) : (
-        PLACES.map((p, i) => (
+        PLACES.filter((p) => placeShown(p.id)).map((p, i, all) => (
           <span key={p.id} style={{ display: "contents" }}>
-            {(i === 0 || PLACES[i - 1].group !== p.group) && <span className="menu-head">{t(p.group)}</span>}
+            {(i === 0 || all[i - 1].group !== p.group) && <span className="menu-head">{t(p.group)}</span>}
             <button
               className={`app-place${place === p.id ? " on" : ""}`}
               title={t(p.about, { brand })}

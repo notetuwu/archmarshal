@@ -88,6 +88,11 @@ pub fn write_settings(patch: &Value) -> Res<Rc<Settings>> {
     mail.insert("signatures".into(), signatures);
     let apps = patch.get("apps").filter(|a| a.is_array()).cloned().unwrap_or_else(|| was["apps"].clone());
     let theme = patch.get("theme").filter(|t| js::truthy(t)).cloned().unwrap_or_else(|| was["theme"].clone());
+    // (An app's icon is picked one at a time: the others stay. "" takes one away.)
+    let p_side = patch.get("side");
+    let icons = merged(object(was.get("side").and_then(|s| s.get("icons"))), p_side.and_then(|s| s.get("icons")));
+    let mut side = object(Some(&merged(part("side"), p_side)));
+    side.insert("icons".into(), icons);
     let whole = serde_json::json!({
         "ai": ai,
         "apps": apps,
@@ -95,6 +100,7 @@ pub fn write_settings(patch: &Value) -> Res<Rc<Settings>> {
         "mail": mail,
         "theme": theme,
         "start": merged(part("start"), patch.get("start")),
+        "side": side,
     });
     let s = Rc::new(clean(&whole));
     CACHE.set(Some(s.clone()));
@@ -123,6 +129,10 @@ pub fn settings_view(s: &Settings) -> SettingsView {
             basalt_last: a.basalt_last.clone(),
             basalt_ctx: a.basalt_ctx,
             basalt_ram: a.basalt_ram,
+            basalt_vision: a.basalt_vision,
+            basalt_effort: a.basalt_effort,
+            basalt_code_effort: a.basalt_code_effort,
+            basalt_think_limit: a.basalt_think_limit,
             basalt_idle: a.basalt_idle,
             auto_start: a.auto_start,
             find_local: a.find_local,
@@ -148,6 +158,7 @@ pub fn settings_view(s: &Settings) -> SettingsView {
             default_model: a.default_model.clone(),
             local_helpers: a.local_helpers,
             num_ctx: a.num_ctx,
+            claude_window: a.claude_window,
             instructions: a.instructions.clone(),
             gemini_project: a.gemini_project.clone(),
         },
@@ -156,5 +167,6 @@ pub fn settings_view(s: &Settings) -> SettingsView {
         mail: s.mail.clone(),
         theme: s.theme.clone(),
         start: s.start.clone(),
+        side: s.side.clone(),
     }
 }

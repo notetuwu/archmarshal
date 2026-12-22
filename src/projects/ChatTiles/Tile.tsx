@@ -179,7 +179,7 @@ export function Tile({
           onClose={() => setListing(null)}
         />
       )}
-      {menu && <TabMenu ctx={ctx} group={group} menu={menu} setMenu={setMenu} />}
+      {menu && <TabMenu {...{ ctx, group, menu, setMenu, setNaming }} />}
     </section>
   );
 }

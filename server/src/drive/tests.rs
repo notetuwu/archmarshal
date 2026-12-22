@@ -293,4 +293,5 @@ fn private_names() {
 mod colours_activity;
 mod files;
 mod pictures;
+mod remote;
 mod routes;

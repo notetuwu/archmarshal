@@ -1,0 +1,11 @@
+/* The context ring's colour (ContextRing.tsx), by how full the context is: calm at first, amber from about six tenths,
+   red when it's nearly time to summarize. In every look. */
+.cp-ring .ring .used,
+[data-look="quiet"] .cp-ring .ring .used {
+  --amber: clamp(0%, (var(--fill) - 0.4) * 400%, 100%);
+  --red: clamp(0%, (var(--fill) - 0.72) * 600%, 100%);
+  stroke: color-mix(in oklab, #e5484d var(--red), color-mix(in oklab, var(--warn) var(--amber), var(--ok)));
+  transition:
+    stroke 0.4s,
+    stroke-dasharray 0.4s;
+}

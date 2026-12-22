@@ -3,9 +3,10 @@
 // the person was last here.
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FileDiff, Folder, FolderKanban, GitBranch, LoaderCircle, Lock, Pencil, TriangleAlert, X } from "lucide-react";
+import { FileDiff, Folder, GitBranch, LoaderCircle, Lock, Pencil, TriangleAlert, X } from "lucide-react";
 import type { GitState } from "../../../shared/code";
 import { folderName, getGit } from "../../code/files";
+import { ProjectIcon } from "../ProjectIcon";
 import { RenameField } from "../Rename";
 import { agoWords } from "./helpers";
 import type { HomeProps } from "./types";
@@ -60,7 +61,7 @@ export function OverviewHead({
   return (
     <div className="pj-ov-head">
       <div className="pj-ov-title">
-        <FolderKanban />
+        <ProjectIcon p={project} open />
         {naming ? (
           <RenameField
             title={project.name}

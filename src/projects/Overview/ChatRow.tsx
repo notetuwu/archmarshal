@@ -1,8 +1,11 @@
 // One line of a chat in the Overview's list: where it stands, its title, its last message (or what it does), when,
 // and its actions (open at the right, rename, delete). A chat's helpers are lines of their own under it.
+import type { MouseEvent } from "react";
+import i18n from "i18next";
 import { useTranslation } from "react-i18next";
-import { Columns2, Pencil, Trash2 } from "lucide-react";
+import { Columns2, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import type { ChatRun } from "../../../shared/projects";
+import { openMenu } from "../../ContextMenu";
 import { RunMark, shortAgo } from "../parts";
 import { RenameField } from "../Rename";
 import { agoWords, type standing, type Sort } from "./helpers";
@@ -26,6 +29,38 @@ export interface RowProps {
   onRename: (chat: string, title: string) => void;
   del: (c: PChat) => void;
 }
+
+/** A chat's right-click menu on the Overview, on its line and its card. */
+export const chatMenu = (
+  e: MouseEvent,
+  c: PChat,
+  {
+    onOpen,
+    onBeside,
+    setNaming,
+    del,
+    runs,
+  }: Pick<RowProps, "onOpen" | "onBeside" | "del" | "runs"> & {
+    /** (Its line in the list has the field for the new name.) */ setNaming?: RowProps["setNaming"];
+  },
+) => {
+  const state = runs[c.id]?.state,
+    busy = state === "working" || state === "waiting";
+  const t = (key: string) => i18n.t(key);
+  openMenu(e, [
+    { icon: MessageSquare, label: t("common:contextMenu.open"), run: () => onOpen(c.id) },
+    { icon: Columns2, label: t("projects:overview.openRightTip"), run: () => onBeside(c.id) },
+    setNaming && { icon: Pencil, label: t("common:actions.rename"), run: () => setNaming(c.id) },
+    "-",
+    {
+      icon: Trash2,
+      label: t("common:actions.delete"),
+      off: busy,
+      title: busy ? t("projects:overview.busyDeleteTip") : undefined,
+      run: () => del(c),
+    },
+  ]);
+};
 
 /** One line of a chat: where it stands, its title, its last message (or what it does), when, and its actions. */
 export function ChatRow({
@@ -63,7 +98,10 @@ export function ChatRow({
   // (While it's renamed the line is no button: the field is in it.)
   const Line = renaming ? "div" : "button";
   return (
-    <div className={`pj-ov-line${helper ? " helper" : ""}${renaming ? " naming" : ""}`}>
+    <div
+      className={`pj-ov-line${helper ? " helper" : ""}${renaming ? " naming" : ""}`}
+      onContextMenu={(e) => chatMenu(e, c, { onOpen, onBeside, setNaming, del, runs })}
+    >
       <Line
         {...(renaming
           ? {}

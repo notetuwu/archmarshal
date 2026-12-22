@@ -4,6 +4,7 @@ import { useContext, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Check, Copy, FileText, Pencil, RotateCcw } from "lucide-react";
 import { SentRefs } from "../code/chatRef";
+import { openMenu } from "../ContextMenu";
 import { openPictures } from "../PictureView";
 import { Projects } from "../projects/runs";
 import { sizeOf, TextReader } from "../TextReader";
@@ -41,7 +42,20 @@ export function Asked({ m, retry, edit }: { m: Shown; retry?: () => void; edit?:
   if (edit?.on) return <EditAsked said={said} edit={edit} />;
   return (
     <>
-      <div className={`rc-msg me${from ? " from" : ""}`}>
+      <div
+        className={`rc-msg me${from ? " from" : ""}`}
+        onContextMenu={(e) =>
+          openMenu(
+            e,
+            [
+              said && { icon: Copy, label: t("common:contextMenu.copyMessage"), run: copy },
+              edit && { icon: Pencil, label: t("common:contextMenu.editMessage"), run: edit.start },
+              retry && { icon: RotateCcw, label: t("common:actions.tryAgain"), run: retry },
+            ],
+            true,
+          )
+        }
+      >
         {from && (
           <button
             type="button"

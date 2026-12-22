@@ -13,10 +13,43 @@ export const WINDOW_COMMANDS: CommandRaw[] = [
     terminal: true,
   },
   {
+    id: "find",
+    titleKey: "commands.find",
+    categoryKey: "commandCategories.go",
+    also: "search everything anywhere projects chats apps files quick open",
+    when: "global",
+    keys: ["Ctrl+P"],
+  },
+  // (Everywhere the person was: backForward.ts.)
+  {
+    id: "code.back",
+    titleKey: "commands.code.back",
+    categoryKey: "commandCategories.go",
+    also: "navigate back previous location history",
+    when: "global",
+    keys: ["Alt+Left"],
+  },
+  {
+    id: "code.forward",
+    titleKey: "commands.code.forward",
+    categoryKey: "commandCategories.go",
+    also: "navigate forward next location history",
+    when: "global",
+    keys: ["Alt+Right"],
+  },
+  {
     id: "window.reload",
     titleKey: "commands.window.reload",
     categoryKey: "commandCategories.view",
     also: "refresh developer",
+    when: "global",
+  },
+  // (Only in the installed app's own window.)
+  {
+    id: "window.inspect",
+    titleKey: "commands.window.inspect",
+    categoryKey: "commandCategories.view",
+    also: "developer tools devtools console",
     when: "global",
   },
   {
@@ -68,12 +101,39 @@ export const WINDOW_COMMANDS: CommandRaw[] = [
     when: "global",
     keys: ["Alt+C"],
   },
+  {
+    id: "project.overview",
+    titleKey: "commands.project.overview",
+    categoryKey: "commandCategories.project",
+    also: "home",
+    when: "global",
+  },
   // (Only while a project with a test command is shown: projects/ProjectView.tsx.)
   {
     id: "project.tests",
     titleKey: "commands.project.tests",
     categoryKey: "commandCategories.project",
     also: "test npm jest vitest pytest check",
+    when: "global",
+  },
+  {
+    id: "app.reload",
+    titleKey: "commands.app.reload",
+    categoryKey: "commandCategories.apps",
+    also: "refresh",
+    when: "global",
+  },
+  {
+    id: "app.restart",
+    titleKey: "commands.app.restart",
+    categoryKey: "commandCategories.apps",
+    when: "global",
+  },
+  {
+    id: "mail.write",
+    titleKey: "commands.mail.write",
+    categoryKey: "commandCategories.apps",
+    also: "compose new message",
     when: "global",
   },
   {
@@ -89,6 +149,13 @@ export const WINDOW_COMMANDS: CommandRaw[] = [
     categoryKey: "commandCategories.preferences",
     when: "global",
     keys: ["Ctrl+,"],
+  },
+  {
+    id: "settings.theme",
+    titleKey: "commands.settings.theme",
+    categoryKey: "commandCategories.preferences",
+    also: "colours background picture layout look",
+    when: "global",
   },
   {
     id: "settings.usage",

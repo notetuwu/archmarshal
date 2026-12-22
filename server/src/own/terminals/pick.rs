@@ -92,7 +92,7 @@ pub fn shell_pick(said: Option<&Value>) -> Res<TermShell> {
     }
     let hit = all
         .iter()
-        .find(|s| s.id == q || s.label.to_lowercase() == q)
+        .find(|s| s.id.to_lowercase() == q || s.label.to_lowercase() == q)
         .or_else(|| all.iter().find(|s| s.label.to_lowercase().contains(&q)));
     match hit {
         Some(s) => Ok(s.clone()),

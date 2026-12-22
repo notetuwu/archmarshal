@@ -5,22 +5,27 @@ use super::health::health;
 use super::state::{Job, job, keep_pid, log_file, set, still};
 use crate::base::*;
 use crate::gamestate::card_held;
+use crate::shared::types::AiSettings;
 use crate::store::{read_settings, write_settings};
 use std::process::Stdio;
 
 /// RAM Basalt keeps free. Its cap does the limiting: with a high reserve and no cap its guard cut requests off.
 const RAM_RESERVE_MIB: u32 = 4096;
 
-pub fn args(pack: &Pack, port: u16, context: i64, ram_gib: i64) -> Vec<String> {
+pub fn args(pack: &Pack, port: u16, ai: &AiSettings) -> Vec<String> {
     let mut a: Vec<String> = vec!["serve".into(), pack.path.to_string_lossy().into_owned()];
     let mut put = |k: &str, v: String| a.extend([k.to_string(), v]);
-    put("--max-context", context.to_string());
-    put("--vision", "off".into());
+    put("--max-context", ai.basalt_ctx.to_string());
+    // ("dynamic": the image encoder runs in the engine and takes no graphics memory until there's a picture.)
+    put("--vision", if ai.basalt_vision { "dynamic" } else { "off" }.into());
     put("--host", "127.0.0.1".into());
     put("--port", port.to_string());
     put("--alias", pack.name.clone());
-    if ram_gib > 0 {
-        put("--resident-budget-gib", ram_gib.to_string());
+    if ai.basalt_ram > 0 {
+        put("--resident-budget-gib", ai.basalt_ram.to_string());
+    }
+    if ai.basalt_think_limit > 0 {
+        put("--reasoning-budget-tokens", ai.basalt_think_limit.to_string());
     }
     put("--ram-reserve-mib", RAM_RESERVE_MIB.to_string());
     a
@@ -72,7 +77,7 @@ async fn start(pack: &Pack, since: i64, force: bool) -> Res {
     let ai = read_settings().ai.clone();
     let log = std::fs::File::create(log_file())?;
     let mut c = proc::cmd(&program);
-    c.args(args(pack, port, ai.basalt_ctx, ai.basalt_ram));
+    c.args(args(pack, port, &ai));
     c.current_dir(&dir).env("PYTHONUTF8", "1").stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
     let mut child = proc::own_group(&mut c).spawn()?;
     let pid = child.id().unwrap_or(0);

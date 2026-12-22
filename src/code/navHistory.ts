@@ -1,5 +1,5 @@
-// Going back and forward through where the cursor was, as VS Code's Go Back and Go Forward (Alt+Left, Alt+Right, and
-// the mouse's back and forward buttons anywhere in the code view). A place is remembered when the cursor leaves it by
+// Going back and forward through where the cursor was, as VS Code's Go Back and Go Forward (one order with the
+// frame's places: ../backForward.ts). A place is remembered when the cursor leaves it by
 // a jump: going to a definition, opening another file (a tab, the tree, Go to a file, a search result, the peek), or a
 // move of more than 10 lines (cm/ says so). Typing and small moves aren't jumps. Going back from the newest place
 // first remembers where the cursor is now, so Go Forward comes back to it; a jump after going back drops the places
@@ -25,6 +25,8 @@ export class NavHistory {
   constructor(
     private here: () => Place | null,
     private go: (p: Place) => void,
+    /** A place was added to go back to. */
+    private added: () => void,
   ) {}
 
   /** The cursor left `from` by a jump. */
@@ -35,8 +37,10 @@ export class NavHistory {
     const last = this.list[this.list.length - 1];
     if (last && near(last, from)) this.list[this.list.length - 1] = from;
     else this.list.push(from);
+    const more = !(last && near(last, from));
     if (this.list.length > MAX) this.list.splice(0, this.list.length - MAX);
     this.at = this.list.length;
+    if (more) this.added();
   }
   /** Another file came to the front (`from`: where the cursor was in the one before). */
   switched(from: Place | null, to: string) {
@@ -51,12 +55,6 @@ export class NavHistory {
   clear() {
     this.list = [];
     this.at = 0;
-  }
-  canBack() {
-    return this.at > 0 && this.list.length > 0;
-  }
-  canForward() {
-    return this.at < this.list.length - 1;
   }
 
   back(): boolean {
@@ -86,42 +84,4 @@ export class NavHistory {
     this.going = Date.now() + 5000;
     this.go(p);
   }
-}
-
-// ---- The mouse's back and forward buttons (3 and 4) ----
-// A browser leaves the page on them: Chromium on the button's release, Firefox (and Zen, which is Firefox) as it
-// handles the release too. Every event of those buttons over a code view is taken (mousedown, mouseup and auxclick),
-// and the release goes back or forward instead. Over something floating that belongs to the code view (a menu, a
-// box in the text), the button does the same for the code view in front.
-const views = new Map<HTMLElement, { back: () => void; forward: () => void }>();
-/** Lets the mouse's back and forward buttons work in a code view (`el`) while it's there. */
-export function mouseNav(el: HTMLElement, nav: { back: () => void; forward: () => void }) {
-  views.set(el, nav);
-  return () => {
-    views.delete(el);
-  };
-}
-function viewAt(target: EventTarget | null) {
-  const t = target instanceof Element ? target : null;
-  if (!t) return null;
-  for (const [el, nav] of views) if (el.contains(t)) return nav;
-  // (A menu or a box drawn on the page's body: the code view that's shown.)
-  if (t.closest(".menu, .cm-tooltip, .cs-ctx, dialog.palette"))
-    for (const [el, nav] of views) if (el.isConnected && el.offsetParent !== null) return nav;
-  return null;
-}
-const navButton = (e: MouseEvent) => e.button === 3 || e.button === 4;
-for (const type of ["mousedown", "mouseup", "auxclick", "click"] as const) {
-  addEventListener(
-    type,
-    (e) => {
-      if (!navButton(e)) return;
-      const nav = viewAt(e.target);
-      if (!nav) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (type === "mouseup") (e.button === 3 ? nav.back : nav.forward)();
-    },
-    true,
-  );
 }

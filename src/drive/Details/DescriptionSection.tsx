@@ -2,13 +2,12 @@
 // the owner's text, read only, when there is one.
 import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { GUEST } from "../guest";
 import type { Description } from "./useDescription";
 
-export function DescriptionSection({ desc }: { desc: Description }) {
+export function DescriptionSection({ desc, theirs }: { desc: Description; theirs: boolean }) {
   const { t } = useTranslation("drive");
   const { note, editing, setEditing, draft, setDraft, saveDesc } = desc;
-  return GUEST ? (
+  return theirs ? (
     note?.text ? (
       <section className="dv-info-sec">
         <p className="dv-desc-read">{note.text}</p>

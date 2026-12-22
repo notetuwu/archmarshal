@@ -61,7 +61,12 @@ pub async fn serve(prod: bool) {
     crate::games::start_games();
     after(2500, || {
         go(async {
-            let auto = crate::store::read_settings().ai.auto_start;
+            let settings = crate::store::read_settings();
+            // (Without AI, nothing of it is started.)
+            if !settings.side.ai {
+                return;
+            }
+            let auto = settings.ai.auto_start;
             if auto.ollama {
                 go(crate::ollama::ensure_ollama(false));
             }
@@ -83,6 +88,8 @@ pub async fn serve(prod: bool) {
             }
         });
     });
+    // Newer versions of the apps that came from a drive.
+    crate::apps::start_looking();
     // SearXNG set up here: have Docker and it running by the time an app searches.
     after(4000, crate::searxng::start_searxng_if_set_up);
     after(5000, crate::maps::start_maps);

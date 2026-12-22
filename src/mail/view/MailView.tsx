@@ -6,8 +6,10 @@
 //
 // An email's own layout is shown in a frame that can run nothing and, until asked, loads nothing from the internet
 // (pictures in an email tell its sender that it was opened). Nothing is deleted for good: the bin is Gmail's.
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { PenLine } from "lucide-react";
+import { useCommands } from "../../commands";
 import { MailSubscriptions } from "../subscriptions/MailSubscriptions";
 import { AccountSheet } from "./AccountSheet";
 import { MailNav } from "./MailNav";
@@ -34,30 +36,18 @@ export function MailView({
   onView,
 }: Props) {
   const { t } = useTranslation("mail");
+  const el = useRef<HTMLDivElement>(null);
   const m = useMail({ hidden, phone, target, model, unread, onView });
-  const {
-    typed,
-    setTyped,
-    q,
-    setQ,
-    smart,
-    setSmart,
-    box,
-    subs,
-    setSubs,
-    account,
-    setAccount,
-    search,
-    go,
-    one,
-    placeShown,
-  } = m;
+  const { typed, setTyped, q, setQ, smart, setSmart, box, subs, setSubs, account, setAccount, search, go } = m;
+  const { one, placeShown } = m;
   const { list, counts, labels, checked, loading, error, load, accounts, canWrite, senders, boxUnread } = m;
   const { tx, reader, open, setOpen, thread, actions, writes, write, side, setSide, chatting, askChat } = m;
   const { slot, acctSheet, setAcctSheet, drawer, note, setNote, say, notify, alerts } = m;
+  useCommands(el, { "mail.write": senders.length ? () => write() : undefined });
 
   return (
     <div
+      ref={el}
       className={`mail${open ? " reading" : ""}${chatting ? " chatting" : ""}${phone ? " phone" : ""}`}
       hidden={hidden}
     >
@@ -156,6 +146,9 @@ export function MailView({
           accounts={accounts}
           onOpen={setOpen}
           onSettings={onSettings}
+          box={box}
+          canWrite={canWrite}
+          move={actions.move}
         />
       )}
 

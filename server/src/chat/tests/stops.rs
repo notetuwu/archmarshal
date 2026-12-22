@@ -142,3 +142,27 @@ fn a_message_sent_now_stops_the_turn_for_it() {
         until("idle", || state(&id)["state"] == "idle").await;
     });
 }
+
+#[test]
+fn an_answer_that_ends_empty_says_so() {
+    task::run(async {
+        let h = here().await;
+        for model in ["ollama::m", "fa::m"] {
+            h.fake.then(vec![Think("Hmm.")]);
+            let id = h.start(json!({ "text": "say something", "model": model, "tools": false })).await;
+            let ev = h.events(&id).await;
+            assert!(kinds(&ev).contains(&"error".to_string()), "{ev:?}");
+            // (Kept with the answer, for a page that opens the chat later.)
+            let c = json_of(&chat(&id));
+            assert!(c["messages"][1]["error"].as_str().is_some_and(|e| !e.is_empty()), "{c}");
+            // Tried again: the answer that got nothing is replaced, and the error with it.
+            h.fake.then(vec![Text("Something.")]);
+            h.start(json!({ "chatId": id, "text": "say something", "model": model, "tools": false, "retry": true }))
+                .await;
+            h.events(&id).await;
+            let c = json_of(&chat(&id));
+            assert_eq!(c["messages"].as_array().unwrap().len(), 2, "{c}");
+            assert!(c["messages"][1].get("error").is_none());
+        }
+    });
+}

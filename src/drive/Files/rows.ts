@@ -3,7 +3,7 @@
 // the double click opens, and the right click selects and opens the thing's menu.
 import { useEffect, useRef, useState } from "react";
 import type { DriveEntry } from "../../../shared/drive";
-import type { CtxItem } from "../CtxMenu";
+import type { CtxItem } from "../../ContextMenu";
 import { dragCard, type DragCard } from "../dragCard";
 import type { useDragSelect } from "../dragSelect";
 import type { FileActions } from "./useFileActions";

@@ -2,15 +2,17 @@
 // this view (../chatRef), and a click on a line's blame note showing that commit in Source control.
 import { useEffect, useMemo, useRef } from "react";
 import { askConfirm } from "../../Ask";
-import { useCommands } from "../../commands";
-import { baseName, folderName, kept } from "../files";
+import { commandsChanged, useCommands } from "../../commands";
+import { baseName, folderName } from "../files";
 import { EMPTY, activate, canSplit, focusedOf, groupOf, moveTab } from "../space";
 import { crumbsShown, setCrumbsShown } from "../Breadcrumbs";
 import { autoSave, setAutoSave } from "../autosave";
 import { commitWanted, gitPrefs, onGitPrefs, setGitPrefs } from "../git-prefs";
 import { useRefSource } from "../chatRef";
-import { goToFile as goToFileOf } from "./goToFile";
+import { giveFiles } from "../../finder/files";
+import { fileSource, goToFile as goToFileOf } from "./goToFile";
 import type { WithCtx } from "./stages";
+import { useShowSide } from "./useShowSide";
 
 export function useCodeCommands(c: WithCtx) {
   const {
@@ -20,10 +22,8 @@ export function useCodeCommands(c: WithCtx) {
     setSpace,
     wantFocus,
     setRailed,
-    setSideTab,
     rootEl,
     extras,
-    nav,
     save,
     say,
     t,
@@ -35,9 +35,9 @@ export function useCodeCommands(c: WithCtx) {
     disk,
     ed,
     active,
-    sideTabs,
     railed,
     activeTab,
+    editing,
     cursor,
     editors,
     where,
@@ -46,6 +46,23 @@ export function useCodeCommands(c: WithCtx) {
     openAt,
   } = c;
   const goToFile = () => goToFileOf(c);
+  // (The finder looks through this view's files too, while it's shown. What it's given is read when it opens.)
+  const all = useRef(c);
+  all.current = c;
+  useEffect(
+    () =>
+      giveFiles({
+        el: () => (all.current.folder ? all.current.rootEl.current : null),
+        find: (q) => source.current.find(q),
+        open: (it) => source.current.open(it),
+        looking: (on) => {
+          source.current = fileSource(all.current);
+          source.current.looking(on);
+        },
+      }),
+    [],
+  );
+  const source = useRef(fileSource(c));
   /** The tab beside the chosen one in the pane the person is in. */
   const stepTab = (by: number) => {
     const g = focusedOf(space);
@@ -60,19 +77,7 @@ export function useCodeCommands(c: WithCtx) {
     <T>(f: () => T) =>
     () =>
       folder ? f() : false;
-  /** Shows a tab of the side bar, with the keyboard in its first field. */
-  const showSide = (id: string) => {
-    setRailed(false);
-    setSideTab(id);
-    kept.set("code-side-tab", id);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const f = rootEl.current?.querySelector<HTMLElement>(`.cs-pane[data-tab="${id}"] :is(input, textarea)`);
-        f?.focus();
-        (f as HTMLInputElement | null)?.select?.();
-      }),
-    );
-  };
+  const { showSide, shownTabs } = useShowSide(c);
   const sideRoots = useMemo(
     () => (folder ? [{ path: folder, name: folderName(folder), prefix: "" }, ...extras] : []),
     [folder, extras],
@@ -81,14 +86,10 @@ export function useCodeCommands(c: WithCtx) {
     if (!folder || !active) return false;
     f(active);
   };
+  const fileShown = !!folder && !!active && editing;
+  useEffect(commandsChanged, [fileShown]);
   useCommands(rootEl, {
     "code.goToFile": has(goToFile),
-    "code.back": has(() => {
-      nav.back();
-    }),
-    "code.forward": has(() => {
-      nav.forward();
-    }),
     "code.breadcrumbs": has(() => setCrumbsShown(!crumbsShown())),
     "code.save": withFile((p) => save(p)),
     "code.autoSave": has(() => {
@@ -99,7 +100,8 @@ export function useCodeCommands(c: WithCtx) {
     "code.saveAll": has(() => {
       for (const t of tabs) if (docs[t.path]?.dirty) save(t.path);
     }),
-    "code.close": withFile(closeTab),
+    // (There only with a file on the page: the top bar's File and Edit menus go by it.)
+    "code.close": fileShown ? () => void closeTab(active!) : undefined,
     "code.closeAll": has(
       () =>
         void (async () => {
@@ -117,6 +119,7 @@ export function useCodeCommands(c: WithCtx) {
           )
             return;
           setSpace(EMPTY);
+          if (c.inside?.shows === "both") c.inside.setShows("chat");
         })(),
     ),
     "code.nextTab": has(() => stepTab(1)),
@@ -149,7 +152,12 @@ export function useCodeCommands(c: WithCtx) {
       ed.current?.lspRestart(active || undefined);
       say(t("codeSpace.lsp.restartToast"));
     }),
-    ...Object.fromEntries(sideTabs.map((t) => [t.command, has(() => showSide(t.id))])),
+    ...Object.fromEntries(shownTabs.map((t) => [t.command, has(() => showSide(t.id))])),
+    "project.shows": () => {
+      const { inside } = c;
+      if (!inside) return false;
+      inside.setShows(inside.shows === "chat" ? "both" : inside.shows === "both" ? "code" : "chat");
+    },
     // Ctrl+B: the files at the left fold away, or come back.
     "view.sidebar": has(() => setRailed(!railed)),
   });

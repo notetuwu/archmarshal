@@ -1,7 +1,8 @@
 // The phone's projects page: the projects, and one project's chats.
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, FolderKanban } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
+import { ProjectIcon } from "../projects/ProjectIcon";
 import { Projects } from "../projects/runs";
 import { RunMark, shortAgo } from "../projects/parts";
 
@@ -50,7 +51,7 @@ export function ProjectsPage({ onChat }: { onChat: (id: string) => void }) {
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map((x) => (
           <button type="button" key={x.id} className="ph-item" onClick={() => setAt(x.id)}>
-            <FolderKanban className="ph-item-icon" />
+            <ProjectIcon p={x} className="ph-item-icon" />
             <span className="ph-item-main">
               <b>{x.name}</b>
               <small>{t("sidebar.chatCount", { count: x.chats.length })}</small>

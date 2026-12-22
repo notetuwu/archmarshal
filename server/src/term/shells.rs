@@ -1,4 +1,4 @@
-// The shells this computer has (as the menu offers them), ssh's program, and small things every part of the terminals
+// The shells this computer has, as the menu offers them (looked for in shells_found.rs), ssh's program, and small things every part of the terminals
 // uses: the error a person sees, and a size kept in bounds.
 use crate::base::{Fail, Value, files, js};
 use serde::Serialize;
@@ -18,10 +18,15 @@ pub fn clamp(n: &Value, or: u16) -> u16 {
 }
 
 pub struct Shell {
-    pub id: &'static str,
+    pub id: String,
     pub label: String,
     pub file: PathBuf,
-    pub args: &'static [&'static str],
+    pub args: Vec<String>,
+}
+/// A shell that reads commands or paths in a way of its own (Linux in WSL, MSYS2, Cygwin, Nushell, fish): a chat runs
+/// nothing in a new one of these, and in an open one what it runs can't be judged by this computer's paths.
+pub fn apart(id: &str) -> bool {
+    id.starts_with("wsl:") || matches!(id, "msys2" | "cygwin" | "nu" | "fish")
 }
 /// One pick of the menu that opens a new terminal.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -34,10 +39,10 @@ thread_local! {
     /// The shells offered in the menu, as found on this computer.
     static FOUND: RefCell<Option<Rc<Vec<Shell>>>> = const { RefCell::new(None) };
 }
-fn env(k: &str) -> String {
+pub(super) fn env(k: &str) -> String {
     std::env::var(k).unwrap_or_default()
 }
-fn sys_root() -> PathBuf {
+pub(super) fn sys_root() -> PathBuf {
     PathBuf::from(std::env::var("SystemRoot").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "C:\\Windows".into()))
 }
 
@@ -45,44 +50,8 @@ pub fn shells() -> Rc<Vec<Shell>> {
     if let Some(f) = FOUND.with_borrow(Clone::clone) {
         return f;
     }
-    let list = Rc::new(find());
+    let list = Rc::new(super::shells_found::find());
     FOUND.set(Some(list.clone()));
-    list
-}
-fn find() -> Vec<Shell> {
-    let mut list = vec![];
-    if cfg!(windows) {
-        let sys = sys_root();
-        let ps = sys.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
-        if ps.exists() {
-            list.push(Shell { id: "powershell", label: "PowerShell".into(), file: ps, args: &[] });
-        }
-        // (PowerShell 7, when it's installed: where it usually lands.)
-        let pwsh = ["ProgramFiles", "ProgramFiles(x86)"]
-            .iter()
-            .map(|k| Path::new(&env(k)).join("PowerShell").join("7").join("pwsh.exe"))
-            .find(|p| p.exists());
-        if let Some(file) = pwsh {
-            list.push(Shell { id: "pwsh", label: "PowerShell 7".into(), file, args: &[] });
-        }
-        // (Git Bash: where it usually lands, or next to the git that's on the PATH.)
-        let bash = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
-            .iter()
-            .map(|k| Path::new(&env(k)).join("Git").join("bin").join("bash.exe"))
-            .find(|p| p.exists())
-            .or_else(git_bash);
-        if let Some(file) = bash {
-            list.push(Shell { id: "gitbash", label: "Git Bash".into(), file, args: &["--login"] });
-        }
-        let cmd = sys.join("System32").join("cmd.exe");
-        if cmd.exists() {
-            list.push(Shell { id: "cmd", label: "Command Prompt".into(), file: cmd, args: &[] });
-        }
-    } else {
-        let file = Some(env("SHELL")).filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/bash".into());
-        let label = file.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("Shell").to_string();
-        list.push(Shell { id: "shell", label, file: file.into(), args: &[] });
-    }
     list
 }
 /// Git Bash found through the git on the PATH (git.exe sits in Git's cmd\ or bin\; bash.exe in bin\ or usr\bin\).

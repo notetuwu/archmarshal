@@ -1,6 +1,7 @@
 // The program's start: what it was started as, and the server with what goes with it.
 //   archmarshal --locked <name>   one of the locked helpers (locked)
 //   archmarshal --worker voice    the voice models in a process of their own (voice)
+//   archmarshal --window <port> …  the installed app's own window (desktop/own)
 //   archmarshal [--prod] [--no-window]
 // It's the installed program when an `app` folder with the built page lies beside it (macOS: in Resources): then
 // installed.rs sets it up (its data folder, a copy already running asked to open its window,
@@ -26,6 +27,10 @@ pub fn main() {
             crate::voice::worker_main();
             return;
         }
+    }
+    #[cfg(windows)]
+    if let Some(i) = at("--window") {
+        crate::desktop::own::main(&args[i + 1..]);
     }
     // (Environment variables are set here, before the runtime and its threads start.)
     let prod = match installed::app_folder() {

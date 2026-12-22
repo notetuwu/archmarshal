@@ -1,6 +1,7 @@
 // The ready-made themes, and the default one. The first two are the trip planner's own dark and light colours. A
 // preset carries no wallpaper of its own: the picture behind the portal is the person's, and stays when the preset
 // changes.
+use super::layout::Layout;
 use super::types::{Density, FontKey, Theme, ThemeColors, default_wallpaper};
 use crate::shared::protocol::Scheme;
 
@@ -133,6 +134,7 @@ impl Preset {
             brand: BRAND.into(),
             tagline: TAGLINE.into(),
             wallpaper: default_wallpaper(),
+            layout: Layout::default(),
         }
     }
 }

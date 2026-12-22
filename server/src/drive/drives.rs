@@ -50,6 +50,7 @@ pub fn add_drive(name: &str, dir: &str) -> Res<DriveInfo> {
         name,
         path: p.clone(),
         color: PALETTE[s.drives.len() % PALETTE.len()].into(),
+        shared: false,
     });
     with(|s| s.drives.push(drive.clone()));
     write()?;

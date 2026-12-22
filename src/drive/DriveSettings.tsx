@@ -1,5 +1,5 @@
 // Adding and removing drives: the drives you have, then the disks of this computer not added yet (one click, the whole
-// disk), then a single folder by its path. What's shared with other people lives in Settings → Sharing
+// disk), then a single folder by its path; and the folders other people shared (SharedDrives.tsx). What's shared with other people lives in Settings → Sharing
 // (src/Settings/pages/SharingSettings/). A drive's colour and name are on its right click in the left bar.
 import { FolderPlus, HardDrive, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import type { DriveInfo } from "../../shared/drive";
 import { del, get, send } from "./api";
 import { useDrive } from "./context";
 import { NameDialog } from "./NameDialog";
+import { SharedDrives } from "./SharedDrives";
 
 const same = (a: string, b: string) =>
   a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
@@ -42,7 +43,8 @@ export function DriveSettings({ onClose }: { onClose: () => void }) {
       refresh();
       toast(t("settings.added"));
     }, fail);
-  const free = (disks || []).filter((d) => !state.drives.some((x) => same(x.path, d)));
+  const own = state.drives.filter((d) => !d.shared);
+  const free = (disks || []).filter((d) => !own.some((x) => same(x.path, d)));
   return (
     <dialog
       ref={box}
@@ -63,7 +65,7 @@ export function DriveSettings({ onClose }: { onClose: () => void }) {
         </div>
         <h4 className="dv-set-h">{t("settings.yours")}</h4>
         <div className="box dv-set-list">
-          {state.drives.map((d) => (
+          {own.map((d) => (
             <div key={d.id} className="dv-set-row">
               <HardDrive style={{ color: d.color }} />
               <span className="dv-set-name">
@@ -88,8 +90,9 @@ export function DriveSettings({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           ))}
-          {!state.drives.length && <p className="muted small">{t("settings.none")}</p>}
+          {!own.length && <p className="muted small">{t("settings.none")}</p>}
         </div>
+        <SharedDrives onRename={setRenaming} />
         <h4 className="dv-set-h">{t("settings.disks")}</h4>
         <div className="box dv-set-list">
           {disks === null ? (

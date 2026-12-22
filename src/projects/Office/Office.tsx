@@ -6,7 +6,7 @@ import type { ProjectOffice } from "../../../shared/office";
 import { unitsFor, type SeatState } from "../office-art";
 import { keptDesks, deskKey } from "./desks";
 import { everyone } from "./everyone";
-import { seatRooms, sizesFor } from "./seat";
+import { roomNames, seatRooms, sizesFor } from "./seat";
 import { useCard } from "./useCard";
 import { useFloorSize } from "./useFloorSize";
 import { useFire } from "./useFire";
@@ -21,7 +21,19 @@ import "./office-moves.css";
 import "./office-card.css";
 import "./office-setup.css";
 
-export function Office({ project, runs, office, isNew, model, modelName, onSave, onOpen, onFire, shown }: OfficeProps) {
+export function Office({
+  project,
+  runs,
+  office,
+  isNew,
+  seenAt,
+  model,
+  modelName,
+  onSave,
+  onOpen,
+  onFire,
+  shown,
+}: OfficeProps) {
   const { t } = useTranslation("projects");
   const floor = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null);
@@ -62,16 +74,12 @@ export function Office({ project, runs, office, isNew, model, modelName, onSave,
     chats,
     byId,
     kept,
+    seenAt,
     stateOf,
     desks: desks.current,
     width,
     neon,
-    names: {
-      board: t("office.board"),
-      boardLong: t("office.boardLong"),
-      others: t("office.others"),
-      sweatshop: t("office.sweatshop"),
-    },
+    names: roomNames(t),
   });
   const { size, cell } = sizesFor(rooms, away, px, high, width);
   const count = (s: SeatState) => chats.filter((c) => stateOf(c) === s).length;

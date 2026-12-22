@@ -18,6 +18,9 @@ pub fn done(t: &Rc<Turn>, block: &Value, extra: &Value) {
         return;
     }
     let text = result_text(&block["content"]);
+    if super::away::sent_away(t, &id, &text, extra) {
+        return;
+    }
     let ms = js::now() - t.s.borrow().began.get(&id).copied().unwrap_or_else(js::now);
     let is_error = js::truthy(&block["is_error"]);
     let (told, interrupted) = {

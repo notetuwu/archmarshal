@@ -14,6 +14,20 @@ export const INDEX: { id: string; at: SettingsAt; title: string; label: string; 
     title: "Ollama",
   },
   {
+    id: "startupLoad",
+    at: { place: "local" },
+    label: "index.startupLoad.title",
+    words: "index.startupLoad.words",
+    title: "Load at startup",
+  },
+  {
+    id: "claudeContext",
+    at: { place: "cloud" },
+    label: "index.claudeContext.title",
+    words: "index.claudeContext.words",
+    title: "Claude's context size",
+  },
+  {
     id: "strataContext",
     at: { place: "local", local: "strata" },
     label: "index.strataContext.title",
@@ -263,6 +277,20 @@ export const INDEX: { id: string; at: SettingsAt; title: string; label: string; 
   },
   { id: "maps", at: { place: "maps" }, label: "index.maps.title", words: "index.maps.words", title: "Map data" },
   {
+    id: "useAi",
+    at: { place: "parts" },
+    label: "index.useAi.title",
+    words: "index.useAi.words",
+    title: "Use AI",
+  },
+  {
+    id: "sideParts",
+    at: { place: "parts" },
+    label: "index.sideParts.title",
+    words: "index.sideParts.words",
+    title: "What the side bar shows",
+  },
+  {
     id: "start",
     at: { place: "start" },
     label: "index.start.title",
@@ -289,6 +317,20 @@ export const INDEX: { id: string; at: SettingsAt; title: string; label: string; 
     label: "index.typeShape.title",
     words: "index.typeShape.words",
     title: "Font, text size, corners, spacing",
+  },
+  {
+    id: "layout",
+    at: { place: "theme" },
+    label: "index.layout.title",
+    words: "index.layout.words",
+    title: "Layout",
+  },
+  {
+    id: "motion",
+    at: { place: "theme" },
+    label: "index.motion.title",
+    words: "index.motion.words",
+    title: "Motion",
   },
   { id: "name", at: { place: "theme" }, label: "index.name.title", words: "index.name.words", title: "Name" },
   {

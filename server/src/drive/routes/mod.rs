@@ -7,6 +7,7 @@
 //   GET    /api/drive/available                   → { available: ["D:\\", …], system }   the disks that could be added whole, and the system's, which can't
 //   POST   /api/drive/drives  { name, path }      a folder (or a whole disk) as a drive
 //   DELETE /api/drive/drives?id=                  (the folder stays on the disk)
+//   POST   /api/drive/drives/shared { link }      a folder somebody shared, by its link for apps (remote.rs)
 //   POST   /api/drive/drives/rename { id, name }  · /drives/color { id, color }   (the colour is #rrggbb)
 //   POST   /api/drive/pin { drive, rel }          · /unpin?id=
 //   GET    /api/drive/folder-colours?drive=[&rel=] → { colours } / { colour }   the colours folders wear
@@ -31,9 +32,11 @@ mod serve;
 mod setup;
 mod side;
 
+use super::remote_ask::remote_routes;
 use super::store::drive_of;
 use crate::base::*;
 use crate::shared::drive::DriveInfo;
+pub(super) use serve::file_headers;
 
 /// One request to /api/drive/…, as every route group gets it.
 pub struct Ctx<'a> {
@@ -79,6 +82,9 @@ pub async fn handle_drive(req: &Rc<Req>, local: bool) -> Handled {
     }
     let c = Ctx { req, m: req.method(), route: &p["/api/drive".len()..], local };
     let got = async {
+        if let Some(r) = remote_routes(req, c.route).await? {
+            return Ok(r);
+        }
         if let Some(r) = setup::routes(&c).await? {
             return Ok(r);
         }

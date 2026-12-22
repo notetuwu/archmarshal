@@ -28,6 +28,7 @@ export function useChatList({
   chatOf,
   keyOf,
   openChat,
+  goHome,
   refresh,
 }: {
   pjEl: RefObject<HTMLDivElement | null>;
@@ -44,20 +45,20 @@ export function useChatList({
   chatOf: (key: string) => string;
   keyOf: (chat: string) => string;
   openChat: (chat: string) => void;
+  goHome: () => void;
   /** Told once a chat's new title is saved. */
   refresh: () => void;
 }) {
   const { t } = useTranslation("projects");
   const titleOf = (key: string) =>
     key === HOME ? t("page.overview") : byId.get(chatOf(key))?.title || t("page.newChat");
+  const renameChat = (id: string, title: string) => {
+    api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).then(refresh, () => {});
+  };
   /** A chat's new title (a double click on its tab or in the head). The list and the tabs follow once it's saved. */
   const renameOf = (key: string) => {
     const id = key === HOME ? "" : chatOf(key);
-    return id
-      ? (title: string) => {
-          api(`/api/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }).then(refresh, () => {});
-        }
-      : undefined;
+    return id ? (title: string) => renameChat(id, title) : undefined;
   };
   const activeAt = (c: PChat) =>
     Math.max(c.updatedAt, runs[c.id]?.state && runs[c.id].state !== "idle" ? runs[c.id].since : 0);
@@ -136,6 +137,7 @@ export function useChatList({
     { name: t("head.others"), note: String(others.length), entries: others.map((c) => entryOf(c.id)), cap: 12 },
   ];
   useCommands(pjEl, {
+    "project.overview": goHome,
     "project.goToChat": () => {
       const list = [
         ...openSorted.map((k) => {
@@ -158,5 +160,5 @@ export function useChatList({
       });
     },
   });
-  return { titleOf, renameOf, entryOf, openKeys, goTo, switchGroups };
+  return { titleOf, renameOf, renameChat, entryOf, openKeys, goTo, switchGroups };
 }

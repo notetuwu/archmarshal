@@ -131,6 +131,8 @@ export function Overview({
             opened={opened}
             inSight={inSight}
             onOpen={onOpen}
+            onBeside={onBeside}
+            del={del}
           />
         ) : (
           <p className="pj-ov-empty small">{t("overview.recentEmpty")}</p>

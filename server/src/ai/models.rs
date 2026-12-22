@@ -94,7 +94,10 @@ pub async fn models_of(p: &Provider) -> Res<Vec<ModelInfo>> {
         if served.is_none() && packs.is_empty() {
             bail!("fetch failed");
         }
+        let vision = crate::store::read_settings().ai.basalt_vision;
         let one = |id: &str, running: bool| ModelInfo {
+            vision: Some(vision),
+            thinking: Some(Thinking::Levels),
             running: running.then_some(true),
             starts: (!running).then_some(true),
             ..info(id, id)

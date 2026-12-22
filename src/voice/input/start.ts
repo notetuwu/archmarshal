@@ -3,7 +3,8 @@
 import i18n from "i18next";
 import { sharedEvents } from "../../sharedEvents";
 import { downTo16k, MIC, micRefused, TAP } from "../mic";
-import { api, MOST_SECONDS, send, SEND_EVERY, type Rec, type State, type VoiceCtx } from "./rec";
+import { brokeOff } from "./broke";
+import { api, MOST_LOST, MOST_SECONDS, send, SEND_EVERY, type Rec, type State, type VoiceCtx } from "./rec";
 
 export async function startRecording(c: VoiceCtx, held: boolean) {
   const { box, rec, btn, now, at, letGoEarly, give, stopRef, to, setPreview, setSecs, setGot, end } = c;
@@ -80,11 +81,16 @@ export async function startRecording(c: VoiceCtx, held: boolean) {
       sending: Promise.resolve(),
       sender: 0,
       loudest: 0,
+      lost: 0,
       began,
       timer: window.setInterval(() => {
         const s = Math.floor((Date.now() - began) / 1000);
         setSecs(s);
-        if (s >= MOST_SECONDS) stopRef.current();
+        // (Long enough for one recording: it goes on in a next one, unless nobody has said a word in all that time.)
+        if (s < MOST_SECONDS) return;
+        if (give.current.whole) stopRef.current();
+        else if (r.text.trim()) stopRef.current("renew");
+        else brokeOff(c, i18n.t("voice:input.stoppedQuiet", { count: MOST_SECONDS / 60 }));
       }, 250),
     };
     // How loud it is right now, for the button's meter.
@@ -100,6 +106,12 @@ export async function startRecording(c: VoiceCtx, held: boolean) {
     const el = box.current;
     at.current = el ? { from: el.selectionStart, to: el.selectionEnd } : { from: 1e9, to: 1e9 };
     rec.current = r;
+    // (Pulled out, or taken by the system; and a page that was put to sleep gets its sound back.)
+    for (const t of stream.getTracks())
+      t.onended = () => rec.current === r && brokeOff(c, i18n.t("voice:input.stoppedMic"));
+    ctx.onstatechange = () => {
+      if (rec.current === r && ctx.state !== "running") ctx.resume().catch(() => {});
+    };
     setSecs(0);
     setPreview("");
     setGot(null);
@@ -128,13 +140,13 @@ export async function startRecording(c: VoiceCtx, held: boolean) {
         setPreview(m.text);
       } else if (typeof m.loading === "number") setGot(m.loading >= 1 ? null : m.loading);
       else if (m.error) {
-        end();
-        to("idle");
-        setPreview(null);
-        give.current.onNote(i18n.t("voice:input.transcribeError", { error: m.error }));
+        brokeOff(c, i18n.t("voice:input.transcribeError", { error: m.error }));
       }
     };
-    r.sender = window.setInterval(() => send(r), SEND_EVERY);
+    r.sender = window.setInterval(() => {
+      if (r.lost >= MOST_LOST) brokeOff(c, i18n.t("voice:input.stoppedServer"));
+      else send(r);
+    }, SEND_EVERY);
   } catch (e) {
     end();
     for (const t of stream.getTracks()) t.stop();

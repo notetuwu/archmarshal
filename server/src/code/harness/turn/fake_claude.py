@@ -169,6 +169,26 @@ elif scenario == "helper":
     words("m2", "There are three.")
     done("There are three.")
 
+elif scenario == "background":
+    # (A helper sent to the background: its call is answered at once, and it reports later.)
+    call("m1", "t1", "Agent", {"description": "Find the tests", "prompt": "Look", "subagent_type": "Explore", "run_in_background": True})
+    result("t1", [{"type": "text", "text": "Async agent launched successfully.\nagentId: abc"}],
+           extra={"isAsync": True, "status": "async_launched", "agentId": "abc"})
+    words("m2", "It's looking. ")
+    call("m3", "t2", "Bash", {"command": "echo hi"})
+    result("t2", "hi")
+    say({"type": "system", "subtype": "task_notification", "task_id": "abc", "tool_use_id": "t1", "status": "completed",
+         "summary": "Found 3 tests.", "usage": {"total_tokens": 4321}})
+    words("m4", "There are three.")
+    done("There are three.")
+
+elif scenario == "compact":
+    words("m1", "Before. ")
+    say({"type": "system", "subtype": "compact_boundary", "compact_metadata": {"trigger": "auto", "pre_tokens": 447000}})
+    say({"type": "user", "message": {"role": "user", "content": "This session is being continued from a previous one. We were counting."}})
+    words("m2", "After.")
+    done("After.")
+
 elif scenario == "hang":
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
     note("child", child.pid)

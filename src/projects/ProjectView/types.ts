@@ -20,7 +20,7 @@ export interface Props {
   model: string;
   apps: AppInfo[];
   /** A chat to open (a click on a message from it, a step that names it), or a file (a chat's go_to); a new `n` each time. */
-  show?: { chat?: string; file?: string; n: number } | null;
+  show?: { chat?: string; file?: string; tab?: string; n: number } | null;
   onOpenApp: (id: string, target?: unknown) => void;
   onOpenSettings: (at?: SettingsAt) => void;
   onAppChanged: (id: string) => void;

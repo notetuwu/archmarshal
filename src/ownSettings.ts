@@ -61,6 +61,11 @@ export function onServerSettings(f: () => void) {
   };
 }
 
+/** The page changed one itself, somewhere the App's own settings aren't at hand. */
+export const serverSettingsChanged = () => {
+  for (const f of listeners) f();
+};
+
 /** Carries out a "setting" event of a chat's turn. `onModel`: how this chat's model menu is set. */
 export function settingFromChat(ev: Extract<ChatEvent, { type: "setting" }>, onModel: (id: string) => void) {
   const v = ev.value;

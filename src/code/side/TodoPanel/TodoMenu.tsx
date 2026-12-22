@@ -1,10 +1,10 @@
 // The To-dos tab's right-click menu: go to the line, tick the box, open the file, ignore it, copy its path. It
 // closes on a click elsewhere, Escape, or when the window loses the pointer; opened from the keyboard, the keyboard
 // is in it.
-import { createPortal } from "react-dom";
-import { useEffect, useRef, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 import { Copy, CornerDownRight, EyeOff, FolderOpen, SquareCheckBig, SquareDashed, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Item as Entry, Pop } from "../../../ContextMenu";
 import { baseName } from "../../files";
 import type { SideProps } from "../types";
 import { isBox } from "./todo-kinds";
@@ -30,51 +30,9 @@ export function TodoMenu({
   ignore: (path: string, dir: boolean) => void;
 }) {
   const { t } = useTranslation("codeTools");
-  const menuEl = useRef<HTMLDivElement>(null);
   const closeMenu = (back = true) => {
     setMenu(null);
     if (back) listEl.current?.focus({ preventScroll: true });
-  };
-  // It closes on a click elsewhere, Escape, or when the window loses the pointer; opened from the keyboard, the
-  // keyboard is in it.
-  useEffect(() => {
-    if (!menu) return;
-    if (menu.keys) menuEl.current?.querySelector<HTMLButtonElement>(".menu-item")?.focus();
-    const down = (ev: MouseEvent) => {
-      if (!(ev.target as HTMLElement).closest?.(".td-ctx")) setMenu(null);
-    };
-    const esc = (ev: globalThis.KeyboardEvent) => {
-      if (ev.key === "Escape") {
-        ev.preventDefault();
-        ev.stopPropagation();
-        setMenu(null);
-        if (menuEl.current?.contains(document.activeElement)) listEl.current?.focus({ preventScroll: true });
-      }
-    };
-    const gone = () => setMenu(null);
-    document.addEventListener("mousedown", down, true);
-    document.addEventListener("keydown", esc, true);
-    window.addEventListener("blur", gone);
-    window.addEventListener("resize", gone);
-    return () => {
-      document.removeEventListener("mousedown", down, true);
-      document.removeEventListener("keydown", esc, true);
-      window.removeEventListener("blur", gone);
-      window.removeEventListener("resize", gone);
-    };
-  }, [menu]);
-  const menuKeys = (e: KeyboardEvent) => {
-    const items = [...(menuEl.current?.querySelectorAll<HTMLButtonElement>(".menu-item") ?? [])],
-      at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const to = (i: number) => items[(i + items.length) % items.length]?.focus();
-    if (e.key === "Tab") closeMenu();
-    else if (e.key === "ArrowDown") to(at + 1);
-    else if (e.key === "ArrowUp") to(at < 0 ? -1 : at - 1);
-    else if (e.key === "Home") to(0);
-    else if (e.key === "End") to(-1);
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
   };
   /** A path in full, as the computer writes it. */
   const fullPath = (path: string) => {
@@ -94,30 +52,24 @@ export function TodoMenu({
   };
   const inFolder = (path: string) => placeOf(path)?.rel || path;
   const menuItem = (Icon: LucideIcon, label: string, run: () => void, hint = "") => (
-    <button
-      type="button"
-      role="menuitem"
-      className="menu-item"
+    <Entry
+      icon={Icon}
+      label={label}
+      hint={hint}
       onClick={() => {
         closeMenu(menu?.keys ?? false);
         run();
       }}
-    >
-      <Icon />
-      <span className="grow">{label}</span>
-      {hint && <span className="cap">{hint}</span>}
-    </button>
+    />
   );
   if (!menu) return null;
-  return createPortal(
-    <div
-      ref={menuEl}
-      className="menu cs-ctx td-ctx"
-      style={{ left: menu.x, top: menu.y }}
-      role="menu"
-      aria-label={baseName(menu.path) || t("todo.thisFolder")}
-      onKeyDown={menuKeys}
-      onContextMenu={(e) => e.preventDefault()}
+  return (
+    <Pop
+      page
+      at={menu}
+      onClose={() => closeMenu(menu.keys)}
+      className="td-ctx"
+      label={baseName(menu.path) || t("todo.thisFolder")}
     >
       {menu.item && menuItem(CornerDownRight, t("todo.goToLine"), () => go(menu.item!), "Enter")}
       {menu.item &&
@@ -134,8 +86,7 @@ export function TodoMenu({
       <hr />
       {menuItem(Copy, t("todo.copyPath"), () => copy(fullPath(menu.path)))}
       {placeOf(menu.path)?.rel && menuItem(Copy, t("todo.copyRelativePath"), () => copy(inFolder(menu.path)))}
-    </div>,
-    document.body,
+    </Pop>
   );
 }
 
@@ -171,8 +122,8 @@ export function menuFor(
     }
   }
   return {
-    x: Math.max(4, Math.min(x, window.innerWidth - 224)),
-    y: Math.max(4, Math.min(y, window.innerHeight - 190)),
+    x,
+    y,
     path,
     dir,
     item,

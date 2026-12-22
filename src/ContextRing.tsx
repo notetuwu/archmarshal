@@ -2,7 +2,8 @@
 // now, rather than when it's full (as the trip planner's ring does). What fills it (the instructions, the tools, the
 // messages, what the steps brought back…) is a box above the ring that the /context command opens. In code mode the numbers are Claude Code's own (what its /context shows);
 // in an ordinary chat they are estimated here.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import "./context-ring.css";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ContextUse } from "../shared/types";
@@ -92,6 +93,8 @@ export function ContextRing({ context, busy, squeezing, open, onOpen, onCompact 
     <div className="menu-wrap cx-wrap" ref={wrap}>
       <button
         type="button"
+        // (Its colour says how full: context-ring.css.)
+        style={{ "--fill": fill } as CSSProperties}
         className={`cp-tool cp-ring${fill >= 0.8 ? " full" : ""}${open ? " open" : ""}`}
         disabled={busy || squeezing}
         onClick={() => {

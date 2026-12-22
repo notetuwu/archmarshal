@@ -3,7 +3,7 @@
 // thing and scrolls the sidebar to its file details — there is no dialog any more.
 import { AppWindow, Download, ExternalLink, FolderOpen, Info, Palette, Pencil, Share2, Trash2 } from "lucide-react";
 import type { DriveEntry } from "../../../shared/drive";
-import type { CtxItem } from "../CtxMenu";
+import type { CtxItem } from "../../ContextMenu";
 import { GUEST } from "../guest";
 import { appLinkItem, folderMenu, type MenuDeps } from "./menus";
 
@@ -21,7 +21,7 @@ export function itemMenu(m: MenuDeps, e: DriveEntry): CtxItem[] {
     keys: "Alt+Enter",
     onPick: () => properties(e.name),
   };
-  if (GUEST)
+  if (m.theirs)
     return [
       {
         id: "open",
@@ -40,7 +40,7 @@ export function itemMenu(m: MenuDeps, e: DriveEntry): CtxItem[] {
             },
           ]
         : []),
-      ...(e.dir && !many ? [appLinkItem(m, rel(e.name), e.name)] : []),
+      ...(GUEST && e.dir && !many ? [appLinkItem(m, rel(e.name), e.name)] : []),
       ...(can.rename || can.delete ? ([{ id: "sep1", sep: true }] as CtxItem[]) : []),
       ...(can.rename && !many
         ? [{ id: "rename", icon: Pencil, label: t("menu.rename"), keys: "F2", onPick: () => startRename(e.name) }]

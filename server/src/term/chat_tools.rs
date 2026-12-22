@@ -11,7 +11,7 @@ fn plain(e: Fail) -> Fail {
     if e.is("Bad") { Fail::new(e.message) } else { e }
 }
 pub fn term_shells() -> Vec<TermShell> {
-    shells().iter().map(|s| TermShell { id: s.id.into(), label: s.label.clone() }).collect()
+    shells().iter().map(|s| TermShell { id: s.id.clone(), label: s.label.clone() }).collect()
 }
 pub fn term_kept() -> Vec<SavedTerm> {
     read_saved()

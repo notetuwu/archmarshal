@@ -15,6 +15,7 @@ export interface ChatMessage {
   /** An answer still being written (cleared when its turn ends). One left set when the server starts again was cut off
    *  by the server stopping: it's marked so in the chat. */ writing?: boolean;
   /** Cut off by the server stopping (or restarting) while it was written. */ cut?: boolean;
+  /** Why its turn ended without an answer (an error, or the model just stopped), said under it. */ error?: string;
   /** Code mode: where this answer ended in the harness's session (its last message there), so the conversation can go
    *  on from here: a message before it sent anew, or the chat continued in a new one. */ resume?: {
     session: string;

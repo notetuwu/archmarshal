@@ -116,7 +116,11 @@ pub fn end(t: &Rc<Turn>) {
 
 /// Steps that were cut off (by "send now"): they got no result, or one that says the person didn't want it.
 pub fn cut_off(t: &Turn) {
-    let ids = t.s.borrow().steps.clone();
+    // (A helper in the background works on: only the turn it was started in was cut off.)
+    let ids: Vec<String> = {
+        let s = t.s.borrow();
+        s.steps.iter().filter(|id| !s.away.contains(*id)).cloned().collect()
+    };
     for id in ids {
         let cut = edit(t, &id, |s| {
             let on = matches!(s.status, StepStatus::Running | StepStatus::Asking);

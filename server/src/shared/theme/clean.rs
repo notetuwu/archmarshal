@@ -1,4 +1,5 @@
 // Making a theme sent from anywhere whole and safe.
+use super::layout::clean_layout;
 use super::presets::{default_theme, preset};
 use super::types::{FontKey, Theme, ThemeColors, WallFit, WallPos, Wallpaper, default_wallpaper};
 use crate::base::js;
@@ -77,5 +78,6 @@ pub fn clean_theme(t: &Value) -> Theme {
         },
         tagline: string(get("tagline")).map_or(d.tagline.clone(), |s| js::cut(s, 80).to_string()),
         wallpaper,
+        layout: clean_layout(get("layout")),
     }
 }

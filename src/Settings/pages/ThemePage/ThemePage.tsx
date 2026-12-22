@@ -6,6 +6,7 @@ import { DEFAULT_THEME, type Theme } from "../../../../shared/theme";
 import { Background } from "./Background";
 import { Colours } from "./Colours";
 import { FromPicture } from "./FromPicture";
+import { LayoutBox } from "./LayoutBox";
 import { Presets } from "./Presets";
 import { Preview } from "./Preview";
 import { TypeShape } from "./TypeShape";
@@ -20,6 +21,7 @@ export function ThemePage({ theme, onChange }: { theme: Theme; onChange: (t: The
       <p className="lead">{t("theme.lead", { brand: theme.brand })}</p>
 
       <Presets theme={theme} onChange={onChange} />
+      <LayoutBox theme={theme} onChange={onChange} />
       <FromPicture theme={theme} onChange={onChange} work={work} />
       <Colours theme={theme} set={set} />
       <TypeShape theme={theme} set={set} />
@@ -30,7 +32,13 @@ export function ThemePage({ theme, onChange }: { theme: Theme; onChange: (t: The
         <button
           className="btn"
           onClick={() =>
-            onChange({ ...DEFAULT_THEME, brand: theme.brand, tagline: theme.tagline, wallpaper: theme.wallpaper })
+            onChange({
+              ...DEFAULT_THEME,
+              brand: theme.brand,
+              tagline: theme.tagline,
+              wallpaper: theme.wallpaper,
+              layout: theme.layout,
+            })
           }
         >
           {t("theme.reset")}

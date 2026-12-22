@@ -12,10 +12,9 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDrive } from "../context";
-import { CtxMenu, type CtxItem } from "../CtxMenu";
+import { CtxMenu, type CtxItem } from "../../ContextMenu";
 import { Details, type DetailsInfo } from "../Details";
 import { useDragSelect } from "../dragSelect";
-import { GUEST } from "../guest";
 import { Viewer, type ViewItem } from "../Viewer";
 import { FileList } from "./FileList";
 import { FilesBar } from "./FilesBar";
@@ -33,11 +32,11 @@ import { useViewPrefs } from "./useViewPrefs";
 
 export function Files() {
   const { t } = useTranslation("drive");
-  const { state, sel, changed, version } = useDrive();
+  const { state, sel, changed, version, theirs } = useDrive();
   const [find, setFind] = useState("");
   const { entries, guestMay, colours, setColours } = useListing(find);
   // What may be changed in the folder on screen: everything for the owner; for a guest, what the share grants there.
-  const can = GUEST
+  const can = theirs
     ? { delete: !!guestMay?.delete, rename: !!guestMay?.rename, move: !!guestMay?.move, mkdir: !!guestMay?.mkdir }
     : { delete: true, rename: true, move: true, mkdir: true };
   const view = useViewPrefs();
@@ -79,6 +78,7 @@ export function Files() {
 
   const m: MenuDeps = {
     t,
+    theirs,
     relHere: sel.rel,
     here,
     ...view,

@@ -32,6 +32,26 @@
     "back": "Back",
     "forward": "Forward"
   },
+  "topBar": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "go": "Go",
+    "back": "Go back",
+    "forward": "Go forward",
+    "findTip": "Search everything",
+    "sideBar": "Side bar",
+    "panel": "Panel",
+    "settings": "Settings",
+    "min": "Minimize",
+    "max": "Maximize",
+    "restore": "Restore",
+    "close": "Close",
+    "project": "Project",
+    "chat": "Chat",
+    "mail": "Mail",
+    "theme": "Theme"
+  },
   "sidebar": {
     "expandTip": "Expand sidebar",
     "collapseTip": "Collapse sidebar",
@@ -46,7 +66,7 @@
     "projectError": "A chat ended with an error",
     "chatCount_one": "{{count}} chat",
     "chatCount_other": "{{count}} chats",
-    "projectMenuTip": "Rename or remove project",
+    "projectMenuTip": "Project options",
     "removeProject": "Remove project",
     "removeProjectTip": "Chats and files are kept.",
     "chats": "Chats",
@@ -77,7 +97,6 @@
     "unread": "Finished since you last looked"
   },
   "savedTerms": {
-    "none": "No terminals yet",
     "ssh": "SSH to {{user}}@{{host}}",
     "sshPort": "SSH to {{user}}@{{host}}, port {{port}}",
     "shell": "Shell on this computer",
@@ -193,8 +212,7 @@
   },
   "activity": {
     "done": "Done",
-    "failed": "Failed",
-    "openTip": "Open {{app}}"
+    "failed": "Failed"
   },
   "pictures": {
     "aria": "Picture viewer",
@@ -222,7 +240,8 @@
   "commands": {
     "palette": "Show all commands",
     "window": {
-      "reload": "Reload window"
+      "reload": "Reload window",
+      "inspect": "Inspect (developer tools)"
     },
     "view": {
       "sidebar": "Toggle side bar",
@@ -239,14 +258,17 @@
     },
     "project": {
       "goToChat": "Go to chat…",
-      "tests": "Run tests"
+      "tests": "Run tests",
+      "shows": "Switch between chat and code",
+      "overview": "Show overview"
     },
     "settings": {
       "open": "Open settings",
       "usage": "Open usage and limits",
       "keys": "Open keyboard shortcuts",
       "editor": "Open code editor settings",
-      "lsp": "Open language servers"
+      "lsp": "Open language servers",
+      "theme": "Open theme"
     },
     "side": {
       "files": "Show files",
@@ -256,7 +278,8 @@
       "todos": "Show to-dos",
       "stats": "Show code stats",
       "types": "Generate types",
-      "office": "Show the office"
+      "office": "Show the office",
+      "chats": "Show the chats"
     },
     "code": {
       "goToFile": "Go to file…",
@@ -336,6 +359,14 @@
       "searchSelection": "Search selection in files",
       "typeFromSelection": "Generate type from selection",
       "ask": "Ask about this"
+    },
+    "find": "Search everything",
+    "app": {
+      "reload": "Reload app",
+      "restart": "Restart app"
+    },
+    "mail": {
+      "write": "New email"
     }
   },
   "commandCategories": {
@@ -349,7 +380,8 @@
     "suggestions": "Suggestions",
     "edit": "Edit",
     "selection": "Selection",
-    "folding": "Folding"
+    "folding": "Folding",
+    "apps": "Apps"
   },
   "contrast": {
     "inkOnBg": "Text on background",
@@ -394,5 +426,69 @@
       "usageAria": "Usage: {{percent}}% used",
       "contextAria": "Context: {{percent}}% full"
     }
+  },
+  "finder": {
+    "placeholder": "Search projects, chats, apps and files, or > for commands",
+    "projects": "Projects",
+    "chats": "Chats",
+    "apps": "Apps",
+    "files": "Files",
+    "settings": "Settings",
+    "commands": "Commands",
+    "said": "In conversations"
+  },
+  "contextMenu": {
+    "aria": "Menu",
+    "refresh": "Refresh",
+    "inspect": "Inspect",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "openLink": "Open link",
+    "copyLink": "Copy link address",
+    "copyPicture": "Copy picture",
+    "open": "Open",
+    "showFolder": "Show in the file manager",
+    "fork": "Continue in a new chat from here",
+    "appSettings": "App settings",
+    "makeProject": "Make it a project",
+    "copyMessage": "Copy message",
+    "editMessage": "Edit message",
+    "copyAnswer": "Copy the whole answer",
+    "appIcon": "Change icon…",
+    "projectIcon": "Icon and colour…",
+    "sideParts": "What the side bar shows…"
+  },
+  "appUpdate": {
+    "tip": "Update {{name}} to {{version}}",
+    "to": "Update to {{version}}",
+    "download": "Downloading {{percent}}%",
+    "unpack": "Unpacking…",
+    "start": "Starting…"
+  },
+  "iconPick": {
+    "title": "Icon for {{name}}",
+    "own": "The app's own icon",
+    "folder": "Plain folder",
+    "colour": "Colour",
+    "noColour": "No colour",
+    "otherColour": "Another colour",
+    "picture": "Use a picture…",
+    "unreadable": "That picture can't be used. Try a PNG or JPEG."
+  },
+  "firstStart": {
+    "title": "Welcome to {{brand}}",
+    "lead": "What would you like to use it for? You can change this at any time in Settings.",
+    "all": "Everything",
+    "allAbout": "Chats with AI models, projects and code, and your apps, Drive and Mail beside them.",
+    "apps": "Only apps",
+    "appsAbout": "Your apps, Drive and Mail in one place. No AI anywhere.",
+    "appsTitle": "Your apps",
+    "appsLead": "Did somebody send you a link to a folder with apps? Paste it here. You can also do this later in Drive.",
+    "start": "When {{brand}} opens, show",
+    "back": "Back",
+    "next": "Next",
+    "done": "Start"
   }
 }

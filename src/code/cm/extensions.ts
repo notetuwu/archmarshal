@@ -12,6 +12,7 @@ import {
   lineNumbers,
   rectangularSelection,
 } from "@codemirror/view";
+import { caretGlide } from "./caret";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
@@ -46,6 +47,7 @@ export function baseExtensions(hooks: EditorHooks, listener: Extension): Extensi
     history(),
     foldGutter(),
     drawSelection(),
+    caretGlide,
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),

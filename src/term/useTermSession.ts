@@ -8,6 +8,9 @@ import { fontPx, themeFromVars, ZOOM_EVENT, ZOOM_KEY, zoom, atPassword } from ".
 import type { Net } from "./types";
 import { wireKeys, wireLinks, type Live } from "./wire";
 
+/** (The page and the shells are on the same computer, but for one paired from elsewhere.) */
+const WINDOWS = /Windows/.test(navigator.userAgent);
+
 export function useTermSession(id: string, holder: RefObject<HTMLDivElement | null>, live: RefObject<Live>) {
   const term = useRef<XTerm | null>(null),
     fit = useRef<FitAddon | null>(null);
@@ -75,6 +78,9 @@ export function useTermSession(id: string, holder: RefObject<HTMLDivElement | nu
         fontSize: fontPx(),
         fontFamily: "ui-monospace, Consolas, monospace",
         cursorBlink: true,
+        // (Windows' console keeps its own picture of the screen and draws it anew when resized. xterm has to know, or the
+        // cursor and the lines end up in different places.)
+        ...(WINDOWS ? { windowsPty: { backend: "conpty" as const, buildNumber: 22000 } } : {}),
         scrollback: 10000,
         // (Alt+click puts the cursor there, as in VS Code; a word is selected with a double-click.)
         altClickMovesCursor: true,

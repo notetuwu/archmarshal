@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppInfo, ChatSummary, ModelList } from "../../shared/types";
 import { api } from "../api";
+import { aiOn } from "../side";
 
 export function useLists() {
   const [models, setModels] = useState<ModelList>({ models: [], sources: [] });
@@ -59,7 +60,7 @@ export function useLists() {
     }, 500);
     // No models yet (Ollama was still starting when the page opened, or the server was): looked for again until there are.
     const again = setInterval(() => {
-      if (noModels.current) refreshModels();
+      if (noModels.current && aiOn()) refreshModels();
     }, 4000);
     return () => {
       clearInterval(timer);

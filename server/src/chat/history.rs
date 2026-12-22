@@ -17,6 +17,10 @@ pub fn got_nothing(m: &ChatMessage) -> bool {
     if !parts.iter().any(|p| matches!(p.kind(), "text" | "thinking" | "tool" | "research" | "code")) {
         return true;
     }
+    // (It failed, or stopped, and only thought until then.)
+    if m.error.is_some() && parts.iter().all(|p| p.kind() == "thinking") {
+        return true;
+    }
     parts.iter().any(|p| matches!(note_of(p), Some("Stopped" | "Cancelled" | "Cut off")))
 }
 fn note_of(p: &Part) -> Option<&str> {

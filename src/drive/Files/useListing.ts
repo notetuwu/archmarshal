@@ -5,15 +5,14 @@ import type { DriveEntry } from "../../../shared/drive";
 import type { GuestMay } from "../../../shared/drive-share";
 import { folderColoursGet, get, q as onDrive } from "../api";
 import { useDrive } from "../context";
-import { GUEST } from "../guest";
 
 /** `find`: the search typed (nothing: the folder's own entries). */
 export function useListing(find: string) {
-  const { sel, version, toast, setCanUpload } = useDrive();
+  const { sel, version, toast, setCanUpload, theirs } = useDrive();
   const fail = (e: unknown) => toast((e as Error).message, true);
   const [entries, setEntries] = useState<DriveEntry[] | null>(null);
-  // What may be changed in the folder on screen: everything for the owner; for a guest, what the share grants there
-  // (its listing says; the share server checks each change again).
+  // What may be changed in the folder on screen: everything for the owner; in somebody else's folder,
+  // what the share grants there (its listing says; the share server checks each change again).
   const [guestMay, setGuestMay] = useState<GuestMay | null>(null);
   // The colours folders wear (server/drive/folder-colours.ts): { rel: "#rrggbb" }, read again when files changed.
   const [colours, setColours] = useState<Record<string, string>>({});
@@ -26,10 +25,8 @@ export function useListing(find: string) {
       (r) => {
         if (live) {
           setEntries(r.entries);
-          if (GUEST) {
-            setCanUpload(!!r.upload);
-            setGuestMay(r.may || null);
-          }
+          setCanUpload(!theirs || !!r.upload);
+          setGuestMay(r.may || null);
         }
       },
       (e) => {

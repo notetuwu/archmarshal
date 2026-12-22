@@ -2,11 +2,12 @@
 // and Read aloud and "Continue in a new chat" under it.
 import { useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { LoaderCircle, Split, TriangleAlert } from "lucide-react";
+import { Copy, LoaderCircle, Split, TriangleAlert } from "lucide-react";
 import type { AppInfo, Research } from "../../shared/types";
 import { CardView } from "../cards";
 import { ofHelper } from "../code/Helpers";
 import { StepsFiles } from "../code/StepsCode";
+import { openMenu } from "../ContextMenu";
 import { MadeCard, OwnAsk } from "../Made";
 import { openPictures } from "../PictureView";
 import { TestsLine } from "../projects/tests";
@@ -145,7 +146,24 @@ export function Answer({
   trail();
   return (
     <>
-      <div className="rc-msg ai">
+      <div
+        className="rc-msg ai"
+        onContextMenu={(e) => {
+          const all = answerText(m);
+          openMenu(
+            e,
+            [
+              all && {
+                icon: Copy,
+                label: t("common:contextMenu.copyAnswer"),
+                run: () => void navigator.clipboard?.writeText(all).catch(() => {}),
+              },
+              fork && { icon: Split, label: t("common:contextMenu.fork"), off: fork.busy, run: fork.go },
+            ],
+            true,
+          );
+        }}
+      >
         {shown}
         {(m.live || paced) && (!parts.length || (m.live && m.says)) && (
           <span className="muted dots">{(m.live && m.says) || t("answer.thinking")}</span>

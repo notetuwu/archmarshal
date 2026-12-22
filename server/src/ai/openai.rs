@@ -1,5 +1,4 @@
-// Asking a model through the OpenAI chat API (Strata, other local servers, the services with a key): the answer
-// streams in, with its thinking and the tool calls pieced together.
+// Asking a model through the OpenAI chat API (Strata, Basalt, other servers, services with a key): the answer streams in, with its thinking and the tool calls pieced together.
 use super::http::{auth, fail_with, fetch_err, lines};
 use super::ollama::{Tool, tools};
 use super::{Answer, Ask, ToolCall};
@@ -90,7 +89,6 @@ struct Slot {
     name: String,
     args: String,
 }
-
 pub async fn ask_openai(a: Ask) -> Res<Answer> {
     if a.provider.id != "basalt" {
         return ask_server(a).await;
@@ -100,9 +98,12 @@ pub async fn ask_openai(a: Ask) -> Res<Answer> {
     ask_server(a).await.map_err(|e| Fail { message: crate::basalt::plain_error(&e.message), ..e })
 }
 async fn ask_server(a: Ask) -> Res<Answer> {
-    let effort = a.level.unwrap_or_else(|| crate::store::read_settings().ai.strata_effort);
     let strata = a.provider.id == "strata";
-    // (Strata serves one model at a time: the one this is for is started first when it isn't the one running.)
+    let basalt = a.provider.id == "basalt";
+    let set = || crate::store::read_settings().ai.clone();
+    let effort = a.level.unwrap_or_else(|| if basalt { set().basalt_effort } else { set().strata_effort });
+    let effort = if basalt && effort == StrataEffort::Off { StrataEffort::Low } else { effort }; // (Mistral always thinks)
+    // (Strata serves one model at a time: this one is started first when it isn't the one running.)
     if strata {
         crate::strata::strata_ready(&a.model, Some(&a.signal)).await?;
     }
@@ -123,7 +124,10 @@ async fn ask_server(a: Ask) -> Res<Answer> {
             .then(|| json!({ "enable_thinking": false })),
         reasoning_effort: None,
     };
-    let body = Body { reasoning_effort: (strata && body.chat_template_kwargs.is_none()).then_some(effort), ..body };
+    let body = Body {
+        reasoning_effort: ((strata || basalt) && body.chat_template_kwargs.is_none()).then_some(effort),
+        ..body
+    };
     let mut r = client::http()
         .post(format!("{}/chat/completions", a.provider.base_url))
         .header("Content-Type", "application/json")

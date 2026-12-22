@@ -1,6 +1,6 @@
 // A part of an answer that isn't a step: its text (Markdown, with its code blocks as artifacts when big, and a
 // report's citations as links), or the note that older messages were summarized.
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef } from "react";
 import Markdown from "react-markdown";
 import { useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
@@ -8,6 +8,7 @@ import { Shrink } from "lucide-react";
 import type { Part, WebSource } from "../../shared/types";
 import { Artifacts, Fence } from "../artifacts";
 import type { Arts } from "./types";
+import { newestWords, useWords } from "./words";
 
 /** Links in an answer open in a new tab (the chat stays where it is); a fenced code block gets its strip, colours and
  *  line numbers, or, when it's big, becomes an artifact. */
@@ -25,13 +26,15 @@ function cite(text: string, sources: WebSource[]) {
 }
 
 /** (Made once: a new list each time would be a new set of plugins to the reader.) */
-const PLUGINS = [remarkGfm];
+const PLUGINS = [remarkGfm],
+  WORDS = [newestWords],
+  NONE: [] = [];
 
 /** The Markdown read and drawn, again only when the text changed (not when the artifacts' host did: its code blocks
  *  take that from the context). */
-const Text = memo(function Text({ text }: { text: string }) {
+const Text = memo(function Text({ text, words }: { text: string; words: boolean }) {
   return (
-    <Markdown remarkPlugins={PLUGINS} components={MD}>
+    <Markdown remarkPlugins={PLUGINS} rehypePlugins={words ? WORDS : NONE} components={MD}>
       {text}
     </Markdown>
   );
@@ -41,10 +44,12 @@ const Text = memo(function Text({ text }: { text: string }) {
  *  written), so the big ones can be artifacts. */
 function TextPart({ text, at, live, arts }: { text: string; at: string; live: boolean; arts: Arts }) {
   const host = useMemo(() => (arts ? { ...arts, part: at, source: text, live } : null), [arts, at, text, live]);
+  const el = useRef<HTMLDivElement>(null);
+  const words = useWords(live, el, text);
   return (
-    <div className="md">
+    <div className="md" ref={el}>
       <Artifacts.Provider value={host}>
-        <Text text={text} />
+        <Text text={text} words={words} />
       </Artifacts.Provider>
     </div>
   );

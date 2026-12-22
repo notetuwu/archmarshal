@@ -1,0 +1,192 @@
+/* The top bar of the app's own window (TopBar.tsx): one line across it, on the side bars' ground. What isn't a button
+   drags the window (app-region); its height is taken from the page under it. */
+:root.own-window {
+  --topbar: 38px;
+}
+.own-window #root {
+  display: grid;
+  grid-template-rows: var(--topbar) minmax(0, 1fr);
+}
+.own-window #root > :is(.shell, .phone) {
+  grid-row: 2;
+  min-height: 0;
+}
+.topbar {
+  grid-row: 1;
+  position: relative;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px) minmax(0, 1fr);
+  align-items: center;
+  height: var(--topbar);
+  border-bottom: 1px solid var(--line);
+  background: var(--sidebar);
+  font-size: 0.93em;
+  user-select: none;
+  app-region: drag;
+}
+.topbar :is(button, .menu, .tb-edge),
+.own-window :is(dialog, .toasts, body > .menu) {
+  app-region: no-drag;
+}
+.tb-edge {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 4px;
+  cursor: ns-resize;
+}
+.tb-left,
+.tb-mid,
+.tb-right {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.tb-left {
+  padding-left: 12px;
+  gap: 8px;
+}
+.tb-left > .am-mark {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.tb-menus {
+  display: flex;
+}
+.tb-menus > .menu-wrap > button {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tb-menus > .menu-wrap > button:is(:hover, .open) {
+  background: var(--hover);
+  color: var(--ink);
+}
+/* (As compact as the right-click menus.) */
+.tb-menu.menu.cs-ctx {
+  position: absolute;
+  top: calc(100% + 4px);
+  width: max-content;
+  min-width: 210px;
+}
+.tb-menu .menu-item kbd {
+  padding-left: 18px;
+}
+.tb-menu kbd {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88em;
+}
+.tb-mid {
+  gap: 2px;
+}
+.topbar .icon-btn {
+  flex: none;
+  width: 28px;
+  height: 26px;
+  border-radius: var(--radius);
+  font-size: 15px;
+}
+.topbar .icon-btn.on {
+  color: var(--accent);
+}
+.topbar .icon-btn:disabled {
+  opacity: 0.35;
+}
+.tb-find {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.tb-find:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--ink);
+}
+.tb-find .lucide {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.tb-find span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-right {
+  grid-column: -2;
+  align-self: stretch;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.tb-win {
+  display: flex;
+  align-self: stretch;
+  margin-left: 8px;
+}
+.tb-win button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+}
+.tb-win button:hover {
+  background: var(--hover);
+}
+.tb-win .tb-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.tb-win .lucide {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.4;
+}
+.tb-win .lucide:is(.lucide-square, .tb-restore) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.8;
+}
+/* (Windows' own sign is two squares, the front one lower left.) */
+.tb-restore {
+  scale: -1 1;
+}
+/* (Not the whole bar: a menu that's open keeps its frosted ground.) */
+.topbar.away :is(.am-mark, .tb-menus > .menu-wrap > button, .tb-mid, .tb-right) {
+  opacity: 0.6;
+}
+[data-look="quiet"] .topbar {
+  border-bottom-color: transparent;
+}
+@media (max-width: 1000px) {
+  .topbar {
+    grid-template-columns: auto minmax(120px, 1fr) auto;
+    column-gap: 10px;
+  }
+}

@@ -1,9 +1,8 @@
 // A terminal tab's right-click menu in the drawer: rename, find, copy all, clear, split, save to the sidebar, close.
 // It closes when clicked away from, Escaped, or when the window changes.
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Columns2, Copy, Eraser, Pencil, Save, Search, X } from "lucide-react";
+import { Pop } from "../../ContextMenu";
 import type { Tab, TermHandle } from "../types";
 import type { TabMenuAt } from "./TabStrip";
 import type { Tabs } from "./useTabs";
@@ -25,27 +24,9 @@ export function TabMenu({
   const { tabs, panes, setPanes, setSide, setRenaming, show, split, close } = d;
   const menuTab = tabs.find((t) => t.id === tabMenu.id),
     isSplit = panes.length > 1;
-  useEffect(() => {
-    if (!tabMenu) return;
-    const close = (ev: Event) => {
-      if (ev instanceof KeyboardEvent ? ev.key === "Escape" : !(ev.target as HTMLElement).closest?.(".term-ctx"))
-        setTabMenu(null);
-    };
-    const gone = () => setTabMenu(null);
-    document.addEventListener("mousedown", close, true);
-    document.addEventListener("keydown", close, true);
-    window.addEventListener("blur", gone);
-    window.addEventListener("resize", gone);
-    return () => {
-      document.removeEventListener("mousedown", close, true);
-      document.removeEventListener("keydown", close, true);
-      window.removeEventListener("blur", gone);
-      window.removeEventListener("resize", gone);
-    };
-  }, [tabMenu]);
   if (!menuTab) return null;
-  return createPortal(
-    <div className="menu cs-ctx term-ctx" style={{ left: tabMenu.x, top: tabMenu.y }} role="menu">
+  return (
+    <Pop page at={tabMenu} onClose={() => setTabMenu(null)} label={tr("common:contextMenu.aria")}>
       <button
         type="button"
         className="menu-item"
@@ -139,7 +120,6 @@ export function TabMenu({
         <span className="grow">{tr("drawer.menu.close")}</span>
         <span className="cap">{tr("drawer.menu.middleClick")}</span>
       </button>
-    </div>,
-    document.body,
+    </Pop>
   );
 }

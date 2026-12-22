@@ -5,7 +5,7 @@
 use super::acts::{Press, press};
 use super::place::{Box4, corner_of, low, on_x, screen_at};
 use super::scene::close;
-use super::typing::Typing;
+use super::typing::{Fresh, Typing};
 use super::{canvas, draw, frame};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,6 +67,8 @@ pub struct State {
     pub typing: Typing,
     /// What the bubble shows of its words now.
     pub typed: String,
+    /// Those of them still coming in.
+    pub fresh: Vec<Fresh>,
     pub through: bool,
     /// The bubble is still growing to its words' size.
     pub size_changing: bool,
@@ -150,7 +152,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_ENTERSIZEMOVE => st.dragging = true,
             WM_EXITSIZEMOVE => {
                 let (x, y) = corner_of(hwnd);
-                let shadow = (draw::SHADOW * screen_at(x, y).1).round() as i32;
+                let shadow = (super::surface::SHADOW * screen_at(x, y).1).round() as i32;
                 (st.moved, st.dragging, st.drawn) = (Some((x + shadow, y + shadow)), false, 0);
             }
             _ => return None,

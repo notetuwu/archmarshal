@@ -1,6 +1,7 @@
 // The conversation: the messages (theirs, the loop's round marks, the answers), the question that waits at its end,
 // the foot with the message box, and the artifact panel beside it.
 import "./chatlog.css";
+import "./chat-words.css";
 import { useTranslation } from "react-i18next";
 import { VolumeX } from "lucide-react";
 import { FilePanel } from "../artifacts";
@@ -13,7 +14,7 @@ import { useRowHost } from "./useRowHost";
 
 export function ChatLog({ c }: { c: ChatCtx }) {
   const { t } = useTranslation("chat");
-  const { side, art, code, hidden, id, helperMap, quietChat, loop, loud, toggleLoud, log, stick, messages } = c;
+  const { side, art, code, hidden, id, helperMap, quietChat, loop, loud, toggleLoud, log, onScroll, messages } = c;
   const { canRetry, canEdit, editing, apps, arts, hush, canFork, forking, readKey, toEnd, queued, notice, talk } = c;
   const { setArtPanel, artFile, project, artShow, openFile, sawPage, closeArt, title } = c;
   const { acts, host } = useRowHost(c);
@@ -36,17 +37,7 @@ export function ChatLog({ c }: { c: ChatCtx }) {
               <VolumeX />
             </button>
           )}
-          <div
-            className="chat-log"
-            ref={log}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              // (What the log itself does — jumping to the end as an answer grows — doesn't count as their scrolling.)
-              const self = Number(el.dataset.archSelf);
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60 || el.scrollTop === self;
-              el.dataset.archSelf = "";
-            }}
-          >
+          <div className="chat-log" ref={log} onScroll={onScroll}>
             <div className="chat-col">
               {messages.map((m, i) => (
                 <MessageRow

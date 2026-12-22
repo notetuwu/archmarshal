@@ -15,7 +15,7 @@ import { ComposerTools } from "./ComposerTools";
 
 export function Composer({ c }: { c: ChatCtx }) {
   const { t } = useTranslation("chat");
-  const { formEl, over, send, box, refs, setOver, attach, slash, cant, code, setCant, model, answered } = c;
+  const { formEl, over, submit, box, refs, setOver, attach, slash, cant, code, setCant, model, answered } = c;
   const { attached, fileNote, sharp, focus, apps, setFocus, deep, web, talk, models, loopOpt, setLoopOpt } = c;
   const { read, text, setReading, unattach, reading, setDeep } = c;
   return (
@@ -24,7 +24,7 @@ export function Composer({ c }: { c: ChatCtx }) {
       className={`cp-box${over ? " over" : ""}`}
       onSubmit={(e) => {
         e.preventDefault();
-        send();
+        submit();
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) box.current?.focus();

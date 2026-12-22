@@ -8,44 +8,49 @@ import { ChatHost } from "./ChatHost";
 import { ClosedToast } from "./ClosedToast";
 import { Dialogs } from "./Dialogs";
 import { PageHead } from "./PageHead";
-import type { Props } from "./types";
+import { insideTab } from "./inside-tab";
+import { HOME, type Props } from "./types";
 import { usePage } from "./usePage";
 
 export function ProjectPage(props: Props & { layout: ProjectLayout }) {
-  const { hidden, project } = props;
+  const { project } = props;
   const p = usePage(props);
   const { tiles, list, detail, runs, said, working, refresh, byId, at, atKey, folder, othersBusy } = p;
   const { acts, opened, told, host, keys, inSight, modelOf, pick, create, started, head, home } = p;
   const { titleOf, renameOf, goTo } = list;
   const { space, setSpace, chatOf, made, homeDraft } = tiles;
   const { folders, hide, defaults } = detail;
+  const pageHead = (
+    <PageHead
+      project={project}
+      inside={p.ownBar ? { shows: p.shows, setShows: p.setShows, named: p.frame.out } : undefined}
+      space={space}
+      setSpace={setSpace}
+      tests={p.tests}
+      showTests={p.showTests}
+      onTests={() => p.setTesting(true)}
+      switcher={{
+        at,
+        runs,
+        chatOf,
+        titleOf,
+        renameOf,
+        openCount: list.openKeys.length,
+        switchGroups: list.switchGroups,
+        goTo,
+        goHome: tiles.goHome,
+      }}
+      menu={{
+        folders,
+        onAddFolder: detail.addFolder,
+        onDropFolder: detail.dropFolder,
+        onKept: () => p.setKeeping(true),
+      }}
+    />
+  );
   return (
-    <div className="pj" hidden={hidden} ref={p.pjEl}>
-      <PageHead
-        project={project}
-        space={space}
-        setSpace={setSpace}
-        tests={p.tests}
-        showTests={p.showTests}
-        onTests={() => p.setTesting(true)}
-        switcher={{
-          at,
-          runs,
-          chatOf,
-          titleOf,
-          renameOf,
-          openCount: list.openKeys.length,
-          switchGroups: list.switchGroups,
-          goTo,
-          goHome: tiles.goHome,
-        }}
-        menu={{
-          folders,
-          onAddFolder: detail.addFolder,
-          onDropFolder: detail.dropFolder,
-          onKept: () => p.setKeeping(true),
-        }}
-      />
+    <div className={`pj${p.ownBar && !p.frame.layout.chatTabs ? " no-tabs" : ""}`} hidden={props.hidden} ref={p.pjEl}>
+      {!p.ownBar && pageHead}
       <div className="steps-space pj-space">
         <CodeSpace
           folder={folder}
@@ -58,6 +63,22 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
           folders={folders}
           hide={hide}
           office={p.office}
+          inside={
+            p.ownBar
+              ? insideTab({
+                  ...p,
+                  project,
+                  front: at === HOME ? "" : chatOf(at),
+                  atHome: at === HOME,
+                  head: pageHead,
+                  goHome: tiles.goHome,
+                  add: () => tiles.add(),
+                  openChat: goTo,
+                  rename: list.renameChat,
+                  remove: p.deleteOne,
+                })
+              : undefined
+          }
         >
           <ChatTiles ctx={p.ctx} />
         </CodeSpace>
@@ -71,7 +92,7 @@ export function ProjectPage(props: Props & { layout: ProjectLayout }) {
           made={!!made[key]}
           isHome={key === homeDraft}
           page={props}
-          hidden={hidden || !inSight(key)}
+          hidden={p.hidden || !inSight(key)}
           model={modelOf(key)}
           onModel={(m) => pick(key, m)}
           run={chatOf(key) ? said[chatOf(key)] : undefined}

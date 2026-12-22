@@ -3,10 +3,11 @@
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, Locate, LocateFixed, LocateOff, PanelLeftOpen, Search } from "lucide-react";
 import type { Core } from "./core";
+import { BackOut } from "./InsideHead";
 
 export function Rail({ c }: { c: Core }) {
   const { t } = useTranslation("code");
-  const { setRailed, withKey, goToFile, follow, paused, toggleFollow, busy } = c;
+  const { setRailed, withKey, goToFile, follow, paused, toggleFollow, busy, inside } = c;
   const followBtn = (
     <button
       type="button"
@@ -26,6 +27,7 @@ export function Rail({ c }: { c: Core }) {
   );
   return (
     <nav className="cs-rail" aria-label={t("codeSpace.filesAria")}>
+      {inside && <BackOut inside={inside} />}
       <button type="button" className="icon-btn" title={t("codeSpace.expandTip")} onClick={() => setRailed(false)}>
         <PanelLeftOpen />
       </button>

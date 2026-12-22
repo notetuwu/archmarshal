@@ -12,7 +12,7 @@ pub(super) fn chat() -> Vec<SettingDef> {
             path: Some("ai.defaultModel"),
             kind: SettingKind::Model,
             risk: Risk::Archmarshal,
-            about: "The model a new chat starts with (none: the first that can use tools).".into(),
+            about: "The model a new chat starts with (none: the one used last).".into(),
             ..Default::default()
         },
         SettingDef {

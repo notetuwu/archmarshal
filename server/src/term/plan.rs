@@ -24,7 +24,7 @@ pub fn plan(b: &Value) -> Res<Plan> {
         let all = shells();
         all.iter().position(|s| s.id == id).or(if all.is_empty() { None } else { Some(0) }).map(|i| {
             let s = &all[i];
-            (s.file.clone(), s.args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), s.label.clone(), s.id)
+            (s.file.clone(), s.args.clone(), s.label.clone(), s.id.clone())
         })
     };
     let saved_id = text(b, "savedId");
@@ -56,12 +56,12 @@ pub fn plan(b: &Value) -> Res<Plan> {
             kind: TermKind::Local,
             folder,
             saved_id: Some(saved.id),
-            shell_id: Some(id.into()),
+            shell_id: Some(id),
         };
         return Ok(p);
     }
     let (file, args, label, id) = pick(&text(b, "shell")).ok_or_else(|| bad("No shell was found on this computer."))?;
     let asked = text(b, "folder");
     let folder = if !asked.is_empty() && Path::new(&asked).is_dir() { asked } else { home };
-    Ok(Plan { file, args, title: label, kind: TermKind::Local, folder, saved_id: None, shell_id: Some(id.into()) })
+    Ok(Plan { file, args, title: label, kind: TermKind::Local, folder, saved_id: None, shell_id: Some(id) })
 }

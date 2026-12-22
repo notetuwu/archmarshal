@@ -15,7 +15,7 @@ import { MoveNotesView } from "./MoveNotesView";
 import { MakeRow, NoteRow, TopNotes } from "./Rows";
 import { treeKeys, type Clip } from "./treeKeys";
 import { TreeHead } from "./TreeHead";
-import { TreeMenu, useTreeMenu } from "./TreeMenu";
+import { TreeMenu, type TreeMenuAt } from "./TreeMenu";
 import { TreeRows } from "./TreeRows";
 import { useBringIn } from "./useBringIn";
 import { useEntryEdits } from "./useEntryEdits";
@@ -46,7 +46,7 @@ export function FileTree({
   const [sel, setSel] = useState("");
   const [naming, setNaming] = useState("");
   const [making, setMaking] = useState<Making | null>(null);
-  const [menu, setMenu] = useTreeMenu();
+  const [menu, setMenu] = useState<TreeMenuAt | null>(null);
   // (What's told after a wait, like an Undo long after its move, goes to the code view's newest handlers: older ones know older tabs.)
   const hands = useRef<Hands>({ onRenamed, onDeleted, onError });
   hands.current = { onRenamed, onDeleted, onError };
@@ -110,11 +110,7 @@ export function FileTree({
     ev.preventDefault();
     ev.stopPropagation();
     if (e) setSel(e.path);
-    setMenu({
-      x: Math.min(ev.clientX, window.innerWidth - 224),
-      y: Math.min(ev.clientY, window.innerHeight - (e ? 340 : clip ? 140 : 110)),
-      e,
-    });
+    setMenu({ x: ev.clientX, y: ev.clientY, e });
   };
   const selEntry = entries.find((e) => e.path === sel);
 

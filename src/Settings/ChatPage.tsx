@@ -5,6 +5,7 @@ import type { ModelList } from "../../shared/types";
 import { ChatAlertsSetting } from "../ChatIsland";
 import { setSuggestOn, suggestOn } from "../Suggest";
 import { formatNumber } from "../i18n/format";
+import { DefaultModel } from "./DefaultModel";
 import type { AiDraft, Change } from "./useAiSaving";
 
 interface Props {
@@ -21,19 +22,9 @@ export function ChatPage({ ai, change, models, brand, setNote }: Props) {
   return (
     <>
       <p className="lead">{t("chat.lead", { brand })}</p>
+      <DefaultModel ai={ai} change={change} models={models} />
       <div className="box">
         <div className="grid2">
-          <label className="field">
-            {t("chat.defaultModel")}
-            <select value={ai.defaultModel} onChange={(e) => change({ defaultModel: e.target.value })}>
-              <option value="">{t("chat.firstWithTools")}</option>
-              {models.models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.provider})
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="field" title={t("chat.helpersTip")}>
             {t("chat.helpers")}
             <select value={ai.localHelpers} onChange={(e) => change({ localHelpers: Number(e.target.value) })}>

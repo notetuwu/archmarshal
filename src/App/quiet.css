@@ -1,0 +1,121 @@
+/* The quiet look (Settings → Theme → Layout, with the project's own side bar): grey instead of the accent for what's
+   chosen, rows and buttons without frames, one plain surface for the message box, and thinner lines. The accent is
+   left for what needs the person. The message box and the messages are in quiet-chat.css. */
+:root[data-look="quiet"] {
+  --accent-soft: color-mix(in srgb, var(--ink) 9%, transparent) !important;
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent) !important;
+  --line: color-mix(in srgb, var(--ink) 8%, transparent) !important;
+  --line-strong: color-mix(in srgb, var(--ink) 14%, transparent) !important;
+  --focus: color-mix(in srgb, var(--ink) 12%, transparent) !important;
+}
+/* (Written this way it weighs no more than the kit's own rule, so a field without a border keeps none.) */
+:where([data-look="quiet"]) :is(input, select, textarea):focus {
+  border-color: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+[data-look="quiet"] .btn.primary {
+  background: var(--ink);
+  color: var(--bg-solid);
+}
+[data-look="quiet"] .gt-commit-more {
+  border-left-color: color-mix(in srgb, var(--bg-solid) 25%, transparent);
+}
+[data-look="quiet"] .seg button.on {
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+[data-look="quiet"] .shell > .side {
+  border-right-color: transparent;
+  padding: calc(10px * var(--pad)) 10px;
+}
+[data-look="quiet"] .side-top .brand {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-look="quiet"] :is(.side, .ins-chats) .nav > .lucide {
+  color: var(--muted);
+  stroke-width: 1.75;
+}
+[data-look="quiet"] .shell.narrow .side-list.apps .nav:not(.on) > .lucide {
+  color: var(--muted);
+}
+/* (Small marks keep the accent, so the calm has some colour in it: the icon of what's chosen, the counts.) */
+[data-look="quiet"] :is(.side, .ins-chats) .nav.on > .lucide:first-child {
+  color: var(--accent);
+}
+[data-look="quiet"] :is(.side, .ins-chats) .nav {
+  min-height: calc(34px * var(--pad));
+}
+/* (A list's name is a small word over it, not a row of its own.) */
+[data-look="quiet"] .shell:not(.narrow) > .side .nav.group {
+  min-height: calc(28px * var(--pad));
+  margin-top: calc(12px * var(--pad));
+  gap: 5px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+[data-look="quiet"] .shell:not(.narrow) > .side .nav.group > .lucide:first-child {
+  display: none;
+}
+[data-look="quiet"] .shell:not(.narrow) > .side .nav.group .chev {
+  opacity: 0;
+}
+[data-look="quiet"] .shell:not(.narrow) > .side .nav.group:is(:hover, :focus-visible) .chev {
+  opacity: 1;
+}
+[data-look="quiet"] .shell:not(.narrow) > .side .nav.group:hover {
+  background: none;
+  color: var(--ink);
+}
+[data-look="quiet"] .side .side-list .row-mark {
+  width: 15px;
+}
+[data-look="quiet"] .side .nav.group .icon-btn {
+  color: var(--muted);
+}
+[data-look="quiet"] .side .side-list .nav {
+  gap: 10px;
+}
+[data-look="quiet"] .side .side-list {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+[data-look="quiet"] :is(.side, .ins-chats) .side-list .nav {
+  min-height: calc(32px * var(--pad));
+  color: var(--ink);
+  font-size: 0.93em;
+}
+[data-look="quiet"] .side-list .nav.pj-side-head.on .pj-folder {
+  color: var(--ink);
+}
+[data-look="quiet"] .side .side-list .nav:is(.quiet, :disabled) {
+  color: var(--muted);
+}
+[data-look="quiet"] .side .side-list .nav.quiet .row-mark:empty {
+  display: none;
+}
+[data-look="quiet"] .cs.inside > .cs-side + .cs-split:not(:hover, .on) {
+  background: transparent;
+}
+[data-look="quiet"] .pj-head-name .lucide {
+  color: var(--muted);
+}
+/* A project's tabs, its head and the editor's bars. */
+[data-look="quiet"] .ins-tab.on {
+  color: var(--ink);
+}
+[data-look="quiet"] :is(.ins-tab, .cs-side-tab) b {
+  box-shadow: 0 0 0 2px var(--sidebar-solid);
+}
+[data-look="quiet"] .pj-shows {
+  border-left: 0;
+}
+[data-look="quiet"] .cs-tree .row.on {
+  background: var(--accent-soft);
+}
+[data-look="quiet"] .link-btn {
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+}
+[data-look="quiet"] .link-btn:hover {
+  color: var(--ink);
+}

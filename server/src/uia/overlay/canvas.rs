@@ -21,7 +21,7 @@ pub struct Canvas {
     bits: HBITMAP,
     was: HGDIOBJ,
     image: *mut GpBitmap,
-    g: *mut GpGraphics,
+    pub(super) g: *mut GpGraphics,
     size: SIZE,
 }
 
@@ -80,7 +80,7 @@ impl Canvas {
             GdipDeletePath(p);
         }
     }
-    fn brush(color: u32, f: impl FnOnce(*mut GpBrush)) {
+    pub(super) fn brush(color: u32, f: impl FnOnce(*mut GpBrush)) {
         unsafe {
             let mut b = std::ptr::null_mut();
             GdipCreateSolidFill(color, &mut b);
@@ -112,12 +112,17 @@ impl Canvas {
         });
     }
 
-    fn font(size: f32, bold: bool, f: impl FnOnce(*mut GpFont)) {
+    pub(super) fn font(size: f32, bold: bool, f: impl FnOnce(*mut GpFont)) {
         unsafe {
             let (mut family, mut font) = (std::ptr::null_mut(), std::ptr::null_mut());
-            GdipCreateFontFamilyFromName(w!("Segoe UI"), std::ptr::null_mut(), &mut family);
-            // (Bold here is Segoe UI's semibold weight's stand-in: GDI+ knows regular and bold.)
-            let style = if bold { FontStyleBold } else { FontStyleRegular };
+            // (GDI+ knows regular and bold: the calmer semibold is a family of its own.)
+            let semi = bold
+                && GdipCreateFontFamilyFromName(w!("Segoe UI Semibold"), std::ptr::null_mut(), &mut family)
+                    == Status(0);
+            if !semi {
+                GdipCreateFontFamilyFromName(w!("Segoe UI"), std::ptr::null_mut(), &mut family);
+            }
+            let style = if bold && !semi { FontStyleBold } else { FontStyleRegular };
             GdipCreateFont(family, size, style.0, UnitPixel, &mut font);
             f(font);
             GdipDeleteFont(font);

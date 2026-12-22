@@ -22,7 +22,8 @@
 /* The open folders above what's in view stay at the top (useSticky.ts), one under the other, each until its own rows
    have passed. While held they have the bar's background, so the rows go by behind them. */
 .cs-tree {
-  --cs-row: max(24px, calc(1.5em + 2px * var(--pad)));
+  /* (Whole pixels: a part of one between two held folders lets the rows behind show through.) */
+  --cs-row: round(up, max(24px, calc(1.5em + 2px * var(--pad))), 1px);
   --cs-top: 0px;
   isolation: isolate;
 }

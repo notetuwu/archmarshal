@@ -1,0 +1,157 @@
+/* A project's own side bar (CodeSpace/InsideHead.tsx), in the left bar's place: the way back and the project's name, the
+   tabs as quiet round icons of which the chosen one is a pill with its name, the chats as the left bar lists them, and
+   the terminal and Settings at the foot. */
+.ins-head {
+  flex: none;
+  display: grid;
+  gap: calc(8px * var(--pad));
+  padding: calc(8px * var(--pad)) 8px;
+}
+.ins-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ins-top > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.05em;
+  letter-spacing: -0.01em;
+}
+.ins-icon {
+  flex: none;
+  color: var(--muted);
+}
+.ins-top .icon-btn,
+.cs-rail .ins-back {
+  flex: none;
+  border-radius: var(--radius);
+}
+.ins-back {
+  position: relative;
+}
+.ins-back i {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.ins-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+/* (A tab from the menu makes a fifth: the row closes up so its name fits.) */
+.ins-tabs.five {
+  gap: 0;
+}
+.ins-tabs.five .ins-tab:not(.on) {
+  min-width: 28px;
+  padding: 0 6px;
+}
+.ins-tabs > .menu-wrap {
+  flex: none;
+  margin-left: auto;
+}
+.ins-tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.ins-tab .lucide {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+.ins-tab:hover,
+.ins-tab.open {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ins-tab.on {
+  flex: 0 1 auto;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.ins-tab.on .lucide {
+  color: var(--accent);
+}
+.ins-tab span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  animation: kit-fade 0.18s var(--ease-out);
+}
+.ins-tab.on:has(span) {
+  padding: 0 12px 0 10px;
+}
+.ins-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ins-tab b {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.82em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* (On an icon alone the count sits at its corner.) */
+.ins-tab:not(:has(span)) b {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+.ins-tabs.all .ins-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 36px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--radius);
+}
+.ins-menu {
+  width: 210px;
+}
+.ins-menu .menu-item .lucide {
+  width: 15px;
+  height: 15px;
+}
+.ins-menu .grow {
+  flex: 1;
+}

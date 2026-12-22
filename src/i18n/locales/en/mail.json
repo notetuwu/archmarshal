@@ -47,7 +47,10 @@
     "empty": "No emails here",
     "loading": "Loading mail…",
     "loadingMore": "Loading…",
-    "older": "Show older"
+    "older": "Show older",
+    "open": "Open",
+    "archive": "Archive",
+    "bin": "Move to bin"
   },
   "read": {
     "empty": "Pick a conversation to read it here.",

@@ -67,10 +67,6 @@
   font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
-.gt-pop .gt-noico {
-  flex: none;
-  width: 14px;
-}
 .gt-pop .menu-find {
   margin: 2px 0 4px;
 }

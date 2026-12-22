@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, Folder, LoaderCircle, PanelLeftClose } from "lucide-react";
 import { folderName } from "../files";
 import type { Core } from "./core";
+import { tabsMenu } from "./hiddenTabs";
 
 export function SideHead({ c, folder }: { c: Core; folder: string }) {
   const { t } = useTranslation("code");
@@ -34,7 +35,12 @@ export function SideHead({ c, folder }: { c: Core; folder: string }) {
         </div>
       )}
       <div className="cs-side-strip">
-        <div className="cs-side-tabs" role="tablist" aria-label={t("codeSpace.sideAria")}>
+        <div
+          className="cs-side-tabs"
+          role="tablist"
+          aria-label={t("codeSpace.sideAria")}
+          onContextMenu={(e) => tabsMenu(e, c)}
+        >
           {sideTabs.map((x) => {
             const n = x.id === "git" ? changes : x.id === "office" ? office!.badge : badges[x.id] || 0;
             return (
@@ -46,6 +52,7 @@ export function SideHead({ c, folder }: { c: Core; folder: string }) {
                 className={`cs-side-tab${sideTab === x.id ? " on" : ""}`}
                 title={withKey(t(x.name), x.command)}
                 onClick={() => showSide(x.id)}
+                onContextMenu={(e) => tabsMenu(e, c, x.id)}
               >
                 <x.icon />
                 {n > 0 && <b>{n > 99 ? "99+" : n}</b>}

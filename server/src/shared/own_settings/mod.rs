@@ -8,13 +8,16 @@
 // request for one is answered with where in Settings the person does it themselves. `table_problems` says when an
 // entry of SETTINGS reaches into one of those (the server refuses to offer a table that has any).
 //
-// The table is split by the parts of Settings (local_models.rs, chat.rs, voice.rs, conversation.rs, editor.rs,
-// general.rs, look.rs) and gathered in settings.rs; never.rs and left_out.rs hold the rest, checks.rs the checks.
+// The table is split by the parts of Settings (local_models.rs, basalt.rs, chat.rs, voice.rs, conversation.rs, editor.rs,
+// general.rs, look.rs, layout.rs) and gathered in settings.rs; never.rs and left_out.rs hold the rest, checks.rs the checks.
+mod basalt;
 mod chat;
 mod checks;
+mod claude;
 mod conversation;
 mod editor;
 mod general;
+mod layout;
 mod left_out;
 mod local_models;
 mod look;

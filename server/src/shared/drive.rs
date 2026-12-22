@@ -22,6 +22,9 @@ pub struct DriveInfo {
     pub name: String,
     pub path: String,
     pub color: String,
+    /// On somebody else's computer, shared with this person (`path`: that computer's name).
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub shared: bool,
 }
 /// A folder kept in the left bar for quick reach: its drive and the path inside it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -126,7 +126,9 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
   const who = names(shown.chatId),
     { words, more } = wordsOf(shown),
     Icon = ICON[shown.kind],
-    others = list.length - 1;
+    others = list.length - 1,
+    // (Its project, and the command or file it asks about, or why it failed.)
+    under = [who.project, more].filter(Boolean).join(" · ");
   return (
     <div
       className="ci-wrap"
@@ -150,10 +152,10 @@ export function ChatIsland({ chats }: { chats: ChatSummary[] }) {
             <Icon />
           </span>
           <span className="island-text">
-            <b>
-              {who.title} · {words}
-            </b>
-            {who.project && <small>{who.project}</small>}
+            <span>
+              <b>{who.title}</b> {words}
+            </span>
+            {under && <small>{under}</small>}
           </span>
         </button>
         {others > 0 && (

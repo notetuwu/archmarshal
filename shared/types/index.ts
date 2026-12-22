@@ -12,10 +12,12 @@ export type {
   ServerView,
   Settings,
   SettingsView,
+  SidePart,
+  SideSettings,
   Source,
   StartSettings,
   StrataEffort,
 } from "./settings";
-export type { AppInfo, ModelInfo, ModelList } from "./models";
+export type { AppInfo, AppJob, DriveApp, ModelInfo, ModelList } from "./models";
 export type { ContextPart, ContextUse, Focus, GoPlace, Made, Part, Picture, Research, WebSource, Where } from "./parts";
 export type { ActionRef, ActionResult, Chat, ChatEvent, ChatMessage, ChatSummary, ModelMessage } from "./chat";

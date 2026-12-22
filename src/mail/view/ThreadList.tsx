@@ -1,11 +1,14 @@
 // Mail's list of conversations: the place (or search) with its unread and when it was last looked at, the
 // conversations, a placeholder while it loads, and the way to older ones.
-import { Paperclip, RefreshCw, Star, TriangleAlert } from "lucide-react";
+import type { MouseEvent } from "react";
+import { Archive, Inbox, Mail, MailOpen, Paperclip, RefreshCw, Star, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "../../Avatar";
+import { openMenu, type Entry } from "../../ContextMenu";
 import { formatNumber, formatTime } from "../../i18n/format";
 import { when } from "../format";
-import type { Account, Full, Page } from "../types";
+import type { Account, Full, Page, Thread } from "../types";
+import type { MailActions } from "./useMailActions";
 
 interface Props {
   placeShown: string;
@@ -21,12 +24,43 @@ interface Props {
   accounts: Account[];
   onOpen: (o: { account: string; id: string }) => void;
   onSettings: () => void;
+  /** The place shown (Gmail's label), what can be moved, and doing it. */ box: string;
+  canWrite: (email: string) => boolean;
+  move: MailActions["move"];
 }
 
 export function ThreadList(props: Props) {
   const { placeShown, boxUnread, checked, loading, error, load, list, thread, q, account, accounts } = props;
-  const { onOpen, onSettings } = props;
+  const { onOpen, onSettings, box, canWrite, move } = props;
   const { t } = useTranslation("mail");
+  /** What can be done with one from the list; where it is decides between archive, restore and the like. */
+  const menu = (e: MouseEvent, x: Thread) => {
+    const to = (action: string) => () => void move(x, action),
+      moves: Entry[] =
+        box === "TRASH"
+          ? [{ icon: Undo2, label: t("read.restoreTip"), run: to("untrash") }]
+          : box === "SPAM"
+            ? [{ icon: Inbox, label: t("read.notSpamTip"), run: to("notspam") }]
+            : [
+                box === "INBOX" && !q && { icon: Archive, label: t("list.archive"), run: to("archive") },
+                { icon: Trash2, label: t("list.bin"), run: to("trash") },
+              ];
+    openMenu(e, [
+      { icon: MailOpen, label: t("list.open"), run: () => onOpen({ account: x.account, id: x.id }) },
+      ...(canWrite(x.account)
+        ? [
+            "-" as const,
+            !x.unread && { icon: Mail, label: t("read.markUnreadTip"), run: to("unread") },
+            {
+              icon: Star,
+              label: t(x.starred ? "read.unstarTip" : "read.starTip"),
+              run: to(x.starred ? "unstar" : "star"),
+            },
+            ...moves,
+          ]
+        : []),
+    ]);
+  };
   return (
     <div className="mail-list">
       <div className="mail-list-head">
@@ -52,6 +86,7 @@ export function ThreadList(props: Props) {
             key={`${x.account}-${x.id}`}
             className={`mail-item${x.unread ? " unread" : ""}${thread?.id === x.id && thread.account === x.account ? " on" : ""}`}
             onClick={() => onOpen({ account: x.account, id: x.id })}
+            onContextMenu={(e) => menu(e, x)}
           >
             <Avatar
               name={

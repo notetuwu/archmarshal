@@ -80,11 +80,7 @@ export function TabItem({
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        setMenu({
-          x: Math.min(e.clientX, window.innerWidth - 224),
-          y: Math.min(e.clientY, window.innerHeight - 190),
-          path: tb.path,
-        });
+        setMenu({ x: e.clientX, y: e.clientY, path: tb.path });
       }}
       onClick={() => {
         ctx.wantFocus.current = tb.path;

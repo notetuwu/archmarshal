@@ -5,9 +5,11 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppEntry, AppInfo, SettingsView } from "../../../../shared/types";
 import { api, post, put } from "../../../api";
+import { aiOn } from "../../../side";
 import { AddTab } from "./AddTab";
 import { AppCard } from "./AppCard";
 import { Catalog } from "./Catalog";
+import { DriveApps } from "./DriveApps";
 import { useAddApp } from "./useAddApp";
 
 interface Props {
@@ -18,8 +20,10 @@ interface Props {
   /** An app came back from a restart: its page, if open, is loaded afresh. */ onRestarted: (id: string) => void;
 }
 
-export function AppsTab({ brand, apps, entries, onSaved, onRestarted }: Props) {
+export function AppsTab({ brand, apps: all, entries, onSaved, onRestarted }: Props) {
   const { t } = useTranslation("settings");
+  // (The web search and the skills are the chat's.)
+  const apps = all.filter((a) => aiOn() || !["web", "skills"].includes(a.id));
   const [tab, setTab] = useState<"have" | "add">("have");
   /** The apps whose details are open (by address): closed, an app is one line. */
   const [open, setOpen] = useState<string[]>([]);
@@ -115,8 +119,10 @@ export function AppsTab({ brand, apps, entries, onSaved, onRestarted }: Props) {
 
       {tab === "add" && (
         <>
+          <h2>{t("apps.drive.title")}</h2>
+          <DriveApps onChanged={refresh} />
           <AddTab adding={adding} brand={brand} />
-          <Catalog brand={brand} onChanged={refresh} />
+          {aiOn() && <Catalog brand={brand} onChanged={refresh} />}
         </>
       )}
       {note && (

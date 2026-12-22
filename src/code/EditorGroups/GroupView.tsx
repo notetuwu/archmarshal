@@ -12,7 +12,7 @@ import { TabStrip } from "./TabStrip";
 import { TabTools } from "./TabTools";
 import { GroupBars } from "./GroupBars";
 import { GroupBody } from "./GroupBody";
-import { TabMenu, useTabMenu } from "./TabMenu";
+import { TabMenu, type MenuAt } from "./TabMenu";
 
 export function GroupView({
   ctx,
@@ -34,7 +34,7 @@ export function GroupView({
   /** Where the dragged tab would land in this group: among the tabs (before which one), or on the editor (which part). */
   const [over, setOver] = useState<Edge | "middle" | null>(null);
   const [before, setBefore] = useState<number | null>(null);
-  const [menu, setMenu] = useTabMenu();
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   const active = group.active,
     doc = active ? docs[active] : undefined,
     tab = group.tabs.find((t) => t.path === active);

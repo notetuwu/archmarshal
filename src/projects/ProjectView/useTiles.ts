@@ -100,6 +100,11 @@ export function useTiles(projectId: string, layout: ProjectLayout, byId: Map<str
         t = mapGroups(t, (x) => (x.id === g.id && x.tabs.some((tab) => tab.path === was) ? { ...x, active: was } : x));
       return activate(t, key);
     });
+  /** A tab again by its key: a chat's that was closed opens, and for one that's gone the Overview shows. */
+  const showTab = (key: string) =>
+    setSpace((s) =>
+      groupOf(s, key) ? activate(s, key) : byId.has(key) ? addTab(s, { path: key }) : activate(s, HOME),
+    );
   const goHome = () => setSpace((s) => activate(s, HOME));
   const add = (group?: string) => setSpace((s) => addTab(s, { path: `new-${++drafts.current}` }, { group }));
   return {
@@ -114,6 +119,7 @@ export function useTiles(projectId: string, layout: ProjectLayout, byId: Map<str
     setSpace,
     openChat,
     openBeside,
+    showTab,
     goHome,
     add,
   };

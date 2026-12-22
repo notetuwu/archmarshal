@@ -8,10 +8,12 @@
 // The page is left as it was found: the tiles, their tabs, the one in front and the tile that had the focus, when each
 // chat was last in sight and the files opened last are kept with the project (keep.ts), so opening it again (after a
 // reload, a restart, from another address) lands exactly there.
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle } from "lucide-react";
 import type { ProjectLayout } from "../../../shared/projects";
+import { kept } from "../../code/files";
+import { InsideProject } from "../inside";
 import { knownLayout, loadLayout, restoreCode } from "../keep";
 import { ProjectPage } from "./ProjectPage";
 import type { Props } from "./types";
@@ -25,6 +27,7 @@ import "../css/chat-switch.css";
 export function ProjectView(props: Props) {
   const { t } = useTranslation("projects");
   const { project } = props;
+  const frame = useContext(InsideProject);
   const [layout, setLayout] = useState<ProjectLayout | null>(() => knownLayout(project.id));
   useEffect(() => {
     if (layout) return;
@@ -41,7 +44,10 @@ export function ProjectView(props: Props) {
   }, [project.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!layout)
     return (
-      <div className="pj" hidden={props.hidden}>
+      <div className="pj pj-wait" hidden={props.hidden}>
+        {frame.layout.side === "project" && !frame.out && (
+          <div className="pj-wait-side" style={{ width: kept.get("code-side-w", 250) }} />
+        )}
         <div className="empty frame-wait">
           <LoaderCircle className="spin" /> {t("page.opening")}
         </div>

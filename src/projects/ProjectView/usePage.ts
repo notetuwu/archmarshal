@@ -1,11 +1,13 @@
 // A project's page, its state put together from the use*.ts files beside it: the tiles and their tabs, the chats and
 // what each is doing, the project as the server keeps it, what's in sight, and the parts the page hands down.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ProjectLayout } from "../../../shared/projects";
 import { baseName, callFolder } from "../../code/files";
 import { activeOf } from "../../code/space";
+import { InsideProject } from "../inside";
 import { helpersOf } from "../parts";
+import { deleteChat } from "../Overview";
 import { homeOf } from "./home";
 import { officeTab } from "./office-tab";
 import { tilesCtx } from "./tiles-ctx";
@@ -19,13 +21,20 @@ import { useFront } from "./useFront";
 import { useHosts } from "./useHosts";
 import { useRecentFiles } from "./useRecentFiles";
 import { useRuns } from "./useRuns";
+import { useShows } from "./useShows";
 import { useSight } from "./useSight";
+import { useStands } from "./useStands";
 import { useTestsCommand } from "./useTestsCommand";
 import { useTiles } from "./useTiles";
 
 export function usePage(props: Props & { layout: ProjectLayout }) {
-  const { hidden, project, models, model, show, onChatsChanged, layout } = props;
+  const { project, models, model, show, onChatsChanged, layout } = props;
   const { t } = useTranslation("projects");
+  // With the project's own side bar the page may show only the code: its chats are out of sight then.
+  const frame = useContext(InsideProject),
+    ownBar = frame.layout.side === "project";
+  const { shows, setShows } = useShows(project.id, frame.layout.opens, props.hidden);
+  const hidden = props.hidden || (ownBar && shows === "code");
   const { said, refresh, loops, runs, working } = useRuns();
   const chats = project.chats,
     byId = useMemo(() => new Map(chats.map((c) => [c.id, c])), [chats]);
@@ -40,14 +49,14 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
       shown.current = show.n;
       if (show.chat) openChat(show.chat);
       if (show.file) openFile(show.file);
+      if (show.tab) tiles.showTab(show.tab);
     }
   }, [show, openChat]); // eslint-disable-line react-hooks/exhaustive-deps
   const { closed, close, deleteClosed, keep } = useClosed({ setSpace, byId, chatOf, working, refresh, onChatsChanged });
   const detail = useDetail(project, refresh);
   const { defaults, folders, hide, note, change } = detail;
   const [keeping, setKeeping] = useState(false);
-  // The project's tests (tests/): their settings' dialog, and the head's pop-up opened by the palette's command (there
-  // while this project's page is shown).
+  // The project's tests (tests/): their settings' dialog, and the head's pop-up opened by the palette's command.
   const tests = detail.detail?.tests?.command ? detail.detail.tests : null;
   const [testing, setTesting] = useState(false);
   const pjEl = useRef<HTMLDivElement>(null);
@@ -67,6 +76,7 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
   const at = activeOf(space) || HOME,
     atKey = at === HOME ? homeDraft : at,
     here = byId.get(chatOf(atKey));
+  useStands({ id: project.id, hidden: props.hidden, at, onReady: frame.onReady });
   const folder = apartOf(here) ? here!.place.path : project.folder;
   const othersBusy = chats.some((c) => runs[c.id]?.state === "working");
   const { create, started } = useCreate({ projectId: project.id, refresh, ...tiles });
@@ -108,11 +118,13 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
     refresh,
     onChatsChanged,
   );
+  const deleteOne = (chat: string) => void deleteChat(chat).then(() => (refresh(), onChatsChanged?.()));
   const ctx = tilesCtx({
     space,
     setSpace,
     runs,
     chatOf,
+    deleteOne,
     host,
     title: titleOf,
     rename: renameOf,
@@ -128,7 +140,7 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
     seenAt,
     leftAt,
     sight,
-    hidden,
+    hidden: props.hidden,
     models,
     officeModel,
     office: detail.detail?.office,
@@ -138,6 +150,12 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
     onChatsChanged,
   });
   return {
+    frame,
+    ownBar,
+    shows,
+    setShows,
+    hidden,
+    ...sights,
     said,
     refresh,
     runs,
@@ -174,5 +192,6 @@ export function usePage(props: Props & { layout: ProjectLayout }) {
     home,
     ctx,
     office,
+    deleteOne,
   };
 }

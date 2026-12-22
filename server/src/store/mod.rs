@@ -7,6 +7,7 @@ mod chat_info;
 mod chats;
 mod clean;
 mod clean_apps;
+mod clean_side;
 mod defaults;
 mod light;
 mod paths;
@@ -17,7 +18,7 @@ pub mod testing;
 pub use chat_index::{chat_info, chat_infos};
 pub use chat_info::ChatInfo;
 pub use chats::{delete_chat, list_chats, new_chat, read_chat, write_chat};
-pub use defaults::STRATA_CTX;
+pub use defaults::{STRATA_CTX, defaults};
 pub use paths::{DATA, chat_file, chats_dir, data, settings_file};
 pub use settings::{read_settings, settings_view, write_settings};
 #[cfg(test)]

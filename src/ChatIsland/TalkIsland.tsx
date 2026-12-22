@@ -103,9 +103,9 @@ export function TalkIsland({
             )}
           </span>
           <span className="island-text">
-            <b>
-              {c.talker} · {state || c.words}
-            </b>
+            <span>
+              <b>{c.talker}</b> {state || c.words}
+            </span>
             {second && <small>{second}</small>}
           </span>
         </button>

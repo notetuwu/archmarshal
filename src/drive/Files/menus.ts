@@ -14,7 +14,7 @@ import {
   Share2,
 } from "lucide-react";
 import type { DriveEntry, DriveGroupBy, DriveSortKey } from "../../../shared/drive";
-import type { CtxItem } from "../CtxMenu";
+import type { CtxItem } from "../../ContextMenu";
 import { GUEST } from "../guest";
 import { colName } from "./order";
 import type { FileActions } from "./useFileActions";
@@ -23,6 +23,8 @@ import type { Selection } from "./useSelection";
 /** What the menus read and do. */
 export interface MenuDeps {
   t: TFunction<"drive">;
+  /** The folder is somebody else's (context.ts). */
+  theirs: boolean;
   relHere: string;
   here: string;
   grid: boolean;
@@ -88,7 +90,7 @@ export function folderMenu(m: MenuDeps): CtxItem[] {
     },
     { id: "refresh", icon: RefreshCw, label: t("menu.refresh"), keys: "F5", onPick: changed },
     // (A guest makes folders where it's granted, and nothing else new: a text file is an upload, and that has its button.)
-    ...(GUEST
+    ...(m.theirs
       ? can.mkdir
         ? ([
             { id: "sep", sep: true },
@@ -114,11 +116,11 @@ export function bgMenu(m: MenuDeps): CtxItem[] {
   const { t, relHere, here, setManage } = m;
   const { reveal } = m.act;
   const { showFolderDetails } = m.selection;
-  return GUEST
+  return m.theirs
     ? [
         ...folderMenu(m),
         { id: "sep3", sep: true },
-        appLinkItem(m, relHere, here),
+        ...(GUEST ? [appLinkItem(m, relHere, here)] : []),
         { id: "props", icon: Info, label: t("menu.properties"), keys: "Alt+Enter", onPick: showFolderDetails },
       ]
     : [

@@ -15,6 +15,7 @@ import {
   Search,
   TextSelect,
 } from "lucide-react";
+import { pageItems } from "../../../ContextMenu/PageItems";
 import { fileOf, hostOf } from "../shared";
 import { formatOff } from "../format";
 import type { Plan, Probe } from "./probe";
@@ -117,5 +118,7 @@ export function entriesFor(view: EditorView, probe: Probe, plan: Plan): (Entry |
     },
     null,
     { id: "palette", icon: Command, title: i18n.t("codeTools:menu.palette"), off: "" },
+    null,
+    ...pageItems().map((p) => ({ id: p.id, icon: p.icon, title: i18n.t(`common:${p.words}`), off: "" })),
   ];
 }

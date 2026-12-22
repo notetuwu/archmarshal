@@ -141,6 +141,20 @@ can make a **link for apps** to one folder: `https://<public address>:8443/app#<
   Recorded in Drive's activity as "update" by `app:…`. Counts in the same day of uploads.
 - **Pause** stops them with everything else; **Stop sharing** removes them all.
 
+### The other end: a shared folder as a drive, and apps from it
+
+Archmarshal itself can hold such a link (`server/src/drive/remote.rs`, `remote_ask.rs`), so somebody's folder is a drive here.
+
+- The link is kept in `data/drive-remotes.json` (private to the account) and its token is only ever sent to the address it came
+  with: https only (http only for this computer), no redirects followed, and none of the page's own headers passed on. The
+  page never gets it. What comes back is served with Drive's own headers (sandboxed, `nosniff`), never the other side's.
+- **Apps in it** (`server/src/apps/drive_apps/`, the format in docs/apps.md) are programs that run as the person. So one is only
+  installed after a question naming the app, its version and the drive, and only the very package that was shown (its SHA-256 goes
+  with the click). An update comes only from the same folder, with a click. The zip must match the size and SHA-256 its
+  description gives, no path in it may lead outside its folder, and the start command can only name a program inside it.
+- What this doesn't guard against: **whoever may write to that folder decides what runs** on the computers that installed from
+  it. The SHA-256 lies beside the zip, so it only catches damage. Give nobody else "upload" on a folder with apps.
+
 ## Limits (`limits.rs`, all in memory)
 
 | What | Limit |

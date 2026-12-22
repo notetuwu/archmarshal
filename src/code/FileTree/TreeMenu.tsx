@@ -1,7 +1,6 @@
 // The tree's right-click menu: open, see the changes, add to the chat, make, rename, delete, cut, copy, paste, copy
-// the path, show in the file manager. It closes on a click elsewhere, Escape, or when the window loses the pointer.
-import { useEffect, useState, type RefObject } from "react";
-import { createPortal } from "react-dom";
+// the path, show in the file manager.
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ClipboardPaste,
@@ -17,6 +16,7 @@ import {
   Scissors,
   Trash2,
 } from "lucide-react";
+import { Item, Pop } from "../../ContextMenu";
 import type { TreeEntry } from "../../../shared/code";
 import { baseName, friendly, revealInExplorer } from "../files";
 import type { Clip } from "./treeKeys";
@@ -25,30 +25,6 @@ import type { FileTreeProps, GitMark } from "./types";
 
 /** Where the menu is, and for which row (none: the empty part of the tree). */
 export type TreeMenuAt = { x: number; y: number; e: TreeEntry | null };
-
-export function useTreeMenu() {
-  const [menu, setMenu] = useState<TreeMenuAt | null>(null);
-  // The right-click menu closes on a click elsewhere, Escape, or when the window loses the pointer.
-  useEffect(() => {
-    if (!menu) return;
-    const close = (ev: Event) => {
-      if (ev instanceof KeyboardEvent ? ev.key === "Escape" : !(ev.target as HTMLElement).closest?.(".cs-ctx"))
-        setMenu(null);
-    };
-    const gone = () => setMenu(null);
-    document.addEventListener("mousedown", close, true);
-    document.addEventListener("keydown", close, true);
-    window.addEventListener("blur", gone);
-    window.addEventListener("resize", gone);
-    return () => {
-      document.removeEventListener("mousedown", close, true);
-      document.removeEventListener("keydown", close, true);
-      window.removeEventListener("blur", gone);
-      window.removeEventListener("resize", gone);
-    };
-  }, [menu]);
-  return [menu, setMenu] as const;
-}
 
 export function TreeMenu({
   root,
@@ -93,22 +69,19 @@ export function TreeMenu({
     );
   };
   const item = (Icon: typeof Copy, label: string, run: () => void, hint = "") => (
-    <button
-      type="button"
-      className="menu-item"
+    <Item
+      icon={Icon}
+      label={label}
+      hint={hint}
       onClick={() => {
         setMenu(null);
         run();
       }}
-    >
-      <Icon />
-      <span className="grow">{label}</span>
-      {hint && <span className="cap">{hint}</span>}
-    </button>
+    />
   );
 
-  return createPortal(
-    <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
+  return (
+    <Pop page at={menu} onClose={() => setMenu(null)} label={t("common:contextMenu.aria")}>
       {menu.e &&
         !menu.e.dir &&
         item(FolderOpen, t("fileTree.menu.open"), () => onOpen(menu.e!.path, { pin: true }), "Enter")}
@@ -160,8 +133,7 @@ export function TreeMenu({
         )}
       {menu.e && item(Copy, t("fileTree.menu.copyRelativePath"), () => copy(menu.e!.path))}
       {menu.e && item(ExternalLink, t("fileTree.menu.reveal"), () => reveal(menu.e!))}
-      {!menu.e && item(RefreshCw, t("common:actions.refresh"), tree.refresh)}
-    </div>,
-    document.body,
+      {!menu.e && item(RefreshCw, t("fileTree.menu.refreshFiles"), tree.refresh)}
+    </Pop>
   );
 }

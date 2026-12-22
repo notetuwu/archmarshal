@@ -4,8 +4,10 @@ import { Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import type { SettingsView } from "../../shared/types";
-import { ActivityIsland } from "../Activity";
+import { ActivityIsland } from "../ActivityIsland";
 import { ChatIsland } from "../ChatIsland";
+import "../ChatIsland/island.css";
+import "../ChatIsland/chat-island.css";
 import { UpdateBar } from "../UpdateBar";
 import { FolderPicker } from "../code/FolderPicker";
 import { ChatView, DriveView, ProjectView, SearchView } from "./views";
@@ -44,7 +46,7 @@ export function FramePage({ f, settings }: { f: Frame; settings: SettingsView })
         {/* a chat out of sight that finished, needs you or failed */}
       </div>
       <StartWait waiting={start.waiting} startNote={start.startNote} apps={apps} />
-      {chat.parked && (
+      {f.ai && chat.parked && (
         <ChatView
           key={chat.parked.key}
           hidden
@@ -57,11 +59,12 @@ export function FramePage({ f, settings }: { f: Frame; settings: SettingsView })
         />
       )}
       {/* the chat talked with, out of sight */}
-      <MainChat f={f} settings={settings} hidden={view.kind !== "chat" || !!start.waiting} />
+      {f.ai && <MainChat f={f} settings={settings} hidden={view.kind !== "chat" || !!start.waiting} />}
       {/* the chat, kept behind other views */}
       {[pj.projects.find((p) => p.id === projects.parkedProject && p.id !== projectId), shownProject].map(
         (p) =>
-          p && (
+          p &&
+          f.ai && (
             <Suspense key={p.id} fallback={view.kind === "project" && p === shownProject ? openingProject : null}>
               <ProjectView
                 onChatsChanged={f.refreshChats}
@@ -69,7 +72,7 @@ export function FramePage({ f, settings }: { f: Frame; settings: SettingsView })
                 project={p}
                 theme={settings.theme}
                 models={f.models}
-                model={f.activeModel}
+                model={f.startModel}
                 apps={apps}
                 show={p === shownProject ? projects.projectShow : null}
                 onOpenApp={frames.openApp}

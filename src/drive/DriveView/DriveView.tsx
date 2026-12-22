@@ -33,6 +33,7 @@ export function DriveView({ hidden }: { hidden: boolean }) {
   const [side, setSide] = useState(false);
   const [version, setVersion] = useState(0);
   const [canUpload, setCanUpload] = useState(!GUEST);
+  const theirs = GUEST || !!state?.drives.find((d) => d.id === sel.drive)?.shared;
   const mayDrop = useRef(!GUEST);
   mayDrop.current = canUpload;
   const refresh = useCallback(() => {
@@ -105,6 +106,7 @@ export function DriveView({ hidden }: { hidden: boolean }) {
     active: !hidden,
     canUpload,
     setCanUpload,
+    theirs,
   };
   return (
     <div className="dv" hidden={hidden}>

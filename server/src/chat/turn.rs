@@ -4,6 +4,7 @@ use super::ahead::{ahead_is, stop_summing};
 use super::answer::{grower, saver, taker};
 use super::begin::open_chat;
 use super::context::context_use;
+use super::empty::no_last_word;
 use super::end::close_turn;
 use super::offer::offer;
 use super::screen::on_screen;
@@ -134,6 +135,13 @@ pub async fn run_turn(mut req: TurnRequest, send: Say, signal: Signal, inbox: Op
         }
         Err(stopped) => Err(stopped),
     };
+    let done = done.and_then(|()| no_last_word(&t).map_or(Ok(()), Err));
+    // (Why it failed is kept with the answer: a page that reads the chat again would otherwise show it just ending.)
+    if let (Err(e), false) = (&done, t.signal.aborted()) {
+        if let Some(m) = t.chat.borrow_mut().messages.get_mut(reply) {
+            m.error = Some(e.message.clone());
+        }
+    }
     close_turn(&t, reply);
     done?;
     let id = t.chat.borrow().id.clone();

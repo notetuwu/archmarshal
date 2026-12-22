@@ -1,15 +1,16 @@
 // Go to a file (Ctrl+P): the files opened lately first, then the folder's, found by the letters of their names in
-//  order; "name:12" (or "name:12:5") goes to that line, ":12" to a line of the file in front. In the palette's box.
+// order; "name:12" (or "name:12:5") goes to that line, ":12" to a line of the file in front. In the palette's box, and
+// among what the finder finds (../../finder/).
 import { baseName, dirName, fileKind, kept } from "../files";
 import { findFiles } from "../FileTree";
 import { activeOf } from "../space";
 import { pick, type PickItem } from "../../commands";
+import type { FileSource } from "../../finder/files";
 import { ownFile } from "./common";
 import type { WithFollow } from "./stages";
 
-export function goToFile({ folder, setIndexed, t, now, filesNow, quickOpen, openAt }: WithFollow) {
-  if (!folder) return;
-  setIndexed(true);
+export function fileSource(c: WithFollow): FileSource {
+  const { folder, setIndexed, t, now, filesNow, quickOpen, openAt, rootEl } = c;
   let line = 0,
     col = 0;
   const item = (p: string, recent: boolean): PickItem => {
@@ -55,9 +56,23 @@ export function goToFile({ folder, setIndexed, t, now, filesNow, quickOpen, open
       ...found.filter((p) => !lately.has(p)).map((p) => item(p, false)),
     ];
   };
-  quickOpen.current = true;
-  pick(t("codeSpace.goTo.placeholder"), [], find).then((it) => {
-    quickOpen.current = false;
-    if (it?.value) openAt(it.value, line ? { line, col: col || undefined } : undefined);
+  return {
+    el: () => (folder ? rootEl.current : null),
+    find,
+    open: (it) => it.value && openAt(it.value, line ? { line, col: col || undefined } : undefined),
+    looking: (on) => {
+      if (on) setIndexed(true);
+      quickOpen.current = on;
+    },
+  };
+}
+
+export function goToFile(c: WithFollow) {
+  if (!c.folder) return;
+  const files = fileSource(c);
+  files.looking(true);
+  pick(c.t("codeSpace.goTo.placeholder"), [], files.find).then((it) => {
+    files.looking(false);
+    if (it) files.open(it);
   });
 }

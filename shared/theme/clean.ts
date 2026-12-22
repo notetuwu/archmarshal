@@ -1,4 +1,5 @@
 // Making a theme sent from anywhere whole and safe.
+import { cleanLayout } from "./layout";
 import { DEFAULT_THEME, PRESETS } from "./presets";
 import {
   DEFAULT_WALLPAPER,
@@ -46,5 +47,6 @@ export function cleanTheme(t: Partial<Theme> | undefined): Theme {
     brand: typeof t?.brand === "string" && t.brand.trim() ? t.brand.trim().slice(0, 30) : d.brand,
     tagline: typeof t?.tagline === "string" ? t.tagline.slice(0, 80) : d.tagline,
     wallpaper,
+    layout: cleanLayout(t?.layout),
   };
 }

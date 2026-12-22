@@ -73,8 +73,8 @@ export function Tab({
         if (fixed) return;
         e.preventDefault();
         setMenu({
-          x: Math.min(e.clientX, window.innerWidth - 224),
-          y: Math.min(e.clientY, window.innerHeight - 190),
+          x: e.clientX,
+          y: e.clientY,
           key: t.path,
         });
       }}

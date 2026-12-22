@@ -17,7 +17,7 @@ import {
   type RefObject,
 } from "react";
 import { VoiceButton } from "./input/VoiceButton";
-import { api, type Rec, type State, type VoiceAt, type VoiceCtx } from "./input/rec";
+import { api, type Rec, type State, type StopHow, type VoiceAt, type VoiceCtx } from "./input/rec";
 import { startRecording } from "./input/start";
 import { stopRecording } from "./input/stop";
 
@@ -73,7 +73,7 @@ export function useVoice({
     btn.current?.style.removeProperty("--level");
     return r;
   }, []);
-  const stopRef = useRef<() => void>(() => {});
+  const stopRef = useRef<(how?: StopHow) => void>(() => {});
   const c: VoiceCtx = {
     box,
     rec,
@@ -94,7 +94,7 @@ export function useVoice({
 
   /** Done speaking: what's in the box is text now. The server hears the last words once more, and they're put right
    *  if that changed them and nothing was typed meanwhile. */
-  const stop = useCallback(() => stopRecording(c), [end, box]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stop = useCallback((how?: StopHow) => stopRecording(c, how), [end, box]); // eslint-disable-line react-hooks/exhaustive-deps
   stopRef.current = stop;
   const cancel = useCallback(() => {
     if (now.current !== "recording" && now.current !== "asking") return;
@@ -147,7 +147,7 @@ export function useVoice({
   return {
     button,
     state,
-    /** Starts, ends (what was said is the text) or throws away a recording, as the button and the keys do. */
+    /** Starts, ends (what was said is the text; "send": it comes whole, to be sent) or throws away a recording, as the button and the keys do. */
     start,
     stop,
     cancel,

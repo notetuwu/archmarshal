@@ -57,6 +57,7 @@ export function usePublish(
         island.shown = null;
         island.shownBy = null;
         changed();
+        tellOverlay(null);
       }
       const w = was.current;
       if (!w.on) return;
@@ -71,6 +72,13 @@ export function usePublish(
     [],
   ); // eslint-disable-line react-hooks/exhaustive-deps
 }
+
+// (The page goes, reloaded or closed, in the middle of a conversation: it's over, and nothing of it is drawn any more.)
+if (typeof window !== "undefined")
+  window.addEventListener("pagehide", () => {
+    if (island.shown)
+      navigator.sendBeacon("/api/overlay/talk", new Blob(['{"off":true}'], { type: "application/json" }));
+  });
 
 /** The island over the screen (server/src/uia/overlay) shows the conversation too while Archmarshal isn't in front. */
 function tellOverlay(c: Conversation | null) {

@@ -8,6 +8,7 @@ mod part;
 mod parts;
 mod settings;
 mod settings_all;
+mod side;
 
 pub use chat::*;
 pub use event::*;
@@ -16,6 +17,7 @@ pub use part::*;
 pub use parts::*;
 pub use settings::*;
 pub use settings_all::*;
+pub use side::*;
 
 #[cfg(test)]
 mod tests;

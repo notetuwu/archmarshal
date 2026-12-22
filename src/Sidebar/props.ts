@@ -3,11 +3,15 @@ import type { Activity } from "../../shared/activity";
 import type { ProjectSummary } from "../../shared/projects";
 import type { SavedTerm } from "../../shared/term";
 import type { Theme } from "../../shared/theme";
-import type { AppInfo, ChatSummary } from "../../shared/types";
+import type { AppInfo, ChatSummary, SideSettings } from "../../shared/types";
 import type { View } from "../App";
 
 export interface Props {
   theme: Theme;
+  /** Which parts show (Settings → Features). */
+  side: SideSettings;
+  /** Installs an app's newer version from the drive it came from. */
+  onUpdateApp: (a: AppInfo) => void;
   view: View;
   chats: ChatSummary[];
   apps: AppInfo[];
@@ -22,7 +26,7 @@ export interface Props {
   onGames: () => void;
   /** The place the settings window is open at (none: closed), and opening it. */
   settingsOpen?: string;
-  onSettings: (at?: { place: "local" | "theme" }) => void;
+  onSettings: (at?: { place: "local" | "theme" | "apps" | "parts" }) => void;
   /** A number to show beside an app (Mail's unread), by its id. */
   badges?: Record<string, number>;
   /** What each app is busy with: a ring in place of its dot. */
@@ -30,6 +34,7 @@ export interface Props {
   /** Projects: one is opened, a new one is made (the folder is asked for), and a project's new name or its end (its
    *  chats stay). */
   onProjectChat: (project: string, chat?: string) => void;
+  onNearProject: (project: string) => void;
   onNewProject: () => void;
   onRenameProject: (id: string, name: string) => void;
   onDeleteProject: (p: ProjectSummary) => void;

@@ -1,5 +1,7 @@
 // What the overlay's parts share: how something is pointed out (How, Mark), the theme as it draws it (Look), and the
 // conversation as the page tells it (Talk).
+use crate::shared::theme::WordsCome;
+
 /// How something is pointed out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum How {
@@ -34,6 +36,8 @@ pub struct Look {
     pub radius: f32,
     pub size: f32,
     pub brand: String,
+    /// How the bubble's words come in (Settings → Theme → Motion).
+    pub words: WordsCome,
 }
 
 /// The conversation (Talk) as the page tells it: what it's doing, in its own words, and whether it's muted.

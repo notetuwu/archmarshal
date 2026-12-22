@@ -19,19 +19,23 @@ already decided; what isn't decided is said too, so it's asked before it's built
   in the wrong spot"), tell the chat or conversation mode where it really is (an address, a landmark, "next to the
   station") and it's moved there, with the ways to and from it worked out again.
 
+- **Local models work for any kind of project** (after the limit resets): they shouldn't copy Archmarshal's look and habits
+  into everything they make, a voxel game for example. Belongs with the Qwen finding under the bugs below.
+
 ## Bugs to fix (noted 2026-12-21)
 
-- [ ] **Chat scrolling jumps** (seen in a Quartermaster chat with its to-do bullet list working): scrolling up lands at the
+- [x] **Chat scrolling jumps** (seen in a Quartermaster chat with its to-do bullet list working): scrolling up lands at the
   bottom, scrolling up again lands at the top and sticks there, then up again jumps to the bottom. The scroll position
   must stay where the person puts it.
 - [ ] **Sending with voice dictation on doesn't stop it**: with text in the input and dictation running, send sends the
   typed and dictated text but the dictation keeps listening. Sending should stop it.
 - [ ] **Dictation stops silently**: during a long dictation it ended by itself with no sign (no sound, no notice), so the
   person kept talking to nothing. It should say so (and ideally restart or offer to).
-- [ ] **One-pixel gap under the folder tree** at the top of the project view is still there.
-- [ ] **Add-terminal menu**: only three shells are offered; add more (WSL, at least, and any others found on the machine).
-- [ ] **Add-terminal popup has no blur** (--glass frosting): check every popup/menu/dialog for it, not just this one.
-- [ ] **Helpers don't show correctly**: the Quartermaster chat was told to use helpers and started one, but the view
+  (2026-12-22: written and type-checked, not tried with a microphone yet. The same for the line above.)
+- [x] **One-pixel gap under the folder tree** at the top of the project view is still there.
+- [x] **Add-terminal menu**: only three shells are offered; add more (WSL, at least, and any others found on the machine).
+- [x] **Add-terminal popup has no blur** (--glass frosting): check every popup/menu/dialog for it, not just this one.
+- [x] **Helpers don't show correctly**: the Quartermaster chat was told to use helpers and started one, but the view
   doesn't show it working; the helper was marked done at once, and it looks as if the top chat itself is doing the
   work. Check that a helper's start, progress and finish show in the chat, that it really runs on its own, and that
   "done" means done.
@@ -40,8 +44,20 @@ already decided; what isn't decided is said too, so it's asked before it's built
   `src/loop/`, `server/src/loops/`, `src/ChatView/startLoop.ts`); how it handles the chat's existing history and folder
   (the separate copy) isn't decided, so ask before building.
 - [ ] **Mobile version**: look it over for the same problems.
+  (2026-12-22: the drawer and a chat looked at, a row with a status dot was out of line and is fixed. Mail, Settings
+  and the projects are still to look at.)
 - [ ] **Qwen's performance in the Quartermaster app** is bad: investigate (see "Testing local-model quality" notes: capture
   the real request through a proxy first).
+  (2026-12-22: it read all of `docs/ui.md`, 160,000 characters or about 40,000 tokens, 12 times in one chat, helpers
+  included. And the prompt knows "a fix: few steps" and "something new", nothing for reworking the look of an app that
+  is there. To do: a short guide for apps, a prompt for reworking, then compare runs.)
+- [x] not sure how the context limit for claude code is determined but it sometimes resets without summarising anything.
+      also seems lower than 1M
+  (Claude Code 2.1.354 sums up at about 367,000 tokens on its own; its `autoCompactWindow` setting raises that. The chat
+  now says when it happened.)
+- [ ] sometimes the conversation mode speechbubble pops up even when im not in conversation mode (2026-12-22: written, to be tried)
+- [x] sometimes local chats just stop. guessing they get stopped or something but they just stop with no notice, dont continue after the stop or whatever
+- [x] **Idle board** in the office, for chats not opened for three days while three others were started since.
 
 ## Known rough edges
 

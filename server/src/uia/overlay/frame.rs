@@ -88,7 +88,7 @@ pub fn tick(st: &mut State) {
         show(st.island);
     }
     let more;
-    (st.typed, more) = st.typing.next(&plain(&sc.text));
+    (st.typed, st.fresh, more) = st.typing.step(&plain(&sc.text), sc.look.words, Instant::now());
     if st.bubble_fade.now == 0.0 || st.dragging {
         return;
     }
@@ -121,7 +121,7 @@ fn put(st: &mut State, sc: &Scene, (screen, s): (RECT, f32), above: i32, changin
     } else {
         (screen.bottom - screen.top) as f32 * 0.45
     };
-    let Some(b) = draw::bubble(&sc.look, &sc.head, &st.typed, st.up, st.size, most, s) else { return };
+    let Some(b) = draw::bubble(&sc.look, &sc.head, (&st.typed, &st.fresh), st.up, st.size, most, s) else { return };
     st.size_changing = b.now != b.size;
     st.size = Some(b.now);
     let full = plain(&sc.text);
@@ -129,7 +129,7 @@ fn put(st: &mut State, sc: &Scene, (screen, s): (RECT, f32), above: i32, changin
     let whole = if marks.is_empty() || st.typed.len() == full.len() {
         None
     } else {
-        draw::bubble(&sc.look, &sc.head, &full, st.up, None, most, s)
+        draw::bubble(&sc.look, &sc.head, (&full, &[]), st.up, None, most, s)
     };
     let (w, h) = whole.map_or(b.size, |f| f.size);
     let to = st.moved.unwrap_or_else(|| {
@@ -147,7 +147,7 @@ fn put(st: &mut State, sc: &Scene, (screen, s): (RECT, f32), above: i32, changin
     st.bubble_glided = glide(&mut st.bubble_at, to);
     let (x, y) = st.bubble_at.map_or(to, |p| (p.0 as i32, p.1 as i32));
     let rise = ((1.0 - st.bubble_fade.now) * 12.0 * s) as i32;
-    let shadow = (draw::SHADOW * s).round() as i32;
+    let shadow = (super::surface::SHADOW * s).round() as i32;
     (st.x, st.room) = (b.x, b.room);
     let alpha = st.bubble_fade.alpha();
     b.canvas.show(st.bubble, x - shadow, y - shadow + rise, alpha);

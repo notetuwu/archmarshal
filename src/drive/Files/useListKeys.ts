@@ -22,7 +22,7 @@ export function useListKeys(
   useEffect(() => {
     if (!active) return;
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest?.("input, textarea, dialog, .dv-ctx, [contenteditable]") || menuOpen)
+      if ((e.target as HTMLElement).closest?.("input, textarea, dialog, .ctx-box, [contenteditable]") || menuOpen)
         return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
         e.preventDefault();

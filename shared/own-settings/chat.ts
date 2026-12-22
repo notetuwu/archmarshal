@@ -12,7 +12,7 @@ export const CHAT: SettingDef[] = [
     path: "ai.defaultModel",
     kind: "model",
     risk: "changes Archmarshal",
-    about: "The model a new chat starts with (none: the first that can use tools).",
+    about: "The model a new chat starts with (none: the one used last).",
   },
   {
     id: "chat.helpers",

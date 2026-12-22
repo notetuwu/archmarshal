@@ -1,4 +1,5 @@
 // The ready-made themes, and the default one.
+import { DEFAULT_LAYOUT } from "./layout";
 import { DEFAULT_WALLPAPER, type FontKey, type Theme } from "./types";
 const base = {
   font: "inter" as FontKey,
@@ -9,11 +10,11 @@ const base = {
   tagline: "Your apps, under one command.",
 };
 
-/** The first two are the trip planner's own dark and light colours. A preset carries no wallpaper of its own: the
+/** The first two are the trip planner's own dark and light colours. A preset carries no wallpaper or layout of its own: the
  *  picture behind the portal is the person's, and stays when the preset changes. */
 export const PRESETS: Record<
   string,
-  { name: string; theme: Omit<Theme, "brand" | "tagline" | "preset" | "wallpaper"> }
+  { name: string; theme: Omit<Theme, "brand" | "tagline" | "preset" | "wallpaper" | "layout"> }
 > = {
   "planner-dark": {
     name: "Planner dark",
@@ -177,4 +178,5 @@ export const DEFAULT_THEME: Theme = {
   brand: base.brand,
   tagline: base.tagline,
   wallpaper: DEFAULT_WALLPAPER,
+  layout: DEFAULT_LAYOUT,
 };

@@ -1,4 +1,6 @@
 // The shape of a theme (colours, fonts, the picture behind) and the words for its parts.
+import type { Layout } from "./layout";
+
 export interface ThemeColors {
   bg: string;
   sidebar: string;
@@ -55,6 +57,8 @@ export interface Theme {
   tagline: string;
   /** The picture behind the portal (Settings → Theme). */
   wallpaper: Wallpaper;
+  /** How the window is laid out and how things move in it (Settings → Theme → Layout). */
+  layout: Layout;
 }
 
 export const FONTS = {

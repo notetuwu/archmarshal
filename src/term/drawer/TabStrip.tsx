@@ -67,8 +67,8 @@ export function TabStrip({ d, setTabMenu }: { d: Tabs; setTabMenu: (m: TabMenuAt
             onContextMenu={(e) => {
               e.preventDefault();
               setTabMenu({
-                x: Math.min(e.clientX, window.innerWidth - 230),
-                y: Math.min(e.clientY, window.innerHeight - 290),
+                x: e.clientX,
+                y: e.clientY,
                 id: t.id,
               });
             }}

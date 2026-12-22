@@ -38,6 +38,17 @@ pub fn data_folder(home: &Path) -> PathBuf {
     share.unwrap_or_else(|| user.join(".local").join("share")).join("archmarshal")
 }
 
+/// The person started this one: the running copy may bring its window to the front in its stead.
+fn may_come_forward(pid: u32) {
+    #[cfg(windows)]
+    // SAFETY: only gives away this program's own right.
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid);
+    }
+    #[cfg(not(windows))]
+    let _ = pid;
+}
+
 /// A copy already running on this data folder was asked to open its window: whether it did (None: none answered).
 fn asked_running(data: &Path) -> Option<bool> {
     let Some(r) = std::fs::read(data.join("running.json"))
@@ -51,6 +62,7 @@ fn asked_running(data: &Path) -> Option<bool> {
     if pid == 0 || pid == std::process::id() || port == 0 || !crate::base::proc::alive(pid) {
         return None;
     }
+    may_come_forward(pid);
     window_opened(port).ok()
 }
 /// POST /api/desktop/window to that copy, within 5 seconds (before the runtime is there: a plain request).

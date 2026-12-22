@@ -44,7 +44,7 @@
     },
     "apps": {
       "name": "Apps",
-      "about": "Apps the chat can use, and what each can access."
+      "about": "Your apps, what each can access, and new ones."
     },
     "skills": {
       "name": "Skills",
@@ -93,9 +93,21 @@
     "maps": {
       "name": "Map data",
       "about": "The whole planet's map on your own drive, for the trip planner and the map app."
+    },
+    "parts": {
+      "name": "Features",
+      "about": "Use AI or not, and what the side bar shows."
     }
   },
   "index": {
+    "startupLoad": {
+      "title": "Load at startup",
+      "words": "local model start automatically autostart boot strata basalt last"
+    },
+    "claudeContext": {
+      "title": "Claude context size",
+      "words": "claude code limit context tokens compact summarize 200k 400k 1M million window"
+    },
     "ollama": {
       "title": "Ollama",
       "words": "install models download library recommended graphics card start automatically address"
@@ -279,6 +291,22 @@
     "basalt": {
       "title": "Basalt",
       "words": "basalt engine model pack run stop context ram folder start automatically"
+    },
+    "layout": {
+      "title": "Layout",
+      "words": "side bar sidebar project own chat code open tabs icons frosted glass blur strength top bar title window menus switch design look"
+    },
+    "motion": {
+      "title": "Motion",
+      "words": "animation words fade rise smooth typing caret cursor glide streaming"
+    },
+    "useAi": {
+      "title": "Use AI",
+      "words": "ai off without models chats projects disable hide artificial intelligence features only apps"
+    },
+    "sideParts": {
+      "title": "What the side bar shows",
+      "words": "side bar sidebar left bar parts hide show chats projects terminals apps search games features"
     }
   },
   "find": {
@@ -305,6 +333,20 @@
   "local": {
     "lead": "Models that run on this computer. Running servers are found automatically.",
     "customAddress": "Custom address",
+    "engines": "Settings for each engine",
+    "models": {
+      "title": "Models",
+      "isLoaded": "Loaded",
+      "load": "Load",
+      "unload": "Unload"
+    },
+    "startup": {
+      "name": "Load at startup",
+      "none": "Nothing",
+      "noneHint": "A model loads when a chat first needs it.",
+      "modelHint": "{{model}} loads when Archmarshal starts and uses graphics memory.",
+      "lastHint": "The last model used loads when Archmarshal starts."
+    },
     "ollama": {
       "about": "Install Ollama and manage its models.",
       "autoStart": "Start Ollama automatically",
@@ -312,9 +354,6 @@
     },
     "strata": {
       "about": "Runs Qwen4, one model at a time.",
-      "autoStart": "Start the last model automatically",
-      "autoStartHint": "Uses graphics memory until you stop it.",
-      "autoStartModelHint": "{{model}} uses graphics memory until you stop it.",
       "context": "Context",
       "contextTip": "How much text the model works with at once. More uses more memory. Any size can be typed.",
       "or": "or",
@@ -393,25 +432,46 @@
       "folderHint": "The unpacked Basalt release, with bin and docs in it",
       "packsPath": "Model pack or folder",
       "packsHint": "A .basalt file, or a folder of them",
-      "autoStart": "Start the last model automatically",
-      "autoStartHint": "When Archmarshal starts and no local model is loaded. If Strata is set to start too, Strata goes first.",
       "context": "Context",
-      "contextTip": "How much it can read and write at once. Used when Basalt is next started.",
+      "contextTip": "How much it can read and write at once. A full 512k takes about 3 GB of graphics memory for it, 1M about 6 GB. Used when Basalt is next started.",
       "ram": "RAM cap",
       "ramTip": "The most RAM the model may take, so your other programs keep working. Used when Basalt is next started.",
       "ramAuto": "No cap",
       "check": "Check setup",
       "checking": "Checking…",
       "advanced": "Advanced",
-      "address": "Basalt address"
+      "address": "Basalt address",
+      "images": "Images",
+      "imagesTip": "Lets the model see pictures. Holds about 3 GB more in RAM; a picture borrows some graphics memory while it's read. Turn off for a pack without vision. Used when Basalt is next started.",
+      "thinkingTip": "How much it thinks before each answer. This model always thinks first, so there is no Off.",
+      "limit": "Thinking limit",
+      "limitTip": "The most tokens one answer's thinking may take before it has to answer. Used when Basalt is next started.",
+      "noLimit": "No limit"
     }
+  },
+  "defaultModel": {
+    "name": "Default model",
+    "last": "The one I used last",
+    "hint": "New chats start with this model. A project can have its own.",
+    "lastHint": "New chats start with the model you picked last.",
+    "gone": "Not available right now. New chats use the model you picked last.",
+    "aria": "Default model: {{model}}",
+    "tip": "Pick the model new chats start with"
   },
   "cloud": {
     "plan": "Your Claude plan",
     "planFound": "Uses Claude Code on this computer. Counts against your Claude plan.",
     "planMissing": "Claude Code isn't installed. Install it, run claude once to sign in, then check again.",
+    "window": {
+      "name": "Context limit",
+      "auto": "Automatic",
+      "hint": "Claude summarizes a code chat when it gets this long. A higher limit uses more of your plan."
+    },
     "keys": {
-      "title": "API keys",
+      "connected": "Connected with a key",
+      "add": "Add a provider",
+      "connect": "Connect",
+      "change": "Change key",
       "get": "Get a key",
       "gemini": "Free key with daily limits, or pay per use.",
       "anthropic": "Claude models. Pay per use.",
@@ -441,8 +501,6 @@
   },
   "chat": {
     "lead": "Also used by apps opened in {{brand}}.",
-    "defaultModel": "Default model",
-    "firstWithTools": "First model that can use tools",
     "helpers": "Parallel helpers for local models",
     "helpersTip": "Needs a server set up for parallel requests.",
     "isDefault": "{{value}} (default)",
@@ -748,6 +806,14 @@
       "startHint": "Runs <code>{{command}}</code> in the background.",
       "addName": "Add {{name}}",
       "own": "To write your own, see <code>docs/apps.md</code> and <code>examples/hello-app</code>."
+    },
+    "drive": {
+      "title": "From a drive",
+      "lead": "Apps in your drives, also in folders others share with you. New versions there show up as an update.",
+      "none": "No apps in your drives. Add a folder somebody shares with you in Drive.",
+      "look": "Look again",
+      "confirm": "Install {{name}} {{version}}?",
+      "confirmText": "It comes from the drive “{{drive}}” and runs as a program on this computer, with access to your files. Only install apps from people you trust."
     }
   },
   "accounts": {
@@ -1198,7 +1264,46 @@
       "quiet": "Quiet",
       "field": "Text field"
     },
-    "reset": "Reset to default"
+    "reset": "Reset to default",
+    "layout": {
+      "title": "Layout",
+      "side": "Side bar in a project",
+      "fixed": "Always the same",
+      "project": "The project's own",
+      "fixedHint": "The left bar never changes. A project's files and chats are beside it.",
+      "projectHint": "In a project the left bar shows that project's chats, files and tools. An arrow leads back.",
+      "chatSide": "Chat beside the code",
+      "left": "Left",
+      "right": "Right",
+      "opens": "Open projects with",
+      "chat": "Chat",
+      "both": "Chat and code",
+      "code": "Code",
+      "last": "As I left it",
+      "tabs": "Tabs",
+      "tabsNamed": "Main ones, with a name",
+      "tabsAll": "All, as icons",
+      "look": "Look",
+      "quiet": "Quiet",
+      "colour": "Colourful",
+      "chatTabs": "Show open chats as tabs above the chat too",
+      "frost": "Frosted background",
+      "frostNone": "Needs a background picture.",
+      "frostOff": "Off",
+      "topBar": "Own top bar",
+      "topBarHint": "Windows app only, from its next start."
+    },
+    "motion": {
+      "title": "Motion",
+      "words": "Answers appear",
+      "fade": "Words fade in",
+      "rise": "Words rise",
+      "plain": "At once",
+      "caret": "Smooth text cursor",
+      "reduced": "Your system asks for less motion, so nothing moves.",
+      "sample": "This is how an answer comes in while it is being written.",
+      "play": "Play"
+    }
   },
   "limits": {
     "resets": "Resets {{when}}",
@@ -1557,5 +1662,13 @@
     "retry": "Tries again at {{at}}",
     "left": "{{time}} left",
     "stopTip": "Stop (what's here is thrown away)"
+  },
+  "parts": {
+    "ai": "AI",
+    "useAi": "Use AI",
+    "aiOnAbout": "Off: chats, projects, models and voice disappear from {{brand}}, and no model starts. Your apps, Drive and Mail stay. Nothing is deleted.",
+    "aiOffAbout": "Chats, projects, models and voice are hidden, and no model starts. Turn it on to have them back as they were.",
+    "side": "The side bar shows",
+    "sideAbout": "What's hidden still works: Ctrl+P finds it."
   }
 }

@@ -5,6 +5,7 @@ import { useContext, useState } from "react";
 import type { AppInfo, SettingsView, StartSettings } from "../../../shared/types";
 import { useTranslation } from "react-i18next";
 import { put } from "../../api";
+import { aiOn } from "../../side";
 import { Projects } from "../../projects/runs";
 import "../../code/css/inlineai.css";
 import { StartPick as Pick } from "./StartPick";
@@ -66,7 +67,7 @@ export function StartSetting({
       <div className="row">
         <span>{t("start.label", { brand })}</span>
         <div className="seg">
-          {SHOW.map(([v, label]) => (
+          {SHOW.filter(([v]) => aiOn() || v === "last" || v === "app").map(([v, label]) => (
             <button key={v} type="button" className={now.show === v ? "on" : ""} onClick={() => show(v)}>
               {t(label)}
             </button>

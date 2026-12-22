@@ -10,17 +10,22 @@ fn set(env: &mut Env, pairs: &[(&str, &str)]) {
     }
 }
 
+/// A thinking level as the harness names it.
+fn level(e: StrataEffort) -> &'static str {
+    match e {
+        StrataEffort::Xhigh => "max",
+        StrataEffort::Off => "low",
+        e => e.as_str(),
+    }
+}
+
 /// `names`: the harness's names for its small and big models, all the one model; `key`: the server's, if it has one.
 pub fn point(env: &mut Env, how: Option<How>, found: &Found, ai: &AiSettings, names: &[(&str, &str)], key: &str) {
     if how == Some(How::Strata) {
         set(env, names);
         // (It names a level in every request, "high" unless told otherwise, and that wins over the one Strata was
         // started with.)
-        let effort = match ai.code_effort {
-            StrataEffort::Xhigh => "max",
-            StrataEffort::Off => "low",
-            e => e.as_str(),
-        };
+        let effort = level(ai.code_effort);
         let ctx = ai.strata_ctx.to_string();
         let room = answer_room(ai.strata_ctx).to_string();
         let at = [
@@ -42,6 +47,7 @@ pub fn point(env: &mut Env, how: Option<How>, found: &Found, ai: &AiSettings, na
             ("ANTHROPIC_AUTH_TOKEN", "basalt-local"),
             ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", ctx.as_str()),
             ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", room.as_str()),
+            ("CLAUDE_CODE_EFFORT_LEVEL", level(ai.basalt_code_effort)),
         ];
         set(env, &at);
     }

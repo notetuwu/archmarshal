@@ -10,7 +10,7 @@ use crate::own::tools::*;
 use crate::own::{ChatAllow, Kind, OwnContext};
 use crate::refuse;
 use crate::shared::term::TermKind;
-use crate::term::{term_open, term_output, term_sessions};
+use crate::term::{apart, term_open, term_output, term_sessions};
 
 pub fn run_tool() -> OwnTool {
     OwnTool {
@@ -71,7 +71,9 @@ async fn run_run(a: Args, ctx: OwnContext) -> Res<Answer> {
         // One that deletes something is always asked.
         let free = if deletes(&command) {
             None
-        } else if reads_only(&command, shell_of(&s), if ssh { "" } else { &s.folder }) {
+        } else if !apart(s.shell.as_deref().unwrap_or(""))
+            && reads_only(&command, shell_of(&s), if ssh { "" } else { &s.folder })
+        {
             Some(ChatAllow::Edits)
         } else {
             Some(ChatAllow::All)
@@ -100,6 +102,12 @@ async fn run_run(a: Args, ctx: OwnContext) -> Res<Answer> {
     }
     let folder = folder_or(a.get("folder"), &ctx.chat_id)?;
     let sh = shell_pick(a.get("shell"))?;
+    if apart(&sh.id) {
+        refuse!(
+            "Commands of your own don't run in {}. Leave shell out, or ask the user to open a terminal of it and say to work in that one (terminal).",
+            sh.label
+        );
+    }
     let kind: Shell = kind_of(&sh.id);
     let (command, why) = judged(a.get("command"), kind, &folder)?;
     // (One that deletes something is always asked, in Bypass too.)

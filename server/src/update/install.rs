@@ -67,6 +67,7 @@ pub async fn install(i: UpdateInfo) -> Res {
         let mut args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
         args.push(format!("/LOG={}", files::text(&log)));
         launch(&files::text(&setup), &args)?;
+        crate::desktop::close_for_installer();
         crate::desktop::stop_server().await;
         crate::desktop::exit(0);
     }

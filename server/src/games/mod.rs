@@ -20,6 +20,8 @@ mod look;
 mod mode;
 #[cfg(windows)]
 mod registry;
+#[cfg(windows)]
+pub use registry::{reg_children, reg_text};
 #[cfg(test)]
 mod tests;
 #[cfg(windows)]

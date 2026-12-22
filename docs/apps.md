@@ -242,6 +242,44 @@ Under **Settings → Apps**, "Look for apps running on this computer" asks every
 
 An app on this computer can also say how it was started, with `"launch": { "cwd": "<folder>", "command": "<command line>" }` in its manifest. The portal offers that to the person as the way to start the app; once they save it, the portal runs the command in that folder when the app isn't running (the Start button, and when the portal starts, if they chose so): in the background, with no window, and with what it prints kept in the portal's `data/logs`. The command must bring the app up at the same address. Leave `launch` out if a plain command wouldn't do that (a port or data folder given by the environment).
 
+## An app in a drive
+
+An app that isn't public can be handed to somebody in a shared folder. They add the folder to their own Archmarshal's Drive (Drive → Add a drive → Shared with you) with the link the owner copies (right-click the folder → "Copy link for apps…"); Archmarshal then finds the apps in it, installs one when the person says so (Settings → Apps → Add app, or the first start), and shows **Update** beside it when the folder holds a newer version. The code is in [`server/src/apps/drive_apps/`](../server/src/apps/drive_apps/).
+
+Each app is a folder with two files, at the top of the drive or in a folder right below it:
+
+```
+Grace Health/
+  archmarshal-app.json
+  Grace-Health-0.5.0.zip
+```
+
+```json
+{
+  "id": "grace_health",
+  "name": "Grace Health",
+  "version": "0.5.0",
+  "description": "Glucose, blood tests, calendar and supplies.",
+  "icon": "heart",
+  "url": "http://127.0.0.1:5320",
+  "start": "\"Grace Health.exe\" --background",
+  "file": "Grace-Health-0.5.0.zip",
+  "size": 33745338,
+  "sha256": "<of the zip>"
+}
+```
+
+- **`id`** and **`version`** are what the app's manifest answers once it runs; if it says something else, the install is taken back. The version is one to three numbers (`1.4.2`).
+- **`url`**: where it answers on this computer. Always the same one.
+- **`start`**: a program in the zip, and what it's given. No other command, and none of `& | < > ^ % $ ;`. It must not open a window.
+- **`file`**, **`size`**, **`sha256`**: the zip beside this file. One that doesn't match isn't unpacked. Put the zip into the folder first and this file last, so nobody is offered a version that's half uploaded.
+
+What to know when building one:
+
+- The zip is unpacked into a folder of that version, and the folder is **deleted by the next update**. Keep the person's data elsewhere (`%APPDATA%\<Name>`).
+- For an update every program running out of the app's folder is ended, with what it started, then the new version starts. If that one doesn't start, the old one is put back.
+- Windows only runs what's built for it: nothing is compiled or installed beside it, so put everything the app needs into the zip.
+
 ## Things worth doing
 
 - **Keep working on your own.** The portal is a way in, not a requirement. Everything above is additive.

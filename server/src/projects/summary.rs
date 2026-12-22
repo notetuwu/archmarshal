@@ -34,6 +34,7 @@ pub fn summary(p: &Project, runs: &Runs) -> ProjectSummary {
             Some(ProjectChat {
                 id: id.clone(),
                 title: c.title.clone(),
+                created_at: c.created_at,
                 updated_at: c.updated_at,
                 model: run.model.clone().or_else(|| c.model.clone()).filter(|m| !m.is_empty()),
                 place: c.place.clone().unwrap_or_else(|| ChatPlace {
@@ -54,6 +55,8 @@ pub fn summary(p: &Project, runs: &Runs) -> ProjectSummary {
         name: p.name.clone(),
         folder: p.folder.clone(),
         updated_at: p.updated_at,
+        icon: p.icon.clone(),
+        color: p.color.clone(),
         folders: p.folders.clone().filter(|f| !f.is_empty()),
         chats,
     }

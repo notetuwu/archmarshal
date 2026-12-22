@@ -4,6 +4,7 @@ import { useEffect, type MutableRefObject } from "react";
 import type { ProjectSummary } from "../../shared/projects";
 import type { AppInfo, ChatSummary } from "../../shared/types";
 import { setFrontApp, setOverlays, setWhere } from "../appViews";
+import { reached } from "../backForward";
 import { isTest, keepPlace, type Opening } from "../start";
 import type { View } from "./types";
 
@@ -58,6 +59,10 @@ export function usePlace({
   useEffect(() => {
     setOverlays({ terminal: termOpen });
   }, [termOpen]);
+  // (A project's page says itself which of its tabs is in front: projects/ProjectView/usePage.ts.)
+  useEffect(() => {
+    if (begun.current && !waiting && view.kind !== "project") reached({ view });
+  }, [view, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!begun.current || waiting) return;
     const title =

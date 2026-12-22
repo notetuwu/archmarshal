@@ -6,6 +6,7 @@ import type { SavedTerm, TermInfo } from "../../shared/term";
 import { askConfirm } from "../Ask";
 import { api } from "../api";
 import type { Tab } from "../term/Term";
+import { setPanel, togglePanel, usePanel } from "../term/panel";
 import type { View } from "./types";
 
 export function useTerminals(view: View, chatId: string | null, projectFolder: string) {
@@ -13,34 +14,20 @@ export function useTerminals(view: View, chatId: string | null, projectFolder: s
   // The terminal drawer at the bottom of the page (server/term/ keeps the sessions): whether it's open (remembered),
   // what the sidebar asked to bring to the front, the terminals kept in the sidebar, the sessions running (their dots),
   // and the dialog for keeping one.
-  const [termOpen, setTermOpen] = useState(() => localStorage.getItem("term-open") === "1");
+  const termOpen = usePanel().open;
   const [termFocus, setTermFocus] = useState<{ id: string; n: number } | null>(null);
   const [termSaved, setTermSaved] = useState<SavedTerm[]>([]);
   const [termSessions, setTermSessions] = useState<TermInfo[]>([]);
   /** Which saved terminals keep a password (their ids — never the passwords). */
   const [termSecrets, setTermSecrets] = useState<string[]>([]);
   const [savedDlg, setSavedDlg] = useState<{ entry?: SavedTerm; tab?: Tab } | null>(null);
-  const toggleTerm = useCallback(
-    () =>
-      setTermOpen((o) => {
-        localStorage.setItem("term-open", o ? "0" : "1");
-        return !o;
-      }),
-    [],
-  );
-  const foldTerm = () => {
-    setTermOpen(false);
-    localStorage.setItem("term-open", "0");
-  };
-  /** The drawer opens (and stays open on the next start). */
-  const showTerm = () => {
-    setTermOpen(true);
-    localStorage.setItem("term-open", "1");
-  };
+  const toggleTerm = useCallback(() => void togglePanel("terminal"), []);
+  /** The drawer opens at the terminals (and stays open on the next start). */
+  const showTerm = () => setPanel({ open: true, tab: "terminal" });
   /** A saved terminal from the sidebar: its session brought to the front, or started, in the drawer. */
   const openSavedTerm = (t: SavedTerm) => {
     setTermFocus((was) => ({ id: t.id, n: (was?.n || 0) + 1 }));
-    if (!termOpen) showTerm();
+    showTerm();
   };
   const removeSavedTerm = async (s: SavedTerm) => {
     if (
@@ -98,7 +85,6 @@ export function useTerminals(view: View, chatId: string | null, projectFolder: s
   return {
     termOpen,
     toggleTerm,
-    foldTerm,
     showTerm,
     openSavedTerm,
     removeSavedTerm,

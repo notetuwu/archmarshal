@@ -1,4 +1,5 @@
 // The shape of a theme (colours, fonts, the picture behind) and the words for its parts.
+use super::layout::Layout;
 use crate::shared::protocol::Scheme;
 use serde::{Deserialize, Serialize};
 
@@ -134,6 +135,8 @@ pub struct Theme {
     pub tagline: String,
     /// The picture behind the portal (Settings → Theme).
     pub wallpaper: Wallpaper,
+    /// How the window is laid out and how things move in it (Settings → Theme → Layout).
+    pub layout: Layout,
 }
 
 /// The words Settings has for each colour.

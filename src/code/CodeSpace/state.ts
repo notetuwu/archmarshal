@@ -52,8 +52,8 @@ export function useCodeState(p: CodeSpaceProps) {
     diffSeen = useRef(new Set<string>());
   const timers = useRef(new Map<string, number>()),
     noteN = useRef(0);
-  const now = useRef({ folder, space, tabs, docs, follow, paused, busy, activity });
-  now.current = { folder, space, tabs, docs, follow, paused, busy, activity };
+  const now = useRef({ folder, space, tabs, docs, follow, paused, busy, activity, inside: p.inside });
+  now.current = { folder, space, tabs, docs, follow, paused, busy, activity, inside: p.inside };
   /** A number that changes a moment after files of the folder changed (a page's preview is loaded again). */
   const [siteN, setSiteN] = useState(0);
   const say = useCallback((text: string, ok?: boolean) => {
@@ -75,7 +75,8 @@ export function useCodeState(p: CodeSpaceProps) {
   });
   /** A number that changes when what a language server shows in the status bar does. */
   const [lspN, setLspN] = useState(0);
-  const editing = tabs.length > 0;
+  /** Whether the editor shows: with files open, or as the project's page says. */
+  const editing = p.inside ? p.inside.shows !== "chat" : tabs.length > 0;
   return {
     ...p,
     t,

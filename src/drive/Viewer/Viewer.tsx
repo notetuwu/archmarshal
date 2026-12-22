@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileUrl, q, send } from "../api";
 import { useDrive } from "../context";
-import { GUEST } from "../guest";
 import { MarkdownText } from "./MarkdownText";
 import type { ViewItem } from "./types";
 import { useViewerText } from "./useViewerText";
@@ -31,7 +30,7 @@ export function Viewer({
   onSaved: () => void;
 }) {
   const { t } = useTranslation("drive");
-  const { toast, active } = useDrive();
+  const { toast, active, theirs } = useDrive();
   const [at, setAt] = useState(index);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -88,7 +87,7 @@ export function Viewer({
       at={at}
       count={items.length}
       editing={editing}
-      canEdit={item.kind === "text" && !GUEST && text !== null && !bad}
+      canEdit={item.kind === "text" && !theirs && text !== null && !bad}
       beside={beside}
       onStep={step}
       onEdit={() => {

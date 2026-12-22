@@ -18,7 +18,7 @@
 /* The frame: sidebar and the page next to it; under the page, the terminal drawer (its own section below). */
 .shell {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: var(--side-w, 240px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
 }
@@ -165,6 +165,25 @@
 .side-fill {
   flex: 1;
 }
+/* Settings and the like at the bottom (SideFoot.tsx): in a browser a row of icons, their names in the tooltips. */
+.side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+.shell:not(.narrow) .side-foot.icons {
+  flex-direction: row;
+  gap: 4px;
+  padding-top: 6px;
+}
+.shell:not(.narrow) .side-foot.icons .nav {
+  flex: 1;
+  justify-content: center;
+}
+.shell:not(.narrow) .side-foot.icons .grow {
+  display: none;
+}
 .nav .count {
   font-size: 0.78em;
   font-weight: 700;
@@ -235,7 +254,7 @@
   position: relative;
   transition: padding-top 0.25s ease;
 }
-/* What the apps are busy with: a ring where an app's dot is, and the island at the top of the page. */
+/* What the apps are busy with: a ring where an app's dot is (the island at the top: ChatIsland/island.css). */
 .act-ring {
   display: inline-grid;
   place-items: center;
@@ -284,331 +303,6 @@
   border-radius: 50%;
   background: var(--sidebar);
 }
-.page.island-on {
-  padding-top: 38px;
-}
-.islands {
-  position: absolute;
-  top: 6px;
-  left: 0;
-  right: 0;
-  margin: 0 auto;
-  width: max-content;
-  max-width: calc(100% - 32px);
-  z-index: 30;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 8px;
-}
-.island {
-  display: grid;
-  min-width: 220px;
-  max-width: min(460px, calc(100% - 32px));
-  padding: 3px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 35%, #000);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  animation: island-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
-  transition:
-    border-radius 0.2s,
-    padding 0.2s;
-}
-.island.wide {
-  border-radius: 18px;
-  padding: 5px;
-  gap: 2px;
-}
-:root[data-scheme="light"] .island {
-  background: var(--panel);
-  box-shadow: var(--shadow-pop);
-}
-.island.done {
-  border-color: color-mix(in srgb, var(--ok) 50%, var(--line-strong));
-}
-.island.error {
-  border-color: color-mix(in srgb, var(--warn) 50%, var(--line-strong));
-}
-@keyframes island-in {
-  from {
-    opacity: 0;
-    scale: 0.6 0.8;
-  }
-}
-.island button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  border-radius: 999px;
-}
-.island-main {
-  height: 28px;
-  padding: 0 8px 0 3px;
-}
-.island-row {
-  padding: 5px 8px 5px 3px;
-  border-radius: 12px !important;
-}
-.island button:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
-.island-icon {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.island-icon .lucide {
-  width: 13px;
-  height: 13px;
-}
-.island-text {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  line-height: 1.25;
-}
-.island-text b,
-.island-text small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.island-text b {
-  font-size: 0.86em;
-  font-weight: 600;
-}
-.island-text small {
-  font-size: 0.78em;
-  color: var(--muted);
-}
-.island-pct {
-  font-size: 0.8em;
-  font-weight: 700;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.island.done .island-pct {
-  color: var(--ok);
-}
-.island.error .island-pct {
-  color: var(--warn);
-}
-.island-more {
-  font-size: 0.76em;
-  font-weight: 700;
-  color: var(--muted);
-  padding: 0 2px;
-}
-/* The chats' island (ChatIsland.tsx): which chat out of sight finished, needs you or failed; over the page, not
-   pushing it down. Several: the newest, and a count that opens a menu of all. */
-.ci-wrap {
-  position: relative;
-  min-width: 0;
-  max-width: 100%;
-}
-.chat-island {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  max-width: 460px;
-  animation: ci-in 0.22s ease-out;
-}
-.chat-island.leaving {
-  animation: ci-out 0.2s ease-in forwards;
-  pointer-events: none;
-}
-@keyframes ci-in {
-  from {
-    opacity: 0;
-    translate: 0 -6px;
-    scale: 0.96;
-  }
-}
-@keyframes ci-out {
-  to {
-    opacity: 0;
-    translate: 0 -6px;
-    scale: 0.96;
-  }
-}
-.chat-island .island-main {
-  flex: 1;
-  min-height: 28px;
-  height: auto;
-  padding: 2px 8px 2px 3px;
-}
-.chat-island .island-text small {
-  font-size: 0.74em;
-}
-.chat-island.ask {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
-}
-.chat-island.done .island-icon {
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-.chat-island.error .island-icon {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
-  color: var(--warn);
-}
-.chat-island .ci-more {
-  flex: none;
-  gap: 2px;
-  height: 24px;
-  padding: 0 6px;
-  font-size: 0.76em;
-  font-weight: 700;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.chat-island .ci-more .lucide {
-  width: 12px;
-  height: 12px;
-}
-.chat-island .ci-more.on {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
-.chat-island .ci-x {
-  flex: none;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: var(--muted);
-}
-.chat-island .ci-x:hover {
-  color: var(--ink);
-}
-.chat-island .ci-x .lucide {
-  width: 13px;
-  height: 13px;
-}
-.ci-menu {
-  left: 50%;
-  translate: -50% 0;
-  width: 340px;
-}
-.ci-item .grow b {
-  font-weight: 600;
-}
-.ci-item .grow small {
-  margin-left: 8px;
-  color: var(--muted);
-  font-size: 0.86em;
-}
-.ci-item > .lucide {
-  width: 15px;
-  height: 15px;
-  flex: none;
-  color: var(--accent);
-}
-.ci-item.done > .lucide {
-  color: var(--ok);
-}
-.ci-item.error > .lucide {
-  color: var(--warn);
-}
-.ci-said {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-/* The conversation's island (ChatIsland.tsx, TalkIsland): conversation mode while its chat is out of sight. The other
-   chats' notices are counted on it (.ci-more with the newest's icon). */
-.chat-island.talk-island {
-  max-width: 520px;
-}
-.talk-island .island-icon .cp-voice-meter {
-  height: 14px;
-  gap: 1px;
-}
-.talk-island .island-icon .cp-voice-meter i {
-  width: 2px;
-}
-.talk-island.hearing,
-.talk-island.speaking {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
-}
-.talk-island.warn {
-  border-color: color-mix(in srgb, var(--warn) 50%, var(--line-strong));
-}
-.talk-island.warn .island-icon {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
-  color: var(--warn);
-}
-.talk-island.muted .island-icon,
-.talk-island.ended .island-icon {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--muted);
-}
-.talk-island.ended .island-main {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  cursor: default;
-}
-.ti-tasks {
-  display: flex;
-  gap: 1px;
-  flex: none;
-}
-.talk-island .ti-task {
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  color: var(--muted);
-}
-.talk-island .ti-task .lucide {
-  width: 13px;
-  height: 13px;
-}
-.talk-island .ti-task.waiting {
-  color: var(--accent);
-}
-.talk-island .ti-task.idle {
-  color: var(--ok);
-}
-.talk-island .ti-task.error {
-  color: var(--warn);
-}
-.talk-island .ci-x.on {
-  color: var(--warn);
-}
-.chat-island .ci-more.ask > .lucide:first-child {
-  color: var(--accent);
-}
-.chat-island .ci-more.done > .lucide:first-child {
-  color: var(--ok);
-}
-.chat-island .ci-more.error > .lucide:first-child {
-  color: var(--warn);
-}
-@media (prefers-reduced-motion: reduce) {
-  .chat-island,
-  .chat-island.leaving {
-    animation: none;
-  }
-}
 .view {
   flex: 1;
   min-height: 0;
@@ -644,6 +338,13 @@
 }
 .frame-bar .fill {
   flex: 1;
+}
+/* (The bar keeps its height when "Update" comes.) */
+.frame-bar .btn.small {
+  margin-block: -6px;
+  padding-block: 0;
+  min-height: 22px;
+  height: 22px;
 }
 
 /* Deep research: what was searched for (folded), and under the report every page it was written from. */
@@ -2395,6 +2096,7 @@ path.trip-line {
 }
 .leaflet-tooltip {
   background: var(--panel);
+  backdrop-filter: var(--glass, none);
   color: var(--ink);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-pop);
@@ -2607,29 +2309,6 @@ html[data-scheme="dark"] .leaflet-tile-pane {
 .src .state {
   grid-row: 1 / span 2;
   grid-column: 2;
-}
-.key-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(0, 1.6fr) 150px;
-  gap: 12px;
-  align-items: center;
-  padding: calc(10px * var(--pad)) 0;
-}
-.key-row small {
-  color: var(--muted);
-  display: block;
-}
-.key-row .state {
-  justify-self: end;
-  white-space: nowrap;
-}
-@media (max-width: 700px) {
-  .key-row {
-    grid-template-columns: 1fr;
-  }
-  .key-row .state {
-    justify-self: start;
-  }
 }
 .grants {
   display: grid;
@@ -2881,6 +2560,12 @@ pre.log {
   animation: spin 0.8s linear infinite;
   flex: none;
   vertical-align: -2px;
+}
+/* (On a filled button, or a mark that fills under the pointer: in its words' colour.) */
+.btn.primary .sx-spin,
+.app-update:hover .sx-spin {
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
 }
 .sx-steps {
   list-style: none;
@@ -3489,6 +3174,32 @@ dialog.dialog.settings {
   grid-row: 1 / span 2;
   grid-column: 3;
   color: var(--muted);
+}
+/* (A row that leads nowhere: its button is at the right, and what it opens is under it.) */
+.set-link.still {
+  grid-template-columns: minmax(0, 1fr) auto;
+  cursor: default;
+}
+.set-link.still:hover {
+  background: none;
+}
+.set-act {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.key-open {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.key-open input {
+  flex: 1 1 220px;
 }
 /* An app in Settings → Apps: one line until it's opened. */
 .app-fold {
@@ -4128,6 +3839,7 @@ dialog.dialog.reader {
     width: min(640px, calc(100% - 28px));
     z-index: 5;
     box-shadow: var(--shadow-pop);
+    backdrop-filter: var(--glass, none);
   }
 }
 @media (max-width: 900px) {
@@ -4547,6 +4259,16 @@ ul.trail-more .lucide {
   flex-direction: column;
 }
 /* With files open the editor has the room, and the chat is a panel at the right (as wide as asked for, as far as the editor keeps room of its own). */
+/* (The chat left of the code: Settings → Theme → Layout.) */
+.cs.chat-left > .cs-chat {
+  order: 1;
+}
+.cs.chat-left > .cs-edit + .cs-split {
+  order: 2;
+}
+.cs.chat-left > .cs-edit {
+  order: 3;
+}
 .cs.editing > .cs-chat {
   flex: 0 0 var(--cs-chat);
 }
@@ -4846,7 +4568,8 @@ button.cs-folder:hover {
   flex: 1 1 0;
   min-height: 72px;
   overflow: auto;
-  padding: 1px 0 14px;
+  /* (None at the top: the folders held there stand under it, and the rows going by showed in the gap.) */
+  padding: 0 0 14px;
   font-size: 0.9em;
   outline: none;
 }
@@ -5333,6 +5056,7 @@ svg.cs-start-ico {
   width: min(var(--cs-side), calc(100% - 40px));
   border-right: 1px solid var(--line-strong);
   box-shadow: var(--shadow-pop);
+  backdrop-filter: var(--glass, none);
 }
 .cs-shade {
   position: absolute;
@@ -8311,7 +8035,7 @@ html[data-scheme="light"] {
   font-size: 13px;
   opacity: 0;
 }
-.nav.group:hover .icon-btn,
+.nav.group:is(:hover, .empty) .icon-btn,
 .nav.group .icon-btn:focus-visible {
   opacity: 1;
 }
@@ -8370,9 +8094,14 @@ html[data-scheme="light"] {
 }
 .pj-folder {
   flex: none;
-  width: 14px;
-  height: 14px;
   color: var(--muted);
+}
+.nav > .lucide.pj-folder {
+  font-size: 15px;
+}
+/* (A folder in a colour of its own is lightly filled with it.) */
+.lucide.pj-tint {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
 }
 .side-list .nav.pj-side-head.on .pj-folder {
   color: var(--accent);
@@ -9218,8 +8947,16 @@ dialog.dialog.pj-changes {
   gap: 2px;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
   margin-right: -6px;
   padding-right: 6px;
+}
+.side-scroll:is(:hover, :focus-within) {
+  scrollbar-color: var(--line-strong) transparent;
+}
+/* (Only the apps are shown: Settings → Features.) */
+.side-scroll:empty {
+  display: none;
 }
 .side .side-scroll > * {
   flex: 0 0 auto;
@@ -9230,16 +8967,41 @@ dialog.dialog.pj-changes {
   max-height: none;
   overflow: visible;
 }
-/* (With a background picture the sidebar is see-through, so the headers that stay while the list scrolls under them
- * blur what passes behind, as the kit's floating parts do: the rows don't show through sharp.) */
-.side-scroll .nav.group {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--sidebar);
-  backdrop-filter: var(--glass, none);
+/* (Where there's more above or below, the list fades out: nothing is drawn over it, so a background picture shows
+ * through the bar evenly.) */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
-.shell.narrow .side-scroll {
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (animation-timeline: scroll()) {
+  .side-scroll {
+    mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+    animation:
+      side-fade-top linear both,
+      side-fade-bottom linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0px 40px,
+      calc(100% - 40px) 100%;
+  }
+}
+@keyframes side-fade-top {
+  to {
+    --fade-top: 28px;
+  }
+}
+@keyframes side-fade-bottom {
+  from {
+    --fade-bottom: 28px;
+  }
+}
+.shell.narrow :is(.side-scroll, .side-list.terms) {
   display: none;
 }
 .side-list.apps {
@@ -10995,9 +10757,11 @@ button.cs-thumb.loop-stepshot img {
   font-size: 0.82em;
 }
 .term-menu {
+  position: fixed;
   left: auto;
-  right: 0;
-  width: 210px;
+  width: 230px;
+  max-height: min(420px, calc(100vh - 80px));
+  overflow-y: auto;
 }
 .menu-item.quiet {
   color: var(--muted);
@@ -11054,6 +10818,7 @@ button.cs-thumb.loop-stepshot img {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--bg);
+  backdrop-filter: var(--glass, none);
   color: var(--muted);
   font-size: 0.8em;
   box-shadow: var(--shadow);
@@ -11227,8 +10992,8 @@ button.cs-thumb.loop-stepshot img {
 }
 /* The sidebar's kept terminals: the same rows as the chats', an SSH one wearing a server (Saved.tsx). */
 .side-list.terms {
-  flex: 0 1 auto;
-  max-height: 30vh;
+  flex: none;
+  max-height: 24vh;
 }
 /* Keeping or changing a terminal: the dialog from the sidebar's + or a tab's save button. */
 dialog.dialog.term-dlg {
@@ -12489,7 +12254,7 @@ button.hp-node:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-.ph-row span {
+.ph-row > span:last-of-type {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -13289,25 +13054,25 @@ html[data-scheme="light"] .dv {
   padding: 2px 9px;
 }
 /* The right-click menu: the code view's (.menu.cs-ctx), each row with room for an icon so the words line up. */
-.dv-ctx .menu-item {
+.ctx-box .menu-item {
   gap: 8px;
 }
-.dv-ctx-ic {
+.ctx-ic {
   flex: none;
   width: 16px;
   display: grid;
   place-items: center;
   color: var(--muted);
 }
-.dv-ctx-ic .lucide {
+.ctx-ic .lucide {
   width: 15px;
   height: 15px;
 }
-.dv-ctx .menu-item:hover .dv-ctx-ic {
+.ctx-box .menu-item:hover .ctx-ic {
   color: var(--ink);
 }
-.dv-ctx-sub,
-.dv-ctx-tick {
+.ctx-sub,
+.ctx-tick {
   flex: none;
   width: 14px;
   height: 14px;
@@ -14745,6 +14510,7 @@ dialog.dialog.dv-share {
     left: 0;
     width: 250px;
     background: var(--sidebar);
+    backdrop-filter: var(--glass, none);
     box-shadow: var(--shadow-pop);
     transform: translateX(-105%);
     transition: transform 0.18s;
@@ -14771,6 +14537,7 @@ dialog.dialog.dv-share {
     bottom: 0;
     width: min(440px, 92%) !important;
     box-shadow: var(--shadow-pop);
+    backdrop-filter: var(--glass, none);
   }
   .dv-info {
     position: absolute;
@@ -14780,6 +14547,7 @@ dialog.dialog.dv-share {
     bottom: 0;
     width: min(320px, 88%);
     box-shadow: var(--shadow-pop);
+    backdrop-filter: var(--glass, none);
   }
   .dv-divider {
     display: none;

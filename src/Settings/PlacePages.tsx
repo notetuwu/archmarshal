@@ -25,6 +25,7 @@ import { TalkSettings } from "../voice/Talk";
 import { PhoneSettings } from "./pages/PhoneSettings";
 import { SharingSettings } from "./pages/SharingSettings";
 import { MapsSettings } from "../MapsSettings";
+import { PartsPage } from "./pages/PartsPage";
 import { StartSetting } from "./pages/StartSetting";
 import { LanguageSetting } from "./pages/LanguageSetting";
 import type { Place } from "./at";
@@ -107,6 +108,7 @@ export function PlacePages({ place, settings, apps, onSaved, saved, onRestarted,
       {place === "start" && (
         <StartSetting brand={brand} start={settings.start} apps={apps} onSaved={onSaved} onNote={setNote} />
       )}
+      {place === "parts" && <PartsPage side={settings.side} brand={brand} onSaved={onSaved} onNote={setNote} />}
       {place === "language" && <LanguageSetting />}
       {place === "theme" && <ThemePage theme={settings.theme} onChange={onTheme} />}
       {place === "updates" && <UpdatesPage brand={brand} />}

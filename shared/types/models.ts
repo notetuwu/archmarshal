@@ -56,4 +56,37 @@ export interface AppInfo {
   grants: AppEntry["grants"];
   /** How the app says it was started (its manifest), to suggest as the way to start it. */
   launch?: { cwd: string; command: string };
+  /** A newer version in the drive it came from (server/src/apps/drive_apps), and how installing it goes. */
+  update?: { version: string; job?: AppJob };
+}
+
+/** Installing an app out of a drive, step by step. */
+export interface AppJob {
+  step: "download" | "unpack" | "start";
+  percent: number;
+  version: string;
+  done: boolean;
+  error?: string;
+}
+/** GET /api/apps/drive: an app kept in a drive (docs/apps.md, "An app in a drive"). */
+export interface DriveApp {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  icon: string;
+  url: string;
+  start: string;
+  size: number;
+  sha256: string;
+  drive: string;
+  rel: string;
+  driveName: string;
+  shared: boolean;
+  /** The version installed from a drive (null: none), whether this one is newer, and whether it's in the list of apps
+   *  without having come from one. */
+  installed: string | null;
+  newer: boolean;
+  added: boolean;
+  job: AppJob | null;
 }

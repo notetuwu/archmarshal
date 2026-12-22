@@ -3,6 +3,7 @@ use super::{Ctx, ok, text_or};
 use crate::base::*;
 use crate::drive::activity::{NewEvent, activity_for, last_opened, record_activity};
 use crate::drive::notes::{NOTE_MAX, note_json, set_note};
+use crate::drive::remote_of;
 use crate::drive::safe::{segments, segments_of};
 use crate::drive::store::drive_of;
 
@@ -38,8 +39,11 @@ pub async fn routes(c: &Ctx<'_>) -> Res<Option<Reply>> {
         }
         ("POST", "/opened") => {
             let b = c.req.json().await?;
-            let d = drive_of(&text_or(&b["drive"]))?;
-            record_activity(event(&d.id, segments(&b["rel"])?.join("/"), "open"));
+            // (Nothing is kept here of what's opened in a drive somebody shares.)
+            if remote_of(&text_or(&b["drive"])).is_none() {
+                let d = drive_of(&text_or(&b["drive"]))?;
+                record_activity(event(&d.id, segments(&b["rel"])?.join("/"), "open"));
+            }
             ok(&json!({ "ok": true }))?
         }
         _ => None,

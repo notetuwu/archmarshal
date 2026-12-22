@@ -71,24 +71,7 @@ export const CODE_COMMANDS: CommandRaw[] = [
     categoryKey: "commandCategories.files",
     also: "quick open find search",
     when: "code",
-    keys: ["Ctrl+P", "Ctrl+E"],
-  },
-  // (Where the cursor was, across files, as VS Code's Go Back and Go Forward: code/navHistory.ts. The mouse's back and forward buttons run them too.)
-  {
-    id: "code.back",
-    titleKey: "commands.code.back",
-    categoryKey: "commandCategories.go",
-    also: "navigate back previous location history",
-    when: "code",
-    keys: ["Alt+Left"],
-  },
-  {
-    id: "code.forward",
-    titleKey: "commands.code.forward",
-    categoryKey: "commandCategories.go",
-    also: "navigate forward next location history",
-    when: "code",
-    keys: ["Alt+Right"],
+    keys: ["Ctrl+E"],
   },
   {
     id: "code.breadcrumbs",
@@ -189,5 +172,19 @@ export const CODE_COMMANDS: CommandRaw[] = [
     also: "reference mention context at file lines insert selection claude",
     when: "code",
     keys: ["Alt+K"],
+  },
+  // ---- In a project with a side bar of its own ----
+  {
+    id: "side.chats",
+    titleKey: "commands.side.chats",
+    categoryKey: "commandCategories.view",
+    when: "code",
+  },
+  {
+    id: "project.shows",
+    titleKey: "commands.project.shows",
+    categoryKey: "commandCategories.view",
+    also: "chat code both only editor hide show layout",
+    when: "code",
   },
 ];

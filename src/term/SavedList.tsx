@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Pencil, Server, Terminal as TerminalIcon, Trash2 } from "lucide-react";
 import type { SavedTerm } from "../../shared/term";
+import { openMenu } from "../ContextMenu";
 
 /** The sidebar's list: one line each — its icon (an SSH one wears a server), its name, and whether a session of it
  *  is running; its actions under the pointer. */
@@ -22,11 +23,6 @@ export function SavedList({
   const { t } = useTranslation("common");
   return (
     <div className="side-list terms">
-      {!saved.length && (
-        <span className="nav row quiet">
-          <span className="grow">{t("savedTerms.none")}</span>
-        </span>
-      )}
       {saved.map((e) => (
         <div
           key={e.id}
@@ -47,13 +43,21 @@ export function SavedList({
             .filter(Boolean)
             .join("\n")}
           onClick={() => onOpen(e)}
+          onContextMenu={(k) =>
+            openMenu(k, [
+              { icon: TerminalIcon, label: t("contextMenu.open"), hint: "Enter", run: () => onOpen(e) },
+              { icon: Pencil, label: t("savedTerms.changeTip"), run: () => onEdit(e) },
+              "-",
+              { icon: Trash2, label: t("savedTerms.removeTip"), run: () => onDelete(e) },
+            ])
+          }
           onKeyDown={(k) => {
             if (k.target === k.currentTarget && k.key === "Enter") onOpen(e);
           }}
         >
           {e.kind === "ssh" ? <Server /> : <TerminalIcon />}
           <span className="grow">{e.name}</span>
-          <span className={`dot${live[e.id] ? " up" : ""}`} />
+          {live[e.id] && <span className="dot up" />}
           <span className="row-acts">
             <button
               className="icon-btn"

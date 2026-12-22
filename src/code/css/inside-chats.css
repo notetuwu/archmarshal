@@ -1,0 +1,71 @@
+/* In a project's own side bar (inside.css): its chats, as the left bar lists them, and the place of the code while no
+   file is open. */
+.ins-chats {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 8px;
+}
+.ins-chats > * {
+  flex: none;
+}
+.ins-chats .side-list {
+  /* (Its whole height: the pane scrolls, and what's under the list stays under it.) */
+  flex: none;
+  max-height: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+.ins-chats .side-list .nav {
+  min-height: calc(32px * var(--pad));
+  font-size: 0.93em;
+}
+.ins-chats .side-list .nav .row-mark:empty {
+  display: none;
+}
+.ins-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.84em;
+  text-align: left;
+  cursor: pointer;
+}
+.ins-more:hover {
+  background: var(--hover);
+}
+/* No file open where only the code shows. */
+.ins-none {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+}
+.ins-none-ico {
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+  stroke-width: 1.4;
+}
+.ins-none .cs-recent {
+  width: min(320px, 100%);
+  margin-top: 10px;
+}

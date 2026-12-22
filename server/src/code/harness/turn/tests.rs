@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 
 /// The stand-in, built once beside the tests (None: no rustc or no Python here, so these tests can't run).
-fn fake() -> Option<String> {
+pub(super) fn fake() -> Option<String> {
     static BUILT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     BUILT
         .get_or_init(|| {
@@ -92,7 +92,7 @@ fn answering(spec: &Value, chat_id: &str, events: Rc<RefCell<Vec<Value>>>, signa
 }
 
 /// One scenario, as the TypeScript's driver ran it.
-async fn run(spec: &Value, bin: &str) -> Value {
+pub(super) async fn run(spec: &Value, bin: &str) -> Value {
     let dir = tempfile::tempdir().unwrap();
     let folder = files::text(dir.path());
     let name = spec["name"].as_str().unwrap();

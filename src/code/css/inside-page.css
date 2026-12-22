@@ -1,0 +1,110 @@
+/* The page around a project's own side bar (inside.css): the left bar away, one calm ground for the chat and the code
+   with thin lines between them, tabs as pills, and the head over the chat without a band of its own. */
+.shell.inside {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.shell.inside > .side {
+  display: none;
+}
+.shell.inside > .page {
+  grid-column: 2;
+}
+.cs.inside {
+  --cs-foot: 32px;
+}
+/* (What's in it slides in; its ground stands, as the left bar's did.) */
+.cs.inside > .cs-side > *,
+.cs.inside > .cs-rail > * {
+  animation: ins-in 0.2s var(--ease-out);
+}
+.cs.inside.bar-out > :is(.cs-side, .cs-side + .cs-split, .cs-rail) {
+  display: none;
+}
+@keyframes ins-in {
+  from {
+    opacity: 0;
+    translate: 18px 0;
+  }
+}
+/* (The left bar comes back from its own side.) */
+.shell:not(.inside):has(.cs.bar-out) > .side > * {
+  animation: ins-out 0.22s var(--ease-out);
+}
+@keyframes ins-out {
+  from {
+    opacity: 0;
+    translate: -18px 0;
+  }
+}
+.cs.inside .cs-side-foot {
+  padding: 0 6px 0 12px;
+  gap: 2px;
+}
+.cs.inside .cs-side-foot .icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  font-size: 14px;
+}
+/* (The chat and the code lie on one ground, not one on the other's.) */
+.cs.inside > .cs-edit {
+  background: none;
+}
+.cs-edit[hidden] {
+  display: none;
+}
+.cs.inside.code-only > .cs-chat,
+.cs.inside.code-only > .cs-edit + .cs-split {
+  display: none;
+}
+.cs.inside > .cs-chat {
+  container: ins-chat / inline-size;
+}
+.cs.inside .pj-head {
+  height: 44px;
+  border-bottom: 0;
+  background: none;
+}
+.cs.inside .cs-edit > .pj-head {
+  border-bottom: 1px solid var(--line);
+}
+.cs.inside .pj-head > .pj-head-sep:first-child {
+  display: none;
+}
+.cs.inside .pj-head-title {
+  font-weight: 600;
+}
+.pj-shows {
+  flex: none;
+  display: flex;
+  gap: 1px;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+.pj-shows .icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@container ins-chat (max-width: 520px) {
+  .pj-head-split {
+    display: none;
+  }
+}
+.pj.no-tabs .pj-tiles:not(.many) .cs-tabbar {
+  display: none;
+}
+/* (Over a picture the numbers lie on the editor's veil, not on a second one; a long line scrolled under them is blurred
+   away.) */
+:root:has(.wall) .cs.inside .cs-host .cm-editor:not(.ct-surface) .cm-gutters {
+  background: none;
+  backdrop-filter: blur(14px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs.inside > .cs-side > *,
+  .cs.inside > .cs-rail > *,
+  .shell:not(.inside):has(.cs.bar-out) > .side > * {
+    animation: none;
+  }
+}

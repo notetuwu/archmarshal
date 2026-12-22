@@ -51,6 +51,11 @@ pub struct Project {
     /// The project's office: its rooms, their looks, who sits where. Unset: one open office.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub office: Option<ProjectOffice>,
+    /// What it wears in the lists: an icon's name or a picture ("pic:<file>"), and a colour (#rrggbb).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub color: Option<String>,
 }
 
 /// What's kept from the model in a project that doesn't say otherwise: keys and credentials, .env files, databases

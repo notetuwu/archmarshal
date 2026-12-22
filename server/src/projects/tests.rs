@@ -181,6 +181,13 @@ fn patch_checks() {
     assert_eq!(q.folders.as_ref().unwrap()[0].name.as_deref(), Some("a b"));
     assert_eq!(q.hide, Some(vec!["a/b".to_string(), "c".to_string()]));
     assert_eq!(patch(&p.id, &json!({ "hide": ["(x)"] }), false).err().unwrap().status, Some(400));
+    assert_eq!(patch(&p.id, &json!({ "icon": "../x" }), false).err().unwrap().status, Some(400));
+    assert_eq!(patch(&p.id, &json!({ "color": "red" }), false).err().unwrap().status, Some(400));
+    let worn = patch(&p.id, &json!({ "icon": "rocket", "color": "#D64545" }), false).unwrap();
+    assert_eq!((worn.icon.as_deref(), worn.color.as_deref()), (Some("rocket"), Some("#d64545")));
+    assert_eq!(worn.updated_at, q.updated_at);
+    let bare = patch(&p.id, &json!({ "icon": "", "color": "" }), false).unwrap();
+    assert_eq!((bare.icon, bare.color), (None, None));
     assert_eq!(patch(&p.id, &json!({ "tests": null }), false).err().unwrap().status, Some(403));
     assert_eq!(patch(&p.id, &json!({ "defaults": { "allow": "loop" } }), false).err().unwrap().status, Some(400));
     let q = patch(&p.id, &json!({ "hide": null, "instructions": " ", "folders": [] }), false).unwrap();

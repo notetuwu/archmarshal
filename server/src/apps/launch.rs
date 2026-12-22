@@ -23,7 +23,8 @@ fn log_file(url: &str) -> PathBuf {
 }
 fn log_tail(url: &str) -> String {
     let Ok(t) = std::fs::read_to_string(log_file(url)) else { return String::new() };
-    let lines: Vec<&str> = re!(r"\r?\n").split(js::trim(&t)).collect();
+    // (Its first line is ours: when it was started, and the command.)
+    let lines: Vec<&str> = re!(r"\r?\n").split(js::trim(&t)).skip(1).collect();
     js::from(&lines[lines.len().saturating_sub(6)..].join("\n"), -800).to_string()
 }
 
@@ -115,7 +116,13 @@ async fn starting(entry: &AppEntry) -> Res<Started> {
     // Asked often at first (an app that's built answers within half a second), then less: one that builds itself
     // first can take minutes.
     let t0 = js::now();
+    let mut watch = super::drive_apps::Watch::of(&entry.start.clone().unwrap_or_default().cwd);
     while js::now() - t0 < 120_000 {
+        if let Some(w) = &mut watch
+            && w.ended().await
+        {
+            break;
+        }
         sleep(if js::now() - t0 < 5000 { 100 } else { 500 }).await;
         if let Some(m) = manifest_of(&entry.url, true).await.manifest {
             return Ok(Started { ok: true, version: m.version.clone().unwrap_or_default(), started: true });

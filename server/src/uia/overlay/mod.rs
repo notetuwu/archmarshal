@@ -10,7 +10,8 @@
 // like the stop key's: windows want a message loop), place.rs (where the bubble goes), draw.rs (how it looks, in the
 // theme's colours), ink.rs (the line to what it's about, and other
 // marks), canvas.rs (GDI+, on a picture with transparency), plain.rs (an answer's Markdown as plain words), typing.rs (the words
-// coming as if typed).
+// coming one after another), words.rs (single words of a text, for that),
+// surface.rs (what the bubble and the island are made of).
 mod acts;
 mod canvas;
 mod draw;
@@ -20,9 +21,11 @@ mod island;
 mod place;
 mod plain;
 mod scene;
+mod surface;
 mod types;
 mod typing;
 mod window;
+mod words;
 
 pub use acts::talk_said;
 #[cfg(test)]

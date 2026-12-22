@@ -1,8 +1,9 @@
 // One project in the left bar, as a line: its name, and at the right whether one of its chats works or waits (else
 // how many chats it has); its menu ("…") under the pointer. Double-click or F2 renames it in place.
 import { useTranslation } from "react-i18next";
-import { Ellipsis, Folder, FolderOpen } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import type { ChatRun, ProjectSummary } from "../../shared/projects";
+import { ProjectIcon } from "../projects/ProjectIcon";
 import { RunMark } from "../projects/parts";
 
 interface Props {
@@ -14,10 +15,21 @@ interface Props {
   setNaming: (id: string) => void;
   onRenameProject: (id: string, name: string) => void;
   onProjectChat: (project: string) => void;
+  onNearProject: (project: string) => void;
   onMenu: (m: { p: ProjectSummary; x: number; y: number }) => void;
 }
 
-export function ProjectRow({ p, here, stateOf, naming, setNaming, onRenameProject, onProjectChat, onMenu }: Props) {
+export function ProjectRow({
+  p,
+  here,
+  stateOf,
+  naming,
+  setNaming,
+  onRenameProject,
+  onProjectChat,
+  onNearProject,
+  onMenu,
+}: Props) {
   const { t } = useTranslation("common");
   const state = p.chats.some((c) => stateOf(c.id) === "waiting")
     ? "waiting"
@@ -57,15 +69,20 @@ export function ProjectRow({ p, here, stateOf, naming, setNaming, onRenameProjec
       tabIndex={0}
       className={`nav row pj-side-head${here ? " on" : ""}`}
       title={`${p.name}${says ? `\n${says}` : ""}\n${p.folder}`}
+      onPointerEnter={() => onNearProject(p.id)}
       onClick={() => onProjectChat(p.id)}
       onDoubleClick={() => setNaming(p.id)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu({ p, x: e.clientX, y: e.clientY });
+      }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") onProjectChat(p.id);
         if (e.key === "F2") setNaming(p.id);
       }}
     >
-      {here ? <FolderOpen className="pj-folder" /> : <Folder className="pj-folder" />}
+      <ProjectIcon p={p} open={here} className="pj-folder" />
       <span className="grow">{p.name}</span>
       <span className="row-time">
         {state === "idle" ? (

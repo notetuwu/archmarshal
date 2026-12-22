@@ -143,6 +143,9 @@ async fn turn(r: &CodeRun, picked_up: Rc<dyn Fn(Queued)>) -> Res {
                 code.session = None;
                 code.fork = None;
             }
+            let text = "Claude Code no longer had this chat's session, so it started a new one and was given a short record of what was said before.".to_string();
+            r.parts.borrow_mut().push(Part::Summary { text: text.clone() });
+            (r.send)(ChatEvent::Summary { text });
             once(r, &bin, None, picked_up).await
         }
         out => out,

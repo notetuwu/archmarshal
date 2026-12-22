@@ -18,12 +18,20 @@ export function useLayout() {
     return () => m.removeEventListener("change", on);
   }, []);
   const folded = narrow || (small && !wideAnyway);
+  /** It's on its way (its width glides then, and only then). */
+  const [folding, setFolding] = useState(0);
+  useEffect(() => {
+    if (!folding) return;
+    const timer = setTimeout(() => setFolding(0), 260);
+    return () => clearTimeout(timer);
+  }, [folding]);
   const toggleNarrow = () => {
+    setFolding((n) => n + 1);
     if (small && !narrow) return setWideAnyway((w) => !w);
     setNarrow((n) => {
       localStorage.setItem("portal-side", n ? "wide" : "narrow");
       return !n;
     });
   };
-  return { folded, toggleNarrow };
+  return { folded, folding: folding > 0, toggleNarrow };
 }

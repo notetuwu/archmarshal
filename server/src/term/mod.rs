@@ -16,6 +16,7 @@ mod saved;
 mod secrets;
 mod sessions;
 mod shells;
+mod shells_found;
 mod socket;
 #[cfg(test)]
 mod tests;
@@ -25,5 +26,5 @@ pub use chat_tools::{
 };
 pub use end::end_all_shells;
 pub use routes::handle_term;
-pub use shells::TermShell;
+pub use shells::{TermShell, apart};
 pub use socket::term_upgrade;

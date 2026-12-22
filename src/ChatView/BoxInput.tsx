@@ -2,12 +2,14 @@
 import { useTranslation } from "react-i18next";
 import { loopOpen } from "../loop/loop";
 import { longPaste } from "./helpers";
+import { useSmoothCaret } from "./smoothCaret";
 import type { ChatCtx } from "./useChat";
 
 export function BoxInput({ c }: { c: ChatCtx }) {
   const { t } = useTranslation("chat");
   const { voice, text, setText, box, sharp, suggest, code, loop, busy, viaRun, inProject, id, deep, web, talk } = c;
   const { attach, attachPaste, slash, queue, unqueue, send } = c;
+  useSmoothCaret(box, text);
   return (
     <>
       {voice.preview && (

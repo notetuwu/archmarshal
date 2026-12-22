@@ -11,7 +11,7 @@ export type Req = {
 
 /** How well a query fits a name: the words of the query each found in it, in order, the earlier the better; -1 when
  *  one isn't there. */
-function score(query: string, text: string): number {
+export function fit(query: string, text: string): number {
   const t = text.toLowerCase();
   let at = 0,
     total = 0;
@@ -47,8 +47,8 @@ export function matchCommands(query: string): { c: CommandDef; recent: boolean }
   // (Its name first; the other words it's known by, after.)
   return can
     .map((c) => {
-      const own = score(q, `${c.category}: ${c.title}`),
-        also = c.also ? score(q, c.also) : -1;
+      const own = fit(q, `${c.category}: ${c.title}`),
+        also = c.also ? fit(q, c.also) : -1;
       return { c, s: own >= 0 ? own : also >= 0 ? also + 100 : -1, recent: false };
     })
     .filter((x) => x.s >= 0)
@@ -61,7 +61,7 @@ export function matchPicks(open: Req, query: string): PickItem[] {
   if (open.find) return open.find(q);
   return q
     ? open.items
-        .map((it) => ({ it, s: score(q, `${it.label} ${it.description || ""}`) }))
+        .map((it) => ({ it, s: fit(q, `${it.label} ${it.description || ""}`) }))
         .filter((x) => x.s >= 0)
         .sort((a, b) => a.s - b.s)
         .map((x) => x.it)

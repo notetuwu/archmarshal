@@ -75,7 +75,8 @@ async fn start(asked: bool) -> bool {
     if running().await {
         return true;
     }
-    if !asked && !crate::store::read_settings().ai.auto_start.ollama {
+    let settings = crate::store::read_settings();
+    if !asked && !(settings.side.ai && settings.ai.auto_start.ollama) {
         return false;
     }
     // Only the default local address: another one may be another machine.

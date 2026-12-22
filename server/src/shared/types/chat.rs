@@ -40,6 +40,9 @@ pub struct ChatMessage {
     /// Cut off by the server stopping (or restarting) while it was written.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cut: Option<bool>,
+    /// Why its turn ended without an answer (an error, or the model just stopped), said under it.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub error: Option<String>,
     /// Code mode: where this answer ended in the harness's session, so the conversation can go on from here.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub resume: Option<Resume>,

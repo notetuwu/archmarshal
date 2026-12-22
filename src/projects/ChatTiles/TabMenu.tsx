@@ -1,9 +1,7 @@
-// A tab's menu (a right-click on it): split it off to the right or down, or close it. It closes on a click elsewhere,
-// Escape, or the window left or resized.
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
+// A tab's menu (a right-click on it): rename or delete its chat, split it off to the right or down, or close it.
 import { useTranslation } from "react-i18next";
-import { Columns2, Rows2, X } from "lucide-react";
+import { Columns2, Pencil, Rows2, Trash2, X } from "lucide-react";
+import { Item, Pop } from "../../ContextMenu";
 import type { Group } from "../../code/space";
 import type { TilesCtx } from "./types";
 
@@ -18,34 +16,39 @@ export function TabMenu({
   group,
   menu,
   setMenu,
+  setNaming,
 }: {
   ctx: TilesCtx;
   group: Group;
   menu: TabMenuAt;
   setMenu: (m: TabMenuAt | null) => void;
+  /** The tab whose title is being changed. */ setNaming: (key: string) => void;
 }) {
   const { t: tr } = useTranslation("projects");
   const many = group.tabs.length > 1;
-  useEffect(() => {
-    if (!menu) return;
-    const close = (ev: Event) => {
-      if (ev instanceof KeyboardEvent ? ev.key === "Escape" : !(ev.target as HTMLElement).closest?.(".cs-ctx"))
-        setMenu(null);
-    };
-    const gone = () => setMenu(null);
-    document.addEventListener("mousedown", close, true);
-    document.addEventListener("keydown", close, true);
-    window.addEventListener("blur", gone);
-    window.addEventListener("resize", gone);
-    return () => {
-      document.removeEventListener("mousedown", close, true);
-      document.removeEventListener("keydown", close, true);
-      window.removeEventListener("blur", gone);
-      window.removeEventListener("resize", gone);
-    };
-  }, [menu]);
-  return createPortal(
-    <div className="menu cs-ctx" style={{ left: menu.x, top: menu.y }} role="menu">
+  return (
+    <Pop page at={menu} onClose={() => setMenu(null)} label={tr("common:contextMenu.aria")}>
+      {ctx.rename?.(menu.key) && (
+        <>
+          <Item
+            icon={Pencil}
+            label={tr("common:actions.rename")}
+            onClick={() => {
+              setMenu(null);
+              setNaming(menu.key);
+            }}
+          />
+          <Item
+            icon={Trash2}
+            label={tr("common:actions.delete")}
+            onClick={() => {
+              setMenu(null);
+              ctx.remove(menu.key);
+            }}
+          />
+          <hr />
+        </>
+      )}
       {(
         [
           [Columns2, tr("tiles.splitRight"), "right"],
@@ -82,7 +85,6 @@ export function TabMenu({
         <span className="grow">{tr("common:actions.close")}</span>
         <span className="cap">{tr("tiles.middleClick")}</span>
       </button>
-    </div>,
-    document.body,
+    </Pop>
   );
 }

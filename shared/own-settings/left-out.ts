@@ -33,5 +33,19 @@ export const LEFT_OUT: { index: string; place: string; why: string }[] = [
     place: "Keyboard shortcuts",
     why: "the keys are the person's to change; the commands and their keys live only in the page",
   },
-  { index: "Claude Code", place: "Online models", why: "nothing to set; its sign-in is NEVER" },
+  {
+    index: "Claude Code",
+    place: "Online models",
+    why: "its context size is a setting of its own; its sign-in is NEVER",
+  },
+  {
+    index: "Use AI",
+    place: "Features",
+    why: "it would switch off the chat that's asked; the person's own to decide",
+  },
+  {
+    index: "What the side bar shows",
+    place: "Features",
+    why: "a list of parts ticked in place, not one value",
+  },
 ];

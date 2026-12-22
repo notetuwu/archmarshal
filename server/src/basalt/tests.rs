@@ -23,12 +23,16 @@ fn packs_of_a_folder_or_a_file() {
 #[test]
 fn the_command_line() {
     let pack = Pack { name: "Nano".into(), path: "Nano.basalt".into(), size: 1 };
-    let said = args(&pack, 8000, 131072, 24).join(" ");
+    let mut ai = crate::store::defaults().ai;
+    let said = args(&pack, 8000, &ai).join(" ");
     assert_eq!(
         said,
-        "serve Nano.basalt --max-context 131072 --vision off --host 127.0.0.1 --port 8000 --alias Nano --resident-budget-gib 24 --ram-reserve-mib 4096"
+        "serve Nano.basalt --max-context 131072 --vision dynamic --host 127.0.0.1 --port 8000 --alias Nano --resident-budget-gib 24 --ram-reserve-mib 4096"
     );
-    assert!(!args(&pack, 8000, 131072, 0).contains(&"--resident-budget-gib".to_string()));
+    (ai.basalt_ram, ai.basalt_vision, ai.basalt_think_limit) = (0, false, 8192);
+    let said = args(&pack, 8000, &ai).join(" ");
+    assert!(!said.contains("--resident-budget-gib"));
+    assert!(said.contains("--vision off") && said.contains("--reasoning-budget-tokens 8192"));
 }
 #[test]
 fn only_basalt_is_taken_for_basalt() {

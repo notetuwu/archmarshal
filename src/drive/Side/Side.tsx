@@ -1,5 +1,5 @@
 // Drive's left bar: the drives as a tree (a folder's subfolders load when it's opened), then the pinned folders, and
-// at the foot "Add a drive…". Rows are the project file tree's (a chevron, an icon, the name); the folder on screen
+// under them the drives other people shared with this person (from their Archmarshal), and at the foot "Add a drive…". Rows are the project file tree's (a chevron, an icon, the name); the folder on screen
 // is .on. A drive's right click has its colour (a free one, picked in a small window), renaming and removing; a
 // pinned folder's has unpinning. A guest (guest.ts) sees what's shared with them as the drives, no pins and no menus,
 // Archmarshal's mark at the top and their address with Sign out at the foot.
@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { DriveInfo, DrivePin } from "../../../shared/drive";
 import { del, q, send } from "../api";
 import { ColourDialog } from "../ColourDialog";
-import { CtxMenu, type CtxItem } from "../CtxMenu";
+import { CtxMenu, type CtxItem } from "../../ContextMenu";
 import { useDrive } from "../context";
 import { NameDialog } from "../NameDialog";
 import { Avatar } from "../../Avatar";
@@ -42,8 +42,13 @@ export function Side() {
 
   const driveMenu = (d: DriveInfo): CtxItem[] => [
     { id: "open", icon: FolderOpen, label: t("menu.open"), onPick: () => go({ drive: d.id, rel: "" }) },
-    { id: "pin", icon: Pin, label: t("side.pinTip"), onPick: () => pin(d.id, "") },
-    { id: "reveal", icon: ExternalLink, label: t("menu.reveal"), onPick: reveal(d.id, "") },
+    // (A shared one's folders are on another computer.)
+    ...(d.shared
+      ? []
+      : [
+          { id: "pin", icon: Pin, label: t("side.pinTip"), onPick: () => pin(d.id, "") },
+          { id: "reveal", icon: ExternalLink, label: t("menu.reveal"), onPick: reveal(d.id, "") },
+        ]),
     { id: "sep1", sep: true },
     { id: "colour", icon: Palette, label: t("side.colour"), onPick: () => setColouring(d) },
     { id: "rename", icon: Pencil, label: t("menu.rename"), keys: "F2", onPick: () => setRenaming(d) },
@@ -55,7 +60,7 @@ export function Side() {
       onPick: () =>
         void del(`/drives?id=${encodeURIComponent(d.id)}`).then(() => {
           refresh();
-          toast(t("side.removed"));
+          toast(t(d.shared ? "side.removedShared" : "side.removed"));
         }, fail),
     },
   ];
@@ -92,11 +97,17 @@ export function Side() {
         </div>
       </div>
     );
+  const own = state.drives.filter((d) => !d.shared),
+    shared = state.drives.filter((d) => d.shared);
   return (
     <div className="dv-side">
-      <div className="menu-head">{t("side.drives")}</div>
-      {state.drives.map((d) => (
+      {own.length > 0 && <div className="menu-head">{t("side.drives")}</div>}
+      {own.map((d) => (
         <DriveRow key={d.id} d={d} onMenu={(e) => menuAt(e, driveMenu(d))} onPin={(rel) => pin(d.id, rel)} />
+      ))}
+      {shared.length > 0 && <div className="menu-head">{t("guest.shared")}</div>}
+      {shared.map((d) => (
+        <DriveRow key={d.id} d={d} onMenu={(e) => menuAt(e, driveMenu(d))} />
       ))}
       <div className="menu-head">{t("side.pinned")}</div>
       {state.pinned.map((p) => (

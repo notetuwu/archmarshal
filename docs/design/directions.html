@@ -1,0 +1,1219 @@
+<!doctype html>
+<!-- Design directions for Archmarshal, to choose from: a drawing, not the app. Opens by itself, nothing to install.
+     Each is the same moment (a code chat in a project), then the model picker and the speech bubble. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Archmarshal: design directions</title>
+    <style>
+      :root {
+        --bg: #131011;
+        --side: #0f0c0d;
+        --panel: #1c1819;
+        --field: #221d1f;
+        --ink: #ece8e8;
+        --muted: #989092;
+        --line: #ffffff14;
+        --accent: #d0625c;
+        --ok: #6cc890;
+        --hover: #ffffff0d;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        height: 100vh;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        background: #080607;
+        color: var(--ink);
+        font:
+          14px/1.5 Inter,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        text-align: left;
+        cursor: pointer;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      /* The page's own bar: which direction, and what it's about. */
+      .pick {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        flex-wrap: wrap;
+      }
+      .pick button {
+        padding: 6px 13px;
+        border-radius: 8px;
+        color: var(--muted);
+      }
+      .pick button.on {
+        background: var(--field);
+        color: var(--ink);
+      }
+      .pick p {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .stage {
+        margin: 0 16px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--bg);
+        display: none;
+        min-height: 0;
+        position: relative;
+      }
+      .stage.on {
+        display: grid;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 34px;
+        padding: 0 10px;
+        border-radius: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .row:hover {
+        background: var(--hover);
+      }
+      .row.on {
+        background: var(--field);
+      }
+      .row svg {
+        color: var(--muted);
+      }
+      .row span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row small,
+      .mut {
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .head {
+        padding: 18px 10px 6px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .side {
+        padding: 14px 10px;
+        background: var(--side);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .grow {
+        flex: 1;
+      }
+      .ib {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        color: var(--muted);
+      }
+      .ib:hover,
+      .ib.on {
+        background: var(--field);
+        color: var(--ink);
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 48px;
+        padding: 0 14px;
+        flex: none;
+      }
+      .top b {
+        font-weight: 550;
+      }
+      /* The chat, the same in all three. */
+      .chat {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .log {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 20px 24px;
+      }
+      .col {
+        max-width: 720px;
+        margin: 0 auto;
+        display: grid;
+        gap: 18px;
+      }
+      .me {
+        justify-self: end;
+        max-width: 80%;
+        padding: 10px 16px;
+        border-radius: 18px;
+        background: var(--field);
+      }
+      .ans {
+        display: grid;
+        gap: 12px;
+        font-size: 15px;
+        line-height: 1.65;
+      }
+      .steps {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .foot {
+        padding: 0 24px 20px;
+      }
+      .box {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 14px 12px 10px 16px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: var(--panel);
+        box-shadow: 0 8px 30px #0005;
+      }
+      .box p {
+        color: var(--muted);
+        padding-bottom: 14px;
+      }
+      .box div {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 10px;
+        border-radius: 8px;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .chip:hover {
+        background: var(--hover);
+      }
+      .send {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: #131011;
+      }
+      .edit {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        border-left: 1px solid var(--line);
+      }
+      pre {
+        flex: 1;
+        overflow: hidden;
+        padding: 10px 18px;
+        font:
+          13px/1.75 "Cascadia Code",
+          Consolas,
+          monospace;
+        color: #cfc8c9;
+      }
+      pre i {
+        font-style: normal;
+        color: #d98d88;
+      }
+      pre u {
+        text-decoration: none;
+        color: #d9b179;
+      }
+      pre s {
+        text-decoration: none;
+        color: #8d8587;
+      }
+      .tab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .tab.on {
+        background: var(--field);
+        color: var(--ink);
+      }
+      /* A */
+      #a {
+        grid-template-columns: 232px minmax(0, 1fr) minmax(0, 1fr);
+        background: var(--bg);
+      }
+      #a .chat {
+        order: 2;
+      }
+      #a .edit {
+        order: 3;
+      }
+      /* B */
+      #b {
+        grid-template-columns: 56px minmax(0, 1fr);
+      }
+      #b.open {
+        grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.1fr);
+      }
+      #b .edit {
+        display: none;
+      }
+      #b.open .edit {
+        display: flex;
+      }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 12px 0;
+        background: var(--side);
+      }
+      .rail .ib {
+        width: 38px;
+        height: 38px;
+      }
+      /* C */
+      #c {
+        grid-template-columns: 56px 220px minmax(0, 1.25fr) minmax(0, 1fr);
+      }
+      #c .files .row {
+        min-height: 26px;
+        font-size: 13px;
+      }
+      #c .files {
+        background: var(--bg);
+        border-right: 1px solid var(--line);
+      }
+      #c .edit {
+        border: 0;
+      }
+      #c .chat {
+        border-left: 1px solid var(--line);
+      }
+      .term {
+        height: 32px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 16px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      /* Models */
+      .cards {
+        align-content: start;
+        justify-content: center;
+        grid-template-columns: minmax(0, 760px);
+        gap: 26px;
+        padding: 36px 24px;
+        overflow: auto;
+      }
+      h2 {
+        font-size: 21px;
+        font-weight: 600;
+      }
+      h3 {
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+      }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 16px;
+      }
+      .item + .item {
+        border-top: 1px solid var(--line);
+      }
+      .item > div {
+        flex: 1;
+        min-width: 0;
+      }
+      .item b {
+        font-weight: 550;
+      }
+      .item p {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .btn {
+        padding: 6px 14px;
+        border-radius: 8px;
+        background: var(--field);
+        font-size: 13.5px;
+        white-space: nowrap;
+      }
+      .btn.main {
+        background: var(--ink);
+        color: #131011;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #6b6365;
+        flex: none;
+      }
+      .dot.up {
+        background: var(--ok);
+      }
+      .seg {
+        display: flex;
+        padding: 3px;
+        border-radius: 9px;
+        background: var(--field);
+      }
+      .seg button {
+        padding: 4px 12px;
+        border-radius: 7px;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .seg button.on {
+        background: #393133;
+        color: var(--ink);
+      }
+      /* The speech bubble */
+      #bubble {
+        align-content: center;
+        justify-items: center;
+        gap: 34px;
+        background: radial-gradient(circle at 50% 40%, #2b2023, #120e0f 70%);
+        overflow: auto;
+        padding: 24px;
+      }
+      .pair {
+        display: grid;
+        justify-items: center;
+        gap: 14px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 52px;
+        padding: 0 8px 0 18px;
+        border-radius: 26px;
+        background: #1c1819f2;
+        border: 1px solid var(--line);
+        box-shadow: 0 12px 40px #0007;
+      }
+      .pill .ib {
+        border-radius: 50%;
+        width: 36px;
+        height: 36px;
+      }
+      .wave {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        height: 20px;
+        color: var(--accent);
+      }
+      .wave i {
+        width: 3px;
+        height: 100%;
+        border-radius: 3px;
+        background: currentColor;
+        animation: w 1.1s ease-in-out infinite;
+      }
+      .wave i:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .wave i:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      .wave i:nth-child(4) {
+        animation-delay: 0.45s;
+      }
+      @keyframes w {
+        0%,
+        100% {
+          transform: scaleY(0.3);
+        }
+        50% {
+          transform: scaleY(1);
+        }
+      }
+      .orb {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: #1c1819;
+        border: 1px solid var(--line);
+        box-shadow:
+          0 12px 40px #0007,
+          0 0 0 6px #d0625c22;
+      }
+      .cap {
+        width: 420px;
+        max-width: 100%;
+        padding: 16px 18px 12px;
+        border-radius: 20px;
+        background: #1c1819f2;
+        border: 1px solid var(--line);
+        box-shadow: 0 12px 40px #0007;
+      }
+      .cap > div {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wave i {
+          animation: none;
+        }
+      }
+      @media (max-width: 1000px) {
+        #a,
+        #b.open {
+          grid-template-columns: 200px minmax(0, 1fr);
+        }
+        #b,
+        #b.open {
+          grid-template-columns: 56px minmax(0, 1fr);
+        }
+        #a .edit,
+        #b.open .edit,
+        #c .files {
+          display: none;
+        }
+        #c {
+          grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .pick p {
+          margin: 0;
+          width: 100%;
+        }
+      }
+    
+      /* A stand-in for the background picture: the surfaces over it are see-through, as in the app. */
+      .stage {
+        background:
+          radial-gradient(38% 46% at 72% 30%, #b0262b99, transparent),
+          radial-gradient(45% 60% at 20% 85%, #6d151c99, transparent),
+          #160d0f;
+        --bg: #131011b8;
+        --side: #0f0c0dc4;
+        --panel: #1c1819d9;
+      }
+      .chat,
+      .edit,
+      .rail {
+        background: var(--bg);
+      }
+      .rail {
+        background: var(--side);
+      }
+      #a,
+      #c .files {
+        background-color: transparent;
+      }
+      /* D: one switch for how much of the window the code has */
+      #d {
+        grid-template: 48px minmax(0, 1fr) / 56px minmax(0, 1fr) minmax(0, 1.35fr);
+      }
+      #d .rail {
+        grid-row: 1 / 3;
+      }
+      #d .bar {
+        grid-column: 2 / 4;
+        background: var(--bg);
+      }
+      #d .bar .seg {
+        margin: 0 auto;
+      }
+      #d .chat > .top {
+        display: none;
+      }
+      #d[data-view="chat"] .work,
+      #d[data-view="code"] .chat {
+        display: none;
+      }
+      #d[data-view="chat"] .chat,
+      #d[data-view="code"] .work {
+        grid-column: 2 / 4;
+      }
+      .work {
+        display: grid;
+        grid-template: 40px minmax(0, 1fr) auto / 190px minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+        background: var(--bg);
+        border-left: 1px solid var(--line);
+      }
+      .tools {
+        grid-column: 1 / 3;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      .work .tree {
+        padding: 8px 6px;
+        overflow: hidden;
+      }
+      .tree .row {
+        min-height: 26px;
+        font-size: 13px;
+      }
+      .work .edit {
+        background: none;
+      }
+      .work .term,
+      .shell {
+        grid-column: 1 / 3;
+      }
+      .shell {
+        height: 120px;
+        flex: none;
+        border-top: 1px solid var(--line);
+      }
+      /* E: one side bar that changes what it lists */
+      #e {
+        grid-template-columns: 250px minmax(0, 1.15fr) minmax(0, 1fr);
+      }
+      #e .switch {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      #e .list {
+        display: none;
+      }
+      #e .list.on {
+        display: block;
+      }
+      #e .chat {
+        order: 3;
+        border-left: 1px solid var(--line);
+      }
+      /* The bubble over another program */
+      #bubble {
+        background: radial-gradient(circle at 60% 20%, #35506e, #17202b 75%);
+        display: none;
+      }
+      #bubble.on {
+        display: block;
+        padding: 0;
+        overflow: hidden;
+      }
+      .win {
+        position: absolute;
+        inset: 7% 10% 17%;
+        display: grid;
+        grid-template: 40px minmax(0, 1fr) / 180px minmax(0, 1fr);
+        border-radius: 10px;
+        overflow: hidden;
+        background: #f4f5f7;
+        color: #20242a;
+        box-shadow: 0 24px 60px #0008;
+      }
+      .win header {
+        grid-column: 1 / 3;
+        padding: 9px 16px;
+        background: #e4e7eb;
+      }
+      .win nav {
+        padding: 14px;
+        background: #eceef1;
+        display: grid;
+        gap: 12px;
+        align-content: start;
+      }
+      .win main {
+        padding: 26px 30px;
+        display: grid;
+        gap: 18px;
+        align-content: start;
+        justify-items: start;
+      }
+      .win main > div {
+        width: 300px;
+        padding: 9px 12px;
+        border: 1px solid #c9ced6;
+        border-radius: 6px;
+        background: #fff;
+      }
+      /* The bubble: a note on the screen. It's as high as the words that have come so far. */
+      .talk {
+        position: absolute;
+        width: 310px;
+        padding: 13px 18px;
+        border-radius: 20px;
+        background: #fff;
+        color: #16161a;
+        font-weight: 600;
+        box-shadow: 0 10px 34px #0004;
+        overflow: hidden;
+        box-sizing: content-box;
+        transition: height 0.22s ease-out;
+      }
+      .talk span {
+        opacity: 0;
+      }
+      .talk span.in {
+        opacity: 1;
+      }
+      [data-anim="fade"] .talk span {
+        filter: blur(4px);
+        transition:
+          opacity 0.35s,
+          filter 0.35s;
+      }
+      [data-anim="fade"] .talk span.in {
+        filter: none;
+      }
+      [data-anim="rise"] .talk span {
+        display: inline-block;
+        translate: 0 8px;
+        transition:
+          opacity 0.28s,
+          translate 0.28s ease-out;
+      }
+      [data-anim="rise"] .talk span.in {
+        translate: 0;
+      }
+      .ink {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        stroke: var(--accent);
+        stroke-width: 3;
+      }
+      .ink path {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+        animation: ink 0.55s ease-out forwards;
+      }
+      .ink path + path {
+        animation-delay: 0.45s;
+        animation-duration: 0.7s;
+      }
+      @keyframes ink {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      .anims {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        translate: -50% 0;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .anims .seg,
+      .anims .btn {
+        background: #1c1819;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .talk,
+        .talk span,
+        .ink path {
+          transition: none !important;
+          animation-duration: 0.01s !important;
+          animation-delay: 0s !important;
+        }
+      }
+      /* F: the side bar is the app's, or the project's you're in */
+      #f {
+        grid-template-columns: 250px minmax(0, 1fr);
+      }
+      #f.open {
+        grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1.25fr);
+      }
+      #f .side > div:first-child {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+      }
+      #f .side .into {
+        animation: into 0.2s ease-out;
+      }
+      #f .side .out {
+        animation: out 0.2s ease-out;
+      }
+      @keyframes into {
+        from {
+          opacity: 0;
+          translate: 24px 0;
+        }
+      }
+      @keyframes out {
+        from {
+          opacity: 0;
+          translate: -24px 0;
+        }
+      }
+      .where {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-bottom: 10px;
+      }
+      .where b {
+        flex: 1;
+        font-size: 15px;
+      }
+      .where .back svg {
+        rotate: 180deg;
+      }
+      .words {
+        display: flex;
+        gap: 16px;
+        padding: 0 10px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      .words button {
+        padding: 6px 0 8px;
+        color: var(--muted);
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+      }
+      .words button.on {
+        color: var(--ink);
+        border-color: var(--ink);
+      }
+      #f .chat {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      #f .chat .log {
+        flex: 1;
+      }
+      #f .edit {
+        border-left: 1px solid var(--line);
+      }
+      #f .edit p {
+        padding: 24px;
+      }
+      #bubble .pill {
+        position: absolute;
+        bottom: 4%;
+        left: 50%;
+        translate: -50% 0;
+      }
+      @media (max-width: 1000px) {
+        #e {
+          grid-template-columns: 220px minmax(0, 1fr);
+        }
+        #e .edit {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="pick"></nav>
+
+    <section class="stage" id="a">
+      <aside class="side">
+        <button class="row"><i data-i="plus"></i><span>New chat</span></button>
+        <button class="row"><i data-i="search"></i><span>Search</span></button>
+        <div class="head">Projects</div>
+        <button class="row on"><i data-i="folder"></i><span>Voxel game</span></button>
+        <button class="row" style="padding-left: 36px"><span>Smooth terrain edges</span><small>now</small></button>
+        <button class="row" style="padding-left: 36px"><span>Add water</span><small>2h</small></button>
+        <button class="row"><i data-i="folder"></i><span>Trip planner</span></button>
+        <button class="row"><i data-i="folder"></i><span>Website</span></button>
+        <div class="grow"></div>
+        <button class="row"><i data-i="grid"></i><span>Apps</span></button>
+        <button class="row"><i data-i="gear"></i><span>Settings</span></button>
+      </aside>
+      <div data-chat></div>
+      <div data-edit></div>
+    </section>
+
+    <section class="stage" id="b">
+      <div data-rail></div>
+      <div data-chat></div>
+      <div data-edit></div>
+    </section>
+
+    <section class="stage" id="c">
+      <div data-rail></div>
+      <aside class="side files">
+        <div class="head" style="padding-top: 4px">Voxel game</div>
+        <button class="row"><i data-i="folder"></i><span>src</span></button>
+        <button class="row on" style="padding-left: 28px"><i data-i="file"></i><span>terrain.ts</span></button>
+        <button class="row" style="padding-left: 28px"><i data-i="file"></i><span>chunk.ts</span></button>
+        <button class="row" style="padding-left: 28px"><i data-i="file"></i><span>player.ts</span></button>
+        <button class="row"><i data-i="folder"></i><span>assets</span></button>
+        <button class="row"><i data-i="file"></i><span>index.html</span></button>
+      </aside>
+      <div data-edit="term"></div>
+      <div data-chat></div>
+    </section>
+
+    <section class="stage" id="d" data-view="both">
+      <div data-rail></div>
+      <div class="top bar">
+        <b>Voxel game</b>
+        <div class="seg" id="view">
+          <button data-v="chat">Chat</button><button data-v="both" class="on">Both</button><button data-v="code">Code</button>
+        </div>
+        <span data-end></span>
+      </div>
+      <div data-chat></div>
+      <div class="work">
+        <div class="tools" data-tools></div>
+        <div class="tree" data-tree></div>
+        <div data-edit></div>
+        <div class="shell" data-shell></div>
+        <div class="term"><span>No problems</span><span class="grow"></span><span>main</span><span>TypeScript</span></div>
+      </div>
+    </section>
+
+    <section class="stage" id="e">
+      <aside class="side">
+        <div class="switch" data-switch></div>
+        <div class="list on" data-list="chat">
+          <button class="row"><i data-i="plus"></i><span>New chat</span></button>
+          <div class="head">Voxel game</div>
+          <button class="row on"><span>Smooth terrain edges</span><small>now</small></button>
+          <button class="row"><span>Add water</span><small>2h</small></button>
+          <div class="head">Trip planner</div>
+          <button class="row"><span>Better train search</span><small>Mon</small></button>
+        </div>
+        <div class="list tree" data-list="folder" data-tree></div>
+        <div class="list" data-list="more"><div class="head"></div><p class="mut" style="padding: 0 10px"></p></div>
+        <div class="grow"></div>
+        <button class="row"><i data-i="grid"></i><span>Apps</span></button>
+        <button class="row"><i data-i="gear"></i><span>Settings</span></button>
+      </aside>
+      <div data-edit="shell"></div>
+      <div data-chat></div>
+    </section>
+
+    <section class="stage cards" id="local">
+      <h2>Local models</h2>
+      <div><h3>Models</h3><div class="card">
+        <div class="item"><span class="dot up"></span><div><b>Qwen4 35B</b><p>Loaded with Strata. Uses 21 of 24 GB graphics memory.</p></div><button class="btn">Unload</button></div>
+        <div class="item"><span class="dot"></span><div><b>Mistral 5 Nano</b><p>Runs with Basalt. Loading it unloads Qwen4.</p></div><button class="btn">Load</button></div>
+        <div class="item"><div><b>Load at startup</b></div><div class="seg" style="flex:none"><button class="on">Nothing</button><button>Qwen4</button><button>Mistral</button></div></div>
+      </div></div>
+      <div><h3>Settings for each engine</h3><div class="card">
+        <button class="item" style="width:100%"><span class="dot up"></span><div><b>Strata</b><p>Context, thinking, downloads</p></div><i data-i="right"></i></button><button class="item" style="width:100%"><span class="dot"></span><div><b>Basalt</b><p>Context, memory, folders</p></div><i data-i="right"></i></button><button class="item" style="width:100%"><span class="dot"></span><div><b>Ollama</b><p>Not running</p></div><i data-i="right"></i></button><button class="item" style="width:100%"><span class="dot"></span><div><b>Other servers and computers</b><p>None found</p></div><i data-i="right"></i></button>
+      </div></div>
+    </section>
+
+    <section class="stage cards" id="online">
+      <h2>Online models</h2>
+      <div><h3>Connected</h3><div class="card"><button class="item" style="width:100%"><span class="dot up"></span><div><b>Claude</b><p>Your plan. Context limit, usage</p></div><i data-i="right"></i></button></div></div>
+      <div><h3>Add a provider</h3><div class="card">
+        <div class="item"><span class="dot"></span><div><b>OpenAI</b><p>GPT models. Pay per use.</p></div><button class="btn">Connect</button></div><div class="item"><span class="dot"></span><div><b>Google Gemini</b><p>Free key with daily limits.</p></div><button class="btn">Connect</button></div><div class="item"><span class="dot"></span><div><b>OpenRouter</b><p>Models from many labs with one key.</p></div><button class="btn">Connect</button></div>
+      </div></div>
+    </section>
+
+    <section class="stage" id="f"></section>
+
+    <section class="stage" id="bubble" data-anim="fade">
+      <div class="win">
+        <header>Order form</header>
+        <nav><span>Orders</span><span>Customers</span><span>Reports</span></nav>
+        <main>
+          <div class="hit" data-say="Put the customer's number in here. You'll find it on the invoice.">Customer number</div>
+          <div data-say="Then pick the delivery date. Two days from now is the earliest.">Delivery date</div>
+          <div data-say="When that's done, press Save and I'll check it with you.">Save</div>
+        </main>
+      </div>
+      <svg class="ink" aria-hidden="true"></svg>
+      <div class="talk" aria-live="polite"></div>
+      <div class="anims">
+        <div class="seg">
+          <button data-a="type">Typed, as now</button><button data-a="fade" class="on">Words fade in</button><button data-a="rise">Words rise</button>
+        </div>
+        <button class="btn" data-play>Play again</button>
+      </div>
+      <div class="pill">
+        <span class="wave"><i></i><i></i><i></i><i></i></span><span>Speaking</span>
+        <button class="ib" aria-label="Mute"><i data-i="mic"></i></button>
+        <button class="ib" aria-label="End"><i data-i="x"></i></button>
+      </div>
+    </section>
+
+    <script>
+      const ICONS = {
+        plus: "M12 5v14M5 12h14",
+        search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4",
+        folder: "M4 6h5l2 2h9v11H4z",
+        file: "M7 3h7l4 4v14H7zM14 3v4h4",
+        grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+        gear: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+        mic: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
+        x: "M6 6l12 12M18 6L6 18",
+        up: "M12 19V5M6 11l6-6 6 6",
+        panel: "M4 5h16v14H4zM14 5v14",
+        chat: "M4 5h16v11H9l-5 4z",
+        down: "M7 10l5 5 5-5",
+        check: "M5 12l5 5 9-10",
+        right: "M10 7l5 5-5 5",
+        git: "M7 8v8M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 10c0 4-10 2-10 6",
+        warn: "M12 4 3 19h18zM12 10v4M12 16.5v.5",
+        todo: "M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7",
+        stats: "M5 20V11M12 20V4M19 20v-6",
+        types: "M9 4c-3 0-1 7-4 8 3 1 1 8 4 8M15 4c3 0 1 7 4 8-3 1-1 8-4 8",
+        office: "M5 20V5h9v15M14 10h5v10M3 20h18M8 9h3M8 13h3",
+        term: "M5 7l5 5-5 5M12 18h7",
+      };
+      const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+      const ib = (n, label, more = "") => `<button class="ib" aria-label="${label}" title="${label}" ${more}>${svg(n)}</button>`;
+      const PAGES = [
+        ["f", "F. Follows the project", "Click a project: the side bar becomes that project's. Open a file and the editor appears; close it and the chat has the room again."],
+        ["bubble", "Speech bubble", "Click a field: the bubble draws to it and writes beside it. Choose how the words come in."],
+        ["a", "A. Quiet", "Today's layout with less in it: one list on the left, the chat, the file beside it."],
+        ["b", "B. Chat first", "The chat has the window. Files open beside it when you need them: try the button at the top right."],
+        ["c", "C. Workbench", "The code editor leads. Icons on the far left, everything else folded away until used."],
+        ["d", "D. One switch", "Chat, Both or Code: one switch at the top. Code keeps every tool you have now."],
+        ["e", "E. One side bar", "Chats, files, search and source control share one bar instead of two. Click its icons."],
+        ["local", "Local models", "Load and unload here. Each engine's own settings are one click further."],
+        ["online", "Online models", "Connect with one button. Each provider's options are on its own page."],
+      ];
+      const chat = (id) => `<div class="top"><b>Smooth terrain edges</b><span class="grow"></span>${
+        id === "b" ? ib("panel", "Show files", "data-open") : ib("plus", "New chat")
+      }</div><div class="log"><div class="col">
+        <div class="me">The hills look like stairs. Can you smooth them without losing the voxel look?</div>
+        <div class="ans"><div class="steps">${svg("check")} Read 3 files, changed 1</div>
+        <p>The edges are smooth now. Blocks next to a drop get a slope, and flat ground stays blocky, so it still reads as voxels.</p>
+        <p>I ran the game and walked over two hills. It holds 144 frames a second, the same as before.</p></div>
+      </div></div><div class="foot"><div class="box"><p>Ask for a change</p><div>${ib("plus", "Add")}
+        <button class="chip">Claude Opus ${svg("down")}</button><button class="chip">Auto ${svg("down")}</button>
+        <span class="grow"></span>${ib("mic", "Dictate")}<button class="send" aria-label="Send">${svg("up")}</button></div></div></div>`;
+      const TOOLS = [["folder", "Files"], ["search", "Search"], ["git", "Source control"], ["warn", "Problems"], ["todo", "To-dos"], ["stats", "Stats"], ["types", "Types"], ["office", "Office"]];
+      const shell = `<div class="tools"><span class="tab on">${svg("term")} Terminal</span><span class="grow"></span>${ib("plus", "New terminal")}</div><pre>$ npm run dev\n<s>ready on port 5173</s></pre>`;
+      const tree = [["folder", "src"], ["file", "terrain.ts", 1], ["file", "chunk.ts", 1], ["file", "player.ts", 1], ["folder", "assets"], ["file", "index.html"]]
+        .map(([i, n, deep], k) => `<button class="row${k === 1 ? " on" : ""}" ${deep ? 'style="padding-left: 28px"' : ""}>${svg(i)}<span>${n}</span></button>`).join("");
+      const all = (q, html) => document.querySelectorAll(q).forEach((el) => (el.innerHTML = html));
+      all("[data-tools]", TOOLS.map(([i, n], k) => `<button class="ib${k ? "" : " on"}" title="${n}" aria-label="${n}">${svg(i)}</button>`).join(""));
+      all("[data-tree]", tree);
+      all("[data-shell]", shell);
+      all("[data-end]", ib("term", "Terminal"));
+      all("[data-switch]", [["chat", "Chats"], ...TOOLS.slice(0, 5)].map(([i, n], k) => `<button class="ib${k ? "" : " on"}" data-pane="${i}" title="${n}" aria-label="${n}">${svg(i)}</button>`).join(""));
+      const code = `<s>// Heights of a chunk, with slopes at the drops.</s>
+<i>export function</i> smooth(chunk: Chunk) {
+  <i>for</i> (<i>const</i> cell <i>of</i> chunk.surface()) {
+    <i>const</i> drop = cell.height - lowest(cell);
+    <i>if</i> (drop !== <u>1</u>) <i>continue</i>;
+    cell.shape = slopeTowards(cell);
+  }
+  <i>return</i> chunk.rebuild();
+}`;
+      for (const el of document.querySelectorAll("[data-chat]")) {
+        el.className = "chat";
+        el.innerHTML = chat(el.closest(".stage").id);
+      }
+      for (const el of document.querySelectorAll("[data-edit]")) {
+        el.className = "edit";
+        el.innerHTML = `<div class="top"><span class="tab on">terrain.ts</span><span class="tab">chunk.ts</span></div><pre>${code}</pre>${
+          el.dataset.edit === "shell" ? `<div class="shell">${shell}</div>` : el.dataset.edit ? '<div class="term"><span>Terminal</span><span>Problems</span><span class="grow"></span><span>main</span></div>' : ""
+        }`;
+      }
+      for (const el of document.querySelectorAll("[data-rail]")) {
+        el.className = "rail";
+        el.innerHTML = `${ib("plus", "New chat")}${ib("chat", "Chats")}${ib("folder", "Projects")}${ib("search", "Search")}${ib("grid", "Apps")}<span class="grow"></span>${ib("gear", "Settings")}`;
+      }
+      for (const el of document.querySelectorAll("[data-i]")) el.outerHTML = svg(el.dataset.i);
+      const nav = document.querySelector(".pick");
+      nav.innerHTML = PAGES.map(([id, name]) => `<button data-to="${id}">${name}</button>`).join("") + "<p></p>";
+      const show = (id) => {
+        for (const [p, , about] of PAGES) {
+          document.getElementById(p).classList.toggle("on", p === id);
+          nav.querySelector(`[data-to=${p}]`).classList.toggle("on", p === id);
+          if (p === id) nav.querySelector("p").textContent = about;
+          if (p === id && id === "bubble") say(document.querySelector("#bubble .hit"));
+        }
+      };
+      document.addEventListener("click", (e) => {
+        const to = e.target.closest("[data-to]"),
+          seg = e.target.closest(".seg button");
+        if (to) show(to.dataset.to);
+        if (e.target.closest("[data-open]")) document.getElementById("b").classList.toggle("open");
+        const v = e.target.closest("[data-v]"),
+          pane = e.target.closest("[data-pane]"),
+          field = e.target.closest("[data-say]");
+        if (v) document.getElementById("d").dataset.view = v.dataset.v;
+        if (pane) {
+          const id = pane.dataset.pane === "chat" || pane.dataset.pane === "folder" ? pane.dataset.pane : "more";
+          for (const b of pane.parentElement.children) b.classList.toggle("on", b === pane);
+          for (const l of document.querySelectorAll("#e .list")) l.classList.toggle("on", l.dataset.list === id);
+          document.querySelector('#e [data-list="more"] .head').textContent = pane.title;
+          document.querySelector('#e [data-list="more"] p').textContent = "Its panel shows here, as it is today.";
+        }
+        const f = e.target.closest("[data-f]"),
+          anim = e.target.closest("[data-a]");
+        if (f) doF(f.dataset.f);
+        if (anim) document.getElementById("bubble").dataset.anim = anim.dataset.a;
+        if (anim || e.target.closest("[data-play]")) say(document.querySelector("#bubble .hit"));
+        if (field) say(field);
+        if (seg) for (const b of seg.parentElement.children) b.classList.toggle("on", b === seg);
+      });
+      // The bubble stands to the right of what it's about, a line grows out of it, a hand's ring goes round it, and the
+      // words come in one after another as an answer streams.
+      let timer;
+      const say = (field) => {
+        const bubble = document.getElementById("bubble"),
+          talk = bubble.querySelector(".talk"),
+          anim = bubble.dataset.anim;
+        clearInterval(timer);
+        for (const f of bubble.querySelectorAll("[data-say]")) f.classList.toggle("hit", f === field);
+        const parts = anim === "type" ? [...field.dataset.say] : field.dataset.say.split(/(?<= )/);
+        talk.style.height = "21px";
+        talk.replaceChildren(
+          ...parts.map((w) => {
+            const span = document.createElement("span");
+            // (A space in a box of its own has no width: it stands outside.)
+            span.textContent = anim === "type" ? w : w.trim();
+            return span;
+          }).flatMap((el) => (anim === "type" ? [el] : [el, " "])),
+        );
+        const b = bubble.getBoundingClientRect(),
+          a = field.getBoundingClientRect(),
+          x = a.left - b.left - bubble.clientLeft,
+          y = a.top - b.top - bubble.clientTop,
+          mid = y + a.height / 2,
+          left = x + a.width + 96;
+        talk.style.left = `${left}px`;
+        talk.style.top = `${mid + 10}px`;
+        const [l, t, r, o] = [x - 10, y - 8, x + a.width + 10, y + a.height + 8];
+        bubble.querySelector(".ink").innerHTML =
+          `<path pathLength="1" d="M${left} ${mid + 32}C${left - 40} ${mid + 34} ${r + 40} ${mid} ${r + 2} ${mid}"/>` +
+          `<path pathLength="1" d="M${r} ${mid}C${r + 4} ${o + 5} ${r - 60} ${o + 2} ${(l + r) / 2} ${o + 2}S${l - 5} ${o + 4} ${l} ${mid}S${l + 50} ${t - 2} ${(l + r) / 2} ${t - 1}S${r + 3} ${t - 4} ${r + 3} ${mid + 7}"/>`;
+        const spans = [...talk.querySelectorAll("span")];
+        let n = 0;
+        timer = setInterval(() => {
+          const el = spans[n++];
+          if (!el) return clearInterval(timer);
+          el.classList.add("in");
+          talk.style.height = `${el.offsetTop + el.offsetHeight - 13}px`;
+        }, anim === "type" ? 14 : 75);
+      };
+
+      // F: what's shown, and the side bar for it.
+      const F = { project: null, tab: "Chats", chat: "Dinner for six", files: [], file: null, term: false };
+      const PANES = { stats: "Stats", types: "Types", office: "Office" };
+      const line = (i, name, does, small = "", on = false) =>
+        `<button class="row${on ? " on" : ""}" data-f="${does}">${i ? svg(i) : ""}<span>${name}</span>${small ? `<small>${small}</small>` : ""}</button>`;
+      const talks = (list) => list.map(([n, t]) => line("", n, `chat:${n}`, t, n === F.chat)).join("");
+      const sideF = () => {
+        if (!F.project)
+          return `${line("plus", "New chat", "none")}${line("search", "Search", "none")}
+            <div class="head">Projects</div>${line("folder", "Voxel game", "project:Voxel game", "now")}${line("folder", "Trip planner", "project:Trip planner", "Mon")}
+            <div class="head">Chats</div>${talks([["Dinner for six", "1h"], ["Rent letter", "Tue"]])}
+            <span class="grow"></span>${line("grid", "Apps", "none")}${line("gear", "Settings", "none")}`;
+        const files = [["folder", "src"], ["file", "terrain.ts", 1], ["file", "chunk.ts", 1], ["file", "player.ts", 1], ["file", "index.html"]];
+        const body = {
+          Chats: () => line("plus", "New chat", "none") + talks([["Smooth terrain edges", "now"], ["Add water", "2h"]]),
+          Files: () =>
+            `<div class="tree">${files.map(([i, n, deep]) => `<button class="row${n === F.file ? " on" : ""}" ${deep ? 'style="padding-left: 28px"' : ""} data-f="${i === "file" ? `file:${n}` : "none"}">${svg(i)}<span>${n}</span></button>`).join("")}</div>`,
+          Changes: () => `<div class="head">2 files changed</div>${line("file", "terrain.ts", "file:terrain.ts", "+14 −3", F.file === "terrain.ts")}${line("file", "chunk.ts", "file:chunk.ts", "+2 −1", F.file === "chunk.ts")}<button class="btn main" style="margin: 12px 10px">Commit</button>`,
+          More: () =>
+            line("warn", "Problems", "none", "0") + line("todo", "To-dos", "none", "4") +
+            Object.entries(PANES).map(([i, n]) => line(i, n, `file:${n}`, "", F.file === n)).join(""),
+        };
+        return `<div class="where"><button class="ib back" data-f="home" aria-label="All chats and projects" title="All chats and projects">${svg("right")}</button><b>${F.project}</b>${ib("search", "Search this project")}</div>
+          <div class="words">${Object.keys(body).map((t) => `<button data-f="tab:${t}" class="${t === F.tab ? "on" : ""}">${t}</button>`).join("")}</div>${body[F.tab]()}`;
+      };
+      const drawF = (move = "") => {
+        const el = document.getElementById("f");
+        el.classList.toggle("open", !!F.file || F.term);
+        const talk = chat("f").replace("Smooth terrain edges", F.chat).replace(/<button class="ib" aria-label="New chat".*?<\/button>/, F.project ? ib("term", "Terminal", 'data-f="term"') : "");
+        const plain = talk.replace(/<div class="me">[\s\S]*?<\/div>\s*<div class="ans">[\s\S]*?<\/p><\/div>/, '<div class="me">Something warm for six, one of them vegan?</div><div class="ans"><p>A lentil stew with roasted squash works for everyone. It takes about an hour, and it tastes better if you make it the day before.</p></div>').replace("Ask for a change", "Message");
+        const isPane = Object.values(PANES).includes(F.file);
+        const main = F.file ? (isPane ? `<p class="mut">${F.file} opens here as a tab, as it is today.</p><span class="grow"></span>` : `<pre>${code}</pre>`) : "";
+        const edit = F.file || F.term
+          ? `<div class="edit"><div class="top">${F.files.map((f) => `<button class="tab${f === F.file ? " on" : ""}" data-f="file:${f}">${f}</button>`).join("")}<span class="grow"></span>${ib("x", "Close", 'data-f="close"')}</div>${main}${F.term ? `<div class="shell"${F.file ? "" : ' style="flex: 1"'}>${shell}</div>` : ""}</div>`
+          : "";
+        el.innerHTML = `<aside class="side"><div class="${move}">${sideF()}</div></aside><div class="chat">${F.project ? talk : plain}</div>${edit}`;
+      };
+      const doF = (what) => {
+        const [k, v] = what.split(":");
+        if (k === "none") return;
+        if (k === "project") Object.assign(F, { project: v, tab: "Chats", chat: "Smooth terrain edges" });
+        if (k === "home") Object.assign(F, { project: null, chat: "Dinner for six", files: [], file: null, term: false });
+        if (k === "tab") F.tab = v;
+        if (k === "chat") F.chat = v;
+        if (k === "term") F.term = !F.term;
+        if (k === "file") {
+          F.file = v;
+          if (!F.files.includes(v)) F.files.push(v);
+        }
+        if (k === "close") {
+          F.files = F.files.filter((f) => f !== F.file);
+          if (!F.file) F.term = false;
+          F.file = F.files.at(-1) ?? null;
+        }
+        drawF(k === "project" ? "into" : k === "home" ? "out" : "");
+      };
+      drawF();
+      addEventListener("resize", () => {
+        if (document.getElementById("bubble").classList.contains("on")) say(document.querySelector("#bubble .hit"));
+      });
+      show("f");
+    </script>
+  </body>
+</html>

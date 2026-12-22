@@ -19,6 +19,7 @@ export function everyone(list: PChat[], runs: Record<string, ChatRun>) {
       chats.push({
         id,
         title: h.name,
+        createdAt: h.since,
         updatedAt: h.since,
         model: c.model,
         place: c.place,
@@ -41,6 +42,7 @@ export function everyone(list: PChat[], runs: Record<string, ChatRun>) {
       chats.push({
         id,
         title: h.name,
+        createdAt: h.at,
         updatedAt: h.at,
         model: c.model,
         place: c.place,

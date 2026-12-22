@@ -80,6 +80,10 @@ pub struct State {
     // when one finishes, the harness starts a turn by itself to take it up, and its words go on in the same answer.
     // Closing the input instead ended the harness and every job with it.
     pub bg: Vec<(String, String)>,
+    /// The steps of helpers that work in the background: through only when the harness says so (away.rs).
+    pub away: HashSet<String>,
+    /// The harness summed the session up, at this many tokens, and that isn't said in the answer yet (away.rs).
+    pub summed: Option<i64>,
     pub bg_quiet: Option<Timer>,
     pub closing: bool,
     pub idle: bool,

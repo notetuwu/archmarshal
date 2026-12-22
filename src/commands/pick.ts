@@ -9,6 +9,7 @@ export interface PickItem {
   icon?: ReactNode;
   note?: string;
   value?: string;
+  /** What it's listed under: a line over the first of them. */ group?: string;
 }
 /** `find`: the list for what's typed, made by the asker (Go to a file's fuzzy match), instead of the palette's own. */
 type PickReq = {

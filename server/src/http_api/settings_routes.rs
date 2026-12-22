@@ -16,6 +16,7 @@ pub async fn settings_routes(req: &Rc<Req>) -> Handled {
         // An app taken out no longer has a port of its own.
         for gone in before.iter().filter(|u| !s.apps.iter().any(|a| a.url == **u)) {
             crate::proxy::drop_proxy(gone);
+            crate::apps::removed_app(gone);
         }
         return json(200, &settings_view(&s));
     }

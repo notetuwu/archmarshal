@@ -6,8 +6,7 @@ import type { ExtraRoot } from "../FolderSection";
 import type { CodeState } from "./state";
 
 /** A folder's own path, or "" when it isn't one (a step's `root` is meant to be). */
-const absDir = (p: string) =>
-  /^[a-z]:[\\/]/i.test(p) || p.startsWith("/") ? p.replace(/[\\/]+$/, "") : "";
+const absDir = (p: string) => (/^[a-z]:[\\/]/i.test(p) || p.startsWith("/") ? p.replace(/[\\/]+$/, "") : "");
 
 export function useFolders({ folder, folders, now }: CodeState) {
   // ---- The project's other folders: a file of one is named with the folder in front ("[name]/src/app.ts") ----

@@ -1,0 +1,37 @@
+/* The top of the chat around a project's own side bar: the head has no ground of its own, so the conversation goes on up
+   under it and fades out behind the title, instead of being cut along a line with room still over it. */
+.cs.inside .chat:not(.side) > .chat-main > .chat-log {
+  mask-image: linear-gradient(transparent, #000 24px);
+}
+.pj.no-tabs .cs.inside > .cs-chat {
+  position: relative;
+}
+.pj.no-tabs .cs.inside:not(.code-only) > .cs-chat:not(:has(.pj-tiles.many)) > .pj-head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 4;
+}
+.pj.no-tabs .cs.inside:not(.code-only) .pj-tiles:not(.many) .pj-host {
+  padding-top: 44px;
+}
+.pj.no-tabs
+  .cs.inside:not(.code-only)
+  .pj-tiles:not(.many)
+  .pj-host
+  > .chat:first-child:not(.with-art):has(> .chat-main > .chat-log) {
+  margin-top: -44px;
+}
+.pj.no-tabs
+  .cs.inside:not(.code-only)
+  .pj-tiles:not(.many)
+  .pj-host
+  > .chat:first-child:not(.with-art)
+  > .chat-main
+  > .chat-log {
+  padding-top: calc(44px + 20px * var(--pad));
+  scroll-padding-top: 60px;
+  mask-image: linear-gradient(transparent 28px, #000 66px);
+}
+.pj.no-tabs .cs.inside:not(.code-only) .pj-tiles:not(.many) .pj-host > .chat:first-child .quiet-mark {
+  top: 50px;
+}

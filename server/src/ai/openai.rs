@@ -92,6 +92,14 @@ struct Slot {
 }
 
 pub async fn ask_openai(a: Ask) -> Res<Answer> {
+    if a.provider.id != "basalt" {
+        return ask_server(a).await;
+    }
+    // (Basalt serves one pack at a time too, and its errors are said in words a person can act on.)
+    crate::basalt::basalt_ready(&a.model, Some(&a.signal)).await?;
+    ask_server(a).await.map_err(|e| Fail { message: crate::basalt::plain_error(&e.message), ..e })
+}
+async fn ask_server(a: Ask) -> Res<Answer> {
     let effort = a.level.unwrap_or_else(|| crate::store::read_settings().ai.strata_effort);
     let strata = a.provider.id == "strata";
     // (Strata serves one model at a time: the one this is for is started first when it isn't the one running.)

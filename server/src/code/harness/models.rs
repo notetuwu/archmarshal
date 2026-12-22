@@ -4,13 +4,14 @@ use super::common::short;
 use crate::ai::Found;
 use crate::base::*;
 use crate::shared::network::ModelPlace;
-use crate::shared::types::{CloudId, Provider, ProviderKind, StrataEffort};
+use crate::shared::types::{CloudId, Provider, ProviderKind};
 use indexmap::IndexMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How {
     Plan,
     Strata,
+    Basalt,
     Ollama,
     Anthropic,
     Openrouter,
@@ -21,6 +22,8 @@ pub fn how_of(p: &Provider) -> Option<How> {
         Some(How::Plan)
     } else if p.id == "strata" {
         Some(How::Strata)
+    } else if p.id == "basalt" {
+        Some(How::Basalt)
     } else if p.kind == ProviderKind::Ollama {
         Some(How::Ollama)
     } else if p.cloud == Some(CloudId::Anthropic) && key {
@@ -49,6 +52,7 @@ pub fn answer_room_of(provider: &Provider) -> Option<i64> {
     let ai = &crate::store::read_settings().ai;
     match how {
         Some(How::Strata) => Some(answer_room(ai.strata_ctx)),
+        Some(How::Basalt) => Some(answer_room(ai.basalt_ctx)),
         Some(How::Ollama) => Some(answer_room(ai.num_ctx)),
         _ => None,
     }
@@ -132,52 +136,25 @@ pub fn point_from(mut env: Env, found: &Found) -> (Env, Vec<String>) {
     // (A model on this computer goes without the harness's own memory of the folder: its instructions are about 600
     // tokens of every request, read again and again by a model that is slow to read, and it rarely wrote one.
     // Measured on 2026-12-12, code/circles. The tools it never used were left in: taking them out saved only 200 more.)
-    if matches!(how, Some(How::Strata | How::Ollama)) {
+    if matches!(how, Some(How::Strata | How::Basalt | How::Ollama)) {
         // (Its to-do list is TodoWrite, one small tool: the harness (2.1.352) has four task tools in its place, and
         // gave neither when asked for TodoWrite. And no stand-in for tools it would look up later: there are none.)
         set(&mut env, &[("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"), ("CLAUDE_CODE_ENABLE_TASKS", "0")]);
         set(&mut env, &[("ENABLE_TOOL_SEARCH", "false")]);
     }
-    if how == Some(How::Strata) {
-        set(&mut env, &names);
-        // (It names a level in every request, "high" unless told otherwise, and that wins over the one Strata was
-        // started with.)
-        let effort = match ai.code_effort {
-            StrataEffort::Xhigh => "max",
-            StrataEffort::Off => "low",
-            e => e.as_str(),
-        };
-        let ctx = ai.strata_ctx.to_string();
-        let room = answer_room(ai.strata_ctx).to_string();
-        let at = [
-            ("ANTHROPIC_BASE_URL", ai.strata_url.as_str()),
-            ("ANTHROPIC_AUTH_TOKEN", "strata-local"),
-            ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", ctx.as_str()),
-            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", room.as_str()),
-            ("CLAUDE_CODE_EFFORT_LEVEL", effort),
-        ];
-        set(&mut env, &at);
-    }
-    // (Any Ollama: this computer's, or one on another computer of the person's, which speaks the same Anthropic API.)
-    if how == Some(How::Ollama) {
-        set(&mut env, &names);
-        let token = if key.is_empty() { "ollama".to_string() } else { key.clone() };
-        let ctx = ai.num_ctx.to_string();
-        let room = answer_room(ai.num_ctx).to_string();
-        let at = [
-            ("ANTHROPIC_BASE_URL", found.provider.base_url.as_str()),
-            ("ANTHROPIC_AUTH_TOKEN", token.as_str()),
-            ("CLAUDE_CODE_MAX_CONTEXT_TOKENS", ctx.as_str()),
-            ("CLAUDE_CODE_MAX_OUTPUT_TOKENS", room.as_str()),
-        ];
-        set(&mut env, &at);
-    }
+    super::models_local::point(&mut env, how, found, &ai, &names, &key);
     (env, vec![])
 }
 
 /// An error of the harness in plain words.
 pub fn plain_error(msg: &str, found: &Found) -> String {
     let how = how_of(&found.provider);
+    if how == Some(How::Basalt) {
+        let said = crate::basalt::plain_error(msg);
+        if said != msg {
+            return js::cut(&said, 600).to_string();
+        }
+    }
     let where_ = if how == Some(How::Plan) { "Claude" } else { found.provider.name.as_str() };
     if re!(r"(?i)ECONNREFUSED|Connection error|fetch failed|ENOTFOUND|ETIMEDOUT").is_match(msg) {
         let hint = if found.provider.local {

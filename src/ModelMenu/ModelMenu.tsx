@@ -16,6 +16,9 @@ import { strataModels } from "./strataModels";
 import { MenuAsk, type Ask } from "./MenuAsk";
 import { ModelOption } from "./ModelOption";
 import { StrataHead } from "./StrataHead";
+import { BasaltHead } from "./BasaltHead";
+import { useBasaltMenu } from "./useBasaltMenu";
+import { useStrataStart } from "./useStrataStart";
 import { useMenuPlace } from "./useMenuPlace";
 
 interface Props {
@@ -68,31 +71,12 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
     setOpen(false);
     setFind("");
   };
-  /** Starts Strata with this model, then it's the chat's. */
-  const start = async (m: ModelInfo, force: boolean) => {
-    setNote("");
-    try {
-      const res = await fetch("/api/strata/use", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: m.id.slice(m.id.indexOf("::") + 2), force }),
-      });
-      const d = await res.json().catch(() => null);
-      if (res.status === 409 && d?.busy) {
-        setAsk({ kind: "switch", m });
-        return;
-      }
-      if (!res.ok) throw new Error(d?.error || `${res.status} ${res.statusText}`);
-      strataLook();
-      choose(m.id);
-    } catch (e) {
-      setAsk(null);
-      setNote((e as Error).message);
-    }
-  };
+  const start = useStrataStart(choose, setAsk, setNote);
+  const basalt = useBasaltMenu(open, models, choose);
   const pick = (id: string) => {
     const m = models.models.find((x) => x.id === id);
     if (m && asleep(m)) void start(m, false);
+    else if (m && basalt.asleep(m)) void basalt.start(m);
     else choose(id);
   };
 
@@ -157,20 +141,23 @@ export function ModelMenu({ models, value, onChange, onOpenSettings }: Props) {
                       setAsk={setAsk}
                     />
                   )}
+                  {g === "basalt" && <BasaltHead b={basalt} />}
                   {list.map((m) => (
                     <ModelOption
                       key={m.id}
                       m={m}
                       on={m.id === value}
                       onPick={() => pick(m.id)}
-                      sleeping={!!asleep(m) && nameIn(m) !== coming}
-                      running={!!runs(m)}
+                      sleeping={(!!asleep(m) && nameIn(m) !== coming) || basalt.asleep(m)}
+                      running={!!runs(m) || basalt.runs(m)}
                       coming={
                         !runs(m) && coming && nameIn(m) === coming
                           ? strata!.download
                             ? pct(share(strata!.download))
                             : t("models.starting")
-                          : null
+                          : basalt.coming(m)
+                            ? t("models.starting")
+                            : null
                       }
                     />
                   ))}

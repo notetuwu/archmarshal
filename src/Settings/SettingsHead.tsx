@@ -22,6 +22,7 @@ export function SettingsHead({ place, local, note, go, onModels, onClose }: Prop
   const LOCAL_NAMES: Record<Exclude<Local, "">, string> = {
     ollama: "Ollama",
     strata: "Strata",
+    basalt: "Basalt",
     other: t("local.other.name"),
     network: t("network.name"),
     games: t("gameMode.name"),

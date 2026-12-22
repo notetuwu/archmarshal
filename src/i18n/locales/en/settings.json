@@ -275,6 +275,10 @@
     "maps": {
       "title": "Map data",
       "words": "map maps offline download openstreetmap osm planet tiles terrain height elevation relief mapterhorn protomaps photon search routing drive hdd"
+    },
+    "basalt": {
+      "title": "Basalt",
+      "words": "basalt engine model pack run stop context ram folder start automatically"
     }
   },
   "find": {
@@ -359,6 +363,47 @@
       "look": "Look for other local servers",
       "none": "None running",
       "notRunning": "Not running: {{names}}"
+    },
+    "basalt": {
+      "about": "Runs a model pack you have, with the Basalt engine.",
+      "state": {
+        "off": "Not running",
+        "starting": "Loading {{model}}",
+        "running": "{{model}} is running",
+        "stopping": "Stopping",
+        "failed": "{{model}} couldn't start"
+      },
+      "problem": {
+        "elsewhere": "Basalt's address is another computer: it is started and stopped there.",
+        "noFolder": "Set the engine's folder below.",
+        "noProgram": "No bin/basalt in that folder.",
+        "noPacks": "No .basalt model pack at that path."
+      },
+      "start": "Start",
+      "stop": "Stop",
+      "restart": "Restart",
+      "restartTip": "Restart with the settings as they are now",
+      "busy": "A model is answering right now. Do it anyway?",
+      "doIt": "Do it",
+      "stopsAt": "stops at {{time}} if unused",
+      "runningCtx": "It runs with a {{size}} context. Restart to apply the new one.",
+      "packs": "Model packs",
+      "settingsHead": "Settings",
+      "folder": "Engine folder",
+      "folderHint": "The unpacked Basalt release, with bin and docs in it",
+      "packsPath": "Model pack or folder",
+      "packsHint": "A .basalt file, or a folder of them",
+      "autoStart": "Start the last model automatically",
+      "autoStartHint": "When Archmarshal starts and no local model is loaded. If Strata is set to start too, Strata goes first.",
+      "context": "Context",
+      "contextTip": "How much it can read and write at once. Used when Basalt is next started.",
+      "ram": "RAM cap",
+      "ramTip": "The most RAM the model may take, so your other programs keep working. Used when Basalt is next started.",
+      "ramAuto": "No cap",
+      "check": "Check setup",
+      "checking": "Checking…",
+      "advanced": "Advanced",
+      "address": "Basalt address"
     }
   },
   "cloud": {

@@ -85,6 +85,31 @@ pub async fn models_of(p: &Provider) -> Res<Vec<ModelInfo>> {
         out.extend(rest.iter().map(|id| levels(false, id)));
         return Ok(out);
     }
+    if p.id == "basalt" {
+        // What it serves (only a Basalt: the port is a usual one of other servers), and the other packs that are here.
+        let base = p.base_url.strip_suffix("/v1").unwrap_or(&p.base_url);
+        let health = get_json(&format!("{base}/health"), &auth(p), 1200).await.ok();
+        let served = health.as_ref().and_then(crate::basalt::health_of_value).map(|h| h.model);
+        let packs = crate::basalt::pack_names();
+        if served.is_none() && packs.is_empty() {
+            bail!("fetch failed");
+        }
+        let one = |id: &str, running: bool| ModelInfo {
+            running: running.then_some(true),
+            starts: (!running).then_some(true),
+            ..info(id, id)
+        };
+        let mut out = vec![];
+        let mut rest = packs;
+        if let Some(model) = served {
+            // (Under the pack's own name when it's one of them, so a chat keeps its model however it was started.)
+            let at = rest.iter().position(|n| crate::basalt::same_pack(n, &model));
+            let name = at.map_or(model, |i| rest.remove(i));
+            out.push(one(&name, true));
+        }
+        out.extend(rest.iter().map(|id| one(id, false)));
+        return Ok(out);
+    }
     if p.cloud == Some(CloudId::Anthropic) {
         // (Its model list wants Anthropic's own headers; chatting goes through its OpenAI-compatible endpoint.)
         let key = p.api_key.clone().unwrap_or_default();
@@ -101,6 +126,10 @@ pub async fn models_of(p: &Provider) -> Res<Vec<ModelInfo>> {
             .collect());
     }
     let d = get_json(&format!("{}/models", p.base_url), &auth(p), wait(p, 1200)).await?;
+    // (A Basalt on this port is listed as Basalt, not as the server whose usual port it is.)
+    if p.id == "vllm" && list(&d, "data").iter().any(|m| m.get("owned_by") == Some(&json!("basalt"))) {
+        bail!("fetch failed");
+    }
     let not_chat =
         re!(r"(?i)embed|whisper|tts|dall-e|moderation|audio|realtime|transcribe|image|imagen|veo|aqa|rerank|guard");
     let mut all: Vec<Value> = list(&d, "data")

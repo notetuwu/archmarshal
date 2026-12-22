@@ -22,6 +22,8 @@ pub const KNOWN_LOCAL: &[(&str, &str, &str)] = &[
     ("textgen", "text-generation-webui", "http://127.0.0.1:5000"),
     ("gpt4all", "GPT4All", "http://127.0.0.1:4891"),
 ];
+/// The local servers with places of their own in Settings; all but the first list models that aren't loaded too.
+pub const OWN: [&str; 3] = ["ollama", "strata", "basalt"];
 pub fn known_local() -> &'static [(&'static str, &'static str, &'static str)] {
     KNOWN_LOCAL
 }
@@ -55,6 +57,8 @@ pub fn providers() -> Vec<Provider> {
         provider("ollama", ProviderKind::Ollama, "Ollama", ai.ollama_url.clone(), own_place(&ai.ollama_url)),
         // Strata (Settings installs it, and gets and runs its models): the model it serves, over the OpenAI chat API.
         provider("strata", ProviderKind::Openai, "Strata", format!("{}/v1", ai.strata_url), own_place(&ai.strata_url)),
+        // Basalt (an install on this computer, started from Settings or by hand), over the OpenAI chat API.
+        provider("basalt", ProviderKind::Openai, "Basalt", format!("{}/v1", ai.basalt_url), own_place(&ai.basalt_url)),
     ];
     // (Strata's usual port is llama.cpp's too: what answers there is listed once, as Strata.)
     if ai.find_local {

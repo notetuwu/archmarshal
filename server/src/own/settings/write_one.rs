@@ -85,7 +85,7 @@ fn write_server(s: &SettingDef, v: &Value) -> Res {
             }
         }
         write_settings(&json!({ "theme": t }))?;
-    } else if path == "ai.autoStart.ollama" || path == "ai.autoStart.strata" {
+    } else if path == "ai.autoStart.ollama" || path == "ai.autoStart.strata" || path == "ai.autoStart.basalt" {
         let mut a = serde_json::to_value(&now.ai.auto_start)?;
         a[path.split('.').nth(2).unwrap_or("")] = v.clone();
         write_settings(&json!({ "ai": { "autoStart": a } }))?;

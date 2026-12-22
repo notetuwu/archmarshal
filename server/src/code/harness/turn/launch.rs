@@ -27,7 +27,7 @@ pub fn launch(r: &CodeRun, bin: &str, resume: Option<&str>, on_picture: Rc<dyn F
     let (mut env, model_args) = point_at(&r.found);
     let how = how_of(&r.found.provider).ok_or_else(|| fail!("This model can't drive Claude Code."))?;
     let first = matches!(how, How::Plan | How::Anthropic);
-    let local = matches!(how, How::Strata | How::Ollama);
+    let local = matches!(how, How::Strata | How::Basalt | How::Ollama);
     // Auto ("edits"): with a Claude model, Claude Code's own auto mode, whose safety check runs on Anthropic's
     // servers. Another model can't have that: there the harness's "accept edits" asks about the rest, and that is
     // judged here, by the same rules (code/autocheck).

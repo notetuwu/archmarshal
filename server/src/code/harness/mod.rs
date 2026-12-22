@@ -30,6 +30,7 @@ mod first_message;
 #[cfg(test)]
 mod from_ts_tests;
 mod models;
+mod models_local;
 mod processes;
 mod prompts;
 mod prompts_text;

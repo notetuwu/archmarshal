@@ -109,10 +109,24 @@ pub fn clean(s: &Value) -> Settings {
             strata_idle: or0(round(number(g("strataIdle")))).clamp(0.0, 1440.0) as i64,
             // (MB a second to a tenth, 0.1 to 10,000; 0 or anything else: no limit.)
             strata_rate: or0(round(number(g("strataRate")) * 10.0) / 10.0).min(10000.0).max(0.0),
+            basalt_url: url(g("basaltUrl"), &d.ai.basalt_url),
+            basalt_dir: str(g("basaltDir"), 500),
+            basalt_packs: str(g("basaltPacks"), 500),
+            basalt_last: str(g("basaltLast"), 200),
+            basalt_ctx: {
+                let n = number(g("basaltCtx"));
+                if n >= STRATA_CTX_MIN as f64 && n <= STRATA_CTX_MAX as f64 { round(n) as i64 } else { d.ai.basalt_ctx }
+            },
+            basalt_ram: match number(g("basaltRam")) {
+                n if (0.0..=1024.0).contains(&n) => round(n) as i64,
+                _ => d.ai.basalt_ram,
+            },
+            basalt_idle: or0(round(number(g("basaltIdle")))).clamp(0.0, 1440.0) as i64,
             // (Ollama was always started when it wasn't running, so that stays on until it's switched off.)
             auto_start: AutoStart {
                 ollama: auto.and_then(|a| a.get("ollama")) != Some(&Value::Bool(false)),
                 strata: is_true(auto.and_then(|a| a.get("strata"))),
+                basalt: is_true(auto.and_then(|a| a.get("basalt"))),
             },
             find_local: g("findLocal") != Some(&Value::Bool(false)),
             servers,

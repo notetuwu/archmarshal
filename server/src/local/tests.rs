@@ -1,4 +1,4 @@
-// Making room on the graphics card and what apps ask, with a stand-in Ollama (ai/fake.rs) on this computer. Strata is
+// Making room on the graphics card and what apps ask, with a stand-in Ollama (ai/fake.rs) on this computer. Strata and Basalt are
 // pointed at an address that isn't this computer's, so it never counts.
 use super::*;
 use crate::ai::fake::{Fake, fake_models};
@@ -7,7 +7,8 @@ use crate::base::*;
 
 async fn set_up() -> Rc<Fake> {
     let f = fake_models().await;
-    let ai = json!({ "ollamaUrl": f.url(), "strataUrl": "http://192.168.250.250:1", "findLocal": false });
+    let ai = json!({ "ollamaUrl": f.url(), "strataUrl": "http://192.168.250.250:1", "findLocal": false,
+        "basaltUrl": "http://192.168.250.250:1" });
     crate::store::write_settings(&json!({ "ai": ai })).unwrap();
     f
 }

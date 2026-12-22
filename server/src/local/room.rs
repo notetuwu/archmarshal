@@ -51,9 +51,9 @@ async fn make_room(provider: &Provider, model: &str, auto: bool) -> Res {
             return Err(busy(format!("{} ({}) {why}, so {model} wasn't loaded.{more}", l.model, l.provider)));
         }
     }
-    // (Strata takes its own model out when it starts another.)
+    // (Strata and Basalt take their own model out when they start another.)
     for l in &others {
-        if !(provider.id == "strata" && l.provider_id == "strata") {
+        if !(["strata", "basalt"].contains(&provider.id.as_str()) && l.provider_id == provider.id) {
             unload(l).await?;
         }
     }
@@ -64,13 +64,20 @@ async fn make_room(provider: &Provider, model: &str, auto: bool) -> Res {
     Ok(())
 }
 
-/// Strata is about to load a model (whoever asked): the other servers' models are taken out first.
+/// Strata (or Basalt) is about to load a model (whoever asked): the other servers' models are taken out first.
 pub async fn room_for_strata() -> Res {
+    room_for_start("strata", false).await
+}
+/// The same for Basalt; `force`: the person said to take out one that's answering.
+pub async fn room_for_basalt(force: bool) -> Res {
+    room_for_start("basalt", force).await
+}
+async fn room_for_start(mine: &str, force: bool) -> Res {
     for l in loaded_local().await {
-        if l.provider_id == "strata" {
+        if l.provider_id == mine {
             continue;
         }
-        let why = in_use(&l).await;
+        let why = if force { String::new() } else { in_use(&l).await };
         if !why.is_empty() {
             return Err(busy(format!("{} ({}) {why}. Try again when it's done.", l.model, l.provider)));
         }
@@ -88,6 +95,8 @@ pub async fn ready_for_app(provider: &Provider, model: &str, signal: Option<&Sig
     let ready = async {
         if provider.id == "strata" {
             crate::strata::strata_ready(model, signal).await
+        } else if provider.id == "basalt" {
+            crate::basalt::basalt_ready(model, signal).await
         } else if provider.kind == ProviderKind::Ollama && !crate::ollama::ensure_ollama(false).await {
             Err(Fail::new("Ollama isn't running. Start it under Settings → Local models."))
         } else {

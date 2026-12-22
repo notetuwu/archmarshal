@@ -16,28 +16,38 @@ thread_local! {
 
 pub async fn open_ai(j: &Job) -> Res<String> {
     let p = &j.provider;
-    if p.id == "strata" {
-        // (Strata serves one model at a time, and starting one takes a while and ends what the other is doing.)
+    if p.id == "strata" || p.id == "basalt" {
+        // (Strata and Basalt serve one model at a time, and starting one takes a while and ends what the other is doing.)
         let d = look(&format!("{}/models", p.base_url), p, &j.signal).await.unwrap_or(Value::Null);
         let served: Vec<String> = d["data"]
             .as_array()
             .map(|m| m.iter().map(|m| super::ollama::text_of(&m["id"]).to_lowercase()).collect())
             .unwrap_or_default();
-        if !served.contains(&j.model.to_lowercase()) {
+        let has = if p.id == "basalt" {
+            served.iter().any(|s| crate::basalt::same_pack(s, &j.model))
+        } else {
+            served.contains(&j.model.to_lowercase())
+        };
+        if !has {
             if !j.wake {
                 return Err(bad(
                     409,
                     &format!(
-                        "Strata isn't running {} right now, and a suggestion doesn't start a model. Start it from a chat, or allow it under Settings → Code editor (\"Start the model when it isn't running\").",
-                        j.model
+                        "{} isn't running {} right now, and a suggestion doesn't start a model. Start it from a chat, or allow it under Settings → Code editor (\"Start the model when it isn't running\").",
+                        p.name, j.model
                     ),
                 ));
             }
             // (Starting takes longer than a suggestion waits: the model goes on starting, and the next one is answered.)
             crate::local::room_for(p, &j.model, true).await?;
-            if let Err(e) = crate::strata::strata_ready(&j.model, Some(&j.signal)).await {
+            let ready = if p.id == "basalt" {
+                crate::basalt::basalt_ready(&j.model, Some(&j.signal)).await
+            } else {
+                crate::strata::strata_ready(&j.model, Some(&j.signal)).await
+            };
+            if let Err(e) = ready {
                 return Err(if j.signal.aborted() {
-                    bad(409, &format!("Strata is starting {}: suggestions come once it's running.", j.model))
+                    bad(409, &format!("{} is starting {}: suggestions come once it's running.", p.name, j.model))
                 } else {
                     e
                 });

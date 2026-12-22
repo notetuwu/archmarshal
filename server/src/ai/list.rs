@@ -2,7 +2,7 @@
 // waited for long, and each source with a note of how it stands.
 use super::collate::locale_compare;
 use super::models::models_of;
-use super::providers::{KNOWN_LOCAL, cloud, providers};
+use super::providers::{KNOWN_LOCAL, OWN, cloud, providers};
 use crate::base::task::{Shared, shared};
 use crate::base::*;
 use crate::shared::network::ModelPlace;
@@ -78,7 +78,7 @@ fn note_of(p: &Provider, msg: &str) -> String {
 async fn source_of(p: &Provider) -> (Rc<Vec<ModelInfo>>, Source) {
     let group = if p.cloud.is_some() || p.kind == ProviderKind::Claude {
         SourceGroup::Cloud
-    } else if p.id == "ollama" || p.id == "strata" || KNOWN_LOCAL.iter().any(|(id, _, _)| *id == p.id) {
+    } else if OWN.contains(&p.id.as_str()) || KNOWN_LOCAL.iter().any(|(id, _, _)| *id == p.id) {
         SourceGroup::Local
     } else if p.place == ModelPlace::Network {
         SourceGroup::Network
@@ -126,7 +126,9 @@ async fn source_of(p: &Provider) -> (Rc<Vec<ModelInfo>>, Source) {
     match got {
         Ok(models) => {
             // (Strata's installed models are listed while it serves none: it's "not running" all the same.)
-            let asleep = p.id == "strata" && !models.is_empty() && models.iter().all(|m| m.starts == Some(true));
+            let asleep = OWN[1..].contains(&p.id.as_str())
+                && !models.is_empty()
+                && models.iter().all(|m| m.starts == Some(true));
             source.models = if asleep { 0 } else { models.len() as i64 };
             if models.is_empty() {
                 source.note = "running, no models yet".into();

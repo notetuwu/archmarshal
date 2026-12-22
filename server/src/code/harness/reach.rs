@@ -25,6 +25,21 @@ pub async fn reach(found: &Found, signal: Option<&Signal>) -> Res {
             );
         }
     }
+    if how == Some(How::Basalt) {
+        // (Stopped, or serving another pack: started with this one first.)
+        if let Err(e) = crate::basalt::basalt_ready(&found.model, signal).await {
+            if signal.is_some_and(Signal::aborted) {
+                return Err(e);
+            }
+            bail!("{}", e.message);
+        }
+        if !crate::basalt::basalt_up().await {
+            bail!(
+                "Basalt isn't answering at {}. Start it (Settings → Local models → Basalt), then send this again.",
+                ai.basalt_url
+            );
+        }
+    }
     if how == Some(How::Ollama) {
         crate::local::room_for(&found.provider, &found.model, false).await?;
         // (Nothing is loaded by this: without a model named it only says so, in Anthropic's words if it speaks them.)

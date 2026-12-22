@@ -252,7 +252,16 @@
     "resume": "Resume download",
     "cancelDownload": "Cancel download",
     "restart": "Restart",
-    "strataRestartConfirm": "Strata is answering right now. Restart anyway?"
+    "strataRestartConfirm": "Strata is answering right now. Restart anyway?",
+    "basaltState": {
+      "off": "Not running",
+      "starting": "Loading {{model}}",
+      "running": "{{model}} is running",
+      "stopping": "Stopping",
+      "failed": "Couldn't start"
+    },
+    "basaltStart": "Start Basalt's model",
+    "basaltBusy": "A model is answering right now. Do it anyway?"
   },
   "context": {
     "tip": "Summarize context ({{percent}} full)",

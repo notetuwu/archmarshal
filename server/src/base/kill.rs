@@ -86,6 +86,52 @@ pub fn alive(pid: u32) -> bool {
     }
 }
 
+/// The program file of a process (None: it can't be asked).
+#[cfg(windows)]
+pub fn image(pid: u32) -> Option<std::path::PathBuf> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    let mut buf = vec![0u16; 1024];
+    let mut len = buf.len() as u32;
+    // SAFETY: the handle is this call's own, the buffer as long as said.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let name = windows::core::PWSTR(buf.as_mut_ptr());
+        let got = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, name, &raw mut len);
+        let _ = CloseHandle(h);
+        got.ok()?;
+    }
+    Some(String::from_utf16_lossy(&buf[..len as usize]).into())
+}
+/// The process that started this one, while it still runs.
+#[cfg(windows)]
+pub fn parent_of(pid: u32) -> Option<u32> {
+    let up = parents().into_iter().find(|p| p.0 == pid)?.1;
+    // (An id can be given out again: a "parent" younger than its child is somebody else's.)
+    (up != 0 && alive(up) && started(up) <= started(pid)).then_some(up)
+}
+/// `started`, on every system (0 where it isn't told).
+#[cfg(windows)]
+pub fn started_or(pid: u32) -> u64 {
+    started(pid)
+}
+#[cfg(unix)]
+pub fn started_or(_: u32) -> u64 {
+    0
+}
+#[cfg(unix)]
+pub fn image(pid: u32) -> Option<std::path::PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+#[cfg(unix)]
+pub fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let up: u32 = stat.rsplit(')').next()?.split_whitespace().nth(1)?.parse().ok()?;
+    (up > 1).then_some(up)
+}
+
 /// Ends a program's group (`proc::own_group`), or just it when it has none.
 #[cfg(unix)]
 pub fn kill_tree(pid: u32) {
